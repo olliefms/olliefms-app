@@ -5,6 +5,7 @@ import { openedOn } from "../save.js";
 import { dayOf } from "../time.js";
 import { useCan, useMakesTrips, useTrucks } from "../trips/queries.js";
 import { findPlaces } from "../ui/AddPlace.js";
+import { Glyph } from "../ui/Glyph.js";
 import { type Choice, Pick } from "../ui/Pick.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
@@ -486,7 +487,7 @@ export function QuickAction(props: { kind: Kind; thing: Thing; does: "seat" | "b
         disabled={!online || patch.isPending}
         onClick={act}
       >
-        {words}
+        <Glyph>{words}</Glyph>
       </button>
       {patch.error && (
         <p className="problem" role="alert">
@@ -520,7 +521,7 @@ export function FleetActions({ kind, thing }: { kind: Kind; thing: Thing }) {
       disabled={!online || patch.isPending}
       onClick={act}
     >
-      {words}
+      <Glyph>{words}</Glyph>
     </button>
   );
   const sheet = (words: string, make: Parameters<typeof show>[0]) => button(words, () => show(make));
@@ -536,7 +537,7 @@ export function FleetActions({ kind, thing }: { kind: Kind; thing: Thing }) {
       <div className="actions">
         {kind === "truck" && makes && (
           <Link className="button" to={`/trips/new?truck=${thing.id}`}>
-            New trip
+            <Glyph>New trip</Glyph>
           </Link>
         )}
         {kind === "truck" &&
@@ -553,7 +554,7 @@ export function FleetActions({ kind, thing }: { kind: Kind; thing: Thing }) {
           ))}
         {change && (
           <Link className="button quiet" to={`${fleetPath(kind, thing.id)}/edit`}>
-            Edit
+            <Glyph>Edit</Glyph>
           </Link>
         )}
         {change &&

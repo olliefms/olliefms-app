@@ -11,6 +11,7 @@ import { MINUTE } from "../time.js";
 import { useCan, useHolds } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { COUNTRIES } from "../ui/countries.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
@@ -63,7 +64,7 @@ function List() {
         <div className="actions">
           {may("customers.create") && (
             <Link className="button" to="/customers/new">
-              New customer
+              <Glyph>New customer</Glyph>
             </Link>
           )}
           {may("settings.requiredDocuments.put") && may("settings.requiredDocuments.get") && (
@@ -176,7 +177,7 @@ function Detail({ customer }: { customer: Customer }) {
               className="button"
               to={`/loads/new?${new URLSearchParams({ customer: customer.id, name: customer.name })}`}
             >
-              New load
+              <Glyph>New load</Glyph>
             </Link>
           )}
           {may("invoices.create") && may("loads.list") && holds("rates:read") && (
@@ -184,12 +185,12 @@ function Detail({ customer }: { customer: Customer }) {
               className="button quiet"
               to={`/billing/invoices/new?${new URLSearchParams({ customer: customer.id, name: customer.name })}`}
             >
-              Bill several loads
+              <Glyph>Bill several loads</Glyph>
             </Link>
           )}
           {may("customers.update") && (
             <Link className="button quiet" to={`/customers/${customer.id}/edit`}>
-              Edit
+              <Glyph>Edit</Glyph>
             </Link>
           )}
         </div>

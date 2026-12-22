@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useInstall, useOnline } from "../app.js";
 import { boxValue, here, when } from "../time.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Icon } from "../ui/Icon.js";
 import { say } from "../ui/Said.js";
 import { Sheet, Zoned } from "../ui/Sheet.js";
@@ -343,12 +344,12 @@ export function TripActions({ trip, full = false }: { trip: Trip; full?: boolean
         disabled={move.isPending || !online}
         onClick={() => move.mutate(what)}
       >
-        {words}
+        <Glyph>{words}</Glyph>
       </button>
     );
   const sheet = (words: string, make: Parameters<typeof show>[0]) => (
     <button type="button" className="button quiet" disabled={!online} onClick={() => show(make)}>
-      {words}
+      <Glyph>{words}</Glyph>
     </button>
   );
   const dispatch = () =>
@@ -363,7 +364,7 @@ export function TripActions({ trip, full = false }: { trip: Trip; full?: boolean
       <div className="actions">
         {trip.status === "assigned" && may("trips.dispatch") && (
           <button type="button" className="button" disabled={move.isPending || !online} onClick={dispatch}>
-            {move.isPending ? "Dispatching…" : "Dispatch"}
+            <Glyph>{move.isPending ? "Dispatching…" : "Dispatch"}</Glyph>
           </button>
         )}
         {rolling && may("checkCalls.create") && (
@@ -373,7 +374,7 @@ export function TripActions({ trip, full = false }: { trip: Trip; full?: boolean
             disabled={!online}
             onClick={() => show((close) => <CheckCall trip={trip} close={close} />)}
           >
-            Log check call
+            <Glyph>Log check call</Glyph>
           </button>
         )}
         {full && rolling && stop && may("trips.updateStop") && (
@@ -383,7 +384,7 @@ export function TripActions({ trip, full = false }: { trip: Trip; full?: boolean
             disabled={!online}
             onClick={() => show((close) => <StopTime trip={trip} stop={stop} close={close} />)}
           >
-            {stop.actualArrival ? `Left ${place(stop)}` : `Arrived in ${place(stop)}`}
+            <Glyph>{stop.actualArrival ? `Left ${place(stop)}` : `Arrived in ${place(stop)}`}</Glyph>
           </button>
         )}
         {full && trip.status === "delivered" && may("trips.complete") && (
@@ -393,14 +394,14 @@ export function TripActions({ trip, full = false }: { trip: Trip; full?: boolean
             disabled={move.isPending || !online}
             onClick={() => move.mutate("complete")}
           >
-            {move.isPending ? "Closing…" : "Close trip"}
+            <Glyph>{move.isPending ? "Closing…" : "Close trip"}</Glyph>
           </button>
         )}
         {full && <CallDriver trip={trip} />}
         {(full || (trip.status === "planned" && !(trip.truck && trip.drivers.length))) &&
           may("trips.update") && (
             <Link className="button quiet" to={`/trips/${trip.id}/edit`}>
-              {full ? "Edit" : trip.truck ? "Choose a driver" : "Choose a truck"}
+              <Glyph>{full ? "Edit" : trip.truck ? "Choose a driver" : "Choose a truck"}</Glyph>
             </Link>
           )}
         {full &&

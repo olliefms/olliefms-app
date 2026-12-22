@@ -7,6 +7,7 @@ import { useTerminals, useThing } from "../fleet/queries.js";
 import { money } from "../loads/model.js";
 import { dayFull, dayOf } from "../time.js";
 import { useCan, useEvery, useHolds, useNow } from "../trips/queries.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
@@ -243,7 +244,7 @@ export function Deductions({ driver }: { driver: Person }) {
                       disabled={save.isPending || !online}
                       onClick={() => save.mutate({ id: deduction.id, archived: !deduction.archived })}
                     >
-                      {deduction.archived ? "Start again" : "Stop"}
+                      <Glyph>{deduction.archived ? "Start again" : "Stop"}</Glyph>
                       <span className="hidden">{about}</span>
                     </button>
                   </div>

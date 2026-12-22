@@ -1,5 +1,6 @@
 import { Link, NavLink, Route, Routes, useNavigate, useParams } from "react-router";
 import { NotFound, useTitle } from "../app.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { AllTrips } from "./AllTrips.js";
 import { useCan, useMakesTrips, useTrip } from "./queries.js";
@@ -27,7 +28,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
           </nav>
           {makes && (
             <Link className="button" to="/trips/new">
-              New trip
+              <Glyph>New trip</Glyph>
             </Link>
           )}
         </div>

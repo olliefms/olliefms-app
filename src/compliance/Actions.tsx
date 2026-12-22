@@ -8,6 +8,7 @@ import { openedOn } from "../save.js";
 import { dayFull, dayOf } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { fileNames, fileScan, ScanBox, useNamed } from "../ui/Documents.js";
+import { Glyph } from "../ui/Glyph.js";
 import { type Choice, Pick } from "../ui/Pick.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
@@ -300,7 +301,7 @@ export function RenewButton({ paper, quiet = false }: { paper: Renewable; quiet?
         )
       }
     >
-      {field && paper.on === undefined ? "Add its date" : "Record renewal"}
+      <Glyph>{field && paper.on === undefined ? "Add its date" : "Record renewal"}</Glyph>
       <span className="hidden">
         : {holder.name}, {what}
       </span>
@@ -579,7 +580,7 @@ export function RecordActions({ record }: { record: ComplianceRecord }) {
   };
   const button = (label: string, make: (close: () => void) => React.ReactNode) => (
     <button type="button" className="button quiet" disabled={!online} onClick={() => show(make)}>
-      {label}
+      <Glyph>{label}</Glyph>
     </button>
   );
   if (record.archived)
@@ -591,7 +592,7 @@ export function RecordActions({ record }: { record: ComplianceRecord }) {
           disabled={!online || restore.isPending}
           onClick={() => restore.mutate(false)}
         >
-          Bring it back
+          <Glyph>Bring it back</Glyph>
         </button>
         {restore.error && (
           <p className="problem" role="alert">
@@ -605,7 +606,7 @@ export function RecordActions({ record }: { record: ComplianceRecord }) {
       <RenewButton paper={{ holder, record, what: record.label, on: record.expiresOn }} />
       {may("compliance.records.update") && (
         <Link className="button quiet" to={`/compliance/records/${record.id}/edit`}>
-          Edit
+          <Glyph>Edit</Glyph>
         </Link>
       )}
       {may("compliance.records.update") &&

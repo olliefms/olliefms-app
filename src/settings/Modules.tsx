@@ -5,6 +5,7 @@ import { NotFound, useInstall, useTitle } from "../app.js";
 import { openedOn } from "../save.js";
 import { when } from "../time.js";
 import { useCan } from "../trips/queries.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
@@ -241,7 +242,7 @@ function Connection({
               })
             }
           >
-            Connect
+            <Glyph>Connect</Glyph>
           </button>
         )}
         {status !== "not_connected" && may("modules.disconnect") && (

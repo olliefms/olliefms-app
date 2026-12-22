@@ -4,6 +4,7 @@ import { useFleetClock } from "../expenses/queries.js";
 import { money } from "../loads/model.js";
 import { addDays, dayFull, when } from "../time.js";
 import { useBoxes } from "../ui/boxes.js";
+import { Glyph } from "../ui/Glyph.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
@@ -117,7 +118,8 @@ function BillsDue() {
               >
                 {writes && (
                   <Link className="button quiet" to={`/accounting/bills/pay?bill=${bill.id}`}>
-                    Record a payment<span className="hidden"> of bill {bill.billNumber}</span>
+                    <Glyph>Record a payment</Glyph>
+                    <span className="hidden"> of bill {bill.billNumber}</span>
                   </Link>
                 )}
               </NeedRow>

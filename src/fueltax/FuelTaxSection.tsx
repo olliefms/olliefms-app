@@ -8,6 +8,7 @@ import { TAXED } from "../fleet/model.js";
 import { money } from "../loads/model.js";
 import { dayFull } from "../time.js";
 import { useCan } from "../trips/queries.js";
+import { Glyph } from "../ui/Glyph.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
@@ -302,7 +303,7 @@ function Returns() {
       </ul>
       {shown < all.length && (
         <button type="button" className="button quiet" onClick={() => setShown(shown + YEAR)}>
-          Show an earlier year
+          <Glyph>Show an earlier year</Glyph>
         </button>
       )}
     </section>

@@ -5,6 +5,7 @@ import { useInstall, useMe, useOnline } from "../app.js";
 import { useSave } from "../save.js";
 import { when } from "../time.js";
 import { useCan } from "../trips/queries.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { type Choice, kindsOf } from "./model.js";
@@ -102,7 +103,7 @@ function Devices() {
                   disabled={busy || !online}
                   onClick={() => change(() => turnOn(client, me.id, publicKey))}
                 >
-                  Show them on this device
+                  <Glyph>Show them on this device</Glyph>
                 </button>
               )}
               {state.data === "on" && (
@@ -112,7 +113,7 @@ function Devices() {
                   disabled={busy || !online}
                   onClick={() => change(() => turnOff(client))}
                 >
-                  Stop on this device
+                  <Glyph>Stop on this device</Glyph>
                 </button>
               )}
             </>
@@ -147,7 +148,8 @@ function Devices() {
                     )
                   }
                 >
-                  Stop<span className="hidden"> on {deviceName(device.userAgent)}</span>
+                  <Glyph>Stop</Glyph>
+                  <span className="hidden"> on {deviceName(device.userAgent)}</span>
                 </button>
               </li>
             ))}

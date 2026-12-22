@@ -4,6 +4,7 @@ import { useAttention } from "../attention/attention.js";
 import { addDays, dayFull, dayOf } from "../time.js";
 import { useCan, useNow } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
+import { Glyph } from "../ui/Glyph.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Reading } from "../ui/Reading.js";
 import { ItemActions, RenewButton } from "./Actions.js";
@@ -45,7 +46,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
           </nav>
           {may("compliance.records.create") && (
             <Link className="button" to="/compliance/new">
-              Add a record
+              <Glyph>Add a record</Glyph>
             </Link>
           )}
         </div>
@@ -337,7 +338,7 @@ function HolderPage({ kind }: { kind: HolderKind }) {
         <h1>{name || "Compliance"}</h1>
         {name && !past.length && may("compliance.records.create") && (
           <Link className="button" to={`/compliance/new${about}`}>
-            Add a record
+            <Glyph>Add a record</Glyph>
           </Link>
         )}
       </header>

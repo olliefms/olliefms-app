@@ -7,6 +7,7 @@ import { useOwed } from "../billing/queries.js";
 import { money } from "../loads/model.js";
 import { dayFull, dayOf } from "../time.js";
 import { useCan, useNow } from "../trips/queries.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
@@ -47,7 +48,7 @@ export function FactoringPage() {
           </p>
           {may("factors.create") && (
             <Link className="button" to="/billing/factoring/factors/new">
-              Add your factor
+              <Glyph>Add your factor</Glyph>
             </Link>
           )}
         </section>
@@ -92,7 +93,7 @@ export function FactoringPage() {
               <Rows title="Done" schedules={all ? over : over.slice(0, FEW)} today={today} />
               {!all && over.length > FEW && (
                 <button type="button" className="button quiet" onClick={() => setAll(true)}>
-                  Show the {over.length - FEW} before these
+                  <Glyph>Show the {over.length - FEW} before these</Glyph>
                 </button>
               )}
             </Reading>
@@ -114,7 +115,7 @@ export function FactoringPage() {
               <div className="actions">
                 {may("factors.create") && (
                   <Link className="button quiet" to="/billing/factoring/factors/new">
-                    Add a factor
+                    <Glyph>Add a factor</Glyph>
                   </Link>
                 )}
               </div>

@@ -89,7 +89,7 @@ function Row({ message, warning, quarter }: { message: string; warning: Warning;
       <div className="actions">
         {expenseId && writes && may("expenses.review") && (
           <Opens about={`, ${message}`} sheet={(close) => <ChangeById id={expenseId} close={close} />}>
-            Change<span className="hidden"> the expense</span>
+            Change the expense
           </Opens>
         )}
         {expenseId && may("expenses.get") && (

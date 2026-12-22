@@ -7,6 +7,7 @@ import { useHeld } from "../save.js";
 import { dayFull, dayOf, when } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
@@ -77,7 +78,7 @@ function Detail({ payment }: { payment: Payment }) {
         <div className="actions">
           {payment.unapplied > 0 && may("payments.apply") && (
             <Link className="button" to={`/billing/payments/${payment.id}/use`}>
-              Use what is left
+              <Glyph>Use what is left</Glyph>
             </Link>
           )}
           {payment.unapplied > 0 && may("payments.refund") && (
@@ -101,7 +102,7 @@ function Detail({ payment }: { payment: Payment }) {
                 ))
               }
             >
-              Void
+              <Glyph>Void</Glyph>
             </button>
           )}
         </div>

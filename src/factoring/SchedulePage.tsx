@@ -10,6 +10,7 @@ import { dayFull, dayOf, when } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
 import { download } from "../ui/download.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
@@ -107,7 +108,7 @@ function Detail({ schedule }: { schedule: Schedule }) {
           )}
           {schedule.pdf && (
             <button type="button" className="button quiet" disabled={!online} onClick={pdf}>
-              Download PDF
+              <Glyph>Download PDF</Glyph>
             </button>
           )}
         </div>
@@ -470,7 +471,7 @@ function FundForm(props: { schedule: Schedule; factor: Factor; close: () => void
         })
       ) : (
         <button type="button" className="button quiet" onClick={own}>
-          Enter each invoice from its report
+          <Glyph>Enter each invoice from its report</Glyph>
         </button>
       )}
       {line("note", "Note", { most: 500 })}

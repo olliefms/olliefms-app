@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { useInstall, useOnline, useTitle } from "../app.js";
 import { type Load, loadRoute, money } from "../loads/model.js";
 import { dayFull, dayOf } from "../time.js";
+import { Glyph } from "../ui/Glyph.js";
 import { type Choice, Pick } from "../ui/Pick.js";
 import { Reading } from "../ui/Reading.js";
 import { useSheets } from "../ui/Sheets.js";
@@ -148,7 +149,7 @@ export function BillSeveral() {
             disabled={!online || !chosen.length || chosen.length > MOST}
             onClick={() => show((close) => <BillLoads ids={chosen.map((load) => load.id)} close={close} />)}
           >
-            Make one invoice
+            <Glyph>Make one invoice</Glyph>
           </button>
         </div>
       </div>

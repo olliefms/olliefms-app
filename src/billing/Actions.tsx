@@ -10,6 +10,7 @@ import { plain } from "../problem.js";
 import { dayOf } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { download as save } from "../ui/download.js";
+import { Glyph } from "../ui/Glyph.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
 import { useSheets } from "../ui/Sheets.js";
@@ -193,7 +194,7 @@ export function BillLoad({ load, id, quiet = false }: { load?: Load; id: string;
       disabled={!online}
       onClick={() => show((close) => <ReadLoad id={id} close={close} />)}
     >
-      {load?.status === "invoiced" ? "Bill what was added" : "Make invoice"}
+      <Glyph>{load?.status === "invoiced" ? "Bill what was added" : "Make invoice"}</Glyph>
     </button>
   );
 }
@@ -589,7 +590,7 @@ export function InvoiceActions({ invoice }: { invoice: Invoice }) {
       disabled={!online}
       onClick={() => show(sheet)}
     >
-      {words}
+      <Glyph>{words}</Glyph>
     </button>
   );
   return (
@@ -607,12 +608,12 @@ export function InvoiceActions({ invoice }: { invoice: Invoice }) {
             className={`button${invoice.lastSentAt ? "" : " quiet"}`}
             to={payLink(invoice, { id: invoice.customerId, name: invoice.billTo.name })}
           >
-            Record payment
+            <Glyph>Record payment</Glyph>
           </Link>
         )}
         {invoice.pdf && (
           <button type="button" className="button quiet" disabled={!online} onClick={download}>
-            Download PDF
+            <Glyph>Download PDF</Glyph>
           </button>
         )}
         {owed &&
@@ -677,7 +678,7 @@ export function ItemActions({ item }: { item: Item }) {
     <div className="actions">
       {may("payments.create") && customer && (
         <Link className="button quiet" to={payLink({ id }, { id: customer.id, name: customer.label })}>
-          Record payment
+          <Glyph>Record payment</Glyph>
         </Link>
       )}
       {may("invoices.addCollectionNote") && (
@@ -687,7 +688,7 @@ export function ItemActions({ item }: { item: Item }) {
           disabled={!online}
           onClick={() => show((close) => <LogCall id={id} number={label} close={close} />)}
         >
-          Log a call
+          <Glyph>Log a call</Glyph>
         </button>
       )}
       {(short ? may("invoices.adjust") : may("invoices.send")) && (
@@ -697,7 +698,7 @@ export function ItemActions({ item }: { item: Item }) {
           disabled={!online}
           onClick={() => show((close) => <ReadInvoice id={id} close={close} of={short ? Lower : Send} />)}
         >
-          {short ? "Write off the rest" : "Send it"}
+          <Glyph>{short ? "Write off the rest" : "Send it"}</Glyph>
         </button>
       )}
     </div>

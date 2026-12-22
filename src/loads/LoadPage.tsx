@@ -343,7 +343,11 @@ function Invoice({ load }: { load: Load }) {
       ) : (
         <p className="muted">Not invoiced yet.</p>
       )}
-      {(!invoice || added) && <BillLoad load={load} id={load.id} />}
+      {(!invoice || added) && may("invoices.create") && (
+        <div className="actions">
+          <BillLoad load={load} id={load.id} />
+        </div>
+      )}
     </section>
   );
 }

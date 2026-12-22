@@ -7,6 +7,7 @@ import { openedOn, refused, useSaveAbout } from "../save.js";
 import { when } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Once } from "../ui/Once.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
@@ -253,7 +254,7 @@ function Log({ hook }: { hook: Hook }) {
             disabled={ping.isPending}
             onClick={() => ping.mutate(null, { onSuccess: () => say("A test is on its way.") })}
           >
-            Send a test
+            <Glyph>Send a test</Glyph>
           </button>
         )}
       </div>
@@ -284,7 +285,8 @@ function Log({ hook }: { hook: Hook }) {
                     disabled={again.isPending}
                     onClick={() => again.mutate(row.id, { onSuccess: () => say("It is sent again.") })}
                   >
-                    Send again<span className="hidden">, from {when(row.createdAt)}</span>
+                    <Glyph>Send again</Glyph>
+                    <span className="hidden">, from {when(row.createdAt)}</span>
                   </button>
                 )}
               </div>

@@ -9,6 +9,7 @@ import { addDays, dayFull, dayName, when } from "../time.js";
 import { useAsked } from "../ui/asked.js";
 import { useBoxes } from "../ui/boxes.js";
 import { DAY, DayBox } from "../ui/DayBox.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
@@ -364,7 +365,7 @@ function ToMatch({ account }: { account: BankAccount }) {
               })
             }
           >
-            {save.isPending ? "Matching…" : `Match the ${ticked.length} ticked`}
+            <Glyph>{save.isPending ? "Matching…" : `Match the ${ticked.length} ticked`}</Glyph>
           </button>
         )}
         {save.error && (
@@ -398,12 +399,12 @@ function ToMatch({ account }: { account: BankAccount }) {
                   scrollTo(0, 0);
                 }}
               >
-                Pass over these
+                <Glyph>Pass over these</Glyph>
               </button>
             )}
             {cursor && (
               <button type="button" className="button quiet" onClick={() => setCursor("")}>
-                Back to the first
+                <Glyph>Back to the first</Glyph>
               </button>
             )}
           </div>

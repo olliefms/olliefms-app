@@ -179,11 +179,14 @@ function Today() {
             more={adjustments.data?.more}
             today={today}
             names={names}
-          />
+          >
+            {may("payAdjustments.create") && (
+              <div className="actions">
+                <Opens sheet={(close) => <AddAdjustment close={close} />}>Add an adjustment</Opens>
+              </div>
+            )}
+          </AdjustmentRows>
         </Reading>
-        {may("payAdjustments.create") && (
-          <Opens sheet={(close) => <AddAdjustment close={close} />}>Add an adjustment</Opens>
-        )}
       </div>
     </div>
   );

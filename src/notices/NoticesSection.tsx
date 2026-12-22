@@ -4,6 +4,7 @@ import { Link, Navigate, NavLink, Route, Routes, useNavigate, useSearchParams } 
 import { NotFound, useInstall, useMe, useOnline, useTitle } from "../app.js";
 import { clock, dayFull, dayOf, here } from "../time.js";
 import { useCan } from "../trips/queries.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Icon } from "../ui/Icon.js";
 import { Reading } from "../ui/Reading.js";
 import { Choices } from "./Choices.js";
@@ -39,7 +40,7 @@ function Views({ view, children }: { view: keyof typeof VIEWS; children: ReactNo
               disabled={!online || mark.isPending}
               onClick={() => mark.mutate({ upTo: newest })}
             >
-              Mark all read
+              <Glyph>Mark all read</Glyph>
             </button>
           )}
         </div>
@@ -142,7 +143,8 @@ function Row({ notice }: { notice: Notice }) {
       </div>
       {may && !notice.readAt && (
         <button type="button" className="button quiet" disabled={!online || mark.isPending} onClick={read}>
-          Mark read<span className="hidden">, {notice.title}</span>
+          <Glyph>Mark read</Glyph>
+          <span className="hidden">, {notice.title}</span>
         </button>
       )}
     </li>

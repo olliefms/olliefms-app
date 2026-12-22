@@ -9,6 +9,7 @@ import { dayFull, dayOf } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
 import { DayBox } from "../ui/DayBox.js";
+import { Glyph } from "../ui/Glyph.js";
 import { type Choice, Pick } from "../ui/Pick.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
@@ -51,7 +52,7 @@ function Detail({ factor }: { factor: Factor }) {
           )}
           {!factor.archivedAt && may("factors.update") && (
             <Link className="button quiet" to={`/billing/factoring/factors/${factor.id}/edit`}>
-              Edit
+              <Glyph>Edit</Glyph>
             </Link>
           )}
           {!factor.archivedAt && may("factors.archive") && (

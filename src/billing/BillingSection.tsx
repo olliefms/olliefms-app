@@ -12,6 +12,7 @@ import { money } from "../loads/model.js";
 import { addDays, dayFull, dayOf, MINUTE } from "../time.js";
 import { useCan, useHolds, useNow } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
+import { Glyph } from "../ui/Glyph.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Reading } from "../ui/Reading.js";
 import { ItemActions } from "./Actions.js";
@@ -60,7 +61,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
           </nav>
           {view !== "factoring" && may("payments.create") && may("customers.list") && (
             <Link className="button" to="/billing/payments/new">
-              Record a payment
+              <Glyph>Record a payment</Glyph>
             </Link>
           )}
         </div>
@@ -275,15 +276,15 @@ function Month() {
     <>
       <nav className="actions" aria-label="Which month">
         <Link className="button quiet" to={`/billing/month?month=${moved(month, -1)}`}>
-          Earlier
+          <Glyph>Earlier</Glyph>
         </Link>
         {month !== today.slice(0, 7) && (
           <Link className="button quiet" to="/billing/month">
-            This month
+            <Glyph>This month</Glyph>
           </Link>
         )}
         <Link className="button quiet" to={`/billing/month?month=${moved(month, 1)}`}>
-          Later
+          <Glyph>Later</Glyph>
         </Link>
       </nav>
       <h2>{monthName(month)}</h2>

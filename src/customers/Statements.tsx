@@ -8,6 +8,7 @@ import { dayFull, dayOf } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
 import { download } from "../ui/download.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
@@ -62,7 +63,8 @@ export function Statements({ customer }: { customer: Customer }) {
                   disabled={!online}
                   onClick={() => get(statement)}
                 >
-                  Download<span className="hidden"> the one as of {dayFull(statement.asOf, today)}</span>
+                  <Glyph>Download</Glyph>
+                  <span className="hidden"> the one as of {dayFull(statement.asOf, today)}</span>
                 </button>
               </div>
               <p className="muted">
@@ -75,7 +77,7 @@ export function Statements({ customer }: { customer: Customer }) {
         </ul>
         {!all && statements.length > FEW && (
           <button type="button" className="button quiet" onClick={() => setAll(true)}>
-            Show all {statements.length}
+            <Glyph>Show all {statements.length}</Glyph>
           </button>
         )}
       </Reading>

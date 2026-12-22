@@ -3,6 +3,7 @@ import { type ChangeEvent, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useInstall, useOnline, useTitle } from "../app.js";
 import { useBoxes } from "../ui/boxes.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
@@ -143,7 +144,7 @@ function Logo({ brand }: { brand: Brand }) {
           disabled={!online || save.isPending}
           onClick={() => file.current?.click()}
         >
-          {save.isPending ? "Saving…" : brand.logo ? "Choose another" : "Choose a picture"}
+          <Glyph>{save.isPending ? "Saving…" : brand.logo ? "Choose another" : "Choose a picture"}</Glyph>
         </button>
         {brand.logo && (
           <Opens

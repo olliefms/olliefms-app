@@ -1,6 +1,7 @@
 import { Link, NavLink, Route, Routes, useParams } from "react-router";
 import { NotFound, useTitle } from "../app.js";
 import { useCan } from "../trips/queries.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { AllLoads, LoadPages, useLoadPages } from "./AllLoads.js";
 import { LoadForm } from "./LoadForm.js";
@@ -30,7 +31,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
           </nav>
           {may("loads.create") && (
             <Link className="button" to="/loads/new">
-              New load
+              <Glyph>New load</Glyph>
             </Link>
           )}
         </div>

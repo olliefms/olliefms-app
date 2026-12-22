@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import { useOnline } from "../app.js";
+import { Glyph } from "./Glyph.js";
 
 type Make = (close: () => void) => ReactNode;
 const Show = createContext<(make: Make) => void>(() => {});
@@ -40,7 +41,7 @@ export function Opens(props: {
       disabled={!online}
       onClick={() => show(props.sheet)}
     >
-      {props.children}
+      <Glyph>{props.children}</Glyph>
       {props.about && <span className="hidden"> {props.about}</span>}
     </button>
   );

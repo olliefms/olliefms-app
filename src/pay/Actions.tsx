@@ -9,6 +9,7 @@ import { openedOn, refused } from "../save.js";
 import { dayFull, dayOf } from "../time.js";
 import { useCan, useHolds, useTrip } from "../trips/queries.js";
 import { download } from "../ui/download.js";
+import { Glyph } from "../ui/Glyph.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
@@ -537,7 +538,7 @@ export function StatementActions({ statement }: { statement: Statement }) {
           </Opens>
         )}
         <button type="button" className="button quiet" disabled={!online} onClick={pdf}>
-          Download PDF
+          <Glyph>Download PDF</Glyph>
         </button>
         {status === "approved" && may("settlements.reopen") && (
           <Opens
@@ -611,7 +612,7 @@ export function Hold({ id, line, held }: { id: string; line: Line; held: boolean
           })
         }
       >
-        {held ? "Count it now" : "Hold for the next one"}
+        <Glyph>{held ? "Count it now" : "Hold for the next one"}</Glyph>
         <span className="hidden">, {line.description}</span>
       </button>
       {save.error && (

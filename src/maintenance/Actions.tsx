@@ -7,6 +7,7 @@ import { openedOn } from "../save.js";
 import { addDays, dayOf } from "../time.js";
 import { useCan, useHolds } from "../trips/queries.js";
 import { fileNames, fileScan, ScanBox } from "../ui/Documents.js";
+import { Glyph } from "../ui/Glyph.js";
 import { type Choice, Pick } from "../ui/Pick.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
@@ -583,7 +584,7 @@ export function AddWork(props: { start?: Start; label: string; quiet?: boolean; 
       disabled={!online}
       onClick={() => show((close) => <JobForm {...(start ? { start } : {})} close={close} />)}
     >
-      {label}
+      <Glyph>{label}</Glyph>
       {of && <span className="hidden"> for {of}</span>}
     </button>
   );
@@ -612,7 +613,7 @@ export function JobActions({ job }: { job: Job }) {
             disabled={!online}
             onClick={() => show((close) => <Complete job={job} close={close} />)}
           >
-            Record it done
+            <Glyph>Record it done</Glyph>
           </button>
         )}
         {job.status === "open" && may("maintenance.update") && (
@@ -622,7 +623,7 @@ export function JobActions({ job }: { job: Job }) {
             disabled={!online || starting.isPending}
             onClick={() => starting.mutate(new Date().toISOString())}
           >
-            Work has started
+            <Glyph>Work has started</Glyph>
           </button>
         )}
         {may("maintenance.update") && (
@@ -632,7 +633,7 @@ export function JobActions({ job }: { job: Job }) {
             disabled={!online}
             onClick={() => show((close) => <EditJob id={job.id} close={close} />)}
           >
-            Edit
+            <Glyph>Edit</Glyph>
           </button>
         )}
         {may("documents.create") && may("maintenance.update") && (
@@ -642,7 +643,7 @@ export function JobActions({ job }: { job: Job }) {
             disabled={!online}
             onClick={() => show((close) => <AddDocument job={job} close={close} />)}
           >
-            Add a document
+            <Glyph>Add a document</Glyph>
           </button>
         )}
         {open && may("maintenance.cancel") && (
@@ -672,7 +673,7 @@ export function JobActions({ job }: { job: Job }) {
               ))
             }
           >
-            Cancel it
+            <Glyph>Cancel it</Glyph>
           </button>
         )}
         {!open && may("maintenance.reopen") && (
@@ -682,7 +683,7 @@ export function JobActions({ job }: { job: Job }) {
             disabled={!online || reopening.isPending}
             onClick={() => reopening.mutate(job.updatedAt)}
           >
-            Open it again
+            <Glyph>Open it again</Glyph>
           </button>
         )}
       </div>
@@ -748,7 +749,7 @@ function CloseDefect({ id, name }: { id: string; name: string }) {
         ))
       }
     >
-      No repair needed
+      <Glyph>No repair needed</Glyph>
     </button>
   );
 }
@@ -775,7 +776,7 @@ export function ReportDefect({ unit }: { unit?: Unit }) {
       disabled={!online}
       onClick={() => show((close) => <Report {...(unit ? { unit } : {})} close={close} />)}
     >
-      Report a defect
+      <Glyph>Report a defect</Glyph>
     </button>
   );
 }
@@ -896,11 +897,11 @@ export function ItemActions({ item }: { item: Item }) {
             disabled={!online}
             onClick={() => show((close) => <CompleteById id={job} close={close} />)}
           >
-            Record it done
+            <Glyph>Record it done</Glyph>
           </button>
         )}
         <Link className="button quiet" to={`/maintenance/jobs/${job}`}>
-          See the job
+          <Glyph>See the job</Glyph>
         </Link>
       </div>
     );

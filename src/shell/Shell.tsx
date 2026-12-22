@@ -7,6 +7,7 @@ import type { Me } from "../auth/session.js";
 import { useUnread } from "../notices/queries.js";
 import type { Section } from "../sections.js";
 import { Brand } from "../ui/Brand.js";
+import { Tips } from "../ui/Glyph.js";
 import { Icon } from "../ui/Icon.js";
 import { Said } from "../ui/Said.js";
 import { Sheets } from "../ui/Sheets.js";
@@ -121,6 +122,7 @@ export function Shell(props: {
           </div>
         )}
         <Said />
+        <Tips />
         <main id="main" ref={main} tabIndex={-1}>
           <Sheets>{children}</Sheets>
         </main>

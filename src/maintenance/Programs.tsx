@@ -6,6 +6,7 @@ import { NotFound, useInstall, useOnline, useTitle } from "../app.js";
 import { openedOn } from "../save.js";
 import { dayFull, dayOf } from "../time.js";
 import { useCan } from "../trips/queries.js";
+import { Glyph } from "../ui/Glyph.js";
 import { type Choice, Pick } from "../ui/Pick.js";
 import { Reading } from "../ui/Reading.js";
 import { Sheet } from "../ui/Sheet.js";
@@ -84,7 +85,7 @@ function Detail({ program }: { program: Program }) {
         {may("maintenance.programs.update") && (
           <div className="actions">
             <Link className="button" to={`/maintenance/programs/${program.id}/edit`}>
-              Edit
+              <Glyph>Edit</Glyph>
             </Link>
             <button
               type="button"
@@ -92,7 +93,7 @@ function Detail({ program }: { program: Program }) {
               disabled={!online || archive.isPending}
               onClick={() => archive.mutate(!program.archived)}
             >
-              {program.archived ? "Use it again" : "Archive"}
+              <Glyph>{program.archived ? "Use it again" : "Archive"}</Glyph>
             </button>
           </div>
         )}
@@ -126,7 +127,7 @@ function Detail({ program }: { program: Program }) {
                 disabled={!online}
                 onClick={() => show((close) => <AddUnit program={program} close={close} />)}
               >
-                Add {program.appliesTo === "truck" ? "a truck" : "a trailer"}
+                <Glyph>Add {program.appliesTo === "truck" ? "a truck" : "a trailer"}</Glyph>
               </button>
             )}
           </div>
@@ -154,7 +155,8 @@ function Detail({ program }: { program: Program }) {
                           show((close) => <ChangeStart program={program} unit={unit} close={close} />)
                         }
                       >
-                        Change start<span className="hidden"> of {unit.unitNumber}</span>
+                        <Glyph>Change start</Glyph>
+                        <span className="hidden"> of {unit.unitNumber}</span>
                       </button>
                     )}
                     {may("maintenance.programs.units.remove") && (
@@ -173,7 +175,8 @@ function Detail({ program }: { program: Program }) {
                           ))
                         }
                       >
-                        Take off<span className="hidden"> {unit.unitNumber}</span>
+                        <Glyph>Take off</Glyph>
+                        <span className="hidden"> {unit.unitNumber}</span>
                       </button>
                     )}
                   </div>
@@ -543,7 +546,7 @@ function Form({ program: given }: { program?: Program }) {
                   another.current?.focus();
                 }}
               >
-                Remove service {i + 1}
+                <Glyph>Remove service {i + 1}</Glyph>
               </button>
             )}
           </fieldset>
@@ -555,7 +558,7 @@ function Form({ program: given }: { program?: Program }) {
             className="button quiet"
             onClick={() => setForm({ ...form, services: [...form.services, newService()] })}
           >
-            Add another service
+            <Glyph>Add another service</Glyph>
           </button>
         </p>
         {asked && bare && (

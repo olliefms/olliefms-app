@@ -1,0 +1,209 @@
+import { describe, expect, it } from "vitest";
+import type { Item } from "../src/attention/attention.js";
+import { type CustomerDraft, customerPatch } from "../src/customers/CustomersSection.js";
+import { rateEntries, type StopDraft, stopDraft, stopEntries } from "../src/loads/LoadForm.js";
+import {
+  candidateSays,
+  candidates,
+  type Load,
+  type LoadStop,
+  loadSays,
+  loadStill,
+  loadWords,
+  phaseOf,
+} from "../src/loads/model.js";
+import type { Trip } from "../src/trips/model.js";
+
+const NOW = Date.parse("2026-12-22T18:00:00Z");
+const h = (hours: number) => new Date(NOW + hours * 3_600_000).toISOString();
+const on = (came: number | null = null, left: number | null = null) => ({
+  id: "t",
+  tripNumber: "T-1",
+  actualArrival: came === null ? null : h(came),
+  actualDeparture: left === null ? null : h(left),
+});
+const stop = (id: string, city: string, at: number | null, trip: LoadStop["trip"] = null) =>
+  ({
+    id,
+    type: id === "p" ? "pickup" : "delivery",
+    facility: { id: city, name: `${city} dock`, city, state: "TX" },
+    timezone: "America/Chicago",
+    appointmentKind: at === null ? "to_schedule" : "appointment",
+    appointmentStart: at === null ? null : h(at),
+    appointmentEnd: null,
+    reference: null,
+    trip,
+  }) as LoadStop;
+const load = (stops: LoadStop[], more: Partial<Load> = {}) =>
+  ({
+    id: "l",
+    loadNumber: "L-1",
+    status: "open",
+    kind: "freight",
+    deliveredAt: null,
+    stops,
+    ...more,
+  }) as Load;
+
+describe("where a load stands", () => {
+  it("goes by its own record and the trips on its stops", () => {
+    expect(phaseOf(load([stop("p", "Dallas", 5), stop("d", "Waco", 9)]))).toBe("uncovered");
+    expect(phaseOf(load([stop("p", "Dallas", 5, on()), stop("d", "Waco", 9)]))).toBe("uncovered");
+    expect(phaseOf(load([stop("p", "Dallas", 5, on()), stop("d", "Waco", 9, on())]))).toBe("planned");
+    expect(phaseOf(load([stop("p", "Dallas", -5, on(-5)), stop("d", "Waco", 9, on())]))).toBe("moving");
+    expect(phaseOf(load([], { deliveredAt: h(-1) }))).toBe("delivered");
+    expect(phaseOf(load([], { status: "invoiced", deliveredAt: h(-1) }))).toBe("invoiced");
+    expect(phaseOf(load([], { kind: "administrative" }))).toBe("extra");
+  });
+  it("speaks of the stop that matters", () => {
+    expect(loadSays(load([stop("p", "Dallas", 5), stop("d", "Waco", 9)]), NOW)).toEqual({
+      title: "Picks up 5:00 pm CST",
+      tone: "watch",
+    });
+    expect(loadSays(load([stop("p", "Dallas", -5, on(-5, -4)), stop("d", "Waco", -1, on())]), NOW)).toEqual({
+      title: "Was due 11:00 am CST",
+      tone: "bad",
+    });
+    expect(loadSays(load([stop("p", "Dallas", null), stop("d", "Waco", 9)]), NOW).title).toBe(
+      "Picks up, no appointment yet",
+    );
+  });
+  it("drops an item the load has moved on from", () => {
+    const item = (kind: Item["kind"], facts: object = {}) =>
+      ({ kind, subject: { id: "l", label: "L-1" }, facts }) as unknown as Item;
+    const bare = item("load_uncovered", { loadStopId: "p", stopType: "pickup", appointmentStart: h(5) });
+    const waiting = load([stop("p", "Dallas", 5), stop("d", "Waco", 9)]);
+    expect(loadStill(bare, waiting)).toBe(true);
+    expect(loadWords(bare, waiting, NOW)).toEqual({
+      title: "Dallas to Waco, no trip for the pickup",
+      tone: "watch",
+      more: "The pickup is 5:00 pm CST.",
+    });
+    expect(loadStill(bare, load([stop("p", "Dallas", 5, on()), stop("d", "Waco", 9, on())]))).toBe(false);
+    expect(loadStill(item("load_rate_missing"), load([], { rateTotal: 10 }))).toBe(false);
+    expect(loadWords(item("load_papers_missing", { missingDocuments: ["pod", "bol"] })).title).toBe(
+      "L-1 needs its proof of delivery and bill of lading",
+    );
+  });
+});
+
+describe("trucks for a load", () => {
+  const dallas = { lat: 32.86, lng: -96.93 };
+  const waco = { lat: 31.55, lng: -97.15 };
+  const elPaso = { lat: 31.76, lng: -106.49 };
+  const run = (truck: string, from: number, to: number, city: string) =>
+    ({
+      id: truck + from,
+      tripNumber: `T-${truck}`,
+      status: "assigned",
+      truck: { id: truck, unitNumber: truck },
+      drivers: [],
+      stops: [
+        { id: "a", type: "pickup", name: "A", timezone: "America/Chicago", appointmentStart: h(from) },
+        {
+          id: "b",
+          type: "delivery",
+          name: city,
+          facility: { id: city, city },
+          timezone: "America/Chicago",
+          appointmentStart: h(to),
+        },
+      ],
+    }) as unknown as Trip;
+  const rank = (trips: Trip[], ids: string[]) =>
+    candidates(
+      { from: NOW + 5 * 3_600_000, to: NOW + 9 * 3_600_000, at: dallas },
+      ids.map((id) => ({ id })),
+      trips,
+      new Map([
+        ["far", elPaso],
+        ["near", waco],
+        ["late", waco],
+      ]),
+      new Map([["Waco", waco]]),
+      NOW,
+    );
+  it("puts one free in time and near first, and one busy then last", () => {
+    const ranked = rank(
+      [run("busy", 4, 7, "Waco"), run("late", 1, 4.5, "Waco")],
+      ["busy", "far", "late", "near"],
+    );
+    expect(ranked.map(({ truck, fits }) => [truck.id, fits])).toEqual([
+      ["near", true],
+      ["late", false],
+      ["far", false],
+      ["busy", false],
+    ]);
+    const says = ranked.map((c) => candidateSays(c, NOW + 5 * 3_600_000, NOW));
+    expect(says[0]).toMatch(/^Free now, about 9\d miles away in a straight line$/);
+    expect(says[1]).toMatch(
+      /^Free 5:30 pm in Waco after T-late, about 9\d miles .*, with only 30 min to get there$/,
+    );
+    expect(says[3]).toBe("On T-busy at that time");
+  });
+  it("isn't put off by work after the load", () => {
+    expect(rank([run("near", 10, 14, "Waco")], ["near"])[0]?.fits).toBe(true);
+  });
+});
+
+describe("what a form sends", () => {
+  const was = [stopDraft(stop("p", "Dallas", 5)), stopDraft(stop("d", "Waco", 9))] as [StopDraft, StopDraft];
+  it("sends no stops that are as they were", () => {
+    expect(stopEntries([...was], was)).toBeUndefined();
+  });
+  it("names a kept stop and only what changed of it", () => {
+    expect(stopEntries([{ ...was[0], reference: "PU 7" }, was[1]], was)).toEqual([
+      { id: "p", reference: "PU 7" },
+      { id: "d" },
+    ]);
+  });
+  it("says the time again where the place changed, for it is on that place's clock", () => {
+    expect(stopEntries([{ ...was[0], place: { id: "x", label: "X" } }, was[1]], was)?.[0]).toEqual({
+      id: "p",
+      facilityId: "x",
+      appointmentKind: "appointment",
+      appointmentStart: "2026-12-22T17:00",
+      appointmentEnd: null,
+    });
+  });
+  it("sends the list when one is taken out or moved", () => {
+    expect(stopEntries([was[1]], was)).toEqual([{ id: "d" }]);
+    expect(stopEntries([was[1], was[0]], was)).toEqual([{ id: "d" }, { id: "p" }]);
+  });
+  it("treats charges alike", () => {
+    const line = { key: "r", id: "r", type: "linehaul" as const, description: "", amount: "100" };
+    const lines = [line];
+    expect(rateEntries([{ ...line, amount: "100.00" }], lines)).toBeUndefined();
+    expect(
+      rateEntries([...lines, { key: "n", type: "detention", description: "2 h", amount: "80" }], lines),
+    ).toEqual([{ id: "r" }, { type: "detention", description: "2 h", amount: 80 }]);
+  });
+  it("sends a customer's address whole, and an emptied box as nothing", () => {
+    const empty = Object.fromEntries(
+      ["name", "phone", "invoiceEmails", "paymentTermsDays", "creditLimit", "mcNumber", "dotNumber", "notes"]
+        .concat(["line1", "line2", "city", "state", "postalCode"])
+        .map((name) => [name, ""]),
+    ) as unknown as CustomerDraft;
+    const before = {
+      ...empty,
+      name: "A",
+      phone: "1",
+      line1: "1 Road",
+      city: "Waco",
+      state: "TX",
+      country: "US",
+    };
+    expect(customerPatch({ ...before, phone: "", city: "Dallas", paymentTermsDays: "0" }, before)).toEqual({
+      phone: null,
+      paymentTermsDays: 0,
+      billingAddress: {
+        line1: "1 Road",
+        line2: null,
+        city: "Dallas",
+        state: "TX",
+        postalCode: null,
+        country: "US",
+      },
+    });
+  });
+});

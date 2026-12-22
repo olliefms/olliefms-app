@@ -1,0 +1,110 @@
+import { useMemo } from "react";
+import { type Item, useAttention } from "../attention/attention.js";
+import { DAY, dayOf, midnight } from "../time.js";
+import { useCan, useNow, useOpenTrips } from "../trips/queries.js";
+import { NothingNext } from "../trips/Today.js";
+import { NeedRow } from "../ui/NeedRow.js";
+import { Reading } from "../ui/Reading.js";
+import { LoadActions } from "./Actions.js";
+import { type Load, loadStill, loadWords, phaseOf, startOf } from "./model.js";
+import { NEWEST, useLoadsBetween, useUndated } from "./queries.js";
+import { LoadRows } from "./Rows.js";
+
+const AROUND = 7;
+
+/** The first item about each load. */
+export const byLoad = (items: Item[]): Map<string, Item> =>
+  new Map([...items].reverse().map((item) => [item.subject.id, item]));
+
+export function Today() {
+  const now = useNow();
+  const today = midnight(dayOf(now));
+  const query = useLoadsBetween(today - AROUND * DAY, today + (AROUND + 1) * DAY, ["open"]);
+  return (
+    <Reading query={query} what="Loads">
+      {query.data && <Board loads={query.data.loads} more={query.data.more} now={now} />}
+    </Reading>
+  );
+}
+
+function Board({ loads, more, now }: { loads: Load[]; more: boolean; now: number }) {
+  const attention = useAttention("loads");
+  const undated = useUndated();
+  const trips = useOpenTrips();
+  const may = useCan();
+  const byId = useMemo(() => new Map(loads.map((load) => [load.id, load])), [loads]);
+  const items = (attention.data ?? []).filter((item) => {
+    const load = byId.get(item.subject.id);
+    return !load || loadStill(item, load);
+  });
+  const about = byLoad(items);
+  const sorted = [...loads].sort((a, b) => (startOf(a) ?? 0) - (startOf(b) ?? 0));
+  const inPhase = (...phases: string[]) => sorted.filter((load) => phases.includes(phaseOf(load)));
+  return (
+    <>
+      {more && <p className="old">There are more loads around today than this page can show.</p>}
+      <div className="today">
+        <div>
+          <section className="card list" aria-labelledby="needs">
+            <h2 id="needs">
+              {!attention.data || items.length
+                ? `${attention.data ? `${items.length} need${items.length === 1 ? "s" : ""}` : "What needs"} you`
+                : "Nothing needs you"}
+            </h2>
+            <Reading query={attention} what="What needs you">
+              <ul>
+                {items.map((item) => {
+                  const load = byId.get(item.subject.id);
+                  const { title, tone, more: why } = loadWords(item, load, now);
+                  return (
+                    <NeedRow
+                      key={item.key}
+                      to={`/loads/${item.subject.id}`}
+                      title={title}
+                      tone={tone}
+                      facts={[
+                        `${item.subject.label}${load?.customer ? `, ${load.customer.name}` : ""}.`,
+                        why,
+                      ]}
+                    >
+                      <LoadActions
+                        id={item.subject.id}
+                        number={item.subject.label}
+                        load={load}
+                        about={item}
+                      />
+                    </NeedRow>
+                  );
+                })}
+              </ul>
+            </Reading>
+          </section>
+          {may("trucks.list") && trips.data && <NothingNext trips={trips.data.trips} />}
+        </div>
+        <div>
+          <LoadRows
+            title="Not on a trip"
+            loads={inPhase("uncovered")}
+            now={now}
+            items={about}
+            empty="Every load in the next week is on a trip."
+          />
+          <LoadRows title="Moving" loads={inPhase("moving")} now={now} items={about} />
+          <LoadRows title="On a trip, not picked up yet" loads={inPhase("planned")} now={now} items={about} />
+          <LoadRows
+            title="Delivered in the last week, not invoiced"
+            loads={inPhase("delivered")}
+            now={now}
+            items={about}
+          />
+          <LoadRows
+            title="No dates yet"
+            loads={undated.data ?? []}
+            now={now}
+            note={`Among the ${NEWEST} newest open loads.`}
+          />
+        </div>
+      </div>
+    </>
+  );
+}

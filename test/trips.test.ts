@@ -2,6 +2,7 @@ import { OllieApiError, type OllieClient } from "@olliefms/sdk";
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { type Change, gather, readChanged } from "../src/live.js";
+import { requestKeys } from "../src/save.js";
 import { clock, duration, when } from "../src/time.js";
 import {
   type HoursPlan,
@@ -15,7 +16,6 @@ import {
   segments,
   type Trip,
 } from "../src/trips/model.js";
-import { requestKeys } from "../src/trips/queries.js";
 
 const NOW = Date.parse("2026-12-22T18:00:00Z");
 const h = (hours: number) => new Date(NOW + hours * 3_600_000).toISOString();

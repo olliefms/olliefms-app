@@ -8,6 +8,8 @@ export interface World {
   /** Ends every name and number of this world, so tests can run side by side in one database. */
   tag: string;
   trips: Record<"late" | "loading" | "waiting" | "rolling" | "shop" | "next", string>;
+  loads: Record<"late" | "uncovered" | "delivered", string>;
+  customer: string;
 }
 
 const PLACES = {
@@ -39,7 +41,9 @@ export async function makeWorld(baseUrl: string, ownerToken: string): Promise<Wo
       facility[key] = made.id;
     }),
   );
-  const customer = await call("customers.create", { body: { name: `Northgate Foods ${tag}` } });
+  const customer = await call("customers.create", {
+    body: { name: `Northgate Foods ${tag}`, paymentTermsDays: 30, requiredDocuments: ["pod"] },
+  });
 
   const crew = async (unit: string, name: string, driveHours: number) => {
     const driver = await call("drivers.create", {
@@ -70,6 +74,7 @@ export async function makeWorld(baseUrl: string, ownerToken: string): Promise<Wo
     crew("112", "Grace Kim", 11),
   ]);
 
+  const loads: Record<string, string> = {};
   /** A load with one pickup and one delivery; gives its planned stops' ids. */
   const load = async (number: string, from: string, to: string, pickup: number, delivery: number) => {
     const made = (await call("loads.create", {
@@ -84,7 +89,8 @@ export async function makeWorld(baseUrl: string, ownerToken: string): Promise<Wo
           { type: "delivery", facilityId: facility[to], appointmentStart: at(delivery) },
         ],
       },
-    })) as unknown as { stops: { id: string }[] };
+    })) as unknown as { id: string; stops: { id: string }[] };
+    loads[number] = made.id;
     return made.stops.map((stop) => ({ loadStopId: stop.id }));
   };
   const trip = async (number: string, body: Body<"stops">) =>
@@ -153,6 +159,14 @@ export async function makeWorld(baseUrl: string, ownerToken: string): Promise<Wo
     await setStop(rolling, d3.id, { eta: at(3) });
   }
 
+  // Nobody carries this one yet, and Grace is free nearby until her shop visit.
+  await load("10499", "dallas", "fortWorth", 5, 8);
+  // Delivered yesterday, with no proof of it.
+  const done = await trip("2288", { ...grace, stops: await load("10478", "fortWorth", "dallas", -30, -26) });
+  await dispatch(done);
+  for (const [i, stop] of (await stopsOf(done)).entries())
+    await setStop(done, stop.id, { actualArrival: at(-30 + i * 4), actualDeparture: at(-29 + i * 4) });
+
   // Positions come from a telematics service, as only one of those may send another truck's.
   const service = (await call("idp.clients.create", {
     body: { kind: "service", name: `Telematics ${tag}`, scopes: ["olliefms:positions:write"] },
@@ -186,5 +200,10 @@ export async function makeWorld(baseUrl: string, ownerToken: string): Promise<Wo
       seen(grace.truckId, -0.2, 32.8, -96.8, 0),
     ],
   });
-  return { tag, trips: { late, loading, waiting, rolling, shop, next } };
+  return {
+    tag,
+    trips: { late, loading, waiting, rolling, shop, next },
+    loads: { late: loads["10482"] ?? "", uncovered: loads["10499"] ?? "", delivered: loads["10478"] ?? "" },
+    customer: customer.id,
+  };
 }

@@ -3,7 +3,7 @@ import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { stillTrue, tripSays, tripWords, useAttention, useTripItems } from "../attention/attention.js";
 import { clock, HOUR, MINUTE, when } from "../time.js";
-import { Icon } from "../ui/Icon.js";
+import { NeedRow } from "../ui/NeedRow.js";
 import { Reading } from "../ui/Reading.js";
 import { TripActions } from "./Actions.js";
 import {
@@ -173,18 +173,9 @@ function Need(props: {
       ]
     : [`${children}.`, why];
   return (
-    <li className={`need tone-${tone}`}>
-      <span className="mark">
-        <Icon name={tone === "bad" ? "warn" : "clock"} />
-      </span>
-      <div>
-        <h3>
-          <Link to={`/trips/${id}`}>{title}</Link>
-        </h3>
-        <p className="muted">{facts.filter(Boolean).join(" ")}</p>
-        {trip && <TripActions trip={trip} />}
-      </div>
-    </li>
+    <NeedRow to={`/trips/${id}`} title={title} tone={tone} facts={facts}>
+      {trip && <TripActions trip={trip} />}
+    </NeedRow>
   );
 }
 
@@ -320,7 +311,7 @@ function Bars(props: {
 }
 
 /** Trucks that could take work: on no open trip, or finishing one with nothing after it. */
-function NothingNext({ trips }: { trips: Trip[] }) {
+export function NothingNext({ trips }: { trips: Trip[] }) {
   const trucks = useTrucks();
   if (!trucks.data) return null;
   const now = Date.now();

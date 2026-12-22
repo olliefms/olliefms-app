@@ -1,28 +1,20 @@
-import { Link, useSearchParams } from "react-router";
+import { Link } from "react-router";
 import { tripSays, useTripItems } from "../attention/attention.js";
-import { addDays, dayName, dayOf } from "../time.js";
+import { addDays, dayName, dayOf, midnight } from "../time.js";
 import { Reading } from "../ui/Reading.js";
+import { useWeek, WeekNav } from "../ui/week.js";
 import { crew, lanes, routeName, type Status, span, type Trip } from "./model.js";
 import { useNow, useOpenTrips, useSeesStops, useTripsBetween } from "./queries.js";
 
-// Far-off years are typing mistakes, and the calendar ends somewhere.
-const DAY_FORMAT = /^20\d{2}-\d{2}-\d{2}$/;
-
 const SHOWN: Status[] = ["planned", "assigned", "dispatched", "in_transit", "delivered", "completed"];
-const midnight = (day: string) => new Date(`${day}T00:00`).getTime();
 
 /** Every truck by day, on the reader's calendar: this week, the ones to come and the ones behind. */
 export function Week() {
   const now = useNow();
   const seesStops = useSeesStops();
-  const [params] = useSearchParams();
   const items = useTripItems();
   const open = useOpenTrips();
-  const today = dayOf(now);
-  const asked = params.get("from") ?? "";
-  const first = DAY_FORMAT.test(asked) && !Number.isNaN(Date.parse(asked)) ? asked : today;
-  const days = Array.from({ length: 7 }, (_, i) => addDays(first, i));
-  const step = (count: number) => `/trips/week?from=${addDays(first, count)}`;
+  const { today, first, days } = useWeek(now);
   const last = days[6] as string;
   const week = useTripsBetween(midnight(first), midnight(addDays(first, 7)), SHOWN);
 
@@ -55,19 +47,7 @@ export function Week() {
     return <p className="card">A week needs the trips' stops, which your access doesn't include.</p>;
   return (
     <>
-      <nav className="actions" aria-label="Which week">
-        <Link className="button quiet" to={step(-7)}>
-          Earlier
-        </Link>
-        {first !== today && (
-          <Link className="button quiet" to="/trips/week">
-            Today
-          </Link>
-        )}
-        <Link className="button quiet" to={step(7)}>
-          Later
-        </Link>
-      </nav>
+      <WeekNav path="/trips/week" first={first} today={today} />
       <Reading query={week} what="Trips">
         {week.data?.more && <p className="old">There are more trips in this week than this page can show.</p>}
         <div className="card scroll week">

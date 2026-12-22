@@ -1,59 +1,14 @@
 import type { Body } from "@olliefms/sdk";
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useState } from "react";
 import { useInstall, useOnline } from "../app.js";
-import { boxValue, clock, here, when } from "../time.js";
+import { boxValue, here, when } from "../time.js";
 import { Icon } from "../ui/Icon.js";
 import { say } from "../ui/Said.js";
+import { Sheet, Zoned } from "../ui/Sheet.js";
 import { currentStop, place, type Stop, type Trip } from "./model.js";
 import { useCan, useChange, useDrivers } from "./queries.js";
 
 type CheckCallBody = Body<"checkCalls.create">;
-
-/** A form over the page. Escape and Cancel close it, and the browser keeps the keyboard inside. */
-function Sheet(props: {
-  title: string;
-  submit: string;
-  busy: boolean;
-  problem?: string;
-  close: () => void;
-  onSubmit: () => void;
-  children: ReactNode;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const title = useId();
-  useEffect(() => {
-    const opener = document.activeElement;
-    if (!dialog.current?.open) dialog.current?.showModal();
-    return () => {
-      if (opener instanceof HTMLElement) opener.focus();
-    };
-  }, []);
-  const send = (e: FormEvent) => {
-    e.preventDefault();
-    props.onSubmit();
-  };
-  return (
-    <dialog ref={dialog} className="sheet" aria-labelledby={title} onClose={props.close}>
-      <form onSubmit={send}>
-        <h2 id={title}>{props.title}</h2>
-        {props.children}
-        {props.problem && (
-          <p className="problem" role="alert">
-            {props.problem}
-          </p>
-        )}
-        <div className="actions">
-          <button type="submit" className="button" disabled={props.busy}>
-            {props.busy ? "Saving…" : props.submit}
-          </button>
-          <button type="button" className="button quiet" onClick={props.close}>
-            Cancel
-          </button>
-        </div>
-      </form>
-    </dialog>
-  );
-}
 
 const STATUSES: [CheckCallBody["status"], string][] = [
   ["en_route", "On the way"],
@@ -241,17 +196,6 @@ function CheckCall({ trip, close }: { trip: Trip; close: () => void }) {
         </details>
       )}
     </Sheet>
-  );
-}
-
-/** Says whose clock a time box is on, where it isn't the reader's own. */
-function Zoned({ words, zone }: { words: string; zone: string }) {
-  const zoneName = /[A-Z]{2,}.*$|GMT.*$/.exec(clock(Date.now(), zone))?.[0];
-  return (
-    <span>
-      {words}
-      {zoneName && ` (${zoneName} time)`}
-    </span>
   );
 }
 

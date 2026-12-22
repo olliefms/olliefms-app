@@ -452,7 +452,10 @@ function VendorDetail({ vendor }: { vendor: Vendor }) {
           </Reading>
           <Reading query={payments} what="Payments">
             {payments.data && payments.data.items.length > 0 && (
-              <PaymentRows payments={payments.data.items} vendor={false} />
+              <>
+                {payments.data.more && <p className="old">These are the latest of their payments.</p>}
+                <PaymentRows payments={payments.data.items} vendor={false} />
+              </>
             )}
           </Reading>
         </div>
@@ -465,7 +468,7 @@ function PaymentList() {
   const query = useBillPayments();
   return (
     <Reading query={query} what="Payments">
-      {query.data?.more && <p className="old">These are the latest. A vendor's page has its own.</p>}
+      {query.data?.more && <p className="old">These are the latest. A vendor's page has more of its own.</p>}
       <PaymentRows payments={query.data?.items ?? []} />
     </Reading>
   );

@@ -22,6 +22,7 @@ import {
   recordPath,
   toLookAt,
 } from "./model.js";
+import { NotPosted } from "./parts.js";
 import {
   useBankAccounts,
   useBooksSave,
@@ -123,6 +124,7 @@ function BillsDue() {
             );
           })}
         </ul>
+        {query.data?.more && <p className="old">There are more bills than are counted here.</p>}
         {later > 0 && (
           <p>
             <Link to="/accounting/bills">
@@ -287,6 +289,7 @@ function SoFar() {
     <section className="card scroll">
       <h2>What you made</h2>
       <Reading query={month} what="This month">
+        <NotPosted count={Math.max(month.data?.notPosted ?? 0, before.data?.notPosted ?? 0)} />
         {month.data && (
           <table className="sums">
             <thead>

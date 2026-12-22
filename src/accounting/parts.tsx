@@ -21,10 +21,12 @@ export function AccountBox(props: {
   none?: string;
   /** Accounts to offer instead of those a person may write to. */
   among?: Account[];
+  /** The one account that makes no sense here. */
+  except?: string;
 }) {
   const { label, value, onChange, types, none } = props;
   const { data = [] } = useAccounts();
-  const offered = props.among ?? writable(data, types);
+  const offered = (props.among ?? writable(data, types)).filter(({ id }) => id !== props.except);
   // One chosen before stays a choice, even where it wouldn't be offered now.
   const kept = value && !offered.some(({ id }) => id === value) && data.find(({ id }) => id === value);
   return (

@@ -161,7 +161,7 @@ test("a vendor is added, and its bill entered with an expense, paid in part and 
   await expect(page.getByText(/\$200\.30 left/)).toBeVisible();
   // What was paid was paid for these lines.
   await page.getByRole("link", { name: "Change" }).click();
-  await expect(page.getByText(/can't change once something is paid/)).toBeVisible();
+  await expect(page.getByText(/can't change once something was paid/)).toBeVisible();
   await page.getByRole("link", { name: "Cancel" }).click();
 
   await page.getByRole("link", { name: "Record a payment" }).click();
@@ -174,6 +174,46 @@ test("a vendor is added, and its bill entered with an expense, paid in part and 
   await said(page, "its bills are owed again");
   await page.getByRole("link", { name: `Bill ${number}` }).click();
   await expect(page.getByText(/\$200\.30 left/)).toBeVisible();
+  // It is found by who sent it too, wherever it is looked for.
+  await page.goto("/accounting/bills?status=all");
+  await page.getByLabel("Search").fill(name);
+  await expect(page.getByRole("link", { name: new RegExp(number) }).first()).toBeVisible();
+});
+
+test("a bill's lines stay after its payment is void, and an expense unticked can be ticked again", async ({
+  page,
+}) => {
+  const { id: vendorId, name } = await vendor(`Wash Bay ${tag()}`);
+  const expense = await meanwhile("POST", "expenses", {
+    category: "wash",
+    amount: 45,
+    paidBy: "company",
+    incurredOn: day(-5),
+    vendor: name,
+  });
+  await meanwhile("POST", `expenses/${expense.id}/review`, { decision: "approve" });
+  const bill = await meanwhile("POST", "accounting/bills", {
+    vendorId,
+    billNumber: tag(),
+    billedOn: day(-3),
+    lines: [{ accountId: await numbered("5900"), amount: 80 }, { expenseId: expense.id }],
+  });
+  const username = await someone("billing");
+  await signIn(page, username, `/accounting/bills/${bill.id}/edit`);
+  const box = page.getByRole("checkbox", { name: /45\.00/ });
+  await box.uncheck();
+  await expect(page.getByText("The bill comes to $80.00")).toBeVisible();
+  await box.check();
+  await expect(page.getByText("The bill comes to $125.00")).toBeVisible();
+  const payment = await meanwhile("POST", "accounting/bill-payments", {
+    vendorId,
+    paidOn: day(0),
+    method: "check",
+    applications: [{ billId: bill.id }],
+  });
+  await meanwhile("POST", `accounting/bill-payments/${payment.id}/void`, { reason: "Lost" });
+  await page.goto(`/accounting/bills/${bill.id}/edit`);
+  await expect(page.getByText(/can't change once something was paid/)).toBeVisible();
 });
 
 test("a payment whose answer is lost is recorded once", async ({ page }) => {
@@ -304,6 +344,57 @@ test("part of a check is matched, and a card's balance is what is owed", async (
   expect(done.statementBalance).toBe(-90);
 });
 
+test("lines are found by day, passed over, and what the bank had later isn't ticked off", async ({
+  page,
+}) => {
+  const { id, name, accountId } = await bank(500);
+  await paidFrom(accountId, 61.25, `9${tag()}`);
+  const found = (
+    await meanwhile("GET", `accounting/bank-accounts/${id}/worksheet?through=${day(0)}`)
+  ).outstanding.find(({ left }: { left: number }) => left === -61.25);
+  await meanwhile("POST", `accounting/bank-accounts/${id}/imports`, {
+    lines: [
+      ...Array.from({ length: 51 }, (_, i) => ({
+        postedOn: day(-30),
+        amount: 1 + i / 100,
+        description: "OLD",
+      })),
+      { postedOn: day(-2), amount: -61.25, description: "LATE CHECK" },
+      { postedOn: day(-1), amount: 7, description: "NEWEST" },
+    ],
+  });
+  const username = await someone("billing");
+  await signIn(page, username, `/accounting/bank/${id}`);
+  await press(page, "Pass over these");
+  await expect(row(page, "NEWEST")).toBeVisible();
+  await page.goto(`/accounting/bank/${id}/lines`);
+  await expect(row(page, "OLD").first()).toBeVisible();
+  await page.getByLabel("From", { exact: true }).fill(day(-3));
+  await expect(row(page, "OLD")).toHaveCount(0);
+  await row(page, "LATE CHECK")
+    .getByRole("button", { name: /^Match it/ })
+    .click();
+  await sheet(page)
+    .getByRole("checkbox", { name: /61\.25/ })
+    .check();
+  await sheet(page).getByRole("button", { name: "Match it" }).click();
+  await said(page, "The line is matched.");
+
+  await page.goto(`/accounting/bank/${id}/reconcile`);
+  await page.getByLabel("Its last day").fill(day(-5));
+  await expect(row(page, found.memo)).toContainText("The bank had it later");
+  await press(page, "Tick all");
+  await press(page, "Tick off 1");
+  await sheet(page).getByRole("button", { name: "The bank had them" }).click();
+  await said(page, "1 is ticked off.");
+
+  await meanwhile("PATCH", `accounting/bank-accounts/${id}`, { archived: true });
+  await page.goto(`/accounting/bank/${id}`);
+  await heading(page, name);
+  await expect(row(page, "OLD").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Match/ })).toHaveCount(0);
+});
+
 test("an entry is written, seen in its account, and reversed", async ({ page }) => {
   const words = `Truck loan ${tag()}`;
   const username = await someone("billing");
@@ -328,6 +419,47 @@ test("an entry is written, seen in its account, and reversed", async ({ page }) 
   await expect(page.getByRole("link", { name: "See what reversed it" })).toBeVisible();
 });
 
+test("an entry whose answer is lost is written once, and can't be changed meanwhile", async ({ page }) => {
+  const words = `Depreciation ${tag()}`;
+  const username = await someone("billing");
+  await signIn(page, username, "/accounting/books/entries/new");
+  let losing = true;
+  await page.route("**/v1/accounting/entries", async (route) => {
+    if (route.request().method() !== "POST" || !losing) return route.fallback();
+    await route.fetch();
+    await route.abort();
+  });
+  await page.getByLabel("What it is").fill(words);
+  const line = (n: number) => page.getByRole("group", { name: `Line ${n}` });
+  await line(1).getByLabel("Account").selectOption({ label: "6400 Depreciation" });
+  await line(1).getByLabel("Debit, $").fill("90");
+  await line(2).getByLabel("Account").selectOption({ label: "1590 Accumulated depreciation" });
+  await line(2).getByLabel("Credit, $").fill("90");
+  await press(page, "Write the entry");
+  await expect(page.getByRole("alert")).toContainText("may be written already", { timeout: 20_000 });
+  await expect(page.getByLabel("What it is")).toBeDisabled();
+  losing = false;
+  await press(page, "Write the entry");
+  await said(page, /Entry \d+ is written/);
+  const { items } = await meanwhile("GET", `accounting/entries?q=${encodeURIComponent(words)}`);
+  expect(items).toHaveLength(1);
+});
+
+test("the days of an account can be put right after they are the wrong way round", async ({ page }) => {
+  const username = await someone("billing");
+  await signIn(page, username, `/accounting/books/accounts/${await numbered("1500")}`);
+  await heading(page, "1500 Trucks");
+  const to = page.getByLabel("To", { exact: true });
+  await to.fill("2020-01-31");
+  await expect(page.getByText("The first day is after the last.")).toBeVisible();
+  await page.getByLabel("From", { exact: true }).fill("2020-01-01");
+  await expect(page.getByText("Nothing went through it in those days.")).toBeVisible();
+  // A year is typed digit by digit, and the box keeps what is typed so far.
+  await to.focus();
+  await page.keyboard.type("02152021");
+  await expect(to).toHaveValue("2021-02-15");
+});
+
 test("reports show the same money by account, truck and vendor", async ({ page }) => {
   const { truck, unit } = await (async () => {
     const unit = `T${tag()}`;
@@ -346,8 +478,9 @@ test("reports show the same money by account, truck and vendor", async ({ page }
   await page.getByLabel("Show").selectOption("By truck");
   await expect(page.getByRole("row", { name: new RegExp(unit) })).toContainText("$412.50");
   // Days of one's own start from the ones that were shown.
+  await page.getByLabel("Days").selectOption("This month");
   await page.getByLabel("Days").selectOption("Days of your own");
-  await expect(page.getByLabel("From")).not.toHaveValue("");
+  await expect(page.getByLabel("From")).toHaveValue(`${day(0).slice(0, 8)}01`);
   await page.getByLabel("From").fill(day(0));
   await expect(page.getByRole("row", { name: new RegExp(unit) })).toContainText("-$412.50");
   await page.getByLabel("Report").selectOption("What you owe vendors");
@@ -422,6 +555,12 @@ test("an account is added and archived, and a rule is moved to it", async ({ pag
   await sheet(page).getByRole("button", { name: "Save changes" }).click();
   await said(page, "The rule is changed");
   await expect(page.getByText(new RegExp(`${name}, from`))).toBeVisible();
+  // The same account from an earlier day is a change too.
+  await button.click();
+  await sheet(page).getByLabel("From").fill(day(-1));
+  await sheet(page).getByRole("button", { name: "Save changes" }).click();
+  await said(page, "The rule is changed");
+  await expect(page.getByText(new RegExp(`${name}, from`))).toHaveCount(2);
 });
 
 test("somebody without the books has no such section", async ({ page }) => {

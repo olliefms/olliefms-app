@@ -5,10 +5,11 @@ import { useInstall, useOnline, useTitle } from "../app.js";
 import { useFleetClock } from "../expenses/queries.js";
 import { money } from "../loads/model.js";
 import { plain } from "../problem.js";
-import { openedOn } from "../save.js";
+import { openedOn, refused } from "../save.js";
 import { addDays, dayFull, when } from "../time.js";
 import { useAsked } from "../ui/asked.js";
 import { useBoxes } from "../ui/boxes.js";
+import { DAY, DayBox } from "../ui/DayBox.js";
 import { download } from "../ui/download.js";
 import { Reading } from "../ui/Reading.js";
 import { rowId, useRows } from "../ui/rows.js";
@@ -34,6 +35,7 @@ import {
   type Rule,
   recordName,
   recordPath,
+  ruleTypes,
   TYPES,
   yearStart,
 } from "./model.js";
@@ -210,7 +212,7 @@ function AccountForm({ account, close }: { account?: Account; close: () => void 
           onChange={(e) => set("number", e.target.value)}
         />
       </label>
-      {boxes.line("name", "Name", { required: true })}
+      {boxes.line("name", "Name", { required: true, most: 100 })}
       {boxes.choice("type", "Kind", ONE_TYPE, given ? undefined : "Choose one")}
       {given && <p className="muted">The kind can change only while nothing uses the account.</p>}
       {boxes.line("description", "What it is for", { most: 500 })}
@@ -218,7 +220,6 @@ function AccountForm({ account, close }: { account?: Account; close: () => void 
   );
 }
 
-const DAY = /^20\d\d-\d\d-\d\d$/;
 export function AccountPage({ books }: { books: Books }) {
   const { id = "" } = useParams();
   const { today } = useFleetClock();
@@ -229,71 +230,92 @@ export function AccountPage({ books }: { books: Books }) {
   };
   const from = day("from", yearStart(today, books.fiscalYearStartMonth));
   const to = day("to", today);
-  const query = useLedger(id, { from, to, ...basisOf(params.get("basis")) });
+  const good = from <= to;
+  const query = useLedger(id, { from, to, ...basisOf(params.get("basis")) }, good);
+  // Other days show what there was until they are read, but another account never does.
+  const ledger = good && query.data?.account.id === id ? query.data : undefined;
+  const accounts = useAccounts();
+  const account = accounts.data?.find((one) => one.id === id);
   return (
-    <RecordPage back={{ to: "/accounting/books", words: "Accounts" }} query={query} what="Account">
-      {(ledger) => (
-        <>
-          <AccountHead account={ledger.account} />
-          <div className="filters">
-            <label className="field">
-              From
-              <input type="date" value={from} max={to} onChange={(e) => set("from", e.target.value)} />
-            </label>
-            <label className="field">
-              To
-              <input type="date" value={to} min={from} onChange={(e) => set("to", e.target.value)} />
-            </label>
-            <BasisBox value={params.get("basis") ?? ""} onChange={(basis) => set("basis", basis)} />
-          </div>
-          <NotPosted count={ledger.notPosted} />
-          {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a table wider than the screen is scrolled by keyboard */}
-          <section className="card scroll" aria-label="What went through it" tabIndex={0}>
-            <h2>
-              {dayFull(ledger.from, today)} to {dayFull(ledger.to, today)}
-            </h2>
-            <table className="ledger">
-              <thead>
-                <tr>
-                  <th scope="col">Day</th>
-                  <th scope="col">What</th>
-                  <th scope="col">Debit</th>
-                  <th scope="col">Credit</th>
-                  <th scope="col">Balance</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td />
-                  <td>Before that</td>
-                  <td />
-                  <td />
-                  <td>{money(ledger.openingBalance)}</td>
-                </tr>
-                {ledger.items.map((line, i) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: an entry can touch one account twice
-                  <tr key={`${line.entryId}${i}`}>
-                    <td>{dayFull(line.entryOn, today)}</td>
-                    <td>
-                      <Link to={`/accounting/books/entries/${line.entryId}`}>{line.memo}</Link>
-                      {line.description && <p className="muted">{line.description}</p>}
-                      {line.belongsOn !== line.entryOn && (
-                        <p className="muted">For {dayFull(line.belongsOn, today)}</p>
-                      )}
-                    </td>
-                    <td>{line.debit ? money(line.debit) : ""}</td>
-                    <td>{line.credit ? money(line.credit) : ""}</td>
-                    <td>{money(line.balance)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {!ledger.items.length && <p className="muted">Nothing went through it in those days.</p>}
-            {ledger.more && <p className="old">There is more than is shown here. Choose fewer days.</p>}
-          </section>
-        </>
-      )}
+    <RecordPage
+      back={{ to: "/accounting/books", words: "Accounts" }}
+      query={{ ...accounts, data: accounts.data && { account } }}
+      what="Account"
+    >
+      {({ account }) =>
+        account ? (
+          <>
+            <AccountHead account={account} />
+            <div className="filters">
+              <DayBox label="From" value={from} max={to} onChange={(day) => set("from", day)} />
+              <DayBox label="To" value={to} min={from} onChange={(day) => set("to", day)} />
+              <BasisBox value={params.get("basis") ?? ""} onChange={(basis) => set("basis", basis)} />
+            </div>
+            {good ? (
+              <Reading query={{ ...query, data: ledger }} what="What went through it">
+                {ledger && <Ledger ledger={ledger} />}
+              </Reading>
+            ) : (
+              <p className="old">The first day is after the last.</p>
+            )}
+          </>
+        ) : (
+          <p className="muted">There is no such account.</p>
+        )
+      }
     </RecordPage>
+  );
+}
+function Ledger({ ledger }: { ledger: NonNullable<ReturnType<typeof useLedger>["data"]> }) {
+  const { today } = useFleetClock();
+  return (
+    <>
+      <NotPosted count={ledger.notPosted} />
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a table wider than the screen is scrolled by keyboard */}
+      <section className="card scroll" aria-label="What went through it" tabIndex={0}>
+        <h2>
+          {dayFull(ledger.from, today)} to {dayFull(ledger.to, today)}
+        </h2>
+        <table className="ledger">
+          <thead>
+            <tr>
+              <th scope="col">Day</th>
+              <th scope="col">What</th>
+              <th scope="col">Debit</th>
+              <th scope="col">Credit</th>
+              <th scope="col">Balance</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td />
+              <td>Before that</td>
+              <td />
+              <td />
+              <td>{money(ledger.openingBalance)}</td>
+            </tr>
+            {ledger.items.map((line, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: an entry can touch one account twice
+              <tr key={`${line.entryId}${i}`}>
+                <td>{dayFull(line.entryOn, today)}</td>
+                <td>
+                  <Link to={`/accounting/books/entries/${line.entryId}`}>{line.memo}</Link>
+                  {line.description && <p className="muted">{line.description}</p>}
+                  {line.belongsOn !== line.entryOn && (
+                    <p className="muted">For {dayFull(line.belongsOn, today)}</p>
+                  )}
+                </td>
+                <td>{line.debit ? money(line.debit) : ""}</td>
+                <td>{line.credit ? money(line.credit) : ""}</td>
+                <td>{money(line.balance)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!ledger.items.length && <p className="muted">Nothing went through it in those days.</p>}
+        {ledger.more && <p className="old">There is more than is shown here. Choose fewer days.</p>}
+      </section>
+    </>
   );
 }
 function AccountHead({ account }: { account: Account }) {
@@ -578,30 +600,34 @@ export function EntryForm({ books }: { books: Books }) {
   const save = useBooksSave((body: Body<"accounting.createEntry">, idempotencyKey) =>
     client.accounting.createEntry(body, { idempotencyKey }),
   );
+  // What was sent, until its answer is known: anything but the very same again could write it twice.
+  const [sent, setSent] = useState<Body<"accounting.createEntry">>();
   const off = debitsLessCredits(rows.rows);
   const send = (e: FormEvent) => {
     e.preventDefault();
     const wrong = entryProblem(rows.rows);
     setProblem(wrong);
     if (wrong) return;
-    save.mutate(
-      {
-        entryOn: typed("entryOn"),
-        memo: typed("memo"),
-        basis: typed("basis") as keyof typeof COUNTS,
-        lines: rows.rows.map(({ accountId, debit, credit, description }) => ({
-          accountId,
-          ...(Number(debit) ? { debit: Number(debit) } : { credit: Number(credit) }),
-          ...(description.trim() ? { description: description.trim() } : {}),
-        })),
+    const body = sent ?? {
+      entryOn: typed("entryOn"),
+      memo: typed("memo"),
+      basis: typed("basis") as keyof typeof COUNTS,
+      lines: rows.rows.map(({ accountId, debit, credit, description }) => ({
+        accountId,
+        ...(Number(debit) ? { debit: Number(debit) } : { credit: Number(credit) }),
+        ...(description.trim() ? { description: description.trim() } : {}),
+      })),
+    };
+    setSent(body);
+    save.mutate(body, {
+      onSuccess: (entry) => {
+        say(`Entry ${entry.number} is written.`);
+        go(`/accounting/books/entries/${entry.id}`);
       },
-      {
-        onSuccess: (entry) => {
-          say(`Entry ${entry.number} is written.`);
-          go(`/accounting/books/entries/${entry.id}`);
-        },
+      onError: (e) => {
+        if (refused(e)) setSent(undefined);
       },
-    );
+    });
   };
   // The day before the books start is for opening balances.
   const min = addDays(books.closedThrough ?? addDays(books.startsOn, -2), 1);
@@ -631,7 +657,7 @@ export function EntryForm({ books }: { books: Books }) {
         {dayFull(addDays(books.startsOn, -1), today)}. An entry can't be changed later, only reversed.
       </p>
       <form className="form" onSubmit={send}>
-        <fieldset className="card">
+        <fieldset className="card" disabled={!!sent}>
           <legend>The entry</legend>
           {boxes.line("memo", "What it is", { required: true, most: 500 })}
           <div className="pair">
@@ -639,7 +665,7 @@ export function EntryForm({ books }: { books: Books }) {
             {boxes.choice("basis", "Counts", COUNTS)}
           </div>
         </fieldset>
-        <fieldset className="card">
+        <fieldset className="card" disabled={!!sent}>
           <legend>Its lines</legend>
           {rows.rows.map((row, i) => (
             <fieldset key={row.key} id={rowId(row.key)} tabIndex={-1} className="stop">
@@ -686,7 +712,10 @@ export function EntryForm({ books }: { books: Books }) {
         </fieldset>
         {(problem || save.error) && (
           <p className="problem" role="alert">
-            {problem || save.error?.message}
+            {problem ||
+              (sent
+                ? "No answer came, so it may be written already. Send it again to be sure: it is written only once."
+                : save.error?.message)}
           </p>
         )}
         <div className="actions">
@@ -759,7 +788,7 @@ function RuleForm({ rule, books, close }: { rule: Rule; books: Books; close: () 
   const { client } = useInstall().session;
   const boxes = useBoxes({ account: rule.accountId, from: "" });
   const { typed, now, set } = boxes;
-  const type = useAccounts().data?.find(({ id }) => id === rule.accountId)?.type;
+  const types = ruleTypes(rule.key, useAccounts().data?.find(({ id }) => id === rule.accountId)?.type);
   const once = rule.key === "retained_earnings";
   const save = useBooksSave((body: Body<"accounting.setRule">, idempotencyKey) =>
     client.accounting.setRule(rule.key, body, { idempotencyKey }),
@@ -772,7 +801,7 @@ function RuleForm({ rule, books, close }: { rule: Rule; books: Books; close: () 
       problem={save.error?.message}
       close={close}
       onSubmit={() => {
-        if (!boxes.changed("account")) return close();
+        if (!boxes.changed("account") && !typed("from")) return close();
         save.mutate(
           { accountId: typed("account"), ...(typed("from") ? { from: typed("from") } : {}) },
           {
@@ -788,7 +817,7 @@ function RuleForm({ rule, books, close }: { rule: Rule; books: Books; close: () 
         label="Account"
         value={now.account ?? ""}
         onChange={(id) => set("account", id)}
-        {...(type ? { types: [type] } : {})}
+        {...(types ? { types } : {})}
       />
       {!once && (
         <>

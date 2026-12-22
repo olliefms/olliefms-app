@@ -4,10 +4,11 @@ import { useState } from "react";
 import { useInstall } from "../app.js";
 import { useFleetClock } from "../expenses/queries.js";
 import { money } from "../loads/model.js";
+import { refused } from "../save.js";
 import { dayFull } from "../time.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
-import { type BankAccount, headings, moved } from "./model.js";
+import { type BankAccount, headings, moved, numberedAt } from "./model.js";
 import { useBooksSave } from "./queries.js";
 
 type Import = Body<"accounting.importBankLines">;
@@ -15,7 +16,7 @@ type Format = NonNullable<Import["format"]>;
 type Column = keyof NonNullable<Format["columns"]>;
 
 const MOST = 900_000;
-const COLUMNS: Record<Exclude<Column, "id">, string> = {
+const COLUMNS: Record<Column, string> = {
   date: "Date",
   description: "Description",
   amount: "Amount, if there is one column for it",
@@ -23,6 +24,7 @@ const COLUMNS: Record<Exclude<Column, "id">, string> = {
   moneyOut: "Money out, if it has its own column",
   direction: "Debit or credit, if a column says so",
   reference: "Check or reference number",
+  id: "The bank's own number for each line, if it has one",
 };
 const DATES = { mdy: "Month first, 12/31/2026", dmy: "Day first, 31/12/2026", ymd: "Year first, 2026-12-31" };
 
@@ -54,7 +56,7 @@ export function LoadStatement({ account, close }: { account: BankAccount; close:
       try {
         return await client.accounting.previewBankImport(account.id, body);
       } catch (e) {
-        setColumnsOpen(true);
+        if (refused(e as Error)) setColumnsOpen(true);
         throw e;
       }
     },
@@ -75,9 +77,14 @@ export function LoadStatement({ account, close }: { account: BankAccount; close:
   };
   const found = file ? headings(file.csv) : [];
   const column = (name: Column, value: string) => {
-    const next = { ...columns };
+    // Chosen by hand, every column is told by its number: the server takes headings or numbers, not both.
+    const next: Partial<Record<Column, number>> = {};
+    for (const one of Object.keys(COLUMNS) as Column[]) if (Number(at(one))) next[one] = Number(at(one));
+    // By the bank's own number a line is known again in a later file, so it isn't lost on the way.
+    if (!format.columns && numberedAt(found) >= 0) next.id = numberedAt(found) + 1;
     if (value) next[name] = Number(value);
     else delete next[name];
+    setProblem("");
     const { columns: _, ...rest } = format;
     setFormat(Object.keys(next).length ? { ...rest, columns: next as Format["columns"] } : rest);
   };
@@ -99,6 +106,7 @@ export function LoadStatement({ account, close }: { account: BankAccount; close:
       onSubmit={() => {
         if (!shown) return setProblem(file ? "The file can't be read yet." : "Choose a file first.");
         if (!shown.added) return setProblem("There is nothing new in this file.");
+        setProblem("");
         save.mutate(body, {
           onSuccess: ({ added }) => {
             say(`${added} line${added === 1 ? " is" : "s are"} loaded. Match them next.`);
@@ -123,8 +131,14 @@ export function LoadStatement({ account, close }: { account: BankAccount; close:
       {file && preview.isFetching && !shown && <p role="status">Reading the file…</p>}
       {file && preview.error && (
         <p className="problem" role="alert">
-          {preview.error.message} Say below which column is which.
+          {preview.error.message}
+          {refused(preview.error) && " Say below which column is which."}
         </p>
+      )}
+      {file && preview.error && !refused(preview.error) && (
+        <button type="button" className="button quiet" onClick={() => preview.refetch()}>
+          Try again
+        </button>
       )}
       {file && shown && (
         <>

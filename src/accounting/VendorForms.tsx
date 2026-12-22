@@ -90,7 +90,7 @@ export function VendorForm(props: { vendor?: Vendor; close: () => void; after?: 
           onChange={(e) => set("email", e.target.value)}
         />
       </label>
-      {boxes.line("phone", "Phone", { most: 50 })}
+      {boxes.line("phone", "Phone", { most: 40 })}
       <label className="field">
         Where payments go
         <textarea

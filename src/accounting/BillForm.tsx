@@ -16,9 +16,9 @@ import { rowId, useRows } from "../ui/rows.js";
 import { say } from "../ui/Said.js";
 import { useSheets } from "../ui/Sheets.js";
 import { findHolders, holderOf } from "../ui/units.js";
-import { add, type Bill, type BillRow, freshRow, type Unbilled } from "./model.js";
+import { add, type Bill, type BillRow, everPaid, freshRow, type Unbilled } from "./model.js";
 import { AccountBox } from "./parts.js";
-import { READS, useBill, useBooksSave, useUnbilled, useVendor } from "./queries.js";
+import { READS, useBill, useBillPayments, useBooksSave, useUnbilled, useVendor } from "./queries.js";
 import { VendorForm } from "./VendorForms.js";
 
 type Line = Body<"accounting.createBill">["lines"][number];
@@ -77,15 +77,21 @@ export function EditBill() {
   const { id = "" } = useParams();
   const query = useBill(id, true);
   const data = query.isFetchedAfterMount ? query.data : undefined;
+  // The bill names only the payments that stand, and one that was voided counts here too.
+  const payments = useBillPayments(data?.vendorId, !!data);
   return (
     <Reading query={{ ...query, data }} what="Bill">
-      {data && <BillForm key={id} bill={data} />}
+      {data && (
+        <Reading query={payments} what="Its payments">
+          {payments.data && <BillForm key={id} bill={data} paid={everPaid(id, payments.data.items)} />}
+        </Reading>
+      )}
     </Reading>
   );
 }
 
 /** A vendor's bill: costs of its own, and what was recorded as an expense already. */
-export function BillForm({ bill }: { bill?: Bill }) {
+export function BillForm({ bill, paid = false }: { bill?: Bill; paid?: boolean }) {
   const { client } = useInstall().session;
   const go = useNavigate();
   const online = useOnline();
@@ -119,7 +125,7 @@ export function BillForm({ bill }: { bill?: Bill }) {
   const [files, setFiles] = useState<File[]>([]);
   const [problem, setProblem] = useState("");
   // What was paid was paid for these lines, so they stay.
-  const fixed = !!given?.payments.length;
+  const [fixed] = useState(paid || !!given?.payments.length);
   const title = given ? `Change bill ${given.billNumber}` : "Enter a bill";
   useTitle(title);
   const total = add([...rows.rows.map(({ amount }) => Number(amount)), ...taken.map(({ amount }) => amount)]);
@@ -231,8 +237,8 @@ export function BillForm({ bill }: { bill?: Bill }) {
         </fieldset>
         {fixed ? (
           <p className="muted">
-            What the bill is for can't change once something is paid on it. Void the payment and the bill, and
-            enter it again.
+            What the bill is for can't change once something was paid on it, even where that payment is void
+            now. To change it, void its payments and the bill, and enter it again.
           </p>
         ) : (
           <fieldset className="card">
@@ -330,7 +336,10 @@ function Expenses(props: { vendor: string; taken: Taken[]; setTaken: (taken: Tak
       .filter(Boolean)
       .join(", ");
   const found = query.data?.items ?? [];
-  const kept = taken.filter(({ id }) => !found.some((expense) => expense.id === id));
+  // One unticked stays in sight, to be ticked again: the server lists none that is on this bill still.
+  const [seen, setSeen] = useState(taken);
+  const beside = (list: Taken[]) => list.filter(({ id }) => !found.some((expense) => expense.id === id));
+  const kept = beside([...seen, ...taken.filter(({ id }) => !seen.some((one) => one.id === id))]);
   const shown: Taken[] = [
     ...kept,
     ...found.map((expense) => ({ id: expense.id, amount: expense.amount, says: says(expense) })),
@@ -350,7 +359,12 @@ function Expenses(props: { vendor: string; taken: Taken[]; setTaken: (taken: Tak
               <button
                 type="button"
                 className="button quiet"
-                onClick={() => setTaken(found.every(({ id }) => on.has(id)) ? kept : shown)}
+                onClick={() =>
+                  setTaken([
+                    ...beside(taken),
+                    ...(found.every(({ id }) => on.has(id)) ? [] : shown.slice(kept.length)),
+                  ])
+                }
               >
                 {found.every(({ id }) => on.has(id)) ? "Untick all" : `Tick all ${found.length}`}
               </button>
@@ -361,11 +375,12 @@ function Expenses(props: { vendor: string; taken: Taken[]; setTaken: (taken: Tak
                   <input
                     type="checkbox"
                     checked={on.has(expense.id)}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      setSeen(kept.some(({ id }) => id === expense.id) ? kept : [...kept, expense]);
                       setTaken(
                         e.target.checked ? [...taken, expense] : taken.filter(({ id }) => id !== expense.id),
-                      )
-                    }
+                      );
+                    }}
                   />
                   <span>
                     {money(expense.amount)} {expense.says}

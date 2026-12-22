@@ -4,9 +4,11 @@ import { Link, NavLink, useParams } from "react-router";
 import { useInstall, useOnline, useTitle } from "../app.js";
 import { useFleetClock } from "../expenses/queries.js";
 import { money } from "../loads/model.js";
+import { refused } from "../save.js";
 import { addDays, dayFull, dayName, when } from "../time.js";
 import { useAsked } from "../ui/asked.js";
 import { useBoxes } from "../ui/boxes.js";
+import { DAY, DayBox } from "../ui/DayBox.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
@@ -28,7 +30,7 @@ import {
   type Worksheet,
   writable,
 } from "./model.js";
-import { AccountBox, NotPosted, ReasonSheet, RecordPage, Some } from "./parts.js";
+import { AccountBox, NotPosted, ReasonSheet, RecordPage } from "./parts.js";
 import {
   READS,
   SUGGESTED,
@@ -153,7 +155,7 @@ function AddBank({ banks, close }: { banks: BankAccount[]; close: () => void }) 
         onChange={(id) => set("account", id)}
       />
       <p className="muted">If it isn't there, add an account for it under Books first.</p>
-      {boxes.line("institution", "Bank", { most: 200 })}
+      {boxes.line("institution", "Bank", { most: 100 })}
       <Last4 value={now.last4 ?? ""} onChange={(last4) => set("last4", last4)} />
     </Sheet>
   );
@@ -200,7 +202,7 @@ function ChangeBank({ account, close }: { account: BankAccount; close: () => voi
       onSubmit={send}
     >
       <p className="muted">Its name is that of its account, which you can change under Books.</p>
-      {boxes.line("institution", "Bank", { most: 200 })}
+      {boxes.line("institution", "Bank", { most: 100 })}
       <Last4 value={now.last4 ?? ""} onChange={(last4) => set("last4", last4)} />
     </Sheet>
   );
@@ -316,8 +318,10 @@ function BankDetail({ account, part }: { account: BankAccount; part: keyof typeo
 function ToMatch({ account }: { account: BankAccount }) {
   const { client } = useInstall().session;
   const online = useOnline();
-  const writes = useWritesBooks();
-  const query = useSuggestions(account.id);
+  const writes = useWritesBooks() && !account.archived;
+  // Lines that wait on something, such as a payment nobody recorded yet, can be passed over.
+  const [cursor, setCursor] = useState("");
+  const query = useSuggestions(account.id, cursor);
   // What somebody ticked or unticked; the rest go by how sure each is.
   const [said, setSaid] = useState<Record<string, boolean>>({});
   const items = query.data?.items ?? [];
@@ -333,15 +337,17 @@ function ToMatch({ account }: { account: BankAccount }) {
       <section className="card list" aria-label="Lines to match">
         <h2>
           {items.length
-            ? `${items.length}${query.data?.nextCursor ? " or more" : ""} line${items.length === 1 ? "" : "s"} to match`
-            : "Every line is matched"}
+            ? `${items.length}${query.data?.nextCursor || cursor ? " or more" : ""} line${items.length === 1 ? "" : "s"} to match`
+            : cursor
+              ? "No later lines are left to match"
+              : "Every line is matched"}
         </h2>
         {items.length ? (
           <p className="muted">
             Each line of the statement is shown with what it most likely is in your books. Nothing is matched
             until you say so.
           </p>
-        ) : (
+        ) : cursor ? null : (
           <p className="muted">Load the next statement when it is ready, or reconcile the last one.</p>
         )}
         {writes && ticked.length > 0 && (
@@ -363,7 +369,9 @@ function ToMatch({ account }: { account: BankAccount }) {
         )}
         {save.error && (
           <p className="problem" role="alert">
-            Nothing was matched. {save.error.message}
+            {refused(save.error)
+              ? `Nothing was matched. ${save.error.message}`
+              : "No answer came, so they may be matched already. What is still below isn't."}
           </p>
         )}
         <ul>
@@ -378,8 +386,27 @@ function ToMatch({ account }: { account: BankAccount }) {
             />
           ))}
         </ul>
-        {query.data?.nextCursor && (
-          <p className="muted">These are the first {SUGGESTED}. The rest come once these are matched.</p>
+        {query.data?.nextCursor && <p className="muted">There are more than these {SUGGESTED}.</p>}
+        {(query.data?.nextCursor || cursor) && (
+          <div className="actions">
+            {query.data?.nextCursor && (
+              <button
+                type="button"
+                className="button quiet"
+                onClick={() => {
+                  setCursor(query.data?.nextCursor ?? "");
+                  scrollTo(0, 0);
+                }}
+              >
+                Pass over these
+              </button>
+            )}
+            {cursor && (
+              <button type="button" className="button quiet" onClick={() => setCursor("")}>
+                Back to the first
+              </button>
+            )}
+          </div>
         )}
       </section>
     </Reading>
@@ -470,7 +497,11 @@ function SuggestedLine(props: {
 }
 
 const SHOWN = 30;
-function MatchLine(props: { account: BankAccount; line: Suggestion["line"]; close: () => void }) {
+function MatchLine(props: {
+  account: BankAccount;
+  line: Pick<BankLine, "id" | "amount" | "description">;
+  close: () => void;
+}) {
   const { account, line, close } = props;
   const { client } = useInstall().session;
   const { today } = useFleetClock();
@@ -570,6 +601,7 @@ function MatchLine(props: { account: BankAccount; line: Suggestion["line"]; clos
           )}
           <AccountBox
             label="What it was for"
+            except={account.accountId}
             value={boxes.now.account ?? ""}
             onChange={(id) => boxes.set("account", id)}
           />
@@ -587,7 +619,22 @@ function Lines({ account }: { account: BankAccount }) {
   const { params, q, set, box } = useAsked();
   const asked = params.get("status") ?? "";
   const status = asked in LINES ? (asked as BankLine["status"]) : undefined;
-  const query = useBankLines(account.id, { ...(q ? { q } : {}), ...(status ? { status } : {}) });
+  const day = (name: string) => {
+    const said = params.get(name) ?? "";
+    return DAY.test(said) ? said : "";
+  };
+  const [from, to] = [day("from"), day("to")];
+  const good = !from || !to || from <= to;
+  const query = useBankLines(
+    account.id,
+    {
+      ...(q ? { q } : {}),
+      ...(status ? { status } : {}),
+      ...(from ? { from } : {}),
+      ...(to ? { to } : {}),
+    },
+    good,
+  );
   const lines = query.data?.items ?? [];
   return (
     <>
@@ -607,28 +654,35 @@ function Lines({ account }: { account: BankAccount }) {
             ))}
           </select>
         </label>
+        <DayBox label="From" value={from} max={to} onChange={(day) => set("from", day)} />
+        <DayBox label="To" value={to} min={from} onChange={(day) => set("to", day)} />
       </search>
-      <Reading query={query} what="Lines">
-        {query.data?.more && <Some what="lines" />}
-        <section className="card list" aria-label="Lines">
-          <h2>Lines of the statements</h2>
-          {lines.length ? (
-            <ul>
-              {lines.map((line) => (
-                <OneLine key={line.id} line={line} />
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">
-              {q || status ? "There are no such lines." : "No statement is loaded yet."}
-            </p>
+      {!good && <p className="old">The first day is after the last.</p>}
+      {good && (
+        <Reading query={query} what="Lines">
+          {query.data?.more && (
+            <p className="old">These are the oldest that fit. Choose a first day to see later ones.</p>
           )}
-        </section>
-      </Reading>
+          <section className="card list" aria-label="Lines">
+            <h2>Lines of the statements</h2>
+            {lines.length ? (
+              <ul>
+                {lines.map((line) => (
+                  <OneLine key={line.id} account={account} line={line} />
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">
+                {q || status || from || to ? "There are no such lines." : "No statement is loaded yet."}
+              </p>
+            )}
+          </section>
+        </Reading>
+      )}
     </>
   );
 }
-function OneLine({ line }: { line: BankLine }) {
+function OneLine({ account, line }: { account: BankAccount; line: BankLine }) {
   const { client } = useInstall().session;
   const { today } = useFleetClock();
   const writes = useWritesBooks();
@@ -662,6 +716,14 @@ function OneLine({ line }: { line: BankLine }) {
         <p>
           Left out {when(ignored.at)}: {ignored.reason}
         </p>
+      )}
+      {writes && !account.archived && line.status === "open" && (
+        <Opens
+          about={line.description}
+          sheet={(close) => <MatchLine account={account} line={line} close={close} />}
+        >
+          Match it
+        </Opens>
       )}
       {writes && match && !fixed && (
         <Opens
@@ -713,7 +775,7 @@ function Reconcile({ account }: { account: BankAccount }) {
   const { client } = useInstall().session;
   const online = useOnline();
   const { today } = useFleetClock();
-  const writes = useWritesBooks();
+  const writes = useWritesBooks() && !account.archived;
   const card = account.kind === "card";
   const lastMonth = addDays(monthStart(today), -1);
   const boxes = useBoxes({
@@ -847,8 +909,15 @@ function Outstanding(props: { account: BankAccount; sheet: Worksheet; open: numb
   const writes = useWritesBooks() && !account.archived;
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const items = sheet.outstanding;
-  const on = items.filter(({ item }) => ticked.has(item)).slice(0, AT_ONCE);
-  const all = items.length > 0 && on.length === Math.min(items.length, AT_ONCE);
+  // What the bank had after that day is outstanding on it still, and is no longer there to be ticked.
+  const now = useWorksheet(account.id, today, writes && sheet.through < today);
+  const left = new Map((now.data ?? sheet).outstanding.map((one) => [one.item, one.left]));
+  const known = sheet.through >= today || !!now.data;
+  const free = known
+    ? items.flatMap((one) => (left.get(one.item) ? [{ ...one, left: left.get(one.item) ?? 0 }] : []))
+    : [];
+  const on = free.filter(({ item }) => ticked.has(item)).slice(0, AT_ONCE);
+  const all = free.length > 0 && on.length === Math.min(free.length, AT_ONCE);
   return (
     <section className="card list" aria-label="Not at the bank yet">
       <h2>
@@ -863,12 +932,12 @@ function Outstanding(props: { account: BankAccount; sheet: Worksheet; open: numb
             {writes &&
               " For a paper statement, or for what came before your first file, tick what the bank had."}
           </p>
-          {writes && (
+          {writes && free.length > 0 && (
             <div className="actions">
               <button
                 type="button"
                 className="button quiet"
-                onClick={() => setTicked(new Set(all ? [] : items.map(({ item }) => item)))}
+                onClick={() => setTicked(new Set(all ? [] : free.map(({ item }) => item)))}
               >
                 {all ? "Untick all" : "Tick all"}
               </button>
@@ -909,7 +978,8 @@ function Outstanding(props: { account: BankAccount; sheet: Worksheet; open: numb
                 <ItemRow
                   item={item}
                   today={today}
-                  {...(writes
+                  later={known && !left.get(item.item)}
+                  {...(writes && left.get(item.item) && known
                     ? {
                         ticked: ticked.has(item.item),
                         tick: () => {
@@ -931,10 +1001,12 @@ function Outstanding(props: { account: BankAccount; sheet: Worksheet; open: numb
 function ItemRow(props: {
   item: Worksheet["outstanding"][number];
   today: string;
+  /** The bank had it, after the day this is about. */
+  later?: boolean;
   ticked?: boolean;
   tick?: () => void;
 }) {
-  const { item, today, ticked = false, tick } = props;
+  const { item, today, later = false, ticked = false, tick } = props;
   const to = item.source && recordPath(item.source);
   return (
     <>
@@ -956,7 +1028,7 @@ function ItemRow(props: {
         {item.cleared !== 0 && `. The bank had ${money(Math.abs(item.cleared))} of it`}
         {item.changedBy !== 0 &&
           `. The record changed by ${money(Math.abs(item.changedBy))} after it was matched`}
-        . {to && <Link to={to}>See it</Link>}
+        {later && ". The bank had it later"}. {to && <Link to={to}>See it</Link>}
       </p>
     </>
   );
@@ -970,7 +1042,8 @@ function History({ account }: { account: BankAccount }) {
   const writes = useWritesBooks();
   const done = useReconciliations(account.id);
   const imports = useImports(account.id);
-  const byHand = (useByHand(account.id).data?.items ?? []).flatMap((match) => match ?? []);
+  const hand = useByHand(account.id);
+  const byHand = (hand.data?.items ?? []).flatMap((match) => match ?? []);
   return (
     <>
       <section className="card list" aria-label="Reconciled statements">
@@ -1040,6 +1113,12 @@ function History({ account }: { account: BankAccount }) {
           {imports.data?.nextCursor && <p className="muted">These are the latest.</p>}
         </Reading>
       </section>
+      {hand.error && !hand.data && (
+        <Reading query={hand} what="What was ticked off by hand">
+          {null}
+        </Reading>
+      )}
+      {hand.data?.more && <p className="old">More was ticked off by hand than is shown here.</p>}
       {byHand.length > 0 && (
         <section className="card list" aria-label="Ticked off by hand">
           <h2>Ticked off by hand</h2>

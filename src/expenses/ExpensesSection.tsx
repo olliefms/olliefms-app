@@ -5,6 +5,7 @@ import { money } from "../loads/model.js";
 import { addDays, dayFull } from "../time.js";
 import { useCan, useEvery } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
+import { DayBox } from "../ui/DayBox.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
@@ -204,14 +205,8 @@ function useDays(first: string, today: string) {
   const to = params.get("to") ?? today;
   const boxes = (
     <>
-      <label className="field">
-        From
-        <input type="date" value={from} max={to} onChange={(e) => set("from", e.target.value)} />
-      </label>
-      <label className="field">
-        To
-        <input type="date" value={to} min={from} onChange={(e) => set("to", e.target.value)} />
-      </label>
+      <DayBox label="From" value={from} max={to} onChange={(day) => set("from", day)} />
+      <DayBox label="To" value={to} min={from} onChange={(day) => set("to", day)} />
     </>
   );
   return { from, to, boxes };

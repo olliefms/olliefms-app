@@ -6,8 +6,9 @@ import { money } from "../loads/model.js";
 import { dayFull } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
+import { DAY, DayBox } from "../ui/DayBox.js";
 import { Reading } from "../ui/Reading.js";
-import { BASES, BOXES, type Books, monthName, type Profit, spans, TYPES } from "./model.js";
+import { BASES, BOXES, type Books, ledgerPath, monthName, type Profit, spans, TYPES } from "./model.js";
 import { BasisBox, basisOf, NotPosted } from "./parts.js";
 import { use1099, useAging, useBalanceSheet, useChecks, useProfit, useTrialBalance } from "./queries.js";
 
@@ -20,7 +21,6 @@ const REPORTS = {
   checks: "Books against records",
 };
 type Which = keyof typeof REPORTS;
-const DAY = /^20\d\d-\d\d-\d\d$/;
 
 export function Reports({ books }: { books: Books }) {
   const { params, set } = useAsked();
@@ -47,11 +47,11 @@ export function Reports({ books }: { books: Books }) {
       {which === "profit" ? (
         <ProfitReport books={books} />
       ) : which === "balance" ? (
-        <BalanceReport />
+        <BalanceReport books={books} />
       ) : which === "aging" ? (
         <AgingReport />
       ) : which === "trial" ? (
-        <TrialReport />
+        <TrialReport books={books} />
       ) : which === "1099" ? (
         <Report1099 />
       ) : (
@@ -61,20 +61,6 @@ export function Reports({ books }: { books: Books }) {
   );
 }
 
-const DateBox = ({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  onChange: (day: string) => void;
-}) => (
-  <label className="field">
-    {label}
-    <input type="date" value={value} onChange={(e) => onChange(e.target.value)} />
-  </label>
-);
 /** The day a report is about, today unless the page's address says another. */
 function useAsOf() {
   const { today } = useFleetClock();
@@ -84,7 +70,7 @@ function useAsOf() {
   return {
     asOf,
     today,
-    box: <DateBox label="As of" value={asOf} onChange={(day) => set("asOf", day === today ? "" : day)} />,
+    box: <DayBox label="As of" value={asOf} onChange={(day) => set("asOf", day === today ? "" : day)} />,
     basis: params.get("basis"),
     basisBox: <BasisBox value={params.get("basis") ?? ""} onChange={(basis) => set("basis", basis)} />,
   };
@@ -123,7 +109,7 @@ const BY = {
 } as const;
 function ProfitReport({ books }: { books: Books }) {
   const { today } = useFleetClock();
-  const { params, set } = useAsked();
+  const { params, set, setAll } = useAsked();
   const all = spans(today, books.fiscalYearStartMonth);
   const said = params.get("span") ?? "";
   const own = said === "days";
@@ -144,11 +130,9 @@ function ProfitReport({ books }: { books: Books }) {
           <select
             value={own ? "days" : said in all ? said : "year"}
             onChange={(e) => {
-              if (e.target.value === "days") {
-                set("from", from);
-                set("to", to);
-              }
-              set("span", e.target.value === "year" ? "" : e.target.value);
+              const span = e.target.value;
+              if (span === "days") setAll({ span, from, to });
+              else set("span", span === "year" ? "" : span);
             }}
           >
             {Object.entries(all).map(([key, { name }]) => (
@@ -173,8 +157,8 @@ function ProfitReport({ books }: { books: Books }) {
           </select>
         </label>
         <BasisBox value={params.get("basis") ?? ""} onChange={(basis) => set("basis", basis)} />
-        {own && <DateBox label="From" value={from} onChange={(day) => set("from", day)} />}
-        {own && <DateBox label="To" value={to} onChange={(day) => set("to", day)} />}
+        {own && <DayBox label="From" value={from} onChange={(day) => set("from", day)} />}
+        {own && <DayBox label="To" value={to} onChange={(day) => set("to", day)} />}
       </div>
       {!good && <p className="old">The first day is after the last.</p>}
       {good && (
@@ -304,7 +288,7 @@ function ByAccount({ shown, today }: { shown: Profit; today: string }) {
 
 // ---- the others ----
 
-function BalanceReport() {
+function BalanceReport({ books }: { books: Books }) {
   const { asOf, today, box, basis, basisBox } = useAsOf();
   const query = useBalanceSheet({ asOf, ...basisOf(basis) });
   const shown = query.data;
@@ -318,7 +302,7 @@ function BalanceReport() {
       {accounts.map(({ accountId, number, name, amount }) => (
         <tr key={accountId}>
           <th scope="row">
-            <Link to={`/accounting/books/accounts/${accountId}`}>
+            <Link to={ledgerPath(accountId, books, asOf, shown?.basis)}>
               {number} {name}
             </Link>
           </th>
@@ -376,7 +360,7 @@ function BalanceReport() {
   );
 }
 
-function TrialReport() {
+function TrialReport({ books }: { books: Books }) {
   const { asOf, today, box, basis, basisBox } = useAsOf();
   const query = useTrialBalance({ asOf, ...basisOf(basis) });
   const shown = query.data;
@@ -403,7 +387,7 @@ function TrialReport() {
                 {shown.accounts.map(({ accountId, number, name, debit, credit }) => (
                   <tr key={accountId}>
                     <th scope="row">
-                      <Link to={`/accounting/books/accounts/${accountId}`}>
+                      <Link to={ledgerPath(accountId, books, asOf, shown.basis)}>
                         {number} {name}
                       </Link>
                     </th>
@@ -591,7 +575,7 @@ function ChecksReport({ books }: { books: Books }) {
                 {shown.items.map((one) => (
                   <tr key={one.rule}>
                     <th scope="row">
-                      <Link to={`/accounting/books/accounts/${one.accountId}`}>
+                      <Link to={ledgerPath(one.accountId, books, asOf, "accrual")}>
                         {one.number} {one.name}
                       </Link>
                       {one.postedLater !== 0 && (

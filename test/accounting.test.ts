@@ -6,13 +6,17 @@ import {
   chosenMatch,
   debitsLessCredits,
   entryProblem,
+  everPaid,
   freshEntryRow,
   headings,
+  ledgerPath,
   matchOf,
   monthEnd,
+  numberedAt,
   otherBlockers,
   proposalOf,
   recordPath,
+  ruleTypes,
   type Suggestion,
   shares,
   spans,
@@ -193,6 +197,25 @@ describe("closing a month", () => {
       "The month is not over yet",
     ]);
   });
+});
+
+it("opens an account for the days and the counting of the report it was in", () => {
+  expect(ledgerPath("a", { fiscalYearStartMonth: 7 }, "2025-12-31", "cash")).toBe(
+    "/accounting/books/accounts/a?from=2025-07-01&to=2025-12-31&basis=cash",
+  );
+});
+it("offers the kinds of account a rule can point at", () => {
+  expect(ruleTypes("driver_deduction.insurance", "income")).toContain("liability");
+  expect(ruleTypes("driver_pay.company", "expense")).toEqual(["expense"]);
+  expect(ruleTypes("bank", undefined)).toBeUndefined();
+});
+it("counts a payment that was voided as paid once", () => {
+  expect(everPaid("b", [{ applications: [{ billId: "b", billNumber: "1", amount: 5 }] }])).toBe(true);
+  expect(everPaid("c", [{ applications: [{ billId: "b", billNumber: "1", amount: 5 }] }])).toBe(false);
+});
+it("finds the bank's own number of each line", () => {
+  expect(numberedAt(["Date", "Transaction  ID", "Amount"])).toBe(1);
+  expect(numberedAt(["Date", "Amount"])).toBe(-1);
 });
 
 it("links only to records that have a page", () => {

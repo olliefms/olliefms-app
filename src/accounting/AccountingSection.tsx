@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { type ReactNode, useEffect, useRef } from "react";
 import { NavLink, Route, Routes } from "react-router";
 import { NotFound, useTitle } from "../app.js";
 import { Reading } from "../ui/Reading.js";
@@ -52,6 +53,18 @@ export function AccountingSection() {
 }
 function Open({ books }: { books: Books }) {
   const writes = useWritesBooks();
+  const queries = useQueryClient();
+  const { waiting } = books.posting;
+  const was = useRef(waiting);
+  // No event says that a record was posted, so figures read while some waited are read again as they go in.
+  useEffect(() => {
+    if (waiting < was.current)
+      queries.invalidateQueries({
+        queryKey: ["accounting"],
+        predicate: ({ queryKey }) => queryKey[1] !== "books",
+      });
+    was.current = waiting;
+  }, [waiting, queries]);
   return (
     <Routes>
       <Route

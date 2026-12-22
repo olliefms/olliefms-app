@@ -80,6 +80,18 @@ export function yearStart(day: string, startMonth: number): string {
   const year = Number(day.slice(0, 4)) - (Number(day.slice(5, 7)) < startMonth ? 1 : 0);
   return `${year}-${String(startMonth).padStart(2, "0")}-01`;
 }
+/** An account's page, as a report of one day sees it: the fiscal year up to that day, counted the same way. */
+export const ledgerPath = (
+  id: string,
+  { fiscalYearStartMonth }: Pick<Books, "fiscalYearStartMonth">,
+  asOf: string,
+  basis?: Basis,
+): string =>
+  `/accounting/books/accounts/${id}?${new URLSearchParams({
+    from: yearStart(asOf, fiscalYearStartMonth),
+    to: asOf,
+    ...(basis ? { basis } : {}),
+  })}`;
 /** Spans of time a report is mostly asked for. */
 export function spans(
   today: string,
@@ -123,6 +135,15 @@ export function recordPath({ kind, id }: { kind: string; id: string }): string |
     bill_payment: "/accounting/bills/payments",
   };
   return at[kind] && `${at[kind]}/${id}`;
+}
+
+/** The kinds of account a rule can point at, as the server has it. Others have only the kind they start with. */
+export function ruleTypes(key: string, now: AccountType | undefined): AccountType[] | undefined {
+  if (key.startsWith("driver_deduction.")) return ["income", "expense", "liability"];
+  if (key.startsWith("expense.")) return ["expense", "asset"];
+  if (["short_pay", "discount", "write_off"].includes(key)) return ["income", "expense"];
+  if (key === "company_paid") return ["liability", "asset"];
+  return now && [now];
 }
 
 /** What stands in the way of a close, beside records that couldn't be posted, which are told by themselves. */
@@ -216,6 +237,10 @@ export function shares(bills: Bill[], typed: Record<string, string>): { billId: 
   });
 }
 
+/** Whether anything was ever paid on a bill. A payment that is void now still keeps the bill's lines. */
+export const everPaid = (id: string, payments: Pick<BillPayment, "applications">[]): boolean =>
+  payments.some(({ applications }) => applications.some(({ billId }) => billId === id));
+
 // ---- entries ----
 
 export interface EntryRow {
@@ -285,6 +310,11 @@ export const matchOf = ({ line, items, difference }: Suggestion) => {
     ...(rest !== 0 && difference ? { difference } : {}),
   };
 };
+
+/** Headings under which a bank gives each line a number of its own, by which it is known in a later file. */
+const NUMBERED = ["transaction id", "fitid", "transaction number", "unique id", "bank reference"];
+export const numberedAt = (found: string[]): number =>
+  found.findIndex((heading) => NUMBERED.includes(heading.toLowerCase().replace(/\s+/g, " ")));
 
 /** The columns of a bank's file, by the row that looks like its headings: the first of the widest. */
 export function headings(csv: string): string[] {

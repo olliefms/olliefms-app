@@ -87,22 +87,30 @@ export const useEntries = (asked: Journal) =>
   );
 export const useEntry = (id: string) => useRead(["entry", id], (client) => client.accounting.getEntry(id));
 
-export const useLedger = (id: string, asked: { from: string; to: string; basis?: "accrual" | "cash" }) =>
-  useRead(["ledger", id, asked], async (client, signal) => {
-    const first = await client.accounting.accountLedger(id, { ...asked, limit: 200 }, { signal });
-    const items = [...first.items];
-    let { nextCursor } = first;
-    while (nextCursor && items.length < MOST) {
-      const page = await client.accounting.accountLedger(
-        id,
-        { ...asked, limit: 200, cursor: nextCursor },
-        { signal },
-      );
-      items.push(...page.items);
-      nextCursor = page.nextCursor;
-    }
-    return { ...first, items, more: !!nextCursor };
-  });
+export const useLedger = (
+  id: string,
+  asked: { from: string; to: string; basis?: "accrual" | "cash" },
+  enabled = true,
+) =>
+  useRead(
+    ["ledger", id, asked],
+    async (client, signal) => {
+      const first = await client.accounting.accountLedger(id, { ...asked, limit: 200 }, { signal });
+      const items = [...first.items];
+      let { nextCursor } = first;
+      while (nextCursor && items.length < MOST) {
+        const page = await client.accounting.accountLedger(
+          id,
+          { ...asked, limit: 200, cursor: nextCursor },
+          { signal },
+        );
+        items.push(...page.items);
+        nextCursor = page.nextCursor;
+      }
+      return { ...first, items, more: !!nextCursor };
+    },
+    { enabled, keep: true },
+  );
 
 // ---- vendors, bills and payments ----
 
@@ -129,6 +137,8 @@ export const useOpenBills = (vendorId = "", fresh = false, enabled = true) =>
               { status, limit: 200, ...(vendorId ? { vendorId } : {}) },
               { signal },
             ),
+            // The server gives the newest first, and the oldest are the ones to pay.
+            2_000,
           ),
         ),
       );
@@ -142,18 +152,39 @@ export const useOpenBills = (vendorId = "", fresh = false, enabled = true) =>
     { fresh, enabled },
   );
 export type BillFilter = Pick<Query<"accounting.listBills">, "status" | "vendorId" | "q" | "from" | "to">;
+/** Bills by number or note, and by the name of who sent them, which the server looks for among vendors. */
 export const useBills = (asked: BillFilter) =>
-  useRead(["bills", "list", asked], (client, signal) =>
-    upTo(client.accounting.listBillsAll({ ...asked, limit: 200 }, { signal })),
-  );
+  useRead(["bills", "list", asked], async (client, signal) => {
+    const read = (filter: BillFilter) =>
+      upTo(client.accounting.listBillsAll({ ...filter, limit: 200 }, { signal }));
+    const { q, ...others } = asked;
+    if (!q) return read(asked);
+    const named = await Promise.all(
+      (["false", "true"] as const).map((archived) =>
+        client.accounting.listVendors({ q, archived, limit: 10 }, { signal }),
+      ),
+    );
+    const lists = await Promise.all([
+      read(asked),
+      ...named.flatMap(({ items }) => items.map(({ id }) => read({ ...others, vendorId: id }))),
+    ]);
+    const bills = new Map(lists.flatMap(({ items }) => items.map((bill) => [bill.id, bill] as const)));
+    return {
+      items: [...bills.values()].sort((a, b) => b.billedOn.localeCompare(a.billedOn)),
+      more: lists.some(({ more }) => more) || named.some(({ nextCursor }) => nextCursor),
+    };
+  });
 export const useBill = (id: string, fresh = false, enabled = true) =>
   useRead(["bill", id], (client) => client.accounting.getBill(id), { fresh, enabled });
-export const useBillPayments = (vendorId = "") =>
-  useRead(["bill-payments", vendorId], (client, signal) =>
-    upTo(
-      client.accounting.listBillPaymentsAll({ limit: 200, ...(vendorId ? { vendorId } : {}) }, { signal }),
-      200,
-    ),
+export const useBillPayments = (vendorId = "", enabled = true) =>
+  useRead(
+    ["bill-payments", vendorId],
+    (client, signal) =>
+      upTo(
+        client.accounting.listBillPaymentsAll({ limit: 200, ...(vendorId ? { vendorId } : {}) }, { signal }),
+        vendorId ? MOST : 200,
+      ),
+    { enabled },
   );
 export const useBillPayment = (id: string) =>
   useRead(["bill-payment", id], (client) => client.accounting.getBillPayment(id));
@@ -179,22 +210,24 @@ export const useWorksheet = (id: string, through: string, enabled = true) =>
   useRead(["bank", "worksheet", id, through], (client) => client.accounting.bankWorksheet(id, { through }), {
     enabled: enabled && !!through,
   });
-/** A page of open lines with what each most likely is. The next page waits until these are settled. */
-export const useSuggestions = (id: string) =>
-  useRead(["bank", "suggestions", id], (client) =>
-    client.accounting.suggestBankMatches(id, { limit: SUGGESTED }),
+/** A page of open lines with what each most likely is, the oldest first. */
+export const useSuggestions = (id: string, cursor: string) =>
+  useRead(["bank", "suggestions", id, cursor], (client) =>
+    client.accounting.suggestBankMatches(id, { limit: SUGGESTED, ...(cursor ? { cursor } : {}) }),
   );
 export const SUGGESTED = 50;
-export type LineFilter = Pick<Query<"accounting.listBankLines">, "status" | "q">;
-export const useBankLines = (id: string, asked: LineFilter) =>
-  useRead(["bank", "lines", id, asked], (client, signal) =>
-    upTo(client.accounting.listBankLinesAll(id, { ...asked, limit: 200 }, { signal }), 200),
+export type LineFilter = Pick<Query<"accounting.listBankLines">, "status" | "q" | "from" | "to">;
+export const useBankLines = (id: string, asked: LineFilter, enabled = true) =>
+  useRead(
+    ["bank", "lines", id, asked],
+    (client, signal) => upTo(client.accounting.listBankLinesAll(id, { ...asked, limit: 200 }, { signal })),
+    { enabled },
   );
 export const useImports = (id: string) =>
   useRead(["bank", "imports", id], (client) => client.accounting.listBankImports(id, { limit: 20 }));
 export const useByHand = (id: string) =>
-  useRead(["bank", "by-hand", id], (client) =>
-    client.accounting.listBankMatches(id, { byHand: "true", limit: 20 }),
+  useRead(["bank", "by-hand", id], (client, signal) =>
+    upTo(client.accounting.listBankMatchesAll(id, { byHand: "true", limit: 200 }, { signal })),
   );
 export const useReconciliations = (id: string) =>
   useRead(

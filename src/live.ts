@@ -223,6 +223,9 @@ export function useLive(me: Me) {
       (changes) => {
         if (changes.some(({ kind }) => BOOKED.test(kind)))
           queries.invalidateQueries({ queryKey: ["accounting"] });
+        // What is delivered and not invoiced or paid stands in the list of what to do before a close.
+        else if (changes.some(({ kind }) => kind === "load" || kind === "trip"))
+          queries.invalidateQueries({ queryKey: ["accounting", "checklist"] });
       },
       1_000,
       30_000,

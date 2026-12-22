@@ -134,7 +134,7 @@ function PayForm(props: { vendor: Choice | undefined; first: string }) {
             onChange={(id) => set("account", id)}
           />
           {boxes.line("reference", "Check number or reference", { most: 100 })}
-          {boxes.line("notes", "Notes", { most: 2000 })}
+          {boxes.line("notes", "Notes", { most: 1000 })}
         </fieldset>
         {vendor && (
           <fieldset className="card" disabled={!!sent}>

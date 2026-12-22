@@ -5,15 +5,18 @@ import { useSearchParams } from "react-router";
 export function useAsked() {
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
-  const set = (name: string, value: string) =>
+  /** Several have to be set in one go: the router forgets all but the last of those set in a row. */
+  const setAll = (values: Record<string, string>) =>
     setParams(
       (was) => {
-        if (value) was.set(name, value);
-        else was.delete(name);
+        for (const [name, value] of Object.entries(values))
+          if (value) was.set(name, value);
+          else was.delete(name);
         return was;
       },
       { replace: true },
     );
+  const set = (name: string, value: string) => setAll({ [name]: value });
   const [typed, setTyped] = useState(q);
   // A search that changed in the address by a link or by Back goes in the box too.
   const written = useRef(q);
@@ -33,5 +36,5 @@ export function useAsked() {
     return () => clearTimeout(timer);
   });
   const box = { value: typed, onChange: (e: ChangeEvent<HTMLInputElement>) => setTyped(e.target.value) };
-  return { params, q, set, box };
+  return { params, q, set, setAll, box };
 }

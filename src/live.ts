@@ -179,6 +179,9 @@ export function gather(read: (changes: Change[]) => void, soon = 500, atMostEver
 
 /** A stream that opens within this follows the page's own first reads. */
 const SLOW = 1_000;
+/** What the books are made of, and what is posted to them. */
+const BOOKED =
+  /^(accounting|ledger|vendor|bill|bank|invoice|payment|receivable|expense|settlement|pay_|escrow|factor|advance)/;
 const text = (value: unknown) => (typeof value === "string" ? value : undefined);
 
 /** Keeps what is on screen up to date with what others change, for whoever may read the journal. */
@@ -215,6 +218,18 @@ export function useLive(me: Me) {
       1_000,
       30_000,
     );
+    // The books follow money records within a minute or so, and a report adds up a year of them.
+    const books = gather(
+      (changes) => {
+        if (changes.some(({ kind }) => BOOKED.test(kind)))
+          queries.invalidateQueries({ queryKey: ["accounting"] });
+        // What is delivered and not invoiced or paid stands in the list of what to do before a close.
+        else if (changes.some(({ kind }) => kind === "load" || kind === "trip"))
+          queries.invalidateQueries({ queryKey: ["accounting", "checklist"] });
+      },
+      1_000,
+      30_000,
+    );
     let last: number | undefined;
     const take = (change: Change) => {
       last = change.id;
@@ -222,6 +237,7 @@ export function useLive(me: Me) {
       attention.add(change);
       loads.add(change);
       tax.add(change);
+      books.add(change);
     };
     channel.onmessage = (e: MessageEvent<Change>) => take(e.data);
     const began = Date.now();
@@ -263,6 +279,7 @@ export function useLive(me: Me) {
       attention.stop();
       loads.stop();
       tax.stop();
+      books.stop();
       channel.close();
     };
   }, [allowed, session, config, me.id, queries]);

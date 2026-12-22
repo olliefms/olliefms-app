@@ -8,7 +8,7 @@ import { clock, dayFull, when } from "../time.js";
 import { useCan, useHolds } from "../trips/queries.js";
 import { NamedDocuments } from "../ui/Documents.js";
 import { Reading } from "../ui/Reading.js";
-import { ExpenseActions, useNear } from "./Actions.js";
+import { ExpenseActions, Resent, useNear } from "./Actions.js";
 import {
   CARRIES,
   CATEGORIES,
@@ -74,6 +74,7 @@ function Detail({ expense }: { expense: Expense }) {
           Voided {when(voided.voidedAt)}. {voided.reason}
         </p>
       )}
+      <Resent expense={expense} />
       {near.length > 0 && (
         <p className="old">
           This may be entered twice. Compare it with{" "}

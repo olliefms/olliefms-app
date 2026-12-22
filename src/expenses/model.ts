@@ -203,6 +203,7 @@ export const touched = (body: Record<string, unknown>, a: Expense, b: Expense): 
 export const sameToDecide = (a: Expense, b: Expense): boolean =>
   a.status === b.status &&
   a.review?.reviewedAt === b.review?.reviewedAt &&
+  a.resubmission?.resubmittedAt === b.resubmission?.resubmittedAt &&
   [...a.documentIds].sort().join() === [...b.documentIds].sort().join() &&
   !touched({ ...draftOf(a, "UTC"), incurredAt: "" }, a, b);
 

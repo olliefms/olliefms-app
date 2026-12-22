@@ -488,6 +488,12 @@ a.button {
   background: var(--warning-soft);
   color: var(--warning);
 }
+div.old {
+  margin-block: 1em;
+}
+div.old > :last-child {
+  margin-bottom: 0;
+}
 .late {
   color: var(--danger);
   font-weight: 600;
@@ -1465,4 +1471,38 @@ input[type="checkbox"] {
 .list .parts li {
   padding: 2px 0;
   border: 0;
+}
+
+/* Accounting */
+.views.below {
+  margin-bottom: var(--gap);
+}
+.sums td {
+  white-space: nowrap;
+}
+.card.scroll .sums th:first-child {
+  min-width: 130px;
+}
+.ledger td:nth-child(2) {
+  min-width: 200px;
+}
+.need .actions,
+li > .ticks + .actions,
+.plain + .button,
+.card > table + p,
+.card > .button + ul,
+.card > .actions + ul,
+.field + .button + .field,
+.button + .field,
+.facts + h3 + .plain + details {
+  margin-top: 12px;
+}
+.ledger th:nth-child(n + 3),
+.ledger td:nth-child(n + 3) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ledger td:first-child {
+  white-space: nowrap;
 }

@@ -46,6 +46,7 @@ const expense = (more: Partial<Expense> = {}): Expense => ({
   externalRef: null,
   documentIds: [],
   review: null,
+  resubmission: null,
   documentsWaived: null,
   voided: null,
   submittedBy: "prn_1",

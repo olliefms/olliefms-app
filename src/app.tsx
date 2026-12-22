@@ -1,7 +1,8 @@
 import { OllieApiError, OllieAuthError } from "@olliefms/sdk";
-import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
+import { AccountingSection } from "./accounting/AccountingSection.js";
 import type { Me, Session } from "./auth/session.js";
 import { BillingSection } from "./billing/BillingSection.js";
 import { ComplianceSection } from "./compliance/ComplianceSection.js";
@@ -19,6 +20,7 @@ import { Account } from "./pages/Account.js";
 import { SectionPage } from "./pages/SectionPage.js";
 import { Notice, SignedOut } from "./pages/SignedOut.js";
 import { PaySection } from "./pay/PaySection.js";
+import { tell } from "./problem.js";
 import { homeSection, keepSection, SECTIONS, type Section as SectionEntry, sectionsFor } from "./sections.js";
 import { Shell } from "./shell/Shell.js";
 import { UpdateNotice } from "./shell/UpdateNotice.js";
@@ -174,6 +176,7 @@ function Section({ section }: { section: SectionEntry }) {
   if (section.id === "maintenance") return <MaintenanceSection />;
   if (section.id === "compliance") return <ComplianceSection />;
   if (section.id === "expenses") return <ExpensesSection />;
+  if (section.id === "accounting") return <AccountingSection />;
   if (section.id === "fuel-tax") return <FuelTaxSection />;
   if (section.id === "driver-pay") return <PaySection />;
   if (section.id === "map") return <MapPage />;
@@ -206,7 +209,12 @@ export const NotFound = () => (
 
 export function App({ install, signInProblem }: { install: Install; signInProblem?: string }) {
   const [queries] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, networkMode: "always" } } }),
+    () =>
+      new QueryClient({
+        defaultOptions: { queries: { staleTime: 30_000, networkMode: "always" } },
+        queryCache: new QueryCache({ onError: tell }),
+        mutationCache: new MutationCache({ onError: tell }),
+      }),
   );
   // What was read as one person must not be there for the next.
   useEffect(

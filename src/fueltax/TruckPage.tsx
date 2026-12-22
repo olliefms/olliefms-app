@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { useInstall, useOnline, useTitle } from "../app.js";
 import { useFleetClock, useNames } from "../expenses/queries.js";
 import { TAXED } from "../fleet/model.js";
+import { plain } from "../problem.js";
 import { clock, dayFull } from "../time.js";
 import { useCan, useHolds } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
@@ -331,7 +332,7 @@ function Positions({ truck, quarter }: { truck: { id: string; name: string }; qu
     try {
       await download(client.ifta.truckPositionsCsv(truck.id, { quarter }), `${truck.name} ${quarter}.csv`);
     } catch (e) {
-      setProblem(e instanceof Error ? e.message : "They can't be downloaded.");
+      setProblem(plain(e, "They can't be downloaded."));
     } finally {
       setBusy(false);
     }

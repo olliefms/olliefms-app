@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useInstall, useOnline } from "../app.js";
 import { useRecords } from "../compliance/queries.js";
 import { useFleetClock } from "../expenses/queries.js";
+import { plain } from "../problem.js";
 import { openedOn } from "../save.js";
 import { addDays, dayFull } from "../time.js";
 import { useCan } from "../trips/queries.js";
@@ -246,7 +247,7 @@ export function Downloads({ quarter, version }: { quarter: string; version: numb
     try {
       await download(file(), as);
     } catch (e) {
-      setProblem(e instanceof Error ? e.message : "It can't be downloaded.");
+      setProblem(plain(e, "It can't be downloaded."));
     } finally {
       setBusy(false);
     }

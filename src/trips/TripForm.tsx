@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { useInstall, useOnline, useTitle } from "../app.js";
 import { type Truck, works } from "../fleet/model.js";
 import { waiting } from "../loads/model.js";
+import { plain } from "../problem.js";
 import { openedOn } from "../save.js";
 import { boxValue, dayOf, when } from "../time.js";
 import { AddPlace, findPlaces, ZoneAsked } from "../ui/AddPlace.js";
@@ -631,7 +632,7 @@ function AddLoad(props: {
             : `${found.loadNumber} has no stops to work.`,
       );
     } catch (e) {
-      setSaid(e instanceof Error ? e.message : "The load can't be read.");
+      setSaid(plain(e, "The load can't be read."));
     } finally {
       setBusy(false);
     }

@@ -6,6 +6,7 @@ import { useInstall, useOnline } from "../app.js";
 import type { Item } from "../attention/attention.js";
 import { type Load, loadRoute, money, RATES } from "../loads/model.js";
 import { useLoad } from "../loads/queries.js";
+import { plain } from "../problem.js";
 import { dayOf } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { download as save } from "../ui/download.js";
@@ -541,7 +542,7 @@ export function InvoiceActions({ invoice }: { invoice: Invoice }) {
     try {
       await save(client.invoices.pdf(invoice.id), `${invoice.invoiceNumber}.pdf`);
     } catch (e) {
-      setProblem(e instanceof Error ? e.message : "It can't be downloaded.");
+      setProblem(plain(e, "It can't be downloaded."));
     }
   };
   const button = (words: string, sheet: Parameters<typeof show>[0], quiet = true) => (

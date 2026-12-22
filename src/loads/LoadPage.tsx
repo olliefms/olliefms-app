@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useInstall, useTitle } from "../app.js";
 import { type Item, tripSays, useAttention, useTripItems } from "../attention/attention.js";
+import { BillLoad, unbilled } from "../billing/Actions.js";
 import { dayName, when } from "../time.js";
 import { crew } from "../trips/model.js";
 import { useCan, useNow, useOpenTrips } from "../trips/queries.js";
@@ -300,18 +301,30 @@ function Invoice({ load }: { load: Load }) {
   const phase = phaseOf(load);
   const { invoice } = load;
   const PAID = { issued: "Not paid yet", partial: "Partly paid", paid: "Paid" };
-  if (!invoice && phase !== "delivered" && phase !== "extra") return null;
+  const may = useCan();
+  // A load is billed for what was done, or for the fee when its truck wasn't used.
+  const earned =
+    phase === "delivered" ||
+    phase === "extra" ||
+    (phase === "cancelled" && load.rateItems?.some((line) => line.type === "tonu"));
+  if (!invoice && !earned) return null;
+  const added = !!invoice && load.status === "invoiced" && unbilled(load).length > 0;
   return (
     <section className="card">
       <h2>Invoice</h2>
       {invoice ? (
         <p>
-          <strong>{invoice.invoiceNumber}</strong>, dated {dayName(invoice.invoicedOn)}, due{" "}
-          {dayName(invoice.dueOn)}. {PAID[invoice.status]}.
+          {may("invoices.create") || may("payments.list") ? (
+            <Link to={`/billing/invoices/${invoice.id}`}>{invoice.invoiceNumber}</Link>
+          ) : (
+            <strong>{invoice.invoiceNumber}</strong>
+          )}
+          , dated {dayName(invoice.invoicedOn)}, due {dayName(invoice.dueOn)}. {PAID[invoice.status]}.
         </p>
       ) : (
         <p className="muted">Not invoiced yet.</p>
       )}
+      {(!invoice || added) && <BillLoad load={load} id={load.id} />}
     </section>
   );
 }

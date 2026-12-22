@@ -115,6 +115,10 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
     if (kind === "load") queries.invalidateQueries({ queryKey: ["loads", "one", entity] });
     // A load says when its trip reached each stop, so what happens to a trip shows on it too.
     if (kind === "trip" || trip) queries.invalidateQueries({ queryKey: ["loads", "one"] });
+    // What is owed changes with an invoice, and with a payment even where only the payment is named.
+    if (/^(invoice|payment|receivable)/.test(kind))
+      for (const key of ["invoices", "payments", "receivables", "customers"])
+        queries.invalidateQueries({ queryKey: [key] });
     if (kind === "document") queries.invalidateQueries({ queryKey: ["documents"] });
     if (kind === "customer") queries.invalidateQueries({ queryKey: ["customers"] });
     if (kind === "driver") queries.invalidateQueries({ queryKey: ["drivers", entity] });

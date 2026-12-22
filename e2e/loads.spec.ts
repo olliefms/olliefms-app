@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { heading, signIn, someone } from "./people.js";
+import { heading, meanwhile, signIn, someone } from "./people.js";
 import { SERVER, TOKEN_FILE } from "./setup.js";
 import { makeWorld, type World } from "./world.js";
 
@@ -110,20 +110,6 @@ test("a load is made, then only what changed is sent", async ({ page }) => {
   await expect(page.getByRole("heading", { name: /^Cancelled/ })).toHaveCount(0);
 });
 
-/** Does something to the server as another person would meanwhile. */
-const meanwhile = async (method: string, path: string, body?: unknown) => {
-  const answer = await fetch(`${SERVER}/v1/${path}`, {
-    method,
-    headers: {
-      authorization: `Bearer ${readFileSync(TOKEN_FILE, "utf8")}`,
-      ...(body ? { "content-type": "application/json" } : {}),
-    },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  });
-  const said = await answer.text();
-  expect(answer.ok, said).toBe(true);
-  return said ? JSON.parse(said) : undefined;
-};
 const newLoad = (number: string, more: object = {}) =>
   meanwhile("POST", "loads", {
     loadNumber: `L-${number}-${crypto.randomUUID().slice(0, 6)}`,

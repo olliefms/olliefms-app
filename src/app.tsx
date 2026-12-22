@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import { createContext, type ReactNode, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import type { Me, Session } from "./auth/session.js";
+import { BillingSection } from "./billing/BillingSection.js";
 import type { AppConfig } from "./config.js";
 import { CustomersSection } from "./customers/CustomersSection.js";
 import { useLive } from "./live.js";
@@ -161,6 +162,7 @@ function Section({ section }: { section: SectionEntry }) {
   useEffect(() => keepSection(section), [section]);
   if (section.id === "trips") return <TripsSection />;
   if (section.id === "loads") return <LoadsSection />;
+  if (section.id === "billing") return <BillingSection />;
   if (section.id === "customers") return <CustomersSection />;
   if (section.id === "map") return <MapPage />;
   return <SectionPage section={section} />;

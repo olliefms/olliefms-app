@@ -38,3 +38,18 @@ export async function signIn(page: Page, username: string, at = "/") {
 
 export const heading = (page: Page, name: string | RegExp) =>
   expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+
+/** Does something to the server as another person would meanwhile. */
+export const meanwhile = async (method: string, path: string, body?: unknown) => {
+  const answer = await fetch(`${SERVER}/v1/${path}`, {
+    method,
+    headers: {
+      authorization: `Bearer ${readFileSync(TOKEN_FILE, "utf8")}`,
+      ...(body ? { "content-type": "application/json" } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const said = await answer.text();
+  expect(answer.ok, said).toBe(true);
+  return said ? JSON.parse(said) : undefined;
+};

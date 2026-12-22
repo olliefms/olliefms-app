@@ -213,9 +213,13 @@ describe("a change made elsewhere", () => {
   });
   it("reads nothing for what isn't on a trip", async () => {
     const { get, read, invalidated } = setUp();
-    await read({ kind: "invoice", entity: "i1" });
+    await read({ kind: "expense", entity: "e1" });
     expect(get).not.toHaveBeenCalled();
     expect(invalidated).not.toHaveBeenCalled();
+    // Money has lists of its own, and no trip shows any.
+    await read({ kind: "invoice", entity: "i1" });
+    expect(get).not.toHaveBeenCalled();
+    expect(invalidated).not.toHaveBeenCalledWith({ queryKey: ["trips"] });
   });
   it("plans again only the trips of the driver whose hours changed", async () => {
     const { queries, read } = setUp();

@@ -184,24 +184,47 @@ test("somebody else's decision isn't taken for one's own", async ({ page }) => {
   await expect(sheet(page)).toContainText("is no longer paid back $86.40");
 });
 
-test("a rejected expense isn't sent again by a receipt or a note alone, and says so", async ({ page }) => {
+test("a rejected expense is sent again with its receipt, and the reviewer sees what was said", async ({
+  page,
+}) => {
   const { driver, username } = await atTheWheel();
   const { id } = await spent({ driverId: driver.id });
   await meanwhile("POST", `expenses/${id}/review`, { decision: "reject", note: "Where is the receipt?" });
   await signIn(page, username, `/expenses/${id}`);
-  await press(page, "Add a receipt");
+  await press(page, "Send it again");
+  await sheet(page).getByRole("button", { name: "Send it again" }).click();
+  await expect(sheet(page).getByRole("alert")).toContainText("Add what was missing");
   await sheet(page)
-    .getByLabel(/^One PDF/)
+    .getByLabel(/^A receipt/)
     .setInputFiles(PAPER);
-  await press(page, "Add it");
-  await said(page, "it is still rejected");
-  await press(page, "Change and send again");
-  await press(page, "Send it again");
-  await expect(sheet(page).getByRole("alert")).toContainText("Nothing is changed, so it isn't sent.");
-  await sheet(page).getByLabel("Notes").fill("It is there now");
-  await press(page, "Send it again");
-  await said(page, "it is still rejected");
-  expect(await now(id)).toMatchObject({ status: "rejected", notes: "It is there now" });
+  await sheet(page).getByLabel("What to tell whoever reviews it").fill("It was in the other truck");
+  await sheet(page).getByRole("button", { name: "Send it again" }).click();
+  await said(page, "waits for review again");
+  const sent = await now(id);
+  expect(sent).toMatchObject({ status: "submitted", resubmission: { note: "It was in the other truck" } });
+  expect(sent.documentIds).toHaveLength(1);
+  await expect(page.getByText(/after it was rejected: Where is the receipt\?/)).toBeVisible();
+  // It was reviewed once, so the record of it stays.
+  await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(0);
+
+  await meanwhile("POST", `expenses/${id}/review`, { decision: "reject", note: "It can't be read" });
+  await page.reload();
+  await press(page, "Change");
+  await sheet(page).getByLabel("Notes").fill("Repair of the left mirror");
+  await sheet(page).getByRole("button", { name: "Send it again" }).click();
+  await said(page, "waits for review again");
+  expect(await now(id)).toMatchObject({ status: "submitted", notes: "Repair of the left mirror" });
+});
+
+test("whoever reviews an expense sent again is told so", async ({ page }) => {
+  const { driver } = await equipment();
+  const { id } = await spent({ driverId: driver.id });
+  await meanwhile("POST", `expenses/${id}/review`, { decision: "reject", note: "Too much" });
+  await meanwhile("POST", `expenses/${id}/resubmit`, { note: "That is what the shop charges" });
+  await signIn(page, await someone("owner"), `/expenses/${id}`);
+  await press(page, "Review");
+  await expect(sheet(page)).toContainText("after it was rejected: Too much");
+  await expect(sheet(page)).toContainText("That is what the shop charges");
 });
 
 test("who can't delete an expense entered twice can void it", async ({ page }) => {

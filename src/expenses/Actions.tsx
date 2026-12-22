@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useInstall, useMe } from "../app.js";
 import { money } from "../loads/model.js";
-import { addDays, dayFull, here } from "../time.js";
+import { addDays, dayFull, here, when } from "../time.js";
 import { useCan, useHolds } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
 import { fileNames, fileScan, NamedDocuments, ScanBox, useNamed } from "../ui/Documents.js";
@@ -187,6 +187,7 @@ function ReviewSheet({ expense: given, close }: { expense: Expense; close: () =>
           . If it is entered twice, void or delete one of them: rejecting it can charge the driver.
         </p>
       )}
+      <Resent expense={expense} />
       <NamedDocuments ids={expense.documentIds} />
       <fieldset className="ticks">
         <legend>Decision</legend>
@@ -233,6 +234,24 @@ function ReviewSheet({ expense: given, close }: { expense: Expense; close: () =>
         </>
       )}
     </Sheet>
+  );
+}
+
+/** What a reviewer said before, and what was said back. */
+export function Resent({ expense: { status, resubmission } }: { expense: Expense }) {
+  if (status !== "submitted" || !resubmission) return null;
+  const { resubmittedAt, note, rejectionNote } = resubmission;
+  return (
+    <div className="old">
+      <p>
+        Sent again {when(resubmittedAt)}, after it was rejected{rejectionNote ? `: ${rejectionNote}` : "."}
+      </p>
+      {note && (
+        <p>
+          <strong>Told the reviewer:</strong> {note}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -329,11 +348,20 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
         const mine = Object.keys(body).every(
           (name) => JSON.stringify((current as Record<string, unknown>)[name]) === JSON.stringify(body[name]),
         );
+        const sentBack = expense.status === "rejected";
         // A lost answer: it was saved after all.
-        if (mine) return { saved: current, warning: "" };
-        if (current.status !== expense.status || touched(body, current, expense)) throw new Error(CHANGED);
+        const done = mine && (current.status === expense.status || current.status === "submitted");
+        if (!done && (current.status !== expense.status || touched(body, current, expense)))
+          throw new Error(CHANGED);
+        const saved = done
+          ? current
+          : await client.expenses.update(expense.id, body, { idempotencyKey: key });
         return {
-          saved: await client.expenses.update(expense.id, body, { idempotencyKey: key }),
+          // A change of its notes alone, or none, doesn't send it for review again by itself.
+          saved:
+            sentBack && saved.status === "rejected"
+              ? await client.expenses.resubmit(expense.id, {}, { idempotencyKey: `${key}-again` })
+              : saved,
           warning: "",
         };
       }
@@ -366,7 +394,6 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
           driver,
         )
       : "";
-  const [unsent, setUnsent] = useState("");
   const pick = (
     name: Linked,
     label: string,
@@ -402,19 +429,11 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
       title={expense ? `Change ${nameSays(expense)}` : own ? "Add an expense" : "Record an expense"}
       submit={expense ? (expense.status === "rejected" ? "Send it again" : "Save it") : "Record it"}
       busy={save.isPending}
-      problem={lacksReceipt(save.error) ? undefined : (save.error?.message ?? (unsent || undefined))}
+      problem={lacksReceipt(save.error) ? undefined : save.error?.message}
       close={close}
       onSubmit={() => {
         const changes = body();
-        setUnsent("");
-        if (expense && !Object.keys(changes).length) {
-          // The server sends it for review again only when something but its notes and receipts changes.
-          if (expense.status === "rejected")
-            return setUnsent(
-              "Nothing is changed, so it isn't sent. If only a receipt was missing, add it and ask whoever reviews expenses to look at this one again.",
-            );
-          return close();
-        }
+        if (expense && expense.status !== "rejected" && !Object.keys(changes).length) return close();
         save.mutate(
           {
             category: now.category ?? "",
@@ -430,18 +449,12 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
           {
             onSuccess: ({ saved, warning }) => {
               const again = expense && expense.status !== "submitted" && saved.status === "submitted";
-              if (expense?.status === "rejected" && !again)
-                say(
-                  "The notes are saved, but it isn't sent: it is still rejected. Ask whoever reviews expenses to look at it again.",
-                  true,
-                );
-              else
-                say(
-                  expense
-                    ? `It is saved${again ? ", and waits for review again" : ""}.`
-                    : `${nameSays(saved)} is recorded${saved.status === "submitted" ? " and waits for review" : " and approved"}.${effect && ` ${effect}`}${warning}`,
-                  !!warning,
-                );
+              say(
+                expense
+                  ? `It is saved${again ? ", and waits for review again" : ""}.`
+                  : `${nameSays(saved)} is recorded${saved.status === "submitted" ? " and waits for review" : " and approved"}.${effect && ` ${effect}`}${warning}`,
+                !!warning,
+              );
               close();
               if (!expense && !start) go(`/expenses/${saved.id}`);
             },
@@ -459,8 +472,8 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
       )}
       {expense?.status === "rejected" && (
         <p className="old">
-          It was rejected{expense.review?.note ? `: ${expense.review.note}` : "."} Changing anything but the
-          notes sends it for review again.
+          It was rejected{expense.review?.note ? `: ${expense.review.note}` : "."} Saving it sends it for
+          review again.
         </p>
       )}
       <div className="pair">
@@ -682,18 +695,65 @@ function AddReceipt({ expense, close }: { expense: Expense; close: () => void })
       onSubmit={() =>
         save.mutate(fileNames(files), {
           onSuccess: () => {
-            if (expense.status === "rejected")
-              say(
-                "The receipt is on file, but it is still rejected. Change what was wrong, or ask whoever reviews expenses to look at it again.",
-                true,
-              );
-            else say("The receipt is on file.");
+            say("The receipt is on file.");
             close();
           },
         })
       }
     >
       <ScanBox label="One PDF, or a picture of each page" required onChange={setFiles} />
+    </Sheet>
+  );
+}
+
+/** Sends a rejected expense for review again as it stands, with what was missing or why it should count. */
+export function SendAgain({ expense, close }: { expense: Expense; close: () => void }) {
+  const { client } = useInstall().session;
+  const may = useCan();
+  const boxes = useBoxes({ note: "" });
+  const [files, setFiles] = useState<File[]>([]);
+  const [problem, setProblem] = useState("");
+  const [filed] = useState({ papers: "" });
+  const save = useExpenseSave(
+    async ({ note, papers }: { note: string; papers: string[] }, idempotencyKey) => {
+      // The receipt goes first, and once: the rest can be refused and tried again.
+      if (papers.length && filed.papers !== papers.join()) {
+        await client.documents.create(
+          { metadata: receiptOf(expense), pages: files },
+          { idempotencyKey: `${idempotencyKey}-scan` },
+        );
+        filed.papers = papers.join();
+      }
+      return client.expenses.resubmit(expense.id, note ? { note } : {}, { idempotencyKey });
+    },
+  );
+  return (
+    <Sheet
+      title={`Send ${nameSays(expense)} again`}
+      submit="Send it again"
+      busy={save.isPending}
+      problem={problem || save.error?.message}
+      close={close}
+      onSubmit={() => {
+        const note = boxes.typed("note");
+        const empty = !files.length && !note;
+        setProblem(empty ? "Add what was missing, or say why it should count as it is." : "");
+        if (empty) return;
+        save.mutate(
+          { note, papers: fileNames(files) },
+          {
+            onSuccess: () => {
+              say(`${nameSays(expense)} waits for review again.`);
+              close();
+            },
+          },
+        );
+      }}
+    >
+      <p className="old">It was rejected{expense.review?.note ? `: ${expense.review.note}` : "."}</p>
+      {may("documents.create") && <ScanBox label="A receipt, if one was missing" onChange={setFiles} />}
+      {boxes.line("note", "What to tell whoever reviews it", { most: 1000 })}
+      <p className="muted">If the amount or something else on it was wrong, change that instead.</p>
     </Sheet>
   );
 }
@@ -735,10 +795,14 @@ export function ExpenseActions({ expense }: { expense: Expense }) {
   const me = useMe();
   const go = useNavigate();
   const own = useOwnOnly();
-  const { id, status, submittedBy } = expense;
+  const { id, status, submittedBy, resubmission } = expense;
   const review = may("expenses.review");
   const writes = useWrites(expense);
-  const deletes = status === "submitted" && (holds("expenses:delete") || (writes && submittedBy === me.id));
+  // One that was reviewed before stays on record, so it is voided instead.
+  const deletes =
+    status === "submitted" &&
+    !resubmission &&
+    (holds("expenses:delete") || (writes && submittedBy === me.id));
   if (status === "voided") return null;
   return (
     <div className="actions">
@@ -748,11 +812,16 @@ export function ExpenseActions({ expense }: { expense: Expense }) {
         </Opens>
       )}
       {writes && (status !== "approved" || review) && (
-        <Opens main={own && status === "rejected"} sheet={(close) => <ChangeById id={id} close={close} />}>
-          {own && status === "rejected" ? "Change and send again" : "Change"}
-        </Opens>
+        <>
+          {status === "rejected" && (
+            <Opens main={own} sheet={(close) => <SendAgain expense={expense} close={close} />}>
+              Send it again
+            </Opens>
+          )}
+          <Opens sheet={(close) => <ChangeById id={id} close={close} />}>Change</Opens>
+        </>
       )}
-      {writes && may("documents.create") && (
+      {writes && status !== "rejected" && may("documents.create") && (
         <Opens sheet={(close) => <AddReceipt expense={expense} close={close} />}>Add a receipt</Opens>
       )}
       {deletes && (

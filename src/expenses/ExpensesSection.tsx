@@ -9,7 +9,7 @@ import { DayBox } from "../ui/DayBox.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
-import { ChangeById, ExpenseForm, ReviewById } from "./Actions.js";
+import { ChangeById, ExpenseForm, ReviewById, SendAgain } from "./Actions.js";
 import { ExpensePage } from "./ExpensePage.js";
 import { CATEGORIES, type Category, type Expense, lookalikes, STATUS } from "./model.js";
 import { useExpenses, useFleetClock, useNames, useOwnOnly, useWrites } from "./queries.js";
@@ -120,6 +120,7 @@ function Waiting(props: { expense: Expense; twice: boolean; names: Map<string, s
       tone={twice ? "bad" : "watch"}
       facts={[
         twice && "It may be entered twice.",
+        expense.resubmission && "Sent again after it was rejected.",
         who && `${who}.`,
         `${expense.vendor ? `${expense.vendor}, ` : ""}${dayFull(expense.incurredOn, today)}.`,
         expense.paidBy === "driver" && "Paid with the driver's own money.",
@@ -428,7 +429,7 @@ function Mine() {
       <Reading query={query} what="Expenses">
         {query.data?.more && <Some />}
         <ExpenseRows
-          title="Rejected: change and send again"
+          title="Rejected"
           expenses={of("rejected")}
           today={today}
           names={names}
@@ -437,6 +438,12 @@ function Mine() {
               {expense.review?.note && <p className="muted">{expense.review.note}</p>}
               {writes && (
                 <div className="actions">
+                  <Opens
+                    about={` ${CATEGORIES[expense.category]}, ${money(expense.amount)}`}
+                    sheet={(close) => <SendAgain expense={expense} close={close} />}
+                  >
+                    Send it again
+                  </Opens>
                   <Opens
                     about={` ${CATEGORIES[expense.category]}, ${money(expense.amount)}`}
                     sheet={(close) => <ChangeById id={expense.id} close={close} />}

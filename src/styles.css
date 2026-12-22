@@ -488,6 +488,12 @@ a.button {
   background: var(--warning-soft);
   color: var(--warning);
 }
+div.old {
+  margin-block: 1em;
+}
+div.old > :last-child {
+  margin-bottom: 0;
+}
 .late {
   color: var(--danger);
   font-weight: 600;

@@ -61,6 +61,7 @@ export function howFar(
     dueOn?: string | null | undefined;
     milesLeft?: number | null | undefined;
     engineHoursLeft?: number | null | undefined;
+    current?: Pick<Due["current"], "odometerReadOn" | "engineHoursReadOn">;
   },
   today: string,
 ): string[] {
@@ -70,13 +71,22 @@ export function howFar(
     const near = left === 0 ? "today" : left < 0 ? `${days(-left)} ago` : `in ${days(left)}`;
     parts.push(`${dayFull(due.dueOn, today)}, ${near}`);
   }
-  // As far as is known: the server doesn't say how old the reading is.
-  const counted = (left: number | null | undefined, say: (count: number) => string) => {
+  // It is as far as that on the day of the reading, and the unit can have run since.
+  const counted = (
+    left: number | null | undefined,
+    say: (count: number) => string,
+    on: string | null | undefined,
+  ) => {
     if (left === null || left === undefined) return;
-    parts.push(`${left < 0 ? `${say(-left)} ago` : `in ${say(left)}`} by the last reading`);
+    const reading = !on
+      ? "the last reading"
+      : on >= today
+        ? "today's reading"
+        : `the reading of ${dayFull(on, today)}`;
+    parts.push(`${left < 0 ? `${say(-left)} ago` : `in ${say(left)}`} by ${reading}`);
   };
-  counted(due.milesLeft, miles);
-  counted(due.engineHoursLeft, hours);
+  counted(due.milesLeft, miles, due.current?.odometerReadOn);
+  counted(due.engineHoursLeft, hours, due.current?.engineHoursReadOn);
   return parts;
 }
 
@@ -173,13 +183,17 @@ const ENOUGH_DAYS = 7;
  */
 export function guessedDay(due: Due, today: string): string | undefined {
   const { dueAtMiles, milesLeft, lastDone } = due;
-  if (dueAtMiles === null || milesLeft === null || lastDone.odometer === null) return undefined;
-  const since = daysBetween(lastDone.on, today);
+  const readOn = due.current.odometerReadOn;
+  if (dueAtMiles === null || milesLeft === null || lastDone.odometer === null || !readOn) return undefined;
+  // Both the pace and what is left are as of the reading, which can be days old.
+  const since = daysBetween(lastDone.on, readOn);
   const run = dueAtMiles - milesLeft - lastDone.odometer;
   if (since < ENOUGH_DAYS || run <= 0) return undefined;
   const ahead = Math.ceil(milesLeft / (run / since));
   // Years away is as good as never, and the calendar ends somewhere.
-  return ahead > 3650 ? undefined : addDays(today, Math.max(0, ahead));
+  if (ahead > 3650) return undefined;
+  const day = addDays(readOn, ahead);
+  return day < today ? today : day;
 }
 
 export type EntryKind = "overdue" | "working" | "booked" | "due" | "guess";

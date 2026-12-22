@@ -1,8 +1,9 @@
-import { can, OllieApiError, type OperationId, reach } from "@olliefms/sdk";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { can, type OperationId, reach } from "@olliefms/sdk";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useInstall, useMe } from "../app.js";
 import { brought, readTrips } from "../live.js";
+import { useSave } from "../save.js";
 import { MINUTE } from "../time.js";
 import { isListed, type OpenTrips, runsIn, type Status, type Trip } from "./model.js";
 
@@ -54,14 +55,18 @@ async function upTo(most: number, all: AsyncIterable<Trip>): Promise<OpenTrips> 
   return { trips, more: false };
 }
 
-/** Whether the lists this person reads carry each trip's stops, without which there are no times to go by. */
-export function useSeesStops(): boolean {
+/** Whether this person holds a scope, for what no operation of its own asks for. */
+export function useHolds(): (scope: string) => boolean {
   const me = useMe();
   const prefix = me.scopePrefix ?? "";
-  const has = (scope: string) => me.scopes.some((held) => held === scope || held === prefix + scope);
-  return (
-    has("stops:read") || has("stops:write") || (has("stops:read:self") && reach(me, "trips.list") === "own")
-  );
+  return (scope) => me.scopes.some((held) => held === scope || held === prefix + scope);
+}
+
+/** Whether the lists this person reads carry each trip's stops, without which there are no times to go by. */
+export function useSeesStops(): boolean {
+  const own = reach(useMe(), "trips.list") === "own";
+  const holds = useHolds();
+  return holds("stops:read") || holds("stops:write") || (own && holds("stops:read:self"));
 }
 
 /** The trips of these statuses that run between two moments. live.ts keeps them up to date by their key. */
@@ -161,45 +166,13 @@ export function useTrucks(enabled = true) {
   });
 }
 
-/** Whether trying again unchanged could still be the same request, or this one was turned down. */
-const refused = (e: Error) =>
-  e instanceof OllieApiError &&
-  e.status < 500 &&
-  ![408, 425, 429].includes(e.status) &&
-  e.code !== "idempotency-in-progress";
-
-/**
- * A request's key, kept while the same thing is asked for again after a lost answer. The server
- * goes by the key alone, so anything changed since then needs a new one.
- */
-export function requestKeys() {
-  let last: { asked: string; key: string } | undefined;
-  return {
-    for(input: unknown): string {
-      const asked = JSON.stringify(input);
-      if (last?.asked !== asked) last = { asked, key: crypto.randomUUID() };
-      return last.key;
-    },
-    done(e?: Error) {
-      if (!e || refused(e)) last = undefined;
-    },
-  };
-}
-
 /** One change to a trip. Its answer, or why it was refused, is for the caller to show. */
 export function useChange<T, R>(trip: string, change: (input: T, idempotencyKey: string) => Promise<R>) {
   const { client } = useInstall().session;
   const queries = useQueryClient();
-  const [keys] = useState(requestKeys);
-  return useMutation({
-    networkMode: "always",
-    mutationFn: (input: T) => change(input, keys.for(input)),
-    onSuccess: () => {
-      keys.done();
-      readTrips(queries, client, [trip]);
-      queries.invalidateQueries({ queryKey: ["attention"] });
-    },
-    onError: (e) => keys.done(e),
+  return useSave(change, () => {
+    readTrips(queries, client, [trip]);
+    queries.invalidateQueries({ queryKey: ["attention"] });
   });
 }
 
@@ -219,9 +192,14 @@ export function useDrivers(trip: Trip) {
 
 /** Where a trip's stops are, by facility id. The server gives a stop only its city. */
 export function useFacilities(trip: Trip | undefined) {
+  return usePlaces((trip?.stops ?? []).flatMap((stop) => (stop.facility ? [stop.facility.id] : [])));
+}
+
+/** Where these facilities are, by id, for those that have been found on the map. */
+export function usePlaces(facilities: string[]) {
   const { client } = useInstall().session;
   const allowed = useCan()("facilities.get");
-  const ids = [...new Set((trip?.stops ?? []).flatMap((stop) => (stop.facility ? [stop.facility.id] : [])))];
+  const ids = [...new Set(facilities)];
   return useQueries({
     queries: ids.map((id) => ({
       queryKey: ["facilities", id],

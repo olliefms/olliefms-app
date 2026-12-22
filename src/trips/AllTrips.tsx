@@ -1,46 +1,18 @@
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link } from "react-router";
 import { useInstall } from "../app.js";
 import { when } from "../time.js";
+import { useAsked } from "../ui/asked.js";
 import { Reading } from "../ui/Reading.js";
 import { arrival, crew, routeName, STATUS, type Status } from "./model.js";
 
 /** Every trip there has been, a page at a time, to search and narrow. The address keeps what was asked. */
 export function AllTrips() {
   const { client } = useInstall().session;
-  const [params, setParams] = useSearchParams();
+  const { params, q, set, box } = useAsked();
   const asked = params.get("status") ?? "";
   const status = asked in STATUS ? (asked as Status) : undefined;
   const order = params.get("order") === "oldest" ? "oldest" : "newest";
-  const q = params.get("q") ?? "";
-  const set = (name: string, value: string) =>
-    setParams(
-      (was) => {
-        if (value) was.set(name, value);
-        else was.delete(name);
-        return was;
-      },
-      { replace: true },
-    );
-  const [typed, setTyped] = useState(q);
-  // A search that changed in the address by a link or by Back goes in the box too.
-  const written = useRef(q);
-  useEffect(() => {
-    if (q === written.current) return;
-    written.current = q;
-    setTyped(q);
-  }, [q]);
-  useEffect(() => {
-    const words = typed.trim();
-    if (words === q || q !== written.current) return;
-    // A search reads every trip there is, so it waits for a pause.
-    const timer = setTimeout(() => {
-      written.current = words;
-      set("q", words);
-    }, 350);
-    return () => clearTimeout(timer);
-  });
   const trips = useInfiniteQuery({
     queryKey: ["trips", "all", status ?? "", order, q],
     initialPageParam: "",
@@ -64,13 +36,7 @@ export function AllTrips() {
       <search className="filters">
         <label className="field">
           Search
-          <input
-            type="search"
-            maxLength={200}
-            placeholder="Trip, load, driver, truck or place"
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-          />
+          <input type="search" maxLength={200} placeholder="Trip, load, driver, truck or place" {...box} />
         </label>
         <label className="field">
           Status

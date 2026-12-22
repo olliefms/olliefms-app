@@ -34,6 +34,9 @@ export const dayOf = (at: string | number, timeZone = here): string =>
 export const addDays = (day: string, count: number): string =>
   new Date(Date.parse(`${day}T12:00:00Z`) + count * DAY).toISOString().slice(0, 10);
 
+/** The moment a day starts on the reader's clock. */
+export const midnight = (day: string): number => new Date(`${day}T00:00`).getTime();
+
 /** "Tue, Dec 22" */
 export const dayName = (day: string): string =>
   part(new Date(`${day}T12:00:00Z`), { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });

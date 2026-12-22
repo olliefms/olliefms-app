@@ -112,6 +112,11 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
           !driver || !!(query.state.data as HoursPlan | undefined)?.drivers.some((d) => d.id === driver),
       });
     }
+    if (kind === "load") queries.invalidateQueries({ queryKey: ["loads", "one", entity] });
+    // A load says when its trip reached each stop, so what happens to a trip shows on it too.
+    if (kind === "trip" || trip) queries.invalidateQueries({ queryKey: ["loads", "one"] });
+    if (kind === "document") queries.invalidateQueries({ queryKey: ["documents"] });
+    if (kind === "customer") queries.invalidateQueries({ queryKey: ["customers"] });
     if (kind === "driver") queries.invalidateQueries({ queryKey: ["drivers", entity] });
     if (kind === "truck") queries.invalidateQueries({ queryKey: ["trucks"] });
   }
@@ -156,11 +161,24 @@ export function useLive(me: Me) {
     const gathered = gather((changes) => readChanged(queries, session.client, changes));
     // Nearly any change can add or settle something that needs somebody, and the list costs the server more.
     const attention = gather(() => queries.invalidateQueries({ queryKey: ["attention"] }), 1_000, 30_000);
+    // Lists of loads are read whole, so a busy fleet's are read again now and then, not at each change.
+    const loads = gather(
+      (changes) => {
+        if (changes.some(({ kind, trip }) => kind === "load" || kind === "trip" || trip))
+          queries.invalidateQueries({
+            queryKey: ["loads"],
+            predicate: ({ queryKey }) => queryKey[1] !== "one",
+          });
+      },
+      1_000,
+      15_000,
+    );
     let last: number | undefined;
     const take = (change: Change) => {
       last = change.id;
       gathered.add(change);
       attention.add(change);
+      loads.add(change);
     };
     channel.onmessage = (e: MessageEvent<Change>) => take(e.data);
     const hold = async () => {
@@ -191,6 +209,7 @@ export function useLive(me: Me) {
       stopped.abort();
       gathered.stop();
       attention.stop();
+      loads.stop();
       channel.close();
     };
   }, [allowed, session, config, me.id, queries]);

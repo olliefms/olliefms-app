@@ -11,6 +11,9 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
 - `src/theme/`: the theme format and its checks, the built-in theme, applying one.
 - `src/trips/`: the Trips section. `model.ts` turns a trip into words and stretches of time.
 - `src/map/`: the live map. `provider.ts` is what the app asks of a map; `maplibre.ts` answers it.
+- `src/loads/`, `src/customers/`: what customers order and pay for. A trip shows no money, and a load says
+  where its trip is only by asking the trip.
+- `src/save.ts`: every change goes through `useSave`, which keeps its idempotency key over a lost answer.
 - `src/attention/`: what the server says needs somebody, in words, and the menu's counts.
 - `src/live.ts`: one events stream for every open tab, and what to read again after a change.
 - `src/shell/`: the menu and the frame. `src/pages/`: the pages. `src/ui/`: shared pieces.

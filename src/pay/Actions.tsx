@@ -4,6 +4,7 @@ import { useNavigate } from "react-router";
 import { useInstall, useOnline } from "../app.js";
 import { useTerminals } from "../fleet/queries.js";
 import { money } from "../loads/model.js";
+import { plain } from "../problem.js";
 import { openedOn, refused } from "../save.js";
 import { dayFull, dayOf } from "../time.js";
 import { useCan, useHolds, useTrip } from "../trips/queries.js";
@@ -488,7 +489,7 @@ export function StatementActions({ statement }: { statement: Statement }) {
     try {
       await download(client.settlements.pdf(id), `${statement.number ?? `${driverName} draft`}.pdf`);
     } catch (e) {
-      setProblem(e instanceof Error ? e.message : "It can't be downloaded.");
+      setProblem(plain(e, "It can't be downloaded."));
     }
   };
   return (

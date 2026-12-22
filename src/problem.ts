@@ -1,0 +1,26 @@
+import { OllieApiError, OllieNetworkError, OllieTimeoutError } from "@olliefms/sdk";
+
+/**
+ * Says what went wrong as a person is told it. The SDK's own words begin with the call's name and
+ * the answer's number, which are for whoever reads a log.
+ */
+export function plain(e: unknown, otherwise = "Something went wrong."): string {
+  if (e instanceof OllieApiError) {
+    const said = e.detail ?? e.title;
+    // The server says what is wrong once for the whole request, and again for each field. The
+    // fields count where the whole is only told that some are wrong.
+    const fields = [...new Set(e.fields.map(({ path, message }) => `${path}: ${message}`))].join("; ");
+    if (fields && (!said || /fields? (is|are) invalid/i.test(said)))
+      return `Check what you entered. ${fields}`;
+    if (said) return /[.!?]$/.test(said) ? said : `${said}.`;
+    return e.status >= 500 ? "The server had a problem. Try again in a moment." : otherwise;
+  }
+  if (e instanceof OllieNetworkError) return "The server can't be reached. Check your connection.";
+  if (e instanceof OllieTimeoutError) return "The server didn't answer in time.";
+  return e instanceof Error ? e.message : otherwise;
+}
+
+/** Puts that in place of the error's own words, for every page that shows them. */
+export const tell = (e: Error): void => {
+  e.message = plain(e);
+};

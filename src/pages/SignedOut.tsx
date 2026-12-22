@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { useInstall, useTitle } from "../app.js";
+import { plain } from "../problem.js";
 import { Brand } from "../ui/Brand.js";
 
 /** A page outside the menu: signed out, or stopped before the app could open. */
@@ -27,7 +28,7 @@ export function SignedOut(props: { returnTo: string; ended: boolean; problem: st
     try {
       await session.signIn(props.returnTo);
     } catch (e) {
-      setFailed(`The sign-in page could not be opened. ${e instanceof Error ? e.message : ""}`);
+      setFailed(`The sign-in page could not be opened. ${plain(e, "")}`);
       setBusy(false);
     }
   };

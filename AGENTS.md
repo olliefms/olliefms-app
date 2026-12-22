@@ -28,6 +28,8 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
   because it is what they decide.
 - `src/fueltax/`: IFTA fuel tax returns, miles by truck and state, and trip sheets. The server works a return out
   at each read, and a filing keeps the figures it was sent. The app files nothing with a state: it records what was.
+- `src/accounting/`: the books: bills and vendors, bank statements, reports, the journal and closing a month. The
+  server posts and matches; the app never adds up a balance. Everything read is kept under `["accounting", …]`.
 - `src/maintenance/`: jobs, defects, service plans, and the calendar. The server says what is due. The day a
   service counted in miles falls due is this app's guess, always drawn dashed and called estimated.
 - `src/compliance/`: permits, policies, filings, and the dates kept on drivers, trucks and trailers. `papersOf`
@@ -36,6 +38,7 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
 - `src/ui/Sheets.tsx`: opens a form over the page, which stays when the row it came from goes. It keeps what it
   was given, so a form that must see changes reads the record itself.
 - `src/ui/boxes.tsx`: a sheet's boxes, and what was changed in them.
+- `src/problem.ts`: what a person is told when a call fails. Reads and changes say it by themselves; anything caught by hand goes through `plain`.
 - `src/save.ts`: every change goes through `useSave`, which keeps its idempotency key over a lost answer.
 - `src/attention/`: what the server says needs somebody, in words, and the menu's counts.
 - `src/live.ts`: one events stream for every open tab, and what to read again after a change.

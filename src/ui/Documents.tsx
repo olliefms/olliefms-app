@@ -3,6 +3,7 @@ import { useQueries } from "@tanstack/react-query";
 import { useState } from "react";
 import { useInstall } from "../app.js";
 import { paper } from "../loads/model.js";
+import { plain } from "../problem.js";
 import { refused } from "../save.js";
 import { when } from "../time.js";
 import { useCan } from "../trips/queries.js";
@@ -30,7 +31,7 @@ export function DocumentList(props: {
       } else window.location.assign(url);
     } catch (e) {
       tab?.close();
-      setProblem(e instanceof Error ? e.message : "It can't be opened.");
+      setProblem(plain(e, "It can't be opened."));
     }
   };
   return (
@@ -131,6 +132,6 @@ export async function fileScan(client: OllieClient, metadata: Metadata, pages: F
   } catch (e) {
     if (e instanceof Error && !refused(e))
       return " The connection failed while its document was sent, so look whether it is there before you add it again.";
-    return ` Its document wasn't filed, so add it again. ${e instanceof Error ? e.message : ""}`;
+    return ` Its document wasn't filed, so add it again. ${plain(e, "")}`;
   }
 }

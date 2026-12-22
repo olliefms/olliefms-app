@@ -122,6 +122,11 @@ export function stillTrue(item: Item, trip: Trip): boolean {
   const stop = trip.stops?.find((s) => s.id === item.facts.stopId);
   if (!stop) return true;
   if (stop.skipped || stop.actualDeparture) return false;
+  // A new ETA is on the trip at once, and in the list up to half a minute later.
+  if (item.kind === "trip_late" && item.facts.basis === "eta" && !stop.actualArrival) {
+    const apart = (stop.runningLateMinutes ?? 0) - (item.facts.minutesLate ?? 0);
+    if (Math.abs(apart) > 1) return false;
+  }
   return item.kind === "trip_held" || !stop.actualArrival;
 }
 

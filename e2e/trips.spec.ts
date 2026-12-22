@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { createClient } from "@olliefms/sdk";
 import { expect, type Page, test } from "@playwright/test";
-import { heading, signIn, someone } from "./people.js";
+import { equipment } from "./fleet.js";
+import { heading, meanwhile, signIn, someone } from "./people.js";
 import { SERVER, TOKEN_FILE } from "./setup.js";
 import { at, makeWorld, type World } from "./world.js";
 
@@ -241,4 +242,22 @@ test("someone who only reads trips sees no way to change one, and isn't told all
   await expect(page.getByRole("heading", { name: "To keep an eye on" })).toBeVisible();
   await expect(page.getByText("No trip is late")).toHaveCount(0);
   await expect(mine(page, "T-2291").first()).toContainText("35 min late to Memphis");
+});
+
+test("a change made before the live updates have started shows once they do", async ({ page }) => {
+  const own = await equipment();
+  let open = () => {};
+  const waits = new Promise<void>((done) => {
+    open = done;
+  });
+  await page.route(/\/v1\/events\/stream/, async (route) => {
+    await waits;
+    await route.continue();
+  });
+  await signIn(page, await someone("fleet_manager"), `/fleet/drivers/${own.driver.id}`);
+  await heading(page, own.driver.name);
+  await page.waitForTimeout(1_500);
+  await meanwhile("PATCH", `drivers/${own.driver.id}`, { name: `Renamed ${own.tag}` });
+  open();
+  await heading(page, `Renamed ${own.tag}`);
 });

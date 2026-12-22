@@ -152,3 +152,12 @@ it("puts a changed trip into each span it now runs in, and out of those it left"
   ]);
   vi.useRealTimers();
 });
+
+it("goes by the trip's own ETA where the list still has the one before", () => {
+  const late = (runningLateMinutes: number | null) =>
+    ({ ...trip, stops: [{ ...trip.stops?.[0], runningLateMinutes }] }) as Trip;
+  const was = item("trip_late", { basis: "eta", minutesLate: 35 });
+  expect(tripSays(late(35), was, NOW).title).toBe("35 min late to Memphis");
+  expect(tripSays(late(121), was, NOW).title).toBe("2h 1m late to Memphis");
+  expect(tripSays(late(null), was, NOW).title).not.toContain("late");
+});

@@ -97,6 +97,9 @@ export async function readTrips(queries: QueryClient, client: OllieClient, ids: 
 /** Reads again whatever these changes touched, and nothing else. */
 export function readChanged(queries: QueryClient, client: OllieClient, changes: Change[]) {
   const trips = new Set<string>();
+  // Many changes at once touch the same things, which are read once for all of them.
+  const stale = new Map<string, string[]>();
+  const again = (key: string[]) => stale.set(key.join("/"), key);
   const open = queries.getQueryData<OpenTrips>(["trips", "open"])?.trips ?? [];
   for (const { kind, entity, trip, driver } of changes) {
     if (kind === "trip") trips.add(entity);
@@ -104,7 +107,7 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
     if (kind === "load")
       for (const t of open) if (t.stops?.some((stop) => stop.load?.id === entity)) trips.add(t.id);
     if (kind === "driver_hours") {
-      queries.invalidateQueries({ queryKey: ["hours"] });
+      again(["hours"]);
       // Only the plans this driver is in. One that hasn't been worked out has nothing to be wrong.
       queries.invalidateQueries({
         queryKey: ["plans"],
@@ -112,13 +115,12 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
           !driver || !!(query.state.data as HoursPlan | undefined)?.drivers.some((d) => d.id === driver),
       });
     }
-    if (kind === "load") queries.invalidateQueries({ queryKey: ["loads", "one", entity] });
+    if (kind === "load") again(["loads", "one", entity]);
     // A load says when its trip reached each stop, so what happens to a trip shows on it too.
-    if (kind === "trip" || trip) queries.invalidateQueries({ queryKey: ["loads", "one"] });
+    if (kind === "trip" || trip) again(["loads", "one"]);
     // What is owed changes with an invoice, and with a payment even where only the payment is named.
     if (/^(invoice|payment|receivable)/.test(kind))
-      for (const key of ["invoices", "payments", "receivables", "customers"])
-        queries.invalidateQueries({ queryKey: [key] });
+      for (const key of ["invoices", "payments", "receivables", "customers"]) again([key]);
     // A job and a record name their papers one by one, and nothing else says that one was added.
     if (kind === "document")
       for (const key of [
@@ -127,32 +129,26 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
         ["maintenance", "defects"],
         ["compliance", "one"],
       ])
-        queries.invalidateQueries({ queryKey: key });
-    if (kind === "customer") queries.invalidateQueries({ queryKey: ["customers"] });
+        again(key);
+    if (kind === "customer") again(["customers"]);
     if (kind === "driver")
-      for (const key of [entity, "all", "date", "list"])
-        queries.invalidateQueries({ queryKey: ["drivers", key] });
-    if (kind.startsWith("compliance")) queries.invalidateQueries({ queryKey: ["compliance"] });
+      for (const key of [entity, "all", "payees", "date", "list"]) again(["drivers", key]);
+    if (kind.startsWith("compliance")) again(["compliance"]);
     // Seats and hitches are kept on the truck, and nothing says that a driver or trailer changed trucks.
-    if (kind === "truck")
-      for (const key of ["trucks", "trailers", "drivers"]) queries.invalidateQueries({ queryKey: [key] });
-    if (kind === "trailer") queries.invalidateQueries({ queryKey: ["trailers"] });
+    if (kind === "truck") for (const key of ["trucks", "trailers", "drivers"]) again([key]);
+    if (kind === "trailer") again(["trailers"]);
     // Trips carry the names of their truck, trailers and drivers.
-    if (kind === "truck" || kind === "trailer" || kind === "driver")
-      queries.invalidateQueries({ queryKey: ["trips"] });
-    if (kind.startsWith("maintenance"))
-      for (const key of ["maintenance", "trucks", "trailers"]) queries.invalidateQueries({ queryKey: [key] });
+    if (kind === "truck" || kind === "trailer" || kind === "driver") again(["trips"]);
+    if (kind.startsWith("maintenance")) for (const key of ["maintenance", "trucks", "trailers"]) again([key]);
     // An expense can name a job, and what jobs cost is worked out from those.
-    if (kind === "expense") queries.invalidateQueries({ queryKey: ["maintenance"] });
-    if (/^(settlement|pay_|escrow)/.test(kind))
-      for (const key of ["settlements", "pay"]) queries.invalidateQueries({ queryKey: [key] });
+    if (kind === "expense") again(["maintenance"]);
+    if (/^(settlement|pay_|escrow)/.test(kind)) for (const key of ["settlements", "pay"]) again([key]);
     // A draft is worked out from these each time it is read. Trips change all day, so only the one
     // on screen is read again for them.
-    if (kind === "expense" || kind === "driver" || kind === "terminal")
-      queries.invalidateQueries({ queryKey: ["settlements"] });
-    if (kind === "trip" || kind === "load" || kind === "invoice")
-      queries.invalidateQueries({ queryKey: ["settlements", "one"] });
+    if (kind === "expense" || kind === "driver" || kind === "terminal") again(["settlements"]);
+    if (kind === "trip" || kind === "load" || kind === "invoice") again(["settlements", "one"]);
   }
+  for (const queryKey of stale.values()) queries.invalidateQueries({ queryKey });
   return readTrips(queries, client, trips);
 }
 
@@ -179,6 +175,8 @@ export function gather(read: (changes: Change[]) => void, soon = 500, atMostEver
   };
 }
 
+/** A stream that opens within this follows the page's own first reads. */
+const SLOW = 1_000;
 const text = (value: unknown) => (typeof value === "string" ? value : undefined);
 
 /** Keeps what is on screen up to date with what others change, for whoever may read the journal. */
@@ -214,10 +212,19 @@ export function useLive(me: Me) {
       loads.add(change);
     };
     channel.onmessage = (e: MessageEvent<Change>) => take(e.data);
+    const began = Date.now();
     const hold = async () => {
       const events = session.client.events.stream(
         {},
-        { signal: stopped.signal, ...(last === undefined ? {} : { lastEventId: last }) },
+        {
+          signal: stopped.signal,
+          ...(last === undefined ? {} : { lastEventId: last }),
+          // With no change to resume from, whatever happened before a slow start is only found by reading again.
+          onStatus: (status) => {
+            if (status === "open" && last === undefined && Date.now() - began > SLOW)
+              queries.invalidateQueries();
+          },
+        },
       );
       for await (const event of events) {
         const trip = text(event.payload.tripId);

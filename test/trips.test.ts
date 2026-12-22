@@ -199,8 +199,12 @@ describe("a change made elsewhere", () => {
     queries.setQueryData(["trips", "open"], { trips: [a, b], more: false });
     const get = vi.fn(async (id: string) => ({ ...(id === a.id ? a : b), status: "completed" }));
     const invalidated = vi.spyOn(queries, "invalidateQueries");
-    const read = (change: Omit<Change, "id">) =>
-      readChanged(queries, { trips: { get } } as unknown as OllieClient, [{ id: 1, ...change }]);
+    const read = (...changes: Omit<Change, "id">[]) =>
+      readChanged(
+        queries,
+        { trips: { get } } as unknown as OllieClient,
+        changes.map((change, i) => ({ id: i + 1, ...change })),
+      );
     const open = () => queries.getQueryData<OpenTrips>(["trips", "open"])?.trips.map((t) => t.id);
     return { queries, a, b, get, invalidated, read, open };
   };
@@ -221,6 +225,13 @@ describe("a change made elsewhere", () => {
     await read({ kind: "settlement", entity: "s1" });
     expect(get).not.toHaveBeenCalled();
     expect(invalidated).not.toHaveBeenCalledWith({ queryKey: ["trips"] });
+  });
+  it("reads a list once, however many changes touch it", async () => {
+    const { read, invalidated } = setUp();
+    await read({ kind: "truck", entity: "x1" }, { kind: "truck", entity: "x2" });
+    expect(invalidated.mock.calls.filter(([q]) => JSON.stringify(q?.queryKey) === '["trips"]')).toHaveLength(
+      1,
+    );
   });
   it("plans again only the trips of the driver whose hours changed", async () => {
     const { queries, read } = setUp();

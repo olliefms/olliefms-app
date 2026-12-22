@@ -111,6 +111,8 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         navigateFallback: null,
+        // Or "/" is the kept index.html, with the security headers of the day it was kept.
+        directoryIndex: null,
         runtimeCaching: [
           {
             // Pages come from the host, with its current security headers. The kept copy is for

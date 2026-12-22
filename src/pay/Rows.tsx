@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import { money } from "../loads/model.js";
 import { dayFull } from "../time.js";
 import { useCan } from "../trips/queries.js";
-import { Opens } from "./Actions.js";
+import { Opens } from "../ui/Sheets.js";
 import { EditAdjustment, VoidAdjustment } from "./Forms.js";
 import { ADJUSTS, type Adjustment, effect, periodSays, type Statement, statementSays } from "./model.js";
 

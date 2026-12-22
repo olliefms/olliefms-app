@@ -1,5 +1,5 @@
 import { OllieApiError } from "@olliefms/sdk";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 /** Whether trying again unchanged could still be the same request, or this one was turned down. */
@@ -42,6 +42,25 @@ export function useSave<T, R>(
     },
     onError: (e) => keys.done(e),
   });
+}
+
+/** One change, and the reads to do again after it, or after it was refused: then it went by what was old. */
+export function useSaveAbout<T, R>(
+  reads: string[],
+  change: (input: T, idempotencyKey: string) => Promise<R>,
+) {
+  const queries = useQueryClient();
+  const read = () => {
+    for (const key of reads) queries.invalidateQueries({ queryKey: [key] });
+  };
+  return useSave(async (input: T, idempotencyKey) => {
+    try {
+      return await change(input, idempotencyKey);
+    } catch (e) {
+      read();
+      throw e;
+    }
+  }, read);
 }
 
 /**

@@ -201,6 +201,11 @@ test("Enter chooses only from the list for what is typed", async ({ page }) => {
 
 test("a finger that scrolls the list chooses nothing", async ({ page, hasTouch }) => {
   test.skip(!hasTouch, "needs a touch screen");
+  await Promise.all(
+    Array.from({ length: 5 }, () =>
+      meanwhile("POST", "customers", { name: `Northgate Foods ${crypto.randomUUID().slice(0, 6)}` }),
+    ),
+  );
   await signIn(page, await someone("dispatcher"), "/loads/new");
   const box = page.getByRole("combobox", { name: "Customer" });
   await box.fill("Northgate");

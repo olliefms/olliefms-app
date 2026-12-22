@@ -1,8 +1,8 @@
 import { reach } from "@olliefms/sdk";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useInstall, useMe } from "../app.js";
-import { useSave } from "../save.js";
+import { useSaveAbout } from "../save.js";
 import { useCan, useEvery } from "../trips/queries.js";
 import type { Adjustment, Statement } from "./model.js";
 
@@ -139,21 +139,9 @@ export function usePayees() {
   return { query, payees, everybody: may("drivers.list") };
 }
 
-/** One change about pay, and what to read again after it, or after it was refused: then it went by what was old. */
-export function usePaySave<T, R>(
+/** What to read again after a change about pay. */
+export const PAY = ["settlements", "pay"];
+export const usePaySave = <T, R>(
   change: (input: T, idempotencyKey: string) => Promise<R>,
   more: string[] = [],
-) {
-  const queries = useQueryClient();
-  const read = () => {
-    for (const key of ["settlements", "pay", ...more]) queries.invalidateQueries({ queryKey: [key] });
-  };
-  return useSave(async (input: T, idempotencyKey) => {
-    try {
-      return await change(input, idempotencyKey);
-    } catch (e) {
-      read();
-      throw e;
-    }
-  }, read);
-}
+) => useSaveAbout([...PAY, ...more], change);

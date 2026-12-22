@@ -3,11 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { NotFound, useInstall, useTitle } from "../app.js";
+import { ExpenseForm } from "../expenses/Actions.js";
 import { money } from "../loads/model.js";
 import { dayFull, dayOf, when } from "../time.js";
-import { useCan, useNow } from "../trips/queries.js";
+import { useCan, useHolds, useNow } from "../trips/queries.js";
 import { NamedDocuments } from "../ui/Documents.js";
 import { Reading } from "../ui/Reading.js";
+import { Opens } from "../ui/Sheets.js";
 import { AddWork, DefectActions, JobActions, ReportDefect, UnitLink } from "./Actions.js";
 import {
   CATEGORIES,
@@ -52,6 +54,46 @@ const Row = ({ name, children }: { name: string; children: ReactNode }) =>
       <dd>{children}</dd>
     </>
   ) : null;
+
+/** The expenses behind what a job cost, and adding one. */
+function JobCosts({ job }: { job: Job }) {
+  const may = useCan();
+  const ids = job.costs?.expenseIds ?? [];
+  const holds = useHolds();
+  const unit = unitOf(job);
+  const field = unit.kind === "truck" ? "truckId" : "trailerId";
+  return (
+    <div className="actions">
+      {may("expenses.get") &&
+        ids.map((id, i) => (
+          <Link key={id} to={`/expenses/${id}`}>
+            {ids.length === 1 ? "The expense" : `Expense ${i + 1}`}
+          </Link>
+        ))}
+      {holds("expenses:write") && !job.cancelled && (
+        <Opens
+          sheet={(close) => (
+            <ExpenseForm
+              start={{
+                maintenanceId: job.id,
+                draft: {
+                  category: "repair",
+                  vendor: job.vendor ?? "",
+                  [field]: unit.id,
+                  ...(job.completed ? { incurredOn: job.completed.on } : {}),
+                },
+                names: { [unit.id]: unitName(unit) },
+              }}
+              close={close}
+            />
+          )}
+        >
+          Record what it cost
+        </Opens>
+      )}
+    </div>
+  );
+}
 
 function JobDetail({ job }: { job: Job }) {
   const today = dayOf(useNow());
@@ -123,6 +165,7 @@ function JobDetail({ job }: { job: Job }) {
               ) : (
                 <p className="muted">No expense names this job yet.</p>
               )}
+              <JobCosts job={job} />
             </section>
           )}
           <NamedDocuments ids={job.documentIds} />

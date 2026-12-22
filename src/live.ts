@@ -128,6 +128,7 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
         ["maintenance", "one"],
         ["maintenance", "defects"],
         ["compliance", "one"],
+        ["expenses", "one"],
       ])
         again(key);
     if (kind === "customer") again(["customers"]);
@@ -140,8 +141,8 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
     // Trips carry the names of their truck, trailers and drivers.
     if (kind === "truck" || kind === "trailer" || kind === "driver") again(["trips"]);
     if (kind.startsWith("maintenance")) for (const key of ["maintenance", "trucks", "trailers"]) again([key]);
-    // An expense can name a job, and what jobs cost is worked out from those.
-    if (kind === "expense") again(["maintenance"]);
+    // An expense can name a job or a load, and what those cost is worked out from it.
+    if (kind === "expense") for (const key of [["expenses"], ["maintenance"], ["loads", "one"]]) again(key);
     if (/^(settlement|pay_|escrow)/.test(kind)) for (const key of ["settlements", "pay"]) again([key]);
     // A draft is worked out from these each time it is read. Trips change all day, so only the one
     // on screen is read again for them.

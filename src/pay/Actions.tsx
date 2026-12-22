@@ -1,5 +1,5 @@
 import type { Body, Result } from "@olliefms/sdk";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useInstall, useOnline } from "../app.js";
 import { useTerminals } from "../fleet/queries.js";
@@ -10,7 +10,8 @@ import { useCan, useHolds, useTrip } from "../trips/queries.js";
 import { download } from "../ui/download.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
-import { useSheets } from "../ui/Sheets.js";
+import { Opens } from "../ui/Sheets.js";
+import { Sure } from "../ui/Sure.js";
 import { AddAdjustment } from "./Forms.js";
 import {
   filledIn,
@@ -29,30 +30,7 @@ import {
   sameStatement,
   sameSums,
 } from "./model.js";
-import { usePayees, usePaySave, useStatement } from "./queries.js";
-
-/** A button that opens a sheet. */
-export function Opens(props: {
-  children: ReactNode;
-  sheet: (close: () => void) => ReactNode;
-  main?: boolean;
-  /** What it is about, for whoever hears the button without seeing what is beside it. */
-  about?: string;
-}) {
-  const online = useOnline();
-  const show = useSheets();
-  return (
-    <button
-      type="button"
-      className={`button${props.main ? "" : " quiet"}`}
-      disabled={!online}
-      onClick={() => show(props.sheet)}
-    >
-      {props.children}
-      {props.about && <span className="hidden"> {props.about}</span>}
-    </button>
-  );
-}
+import { PAY, usePayees, usePaySave, useStatement } from "./queries.js";
 
 /** Starts a draft for everybody who has something to settle. */
 export function Run({ close }: { close: () => void }) {
@@ -497,41 +475,6 @@ function Edit({ statement: given, close }: { statement: Statement; close: () => 
   );
 }
 
-/** Asks before something that needs no more than a yes. */
-export function Sure(props: {
-  title: string;
-  submit: string;
-  dismiss: string;
-  words: string;
-  done: string;
-  change: (idempotencyKey: string) => Promise<unknown>;
-  after?: () => void;
-  close: () => void;
-}) {
-  const save = usePaySave((_: null, idempotencyKey) => props.change(idempotencyKey));
-  return (
-    <Sheet
-      title={props.title}
-      submit={props.submit}
-      dismiss={props.dismiss}
-      busy={save.isPending}
-      problem={save.error?.message}
-      close={props.close}
-      onSubmit={() =>
-        save.mutate(null, {
-          onSuccess: () => {
-            say(props.done);
-            props.close();
-            props.after?.();
-          },
-        })
-      }
-    >
-      <p>{props.words}</p>
-    </Sheet>
-  );
-}
-
 /** Everything this person can do to a statement. */
 export function StatementActions({ statement }: { statement: Statement }) {
   const { client } = useInstall().session;
@@ -600,6 +543,7 @@ export function StatementActions({ statement }: { statement: Statement }) {
           <Opens
             sheet={(close) => (
               <Sure
+                reads={PAY}
                 title={`Open ${nameSays(statement)} again?`}
                 submit="Open it again"
                 dismiss="Leave it"
@@ -617,6 +561,7 @@ export function StatementActions({ statement }: { statement: Statement }) {
           <Opens
             sheet={(close) => (
               <Sure
+                reads={PAY}
                 title={`Delete ${driverName}'s draft?`}
                 submit="Delete it"
                 dismiss="Keep it"

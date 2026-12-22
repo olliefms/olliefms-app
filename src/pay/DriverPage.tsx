@@ -8,10 +8,12 @@ import { money } from "../loads/model.js";
 import { dayFull, dayOf } from "../time.js";
 import { useCan, useEvery, useHolds, useNow } from "../trips/queries.js";
 import { Reading } from "../ui/Reading.js";
-import { Opens, StartOne, Sure } from "./Actions.js";
+import { Opens } from "../ui/Sheets.js";
+import { Sure } from "../ui/Sure.js";
+import { StartOne } from "./Actions.js";
 import { AddAdjustment, DeductionForm, deductionSays, EscrowEntry, EscrowForm, RatesForm } from "./Forms.js";
 import { type Escrow, METHODS, RATES, type Rates, rateSays, TAKES, USED } from "./model.js";
-import { useAdjustments, useDeductions, useEscrows, usePayees, usePaySave } from "./queries.js";
+import { PAY, useAdjustments, useDeductions, useEscrows, usePayees, usePaySave } from "./queries.js";
 import { AdjustmentRows, StatementRows } from "./Rows.js";
 
 type Person = { id: string; name: string };
@@ -330,6 +332,7 @@ function OneEscrow({ driver, escrow }: { driver: Person; escrow: Escrow }) {
               about={about}
               sheet={(close) => (
                 <Sure
+                  reads={PAY}
                   title={`Open ${escrow.name} again?`}
                   submit="Open it again"
                   dismiss="Leave it"
@@ -362,6 +365,7 @@ function OneEscrow({ driver, escrow }: { driver: Person; escrow: Escrow }) {
                   about={about}
                   sheet={(close) => (
                     <Sure
+                      reads={PAY}
                       title={`Close ${escrow.name}?`}
                       submit="Close it"
                       dismiss="Keep it open"

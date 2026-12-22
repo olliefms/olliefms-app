@@ -21,6 +21,8 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
 - `src/pay/`: drivers' statements, adjustments, regular deductions, escrow, rates and the pay schedule. A draft is
   worked out by the server at each read, so approving first checks that it still says what was shown. How a
   trip is paid is shown here and never on the trip. `lacks` says what a trip's pay still needs.
+- `src/expenses/`: what the company and its drivers spend, its review, and totals. `payChange` says what a review
+  does to a driver's pay, before it is made. `lookalikes` points out an expense that may be entered twice.
 - `src/maintenance/`: jobs, defects, service plans, and the calendar. The server says what is due. The day a
   service counted in miles falls due is this app's guess, always drawn dashed and called estimated.
 - `src/compliance/`: permits, policies, filings, and the dates kept on drivers, trucks and trailers. `papersOf`
@@ -28,6 +30,7 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
 - `src/ui/Documents.tsx`: showing and adding scans. `src/ui/units.ts`: finding a truck, trailer or driver by name.
 - `src/ui/Sheets.tsx`: opens a form over the page, which stays when the row it came from goes. It keeps what it
   was given, so a form that must see changes reads the record itself.
+- `src/ui/boxes.tsx`: a sheet's boxes, and what was changed in them.
 - `src/save.ts`: every change goes through `useSave`, which keeps its idempotency key over a lost answer.
 - `src/attention/`: what the server says needs somebody, in words, and the menu's counts.
 - `src/live.ts`: one events stream for every open tab, and what to read again after a change.

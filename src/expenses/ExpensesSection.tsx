@@ -1,0 +1,471 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Link, NavLink, Route, Routes } from "react-router";
+import { NotFound, useInstall, useMe, useTitle } from "../app.js";
+import { money } from "../loads/model.js";
+import { addDays, dayFull, dayOf } from "../time.js";
+import { useCan, useEvery, useNow } from "../trips/queries.js";
+import { useAsked } from "../ui/asked.js";
+import { NeedRow } from "../ui/NeedRow.js";
+import { Reading } from "../ui/Reading.js";
+import { Opens } from "../ui/Sheets.js";
+import { ChangeById, ExpenseForm, ReviewById } from "./Actions.js";
+import { ExpensePage } from "./ExpensePage.js";
+import { CATEGORIES, type Category, type Expense, lookalikes, STATUS } from "./model.js";
+import { useExpenses, useNames, useOwnOnly } from "./queries.js";
+import { ExpenseRows, whose } from "./Rows.js";
+
+const VIEWS = { today: "Today", all: "All expenses", totals: "Totals" };
+const LATELY = 30;
+const Some = () => <p className="old">There are more than this page can show. These are the newest.</p>;
+
+function Views({ view }: { view: keyof typeof VIEWS }) {
+  const may = useCan();
+  useTitle(view === "today" ? "Expenses" : VIEWS[view]);
+  return (
+    <>
+      <header className="top">
+        <h1>Expenses</h1>
+        <div className="actions">
+          <nav className="views" aria-label="What to look at">
+            <NavLink to="/expenses" end>
+              {VIEWS.today}
+            </NavLink>
+            <NavLink to="/expenses/all">{VIEWS.all}</NavLink>
+            <NavLink to="/expenses/totals">{VIEWS.totals}</NavLink>
+          </nav>
+          {may("expenses.create") && (
+            <Opens main sheet={(close) => <ExpenseForm close={close} />}>
+              Record an expense
+            </Opens>
+          )}
+        </div>
+      </header>
+      {view === "today" ? <Today /> : view === "all" ? <All /> : <Totals />}
+    </>
+  );
+}
+
+function Today() {
+  const may = useCan();
+  const today = dayOf(useNow());
+  const names = useNames();
+  const waiting = useExpenses({ status: "submitted" });
+  const open = waiting.data?.expenses ?? [];
+  // An expense entered twice can be approved the first time already.
+  const [from = today] = [addDays(today, -LATELY), ...open.map((e) => addDays(e.incurredOn, -1))].sort();
+  const lately = useExpenses({ from }, !!waiting.data);
+  const recent = lately.data?.expenses ?? [];
+  const rejected = recent.filter(({ status }) => status === "rejected");
+  const review = may("expenses.review");
+  return (
+    <div className="today">
+      <div>
+        <section className="card list" aria-labelledby="needs">
+          <h2 id="needs">
+            {!waiting.data
+              ? "To review"
+              : open.length
+                ? `${open.length} expense${open.length === 1 ? "" : "s"} ${review ? "to review" : "waiting for review"}`
+                : "No expense waits for review"}
+          </h2>
+          <Reading query={waiting} what="Expenses">
+            {waiting.data?.more && <Some />}
+            <ul>
+              {open.map((expense) => (
+                <Waiting
+                  key={expense.id}
+                  expense={expense}
+                  twice={lookalikes(expense, recent).length > 0}
+                  names={names}
+                  today={today}
+                />
+              ))}
+            </ul>
+          </Reading>
+        </section>
+      </div>
+      <div>
+        <Reading query={lately} what="Recent expenses">
+          <ExpenseRows
+            title="Rejected, and not sent again"
+            expenses={rejected}
+            today={today}
+            names={names}
+            note={({ review: said }) => said?.note && <p className="muted">{said.note}</p>}
+          />
+        </Reading>
+        <Month today={today} />
+      </div>
+    </div>
+  );
+}
+
+function Waiting(props: { expense: Expense; twice: boolean; names: Map<string, string>; today: string }) {
+  const { expense, twice, names, today } = props;
+  const may = useCan();
+  const who = whose(expense, names);
+  const paper = expense.documentIds.length > 0;
+  return (
+    <NeedRow
+      to={`/expenses/${expense.id}`}
+      title={`${CATEGORIES[expense.category]}, ${money(expense.amount)}`}
+      tone={twice ? "bad" : "watch"}
+      facts={[
+        twice && "It may be entered twice.",
+        who && `${who}.`,
+        `${expense.vendor ? `${expense.vendor}, ` : ""}${dayFull(expense.incurredOn, today)}.`,
+        expense.paidBy === "driver" && "Paid with the driver's own money.",
+        !paper && "No receipt is on file.",
+      ]}
+    >
+      {may("expenses.review") && (
+        <div className="actions">
+          <Opens
+            about={` ${CATEGORIES[expense.category]}, ${money(expense.amount)}${who && `, ${who}`}`}
+            sheet={(close) => <ReviewById id={expense.id} close={close} />}
+          >
+            Review
+          </Opens>
+        </div>
+      )}
+    </NeedRow>
+  );
+}
+
+type By = "category" | "truck" | "trailer" | "driver";
+function useTotals(from: string, to: string, groupBy: By) {
+  const { client } = useInstall().session;
+  return useQuery({
+    queryKey: ["expenses", "totals", from, to, groupBy],
+    enabled: !!from && !!to && from <= to,
+    placeholderData: keepPreviousData,
+    refetchInterval: useEvery(),
+    queryFn: ({ signal }) => client.expenses.totals({ from, to, groupBy }, { signal }),
+  });
+}
+const sum = (amounts: number[]) =>
+  amounts.reduce((total, amount) => total + Math.round(amount * 100), 0) / 100;
+
+/** What was approved this month, by kind. */
+function Month({ today }: { today: string }) {
+  const totals = useTotals(`${today.slice(0, 7)}-01`, today, "category");
+  const groups = (totals.data?.groups ?? [])
+    .filter(({ approved }) => approved > 0)
+    .sort((a, b) => b.approved - a.approved);
+  return (
+    <Reading query={totals} what="This month">
+      <section className="card">
+        <h2>Approved this month</h2>
+        {groups.length ? (
+          <dl className="facts">
+            {groups.map(({ key, approved }) => (
+              <div key={key}>
+                <dt>{CATEGORIES[key as Category]}</dt>
+                <dd>{money(approved)}</dd>
+              </div>
+            ))}
+            <div className="total">
+              <dt>In all</dt>
+              <dd>{money(sum(groups.map(({ approved }) => approved)))}</dd>
+            </div>
+          </dl>
+        ) : (
+          <p className="muted">Nothing yet.</p>
+        )}
+      </section>
+    </Reading>
+  );
+}
+
+const BY: Record<By, string> = {
+  category: "What for",
+  truck: "Truck",
+  trailer: "Trailer",
+  driver: "Driver",
+};
+const NAMELESS: Record<By, string> = {
+  category: "Something else",
+  truck: "No truck named",
+  trailer: "No trailer named",
+  driver: "No driver named",
+};
+
+/** The days a list or a sum covers, kept in the page's address: this month unless others are asked for. */
+function useDays(first: string, today: string) {
+  const { params, set } = useAsked();
+  const from = params.get("from") ?? first;
+  const to = params.get("to") ?? today;
+  const boxes = (
+    <>
+      <label className="field">
+        From
+        <input type="date" value={from} max={to} onChange={(e) => set("from", e.target.value)} />
+      </label>
+      <label className="field">
+        To
+        <input type="date" value={to} min={from} onChange={(e) => set("to", e.target.value)} />
+      </label>
+    </>
+  );
+  return { from, to, boxes };
+}
+
+function Totals() {
+  const today = dayOf(useNow());
+  const { params, set } = useAsked();
+  const names = useNames();
+  const { from, to, boxes } = useDays(`${today.slice(0, 7)}-01`, today);
+  const asked = params.get("by") ?? "";
+  const by = asked in BY ? (asked as By) : "category";
+  const totals = useTotals(from, to, by);
+  // What was asked for a moment ago stays until the new answer comes, and is named as what it is.
+  const shown = totals.data?.groupBy as By | undefined;
+  const groups = [...(totals.data?.groups ?? [])].sort((a, b) => b.approved - a.approved);
+  const pay = groups.some(({ reimbursements }) => reimbursements !== undefined);
+  const said = (key: string | null) =>
+    !key || !shown
+      ? NAMELESS[shown ?? by]
+      : shown === "category"
+        ? CATEGORIES[key as Category]
+        : (names.get(key) ?? `A ${shown}`);
+  return (
+    <>
+      <search className="filters">
+        <label className="field">
+          Added up by
+          <select value={by} onChange={(e) => set("by", e.target.value)}>
+            {Object.entries(BY).map(([value, words]) => (
+              <option key={value} value={value}>
+                {words}
+              </option>
+            ))}
+          </select>
+        </label>
+        {boxes}
+      </search>
+      {from > to && <p className="old">The first day is after the last.</p>}
+      <Reading query={totals} what="Totals">
+        {totals.data && (
+          <section className="card scroll">
+            <h2>
+              Approved, {dayFull(totals.data.from, today)} to {dayFull(totals.data.to, today)}
+            </h2>
+            {groups.length ? (
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">{BY[shown ?? by]}</th>
+                    <th scope="col">Reviewed</th>
+                    <th scope="col">Approved</th>
+                    {pay && <th scope="col">Paid back to drivers</th>}
+                    {pay && <th scope="col">Charged to drivers</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {groups.map((group) => (
+                    <tr key={group.key}>
+                      <th scope="row">
+                        {group.key && shown ? (
+                          <Link
+                            to={`/expenses/all?${new URLSearchParams({ [shown]: group.key, from: totals.data.from, to: totals.data.to })}`}
+                          >
+                            {said(group.key)}
+                          </Link>
+                        ) : (
+                          said(group.key)
+                        )}
+                      </th>
+                      <td>{group.count}</td>
+                      <td>{money(group.approved)}</td>
+                      {pay && <td>{money(group.reimbursements ?? 0)}</td>}
+                      {pay && <td>{money(group.deductions ?? 0)}</td>}
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th scope="row">In all</th>
+                    <td>{groups.reduce((n, { count }) => n + count, 0)}</td>
+                    <td>{money(sum(groups.map(({ approved }) => approved)))}</td>
+                    {pay && <td>{money(sum(groups.map((g) => g.reimbursements ?? 0)))}</td>}
+                    {pay && <td>{money(sum(groups.map((g) => g.deductions ?? 0)))}</td>}
+                  </tr>
+                </tfoot>
+              </table>
+            ) : (
+              <p className="muted">Nothing was reviewed for those days.</p>
+            )}
+            <p className="muted">What still waits for review isn't counted. A cost the driver carries is.</p>
+          </section>
+        )}
+      </Reading>
+    </>
+  );
+}
+
+function All() {
+  const today = dayOf(useNow());
+  const { params, q, set, box } = useAsked();
+  const names = useNames();
+  const { from, to, boxes } = useDays(addDays(today, -LATELY), today);
+  const status = params.get("status") ?? "";
+  const category = params.get("category") ?? "";
+  const holder = (["driver", "truck", "trailer"] as const).find((kind) => params.get(kind));
+  const holderId = holder ? (params.get(holder) ?? "") : "";
+  const query = useExpenses(
+    {
+      from,
+      to,
+      ...(status in STATUS ? { status: status as Expense["status"] } : {}),
+      ...(category in CATEGORIES ? { category: category as Category } : {}),
+      ...(holder ? { [`${holder}Id`]: holderId } : {}),
+    },
+    !!from && !!to && from <= to,
+  );
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = (query.data?.expenses ?? [])
+    .filter((expense) => {
+      const text = [
+        CATEGORIES[expense.category],
+        expense.vendor,
+        expense.notes,
+        expense.paymentRef,
+        expense.amount.toFixed(2),
+        whose(expense, names),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return words.every((word) => text.includes(word));
+    })
+    .sort((a, b) => b.incurredOn.localeCompare(a.incurredOn) || b.createdAt.localeCompare(a.createdAt));
+  const choice = (name: string, label: string, value: string, options: Record<string, string>) => (
+    <label className="field">
+      {label}
+      <select value={value in options ? value : ""} onChange={(e) => set(name, e.target.value)}>
+        <option value="">Any</option>
+        {Object.entries(options).map(([key, said]) => (
+          <option key={key} value={key}>
+            {said}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  return (
+    <>
+      <search className="filters">
+        <label className="field">
+          Search
+          <input type="search" maxLength={100} placeholder="Place, driver, truck or amount" {...box} />
+        </label>
+        {choice("status", "Status", status, STATUS)}
+        {choice("category", "What for", category, CATEGORIES)}
+        {boxes}
+      </search>
+      {holder && (
+        <p>
+          Only for {names.get(holderId) ?? `one ${holder}`}.{" "}
+          <button type="button" className="button quiet" onClick={() => set(holder, "")}>
+            Show everybody's
+          </button>
+        </p>
+      )}
+      {from > to && <p className="old">The first day is after the last.</p>}
+      <Reading query={query} what="Expenses">
+        {query.data?.more && <Some />}
+        <ExpenseRows
+          title="Expenses shown"
+          expenses={found}
+          today={today}
+          names={names}
+          empty="There are no such expenses."
+        />
+      </Reading>
+    </>
+  );
+}
+
+/** What a driver sees: their own, the ones they have to do something about first. */
+function Mine() {
+  const { driverProfileId } = useMe();
+  const may = useCan();
+  const today = dayOf(useNow());
+  useTitle("Your expenses");
+  const query = useExpenses({});
+  const names = useNames();
+  const all = [...(query.data?.expenses ?? [])].sort((a, b) => b.incurredOn.localeCompare(a.incurredOn));
+  const of = (status: Expense["status"]) => all.filter((expense) => expense.status === status);
+  if (!driverProfileId)
+    return (
+      <>
+        <header className="top">
+          <h1>Your expenses</h1>
+        </header>
+        <p className="muted">
+          Your sign-in isn't linked to a driver yet, so you can't add expenses. Ask your office to link it.
+        </p>
+      </>
+    );
+  return (
+    <>
+      <header className="top">
+        <h1>Your expenses</h1>
+        {may("expenses.create") && (
+          <Opens main sheet={(close) => <ExpenseForm close={close} />}>
+            Add an expense
+          </Opens>
+        )}
+      </header>
+      <Reading query={query} what="Expenses">
+        {query.data?.more && <Some />}
+        <ExpenseRows
+          title="Rejected: change and send again"
+          expenses={of("rejected")}
+          today={today}
+          names={names}
+          note={(expense) => (
+            <>
+              {expense.review?.note && <p className="muted">{expense.review.note}</p>}
+              {may("expenses.update") && (
+                <div className="actions">
+                  <Opens
+                    about={` ${CATEGORIES[expense.category]}, ${money(expense.amount)}`}
+                    sheet={(close) => <ChangeById id={expense.id} close={close} />}
+                  >
+                    Change it
+                  </Opens>
+                </div>
+              )}
+            </>
+          )}
+        />
+        <ExpenseRows
+          title="Waiting for the office"
+          expenses={of("submitted")}
+          today={today}
+          names={names}
+          empty="Nothing waits for review."
+        />
+        <ExpenseRows title="Approved" expenses={of("approved")} today={today} names={names} />
+        <ExpenseRows title="Voided" expenses={of("voided")} today={today} names={names} />
+      </Reading>
+    </>
+  );
+}
+
+export function ExpensesSection() {
+  const own = useOwnOnly();
+  return (
+    <Routes>
+      <Route index element={own ? <Mine /> : <Views view="today" />} />
+      {!own && (
+        <>
+          <Route path="all" element={<Views view="all" />} />
+          <Route path="totals" element={<Views view="totals" />} />
+        </>
+      )}
+      <Route path=":id" element={<ExpensePage />} />
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+  );
+}

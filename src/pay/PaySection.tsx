@@ -251,6 +251,7 @@ function Statements({ own = false }: { own?: boolean }) {
             statements={theirs}
             today={today}
             named={!own}
+            whole={!pages.hasNextPage}
           />
         ))}
         {pages.hasNextPage && (

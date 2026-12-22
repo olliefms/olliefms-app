@@ -95,6 +95,7 @@ function Pay({ driver, profile }: { driver: Person; profile?: Driver }) {
               statements={items}
               today={today}
               named={false}
+              whole={!statements.data?.nextCursor}
               empty="There are none yet."
             />
             {statements.data?.nextCursor && (
@@ -154,6 +155,21 @@ function DriverRates({ driver }: { driver: Driver }) {
   const terminals = useTerminals();
   if (!driver.payRates) return null;
   const terminal = terminals.data?.find(({ id }) => id === driver.terminalId);
+  // What a driver has no rate of their own for is the terminal's, so without those nothing here is sure.
+  if (driver.terminalId && !terminal)
+    return (
+      <section className="card">
+        <h2>Rates</h2>
+        {terminals.isLoading ? (
+          <p className="muted">Reading…</p>
+        ) : (
+          <p className="old">
+            {driver.name}'s rates can depend on the terminal's, and those can't be read now, so none are
+            shown.
+          </p>
+        )}
+      </section>
+    );
   return (
     <section className="card">
       <h2>Rates</h2>
@@ -299,8 +315,12 @@ function OneEscrow({ driver, escrow }: { driver: Person; escrow: Escrow }) {
         {escrow.closedOn
           ? `Closed ${dayFull(escrow.closedOn, today)}`
           : escrow.targetAmount
-            ? `To be filled to ${money(escrow.targetAmount)}`
+            ? `Target ${money(escrow.targetAmount)}${escrow.balance >= escrow.targetAmount ? ", which it has reached" : ""}`
             : "No target is set"}
+        {!escrow.closedOn &&
+          !!escrow.minimumAmount &&
+          escrow.balance < escrow.minimumAmount &&
+          `. Below the ${money(escrow.minimumAmount)} it is meant to keep`}
       </p>
       <Entries escrow={escrow} today={today} />
       {writes && (

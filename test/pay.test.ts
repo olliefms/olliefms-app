@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   byPayDate,
   effect,
+  filledIn,
   grouped,
   type Line,
   lacks,
@@ -9,6 +10,7 @@ import {
   rateSays,
   type Statement,
   sameStatement,
+  sameSums,
   sharedLoads,
   statementSays,
   type TripPay,
@@ -90,6 +92,26 @@ describe("what keeps pay from being known", () => {
   });
 });
 
+describe("what a trip already holds of what is about to be filled in", () => {
+  const trip = (more: object = {}) =>
+    ({
+      loadedMiles: null,
+      deadheadMiles: 0,
+      payRates: { loadedRatePerMile: null },
+      pay: [],
+      ...more,
+    }) as unknown as Parameters<typeof filledIn>[0];
+  const body = { loadedMiles: 453, payRates: { loadedRatePerMile: 0.6 } };
+  it("is nothing, all of it, or something else", () => {
+    expect(filledIn(trip(), body, "d")).toBe("no");
+    expect(filledIn(trip({ loadedMiles: 453, payRates: { loadedRatePerMile: 0.6 } }), body, "d")).toBe("yes");
+    expect(filledIn(trip({ loadedMiles: 500 }), body, "d")).toBe("otherwise");
+    expect(filledIn(trip({ loadedMiles: 453 }), body, "d")).toBe("otherwise");
+  });
+  it("takes nought for something held", () =>
+    expect(filledIn(trip({ loadedMiles: 0 }), { loadedMiles: 4 }, "d")).toBe("otherwise"));
+});
+
 const line = (more: object) => ({ kind: "adjustment", amount: 1, occurredOn: "2026-12-01", ...more }) as Line;
 const statement = (more: object = {}) =>
   ({
@@ -129,6 +151,11 @@ describe("a statement", () => {
     expect(sameStatement(statement(), statement({ lines: [line({ adjustmentId: "b", amount: 100 })] }))).toBe(
       false,
     );
+  });
+  it("comes to the same once it is approved", () => {
+    const sums = { earnings: 100, deductions: 0 };
+    expect(sameSums(statement(sums), statement({ ...sums, status: "approved" }))).toBe(true);
+    expect(sameSums(statement(sums), statement({ ...sums, deductions: 40, netPay: 60 }))).toBe(false);
   });
   it("is found under its pay date, the latest first", () =>
     expect(

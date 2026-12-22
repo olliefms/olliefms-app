@@ -13,6 +13,7 @@ import { ReadingSheet, Sheet } from "../ui/Sheet.js";
 import { useSheets } from "../ui/Sheets.js";
 import { AddAdjustment } from "./Forms.js";
 import {
+  filledIn,
   isTripPay,
   type Lacks,
   type Line,
@@ -22,9 +23,11 @@ import {
   periodSays,
   RATES,
   type Rate,
+  rateSays,
   SKIPPED,
   type Statement,
   sameStatement,
+  sameSums,
 } from "./model.js";
 import { usePayees, usePaySave, useStatement } from "./queries.js";
 
@@ -63,10 +66,10 @@ export function Run({ close }: { close: () => void }) {
   );
   const names = new Map(payees.map(({ id, name }) => [id, name]));
   const bases = (terminals.data ?? []).filter((terminal) => !terminal.archived);
-  const left = Object.entries(
-    Object.groupBy(out?.skipped ?? [], ({ reason }) => reason) as Record<string, { driverId: string }[]>,
-  );
-  if (out && left.length)
+  const left = new Map<string, string[]>();
+  for (const { reason, driverId } of out?.skipped ?? [])
+    left.set(reason, [...(left.get(reason) ?? []), driverId]);
+  if (out && left.size)
     return (
       <Sheet
         title={`${out.created.length || "No"} statement${out.created.length === 1 ? "" : "s"} started`}
@@ -76,8 +79,8 @@ export function Run({ close }: { close: () => void }) {
         close={close}
         onSubmit={close}
       >
-        {left.map(([reason, drivers]) => {
-          const known = drivers.flatMap(({ driverId }) => names.get(driverId) ?? []);
+        {[...left].map(([reason, drivers]) => {
+          const known = drivers.flatMap((id) => names.get(id) ?? []);
           return (
             <p key={reason}>
               {drivers.length} left out, because {SKIPPED[reason] ?? reason}
@@ -117,7 +120,8 @@ export function Run({ close }: { close: () => void }) {
     >
       <p className="muted">
         Every driver with something to settle, and no draft yet, gets one. Nothing is paid and no driver is
-        told until a statement is approved.
+        told until a statement is approved. A driver who is archived isn't included: start theirs on their own
+        pay page.
       </p>
       <label className="field">
         A day in the pay period, empty for the latest that has ended
@@ -144,21 +148,27 @@ export function Run({ close }: { close: () => void }) {
   );
 }
 
+const DAYS = {
+  latest: "The latest pay period that has ended",
+  with: "The pay period with a certain day in it",
+  own: "Days I choose myself",
+};
 /** Starts one driver's draft, on dates of one's own choosing if need be. */
 export function StartOne(props: { driver: { id: string; name: string }; close: () => void }) {
   const { driver, close } = props;
   const { client } = useInstall().session;
   const go = useNavigate();
+  const [days, setDays] = useState<keyof typeof DAYS>("latest");
   const [form, setForm] = useState({ periodStart: "", periodEnd: "", payDate: "" });
   const save = usePaySave((body: Body<"settlements.create">, idempotencyKey) =>
     client.settlements.create(body, { idempotencyKey }),
   );
-  const box = (name: keyof typeof form, label: string, required = false, min = "") => (
+  const box = (name: keyof typeof form, label: string, min = "") => (
     <label className="field">
       {label}
       <input
         type="date"
-        required={required}
+        required
         min={min || undefined}
         value={form[name]}
         onChange={(e) => setForm({ ...form, [name]: e.target.value })}
@@ -176,7 +186,8 @@ export function StartOne(props: { driver: { id: string; name: string }; close: (
         save.mutate(
           {
             driverId: driver.id,
-            ...Object.fromEntries(Object.entries(form).filter(([, day]) => day)),
+            // Without a pay date, the server pays days of one's own on the last of them.
+            ...(days === "own" ? form : days === "with" ? { periodEnd: form.periodEnd } : {}),
           },
           {
             onSuccess: (statement) => {
@@ -187,22 +198,38 @@ export function StartOne(props: { driver: { id: string; name: string }; close: (
         )
       }
     >
-      <p className="muted">Leave the days empty for the latest pay period that has ended.</p>
-      <div className="pair">
-        {box("periodStart", "First day")}
-        {box("periodEnd", "Last day", !!form.periodStart, form.periodStart)}
-      </div>
-      {box("payDate", "Pay date, empty for the schedule's")}
+      <label className="field">
+        For
+        <select value={days} onChange={(e) => setDays(e.target.value as keyof typeof DAYS)}>
+          {Object.entries(DAYS).map(([value, words]) => (
+            <option key={value} value={value}>
+              {words}
+            </option>
+          ))}
+        </select>
+      </label>
+      {days === "with" && box("periodEnd", "A day in the pay period")}
+      {days === "own" && (
+        <>
+          <div className="pair">
+            {box("periodStart", "First day")}
+            {box("periodEnd", "Last day", form.periodStart)}
+          </div>
+          {box("payDate", "To be paid")}
+        </>
+      )}
     </Sheet>
   );
 }
 
 export function Totals({ statement }: { statement: Statement }) {
   const { earnings, deductions, netPay, carriedOut, status } = statement;
+  // The server leaves out a trip whose pay it doesn't know, so what follows from the sum isn't known either.
+  const short = statement.incompleteTripIds.length > 0;
   return (
     <dl className="facts">
       <div>
-        <dt>Earned</dt>
+        <dt>{short ? "Earned, so far as known" : "Earned"}</dt>
         <dd>{money(earnings)}</dd>
       </div>
       <div>
@@ -211,9 +238,9 @@ export function Totals({ statement }: { statement: Statement }) {
       </div>
       <div className="total">
         <dt>{status === "paid" ? "Paid" : "To pay"}</dt>
-        <dd>{money(netPay)}</dd>
+        <dd>{short ? "Not known yet" : money(netPay)}</dd>
       </div>
-      {carriedOut > 0 && (
+      {carriedOut > 0 && !short && (
         <div>
           <dt>Owed from the next statement</dt>
           <dd>{money(carriedOut)}</dd>
@@ -228,12 +255,14 @@ function Approve({ statement: given, close }: { statement: Statement; close: () 
   // What is approved is what is shown here, whatever has been added since.
   const [statement] = useState(given);
   const today = dayOf(Date.now());
-  const [guard] = useState(() => openedOn("statement"));
   const save = usePaySave(async (_: null, idempotencyKey) => {
-    await guard(
-      idempotencyKey,
-      async () => !sameStatement(await client.settlements.get(statement.id), statement),
-    );
+    // Looked at on every try: a lost answer doesn't say whether it was approved, or what was added since.
+    const now = await client.settlements.get(statement.id);
+    if (now.status !== "draft" && sameSums(now, statement)) return now;
+    if (!sameStatement(now, statement))
+      throw new Error(
+        "Somebody else changed this statement while it was open here. Nothing is approved. Open it again to see how it is now.",
+      );
     return client.settlements.approve(statement.id, { idempotencyKey });
   });
   return (
@@ -247,7 +276,12 @@ function Approve({ statement: given, close }: { statement: Statement; close: () 
       onSubmit={() =>
         save.mutate(null, {
           onSuccess: (approved) => {
-            say(`${nameSays(approved)} is approved.`);
+            if (sameSums(approved, statement)) say(`${nameSays(approved)} is approved.`);
+            else
+              say(
+                `${nameSays(approved)} is approved with ${money(approved.netPay)} to pay, not the ${money(statement.netPay)} shown, because it changed at that moment. Check it, and open it again if that is wrong.`,
+                true,
+              );
             close();
           },
         })
@@ -433,7 +467,7 @@ function Edit({ statement: given, close }: { statement: Statement; close: () => 
   );
   return (
     <Sheet
-      title={draft ? "Dates and notes" : "Notes"}
+      title={draft ? "Dates and notes" : "Office notes"}
       submit="Save changes"
       busy={save.isPending}
       problem={save.error?.message}
@@ -455,9 +489,9 @@ function Edit({ statement: given, close }: { statement: Statement; close: () => 
             {day("periodEnd", "Last day", form.periodStart)}
           </div>
           {day("payDate", "To be paid")}
+          {note("driverNotes", "Notes printed on it for the driver")}
         </>
       )}
-      {note("driverNotes", "Notes printed on it for the driver")}
       {note("internalNotes", "Notes for the office only")}
     </Sheet>
   );
@@ -556,7 +590,7 @@ export function StatementActions({ statement }: { statement: Statement }) {
         )}
         {status !== "paid" && may("settlements.update") && (
           <Opens sheet={(close) => <Edit statement={statement} close={close} />}>
-            {status === "draft" ? "Dates and notes" : "Notes"}
+            {status === "draft" ? "Dates and notes" : "Office notes"}
           </Opens>
         )}
         <button type="button" className="button quiet" disabled={!online} onClick={pdf}>
@@ -644,23 +678,27 @@ export function Hold({ id, line, held }: { id: string; line: Line; held: boolean
   );
 }
 
-/** Opens what fills in a trip's missing pay, for whoever may do all of it. */
-export function FillIn({ line }: { line: Line }) {
+/** Whether this person may fill in what a trip's pay needs. */
+export function useFills(): boolean {
   const may = useCan();
   const holds = useHolds();
+  return (
+    holds("pay:write") &&
+    holds("pay:read") &&
+    (["trips.get", "trips.update", "trips.reopen", "trips.complete"] as const).every(may)
+  );
+}
+
+/** Opens what fills in a trip's missing pay, for whoever may do all of it. */
+export function FillIn({ line }: { line: Line }) {
+  const fills = useFills();
   const { tripId, detail } = line;
-  if (!tripId || !isTripPay(detail)) return null;
-  if (
-    !holds("pay:write") ||
-    !holds("pay:read") ||
-    !(["trips.get", "trips.update", "trips.reopen", "trips.complete"] as const).every(may)
-  )
-    return null;
+  if (!tripId || !isTripPay(detail) || !fills) return null;
   return (
     <Opens
       main
       about={`, ${line.description}`}
-      sheet={(close) => <ReadTrip id={tripId} driverId={line.driverId} close={close} />}
+      sheet={(close) => <ReadTrip id={tripId} line={line} close={close} />}
     >
       Fill in what is missing
     </Opens>
@@ -668,7 +706,10 @@ export function FillIn({ line }: { line: Line }) {
 }
 
 const NOTHING: Lacks = { rates: [], miles: [], hours: false, others: false };
-function ReadTrip({ id, driverId, close }: { id: string; driverId: string; close: () => void }) {
+function ReadTrip({ id, line, close }: { id: string; line: Line; close: () => void }) {
+  const { driverId } = line;
+  // The bill comes with the statement's line even for somebody a trip doesn't show it to.
+  const bill = isTripPay(line.detail) ? line.detail.loadRevenue : undefined;
   const query = useTrip(id, true);
   const pay = query.data?.pay?.find((one) => one.driverId === driverId);
   return (
@@ -680,7 +721,7 @@ function ReadTrip({ id, driverId, close }: { id: string; driverId: string; close
       {query.data && (
         <Missing
           trip={query.data}
-          given={pay ? lacks({ ...pay, loadRevenue: query.data.loadRevenue }) : NOTHING}
+          given={pay ? lacks({ ...pay, loadRevenue: query.data.loadRevenue ?? bill }) : NOTHING}
           driverId={driverId}
           close={close}
         />
@@ -694,26 +735,37 @@ function Missing(props: { trip: Result<"trips.get">; given: Lacks; driverId: str
   const { client } = useInstall().session;
   const [{ trip, need }] = useState({ trip: props.trip, need: props.given });
   const [form, setForm] = useState<Record<string, string>>({});
-  const closed = trip.status === "completed";
+  // Set once the trip may have been opened from here, until it is known to be completed again.
+  const [begun, setBegun] = useState(false);
   const save = usePaySave(
-    async (body: Body<"trips.update">, idempotencyKey) => {
-      const key = (step: string) => ({ idempotencyKey: `${idempotencyKey}-${step}` });
-      // A completed trip takes no changes, so it is opened for a moment and completed again.
-      if (closed) await client.trips.reopen(trip.id, key("reopen"));
+    async (body: Body<"trips.update">) => {
+      const now = await client.trips.get(trip.id);
+      if (!begun && now.status !== trip.status)
+        throw new Error(`${trip.tripNumber} isn't completed any more, so change it on its own page.`);
+      const held = filledIn(now, body, driverId);
+      if (held === "otherwise" || (held === "yes" && !begun))
+        throw new Error(
+          `Somebody else has filled in the pay for ${trip.tripNumber}. Nothing is changed. Open this again to see how it is now.`,
+        );
+      if (held === "yes" && now.status === "completed") return;
+      setBegun(true);
       let problem: unknown;
+      // A completed trip takes no changes, so it is opened for a moment and completed again.
       try {
-        await client.trips.update(trip.id, body, key("update"));
+        await client.trips.reopen(trip.id);
+        if (held !== "yes") await client.trips.update(trip.id, body);
       } catch (e) {
         problem = e;
       }
-      if (closed)
-        try {
-          await client.trips.complete(trip.id, key("complete"));
-        } catch (e) {
-          if (e instanceof Error && refused(e))
-            throw new Error(`${trip.tripNumber} is left open, so complete it on its own page. ${e.message}`);
-          throw e;
-        }
+      // Left open, it would drop off the statement, which could then be approved without it.
+      try {
+        await client.trips.complete(trip.id);
+        setBegun(false);
+      } catch {
+        const open = `${trip.tripNumber} may be open now, and an open trip isn't on the statement. Don't approve it until the trip is completed again: save this again, or complete it on its own page.`;
+        say(open, true);
+        throw new Error(open);
+      }
       if (problem) throw problem;
     },
     ["trips", "plans", "attention"],
@@ -735,6 +787,17 @@ function Missing(props: { trip: Result<"trips.get">; given: Lacks; driverId: str
   );
   const nothing = !need.rates.length && !need.miles.length && !need.hours;
   const driver = trip.drivers.find(({ id }) => id === driverId)?.name ?? "the driver";
+  // A trip's own rate counts for everybody on it, so it takes the place of a rate a co-driver has.
+  const replaced = (trip.pay ?? [])
+    .filter((one) => one.driverId !== driverId)
+    .flatMap((one) =>
+      need.rates.flatMap((name) => {
+        const value = one.rates[name]?.value;
+        return typeof value === "number" && form[name] && Number(form[name]) !== value
+          ? `${trip.drivers.find(({ id }) => id === one.driverId)?.name ?? "The other driver"} is paid ${RATES[name].label.toLowerCase()} ${rateSays(name, value)}, and would be paid ${rateSays(name, Number(form[name]))} on this trip instead.`
+          : [];
+      }),
+    );
   // Bringing a cancelled trip back to change it could dispatch its truck again.
   const cannot = trip.status === "cancelled" || nothing;
   return (
@@ -765,15 +828,16 @@ function Missing(props: { trip: Result<"trips.get">; given: Lacks; driverId: str
     >
       {trip.status === "cancelled" ? (
         <p>
-          This trip was cancelled, and a cancelled trip takes no changes. Hold it for the next statement and
-          add its pay by hand, or bring the trip back on its own page first.
+          This trip was cancelled, and a cancelled trip takes no changes. To pay for it, add the amount once
+          by hand and hold the trip. It comes back on each new statement, so hold it there too and don't pay
+          it again.
         </p>
       ) : (
         <>
           {need.others && (
             <p>
-              Another trip carried part of the same load, and its loaded miles aren't entered. This trip's
-              share is worked out from them, so enter them on that trip.
+              Other trips carried part of the same load, and this trip's share is worked out from the loaded
+              miles of each. Enter them on the trips that have none. They can't all be 0.
             </p>
           )}
           {nothing && !need.others && <p>Nothing is missing any more.</p>}
@@ -791,6 +855,12 @@ function Missing(props: { trip: Result<"trips.get">; given: Lacks; driverId: str
               ),
             )}
           </div>
+          {replaced.length > 0 && (
+            <label>
+              <input type="checkbox" required />
+              <span>{replaced.join(" ")} That is right.</span>
+            </label>
+          )}
           {need.rates.length > 0 && (
             <p className="muted">
               What you enter counts for this trip only

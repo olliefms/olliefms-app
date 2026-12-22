@@ -1,11 +1,11 @@
-import { OllieApiError } from "@olliefms/sdk";
+import { OllieApiError, reach } from "@olliefms/sdk";
 import { Link, useParams } from "react-router";
-import { NotFound, useTitle } from "../app.js";
+import { NotFound, useMe, useTitle } from "../app.js";
 import { money } from "../loads/model.js";
 import { dayFull, dayOf, when } from "../time.js";
 import { useCan, useNow } from "../trips/queries.js";
 import { Reading } from "../ui/Reading.js";
-import { FillIn, Hold, StatementActions, Totals } from "./Actions.js";
+import { FillIn, Hold, StatementActions, Totals, useFills } from "./Actions.js";
 import {
   grouped,
   isTripPay,
@@ -41,6 +41,7 @@ function Detail({ statement }: { statement: Statement }) {
   const may = useCan();
   const own = useOwnOnly();
   const today = dayOf(useNow());
+  const fills = useFills();
   const { status, lines, skipped, held = [], escrow, id } = statement;
   const says = statementSays(statement, today);
   useTitle(nameSays(statement));
@@ -59,8 +60,10 @@ function Detail({ statement }: { statement: Statement }) {
       </div>
       {statement.incompleteTripIds.length > 0 && (
         <p className="old">
-          It can't be approved until the pay for every trip on it is known. Fill in what is missing, or hold
-          the trip for the next statement.
+          It can't be approved until the pay for every trip on it is known.{" "}
+          {fills
+            ? "Fill in what is missing, or hold the trip for the next statement."
+            : "Ask whoever keeps the rates to fill in what is missing, or hold the trip for the next statement."}
         </p>
       )}
       <div className="trip">
@@ -183,14 +186,16 @@ function Detail({ statement }: { statement: Statement }) {
 function OneLine(props: { id: string; line: Line; today: string; draft: boolean; held?: boolean }) {
   const { id, line, today, draft, held = false } = props;
   const may = useCan();
+  const me = useMe();
   const { amount, due, description, tripId, detail, occurredOn } = line;
+  // A hired driver's trip can be on somebody's statement without being theirs to open.
+  const opens =
+    may("trips.get") && (reach(me, "trips.get") !== "own" || line.driverId === me.driverProfileId);
   const pay = isTripPay(detail) ? detail : undefined;
   return (
     <li>
       <div className="split">
-        <strong>
-          {tripId && may("trips.get") ? <Link to={`/trips/${tripId}`}>{description}</Link> : description}
-        </strong>
+        <strong>{tripId && opens ? <Link to={`/trips/${tripId}`}>{description}</Link> : description}</strong>
         <span className="amount">
           {amount === null ? <span className="say tone-bad">Not known yet</span> : money(amount)}
         </span>

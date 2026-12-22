@@ -4,7 +4,6 @@ import { useMemo } from "react";
 import { useInstall, useMe } from "../app.js";
 import { useSave } from "../save.js";
 import { useCan, useEvery } from "../trips/queries.js";
-import { useAllDrivers } from "../ui/units.js";
 import type { Adjustment, Statement } from "./model.js";
 
 /** More than this and the page says that it shows only some. */
@@ -100,7 +99,21 @@ export function useSchedule() {
 export function usePayees() {
   const { client } = useInstall().session;
   const may = useCan();
-  const all = useAllDrivers();
+  // Somebody who has left can still be owed a last statement, or an escrow.
+  const all = useQuery({
+    queryKey: ["drivers", "payees"],
+    enabled: may("drivers.list"),
+    refetchInterval: useEvery(),
+    queryFn: async ({ signal }) => {
+      const drivers: { id: string; name: string }[] = [];
+      for await (const { id, name, archived } of client.drivers.listAll(
+        { archived: "any", limit: 200 },
+        { signal },
+      ))
+        drivers.push({ id, name: archived ? `${name} (archived)` : name });
+      return drivers;
+    },
+  });
   const named = useQuery({
     queryKey: ["settlements", "names"],
     enabled: !may("drivers.list") && may("payAdjustments.list"),

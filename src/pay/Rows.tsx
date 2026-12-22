@@ -14,18 +14,21 @@ export function StatementRows(props: {
   empty?: string;
   /** The driver's own page needn't name them on every row. */
   named?: boolean;
+  /** Whether these are all there are under this heading, so that they can be counted and added up. */
+  whole?: boolean;
   children?: React.ReactNode;
 }) {
-  const { title, statements, today, empty, named = true, children } = props;
+  const { title, statements, today, empty, named = true, whole = true, children } = props;
   if (!statements.length && !empty) return null;
+  const stuck = ({ incompleteTripIds }: Statement) => incompleteTripIds.length > 0;
   return (
     <section className="card list loads">
       <div className="split">
         <h2>
           {title}
-          {statements.length > 0 && ` (${statements.length})`}
+          {whole && statements.length > 0 && ` (${statements.length})`}
         </h2>
-        {statements.length > 1 && (
+        {whole && named && statements.length > 1 && !statements.some(stuck) && (
           <span className="muted">{money(statements.reduce((sum, { netPay }) => sum + netPay, 0))}</span>
         )}
       </div>
@@ -46,7 +49,7 @@ export function StatementRows(props: {
               </span>
               <span className={`say tone-${tone}`}>{says}</span>
               <span className="muted">to {dayFull(statement.periodEnd, today)}</span>
-              <span className="amount">{money(statement.netPay)}</span>
+              <span className="amount">{stuck(statement) ? "Not known yet" : money(statement.netPay)}</span>
             </li>
           );
         })}

@@ -459,9 +459,13 @@ export function EscrowForm(props: { driver: Person; escrow?: Escrow; close: () =
     >
       {boxes.line("name", "Name", { required: true, most: 100 })}
       <div className="pair">
-        {boxes.dollars("targetAmount", "To be filled to, $", { zero: true })}
-        {boxes.dollars("minimumAmount", "Never below, $", { zero: true })}
+        {boxes.dollars("targetAmount", "Target, $")}
+        {boxes.dollars("minimumAmount", "Meant to keep at least, $")}
       </div>
+      <p className="muted">
+        Neither stops anything: this app only says when they are passed. To end the deposits at the target,
+        set "Stops once this much is paid" on the regular deduction.
+      </p>
       {!given && (
         <p className="muted">
           A regular deduction fills it. An adjustment pays out of it. Both move the money once their statement

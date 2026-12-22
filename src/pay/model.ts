@@ -1,4 +1,4 @@
-import type { Result } from "@olliefms/sdk";
+import type { Body, Result } from "@olliefms/sdk";
 import { money } from "../loads/model.js";
 import { dayFull } from "../time.js";
 import type { Tone } from "../trips/model.js";
@@ -286,6 +286,30 @@ const lineOf = ({ itemKey, tripId, expenseId, adjustmentId, deductionId, amount,
 export const sameStatement = (a: Statement, b: Statement): boolean =>
   JSON.stringify([a.status, a.netPay, a.periodStart, a.periodEnd, a.payDate, a.lines.map(lineOf)]) ===
   JSON.stringify([b.status, b.netPay, b.periodStart, b.periodEnd, b.payDate, b.lines.map(lineOf)]);
+
+/** Whether two readings of a statement come to the same, whatever became of it between them. */
+export const sameSums = (a: Statement, b: Statement): boolean =>
+  a.netPay === b.netPay &&
+  a.earnings === b.earnings &&
+  a.deductions === b.deductions &&
+  a.payDate === b.payDate;
+
+/** Whether a trip already holds what somebody is about to fill in: none of it, all of it, or something else. */
+export function filledIn(
+  trip: Pick<Trip, "loadedMiles" | "deadheadMiles" | "payRates" | "pay">,
+  body: Body<"trips.update">,
+  driverId: string,
+): "no" | "yes" | "otherwise" {
+  const pairs: [unknown, unknown][] = [];
+  if (body.loadedMiles !== undefined) pairs.push([trip.loadedMiles, body.loadedMiles]);
+  if (body.deadheadMiles !== undefined) pairs.push([trip.deadheadMiles, body.deadheadMiles]);
+  for (const [name, value] of Object.entries(body.payRates ?? {}))
+    pairs.push([trip.payRates?.[name as RateName], value]);
+  for (const { hours } of body.paidHours ?? [])
+    pairs.push([trip.pay?.find((one) => one.driverId === driverId)?.hourly.hours, hours]);
+  if (pairs.every(([now]) => now === null || now === undefined)) return "no";
+  return pairs.every(([now, asked]) => now === asked) ? "yes" : "otherwise";
+}
 
 /** Statements under the day they are paid, the latest first. */
 export function byPayDate(statements: Statement[]): { day: string; statements: Statement[] }[] {

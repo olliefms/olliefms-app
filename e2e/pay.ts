@@ -13,7 +13,7 @@ export const terminal = (more: object = {}) =>
   });
 
 /** A driver with one trip of 453 loaded miles driven two days ago, and rates to be paid by if any are given. */
-export async function drove(payRates?: object, more: { driver?: object; trip?: object } = {}) {
+export async function drove(payRates?: object, more: { driver?: object; trip?: object; team?: string } = {}) {
   const { id: terminalId } = await terminal({ paySchedule: WEEKLY });
   const made = await equipment({
     driver: { terminalId, ...more.driver, ...(payRates ? { payRates } : {}) },
@@ -49,10 +49,12 @@ export async function drove(payRates?: object, more: { driver?: object; trip?: o
       },
     ],
   });
+  // A trip takes its truck's crew when no driver is named.
+  if (more.team) await meanwhile("PUT", `trucks/${truck.id}/roster`, { driverIds: [driver.id, more.team] });
   const trip = await meanwhile("POST", "trips", {
     tripNumber: `TR-${tag}`,
     truckId: truck.id,
-    driverId: driver.id,
+    ...(more.team ? {} : { driverId: driver.id }),
     loadedMiles: 453,
     deadheadMiles: 0,
     stops: load.stops.map(({ id }: { id: string }) => ({ loadStopId: id })),

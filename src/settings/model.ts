@@ -39,7 +39,7 @@ const AREAS: [name: string, label: string, more?: Record<string, string>][] = [
   ["trips", "Trips"],
   ["stops", "Stops"],
   ["check-calls", "Check calls"],
-  ["positions", "Where trucks are"],
+  ["positions", "Where trucks are", { write: "report" }],
   ["hos", "Drivers' hours"],
   ["facilities", "Places"],
   ["drivers", "Drivers"],

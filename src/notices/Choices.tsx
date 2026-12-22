@@ -193,7 +193,7 @@ function ChoicesForm({ was }: { was: Choice[] }) {
         With a tick under In the app, it counts as unread until you look at it. Without one it still stands
         under All.
       </p>
-      <table className="choices">
+      <table className="hears">
         <thead>
           <tr>
             <th scope="col">

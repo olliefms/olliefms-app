@@ -265,8 +265,8 @@ function Detail({ program }: { program: Program }) {
                 </div>
               ))}
               <div>
-                <dt>Used</dt>
-                <dd>{usedSays(program)}</dd>
+                <dt>Last used</dt>
+                <dd>{program.lastUsedAt ? when(program.lastUsedAt) : "Never"}</dd>
               </div>
             </dl>
             {program.type === "confidential" && theirs && may("idp.clients.rotateSecret") && (
@@ -464,7 +464,7 @@ function AddService({ close }: { close: () => void }) {
                   )
                 }
               />
-              {access.scope === full(POSITIONS) ? "Report" : capital(access.verb)}
+              {capital(access.verb)}
             </label>
           ))}
         </fieldset>

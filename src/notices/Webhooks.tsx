@@ -265,7 +265,7 @@ function Log({ hook }: { hook: Hook }) {
               <div className="top">
                 <span>
                   <strong className={row.status === "failed" ? "late" : undefined}>
-                    {STATES[row.status]}
+                    {row.status === "pending" && row.attempts ? "Trying again" : STATES[row.status]}
                   </strong>{" "}
                   <span className="muted">
                     {row.deliveryId.startsWith("ping_") ? "A test, " : ""}

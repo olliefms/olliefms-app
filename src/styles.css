@@ -1568,31 +1568,31 @@ li > .ticks + .actions,
   color: var(--danger);
   vertical-align: -3px;
 }
-.choices {
+.hears {
   width: 100%;
   border-collapse: collapse;
 }
-.choices th,
-.choices td {
+.hears th,
+.hears td {
   padding: 8px 0;
   text-align: center;
 }
-.choices tbody th {
+.hears tbody th {
   font-weight: 400;
   text-align: left;
 }
-.choices th[scope="rowgroup"] {
+.hears th[scope="rowgroup"] {
   padding-top: 18px;
   font-weight: 700;
 }
-.choices tr + tr {
+.hears tr + tr {
   border-top: 1px solid var(--border);
 }
-.choices input {
+.hears input {
   width: 22px;
   height: 22px;
 }
-.choices thead th {
+.hears thead th {
   padding-left: 8px;
   color: var(--text-muted);
   font-size: 0.9rem;

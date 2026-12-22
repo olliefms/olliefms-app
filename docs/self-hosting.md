@@ -100,7 +100,7 @@ app uses, its version, and why a theme was refused.
 | The server says the redirect address isn't valid                          | The client's redirect address isn't exactly the app's address followed by `/callback`     |
 | "The sign-in page could not be opened", with an outside identity provider | `OLLIEFMS_IDENTITY_PROVIDER` is missing one of its addresses                              |
 | "The map's background can't be read right now"                            | The style's address is wrong, or its host isn't in `OLLIEFMS_MAP_HOSTS`                   |
-| "Not turned on for your server", under Notifications                       | `VAPID_SUBJECT` isn't set on the server                                                   |
+| "Not turned on for your server", under Notifications                      | `VAPID_SUBJECT` isn't set on the server                                                   |
 | "The server can't be reached" after signing in                            | As the first row, or `OLLIEFMS_SERVER` has something after the host name                  |
 
 ## The map

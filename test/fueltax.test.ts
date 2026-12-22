@@ -35,7 +35,7 @@ const figures = (more: Partial<Figures> = {}): Figures => ({
   to: "2026-09-30",
   dueOn: "2026-10-31",
   baseJurisdiction: "TN",
-  trucks: ["t"],
+  trucks: [{ truckId: "t", unitNumber: "7" }],
   fuel: [],
   lines: [],
   totalMiles: 0,
@@ -204,6 +204,7 @@ it("groups what to check by kind, what changes the sum first", () => {
 it("adds a truck's states up", () => {
   const mile = (truckId: string, jurisdiction: string, miles: number): Miles => ({
     truckId,
+    unitNumber: truckId.toUpperCase(),
     jurisdiction,
     member: true,
     miles,

@@ -87,6 +87,16 @@ test("a return is put right, recorded as filed, and amended", async ({ page }) =
   await expect(card(page, "The filing")).toContainText("TN-4471");
   await expect(page.getByRole("button", { name: /^Record (its|an) / })).toHaveCount(0);
 
+  await press(page, "Correct the record");
+  await sheet(page).getByLabel("Confirmation number").fill("TN-4472");
+  await sheet(page)
+    .getByLabel(/^Paid with it/)
+    .fill("12.50");
+  await press(page, "Save");
+  await said(page, "The filing's record is corrected.");
+  await expect(card(page, "The filing")).toContainText("TN-4472");
+  await expect(card(page, "The filing")).toContainText("$12.50");
+
   await drove(truck.id, on(11), { AR: 300 });
   await page.reload();
   await heading(page, /^Changed since it was filed/);
@@ -335,7 +345,7 @@ test("what a carrier charged for fuel tax is held against the truck's own miles"
     fuelType: null,
     jurisdiction: null,
   });
-  // Whoever keeps the bills isn't told what trucks are called or where they are.
+  // Whoever keeps the bills isn't told where trucks are, and learns their numbers from the miles.
   await signIn(page, await someone("billing"), `/fuel-tax/returns/${name}`);
   const row = card(page, "Trucks another carrier files for").getByRole("row", {
     name: new RegExp(truck.unitNumber),
@@ -344,7 +354,7 @@ test("what a carrier charged for fuel tax is held against the truck's own miles"
   await expect(row).toContainText("$1.50");
   await expect(row).toContainText("$78.50 too much");
   await row.getByRole("link", { name: new RegExp(truck.unitNumber) }).click();
-  await heading(page, /^Truck with id .+ miles$/);
+  await heading(page, `Truck ${truck.unitNumber}'s miles`);
   await expect(page.getByText("aren't on your return")).toBeVisible();
   await expect(page.getByRole("button", { name: "Download its positions" })).toHaveCount(0);
 });

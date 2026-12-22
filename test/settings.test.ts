@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import { fitting } from "../src/settings/logo.js";
+import {
+  areaSays,
+  areasOf,
+  covers,
+  rulesOf,
+  type Setting,
+  ticked,
+  valueSays,
+} from "../src/settings/model.js";
+
+const PREFIX = "olliefms:";
+const scopes = (...names: string[]) => names.map((name) => PREFIX + name);
+
+describe("access in plain words", () => {
+  it("makes one line for each kind of record", () => {
+    const areas = areasOf(
+      scopes("me:read", "trips:read:self", "loads:read", "loads:write", "loads:read:self", "loads:cancel"),
+      PREFIX,
+    );
+    expect(areas.map((area) => [area.label, areaSays(area)])).toEqual([
+      ["Loads", "See, change, cancel"],
+      ["Trips", "See, only their own"],
+    ]);
+  });
+  it("still shows a scope it has no words for", () => {
+    const areas = areasOf(scopes("parking:reserve", "loads:audit", "users:read"), PREFIX);
+    expect(areas.map((area) => [area.label, areaSays(area)])).toEqual([
+      ["People and their access", "See"],
+      ["parking:reserve", "Allowed"],
+      ["loads:audit", "Allowed"],
+    ]);
+  });
+  it("tells what is for one's own records from what is for all", () => {
+    const [trips] = areasOf(scopes("trips:read", "trips:read:self", "trips:write:self"), PREFIX);
+    expect(trips && areaSays(trips)).toBe("See, and change their own");
+  });
+  it("never gives changing without seeing", () => {
+    const [see, change] = scopes("loads:read", "loads:write");
+    const [area] = areasOf([see ?? "", change ?? ""], PREFIX);
+    if (!area?.can[0] || !area.can[1]) throw new Error("no loads");
+    expect(ticked([], area, area.can[1], true).sort()).toEqual([see, change]);
+    expect(ticked([see ?? "", change ?? "", "other"], area, area.can[0], false)).toEqual(["other"]);
+    expect(ticked([see ?? "", change ?? ""], area, area.can[1], false)).toEqual([see]);
+  });
+  it("covers a scope for one's own records with the one for all", () => {
+    expect(covers(scopes("trips:read"), scopes("trips:read:self", "trips:read"))).toBe(true);
+    expect(covers(scopes("trips:read:self"), scopes("trips:read"))).toBe(false);
+    expect(covers(scopes("trips:read"), scopes("system:admin"))).toBe(false);
+  });
+});
+
+describe("the fleet's settings", () => {
+  const setting = (name: string, effective: string): Setting => ({
+    name: name as Setting["name"],
+    summary: `about ${name}`,
+    own: null,
+    server: effective,
+    effective,
+  });
+  const says = (name: string, value: string) => {
+    const [row] = rulesOf([setting(name, value)])[0]?.rows ?? [];
+    return valueSays(row?.rule, value);
+  };
+  it("says a value as people do", () => {
+    expect(says("HOS_CYCLE", "70_8")).toBe("70 hours in 8 days");
+    expect(says("MAINTENANCE_DUE_SOON_MILES", "1500")).toBe("1,500 miles");
+    expect(says("MAINTENANCE_DUE_SOON_DAYS", "1")).toBe("1 day");
+    expect(says("COMPLIANCE_NOTICE_DAYS", "30,7,0")).toBe("30, 7 and 0 days");
+    expect(says("COMPLIANCE_NOTICE_DAYS", "14")).toBe("14 days");
+  });
+  it("keeps the ones it doesn't know, in the server's words", () => {
+    const groups = rulesOf([setting("HOS_CYCLE", "70_8"), setting("NEW_ONE", "5")]);
+    expect(groups.map(({ title }) => title)).toEqual(["Hours of service", "Other settings"]);
+    expect(says("NEW_ONE", "5")).toBe("5");
+  });
+});
+
+it("makes a logo smaller and keeps its shape", () => {
+  expect(fitting(3000, 1500)).toEqual({ width: 1024, height: 512 });
+  expect(fitting(200, 80)).toEqual({ width: 200, height: 80 });
+  expect(fitting(9000, 2)).toEqual({ width: 1024, height: 1 });
+});

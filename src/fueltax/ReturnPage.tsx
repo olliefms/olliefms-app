@@ -7,7 +7,7 @@ import { dayFull } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
-import { Again, Downloads, RecordFiling } from "./Actions.js";
+import { Again, CorrectFiling, Downloads, RecordFiling } from "./Actions.js";
 import {
   cannotFile,
   dueDay,
@@ -180,7 +180,10 @@ function Sums({ figures, due, today }: { figures: Figures; due: string; today: s
       <dl className="facts">
         <div>
           <dt>Trucks</dt>
-          <dd>{trucks.length}</dd>
+          <dd>
+            {trucks.length}
+            {trucks.length > 0 && `: ${trucks.map(({ unitNumber }) => unitNumber).join(", ")}`}
+          </dd>
         </div>
         <div>
           <dt>Miles</dt>
@@ -344,6 +347,7 @@ function Changed({ changes }: { changes: NonNullable<Return["changedSinceFiled"]
 
 function FilingFacts({ filing }: { filing: Filing }) {
   const { today } = useFleetClock();
+  const may = useCan();
   const { filedOn, confirmation, amountPaid, notes, keepUntil } = filing;
   return (
     <>
@@ -366,6 +370,9 @@ function FilingFacts({ filing }: { filing: Filing }) {
         </div>
       </dl>
       {notes && <p>{notes}</p>}
+      {may("ifta.returns.updateFiling") && (
+        <Opens sheet={(close) => <CorrectFiling given={filing} close={close} />}>Correct the record</Opens>
+      )}
     </>
   );
 }

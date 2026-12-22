@@ -3,7 +3,7 @@ import { clock } from "../time.js";
 import { Reading } from "./Reading.js";
 
 /** A dialog that opens as it appears, and gives the keyboard back when it goes. */
-function useDialog() {
+export function useDialog() {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
   useEffect(() => {

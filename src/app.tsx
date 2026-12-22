@@ -17,11 +17,11 @@ import { MaintenanceSection } from "./maintenance/MaintenanceSection.js";
 import { MapPage } from "./map/MapPage.js";
 import { About } from "./pages/About.js";
 import { Account } from "./pages/Account.js";
-import { SectionPage } from "./pages/SectionPage.js";
 import { Notice, SignedOut } from "./pages/SignedOut.js";
 import { PaySection } from "./pay/PaySection.js";
 import { tell } from "./problem.js";
 import { homeSection, keepSection, SECTIONS, type Section as SectionEntry, sectionsFor } from "./sections.js";
+import { SettingsSection } from "./settings/SettingsSection.js";
 import { Shell } from "./shell/Shell.js";
 import { UpdateNotice } from "./shell/UpdateNotice.js";
 import type { Theme } from "./theme/theme.js";
@@ -180,7 +180,7 @@ function Section({ section }: { section: SectionEntry }) {
   if (section.id === "fuel-tax") return <FuelTaxSection />;
   if (section.id === "driver-pay") return <PaySection />;
   if (section.id === "map") return <MapPage />;
-  return <SectionPage section={section} />;
+  return <SettingsSection />;
 }
 
 function Plain({ title, children }: { title: string; children: ReactNode }) {

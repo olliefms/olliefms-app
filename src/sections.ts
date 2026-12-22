@@ -24,7 +24,12 @@ export const SECTIONS: Section[] = [
   { id: "expenses", label: "Expenses", icon: "receipt", needs: ["expenses.list"] },
   { id: "fuel-tax", label: "Fuel tax", icon: "fuel", needs: ["ifta.returns.get"] },
   { id: "accounting", label: "Accounting", icon: "book", needs: ["accounting.closeChecklist"] },
-  { id: "settings", label: "Settings", icon: "gear", needs: ["brand.get", "idp.users.list"] },
+  {
+    id: "settings",
+    label: "Settings",
+    icon: "gear",
+    needs: ["brand.update", "idp.users.list", "terminals.update", "devices.enrol"],
+  },
 ];
 
 export const sectionsFor = (me: Pick<Me, "scopes" | "scopePrefix">): Section[] =>

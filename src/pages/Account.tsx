@@ -1,7 +1,15 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ONLY_HERE, useInstall, useTitle } from "../app.js";
 import type { Me } from "../auth/session.js";
+import { useSave } from "../save.js";
 import { type Appearance, appearance, setAppearance } from "../theme/apply.js";
+import { useCan } from "../trips/queries.js";
+import { useBoxes } from "../ui/boxes.js";
+import { say } from "../ui/Said.js";
+import { Sheet } from "../ui/Sheet.js";
+import { Opens } from "../ui/Sheets.js";
+import { Sure } from "../ui/Sure.js";
 
 const CHOICES: [Appearance, string][] = [
   ["system", "Same as this device"],
@@ -12,6 +20,10 @@ const CHOICES: [Appearance, string][] = [
 export function Account({ me }: { me: Me }) {
   const { session, theme } = useInstall();
   useTitle("Your account");
+  const may = useCan();
+  // The server's own sign-in is always at /idp, on whatever host. Elsewhere somebody else keeps the name and
+  // the other sign-ins.
+  const here = !!me.issuer && new URL(me.issuer).pathname === "/idp";
   const [look, setLook] = useState(appearance);
   const [busy, setBusy] = useState(false);
   const [unreached, setUnreached] = useState(false);
@@ -37,10 +49,38 @@ export function Account({ me }: { me: Me }) {
             {ONLY_HERE}
           </p>
         )}
+        {!here && me.issuer && (
+          <p className="muted">
+            Your name, and signing out of a device you lost, are looked after where you sign in:{" "}
+            {new URL(me.issuer).host}.
+          </p>
+        )}
         <div className="actions">
           <button type="button" className="button" disabled={busy} onClick={leave}>
             {busy ? "Signing out…" : "Sign out"}
           </button>
+          {here && may("me.update") && (
+            <Opens sheet={(close) => <NameForm me={me} close={close} />}>Change your name</Opens>
+          )}
+          {here && may("me.signOutEverywhere") && (
+            <Opens
+              sheet={(close) => (
+                <Sure
+                  title="Sign out everywhere?"
+                  submit="Sign out everywhere"
+                  dismiss="Cancel"
+                  words="You are signed out here and on every other device, within a quarter of an hour. Do this when a device of yours is lost."
+                  done="You are signed out everywhere."
+                  change={() => session.client.me.signOutEverywhere()}
+                  after={() => session.forget()}
+                  reads={[]}
+                  close={close}
+                />
+              )}
+            >
+              Sign out everywhere
+            </Opens>
+          )}
           {unreached && (
             <button type="button" className="button quiet" onClick={() => session.forget()}>
               Sign out on this device only
@@ -68,5 +108,36 @@ export function Account({ me }: { me: Me }) {
         </fieldset>
       )}
     </>
+  );
+}
+
+function NameForm({ me, close }: { me: Me; close: () => void }) {
+  const { session } = useInstall();
+  const queries = useQueryClient();
+  const boxes = useBoxes({ name: me.displayName });
+  const save = useSave(
+    (displayName: string, idempotencyKey) => session.client.me.update({ displayName }, { idempotencyKey }),
+    () => queries.invalidateQueries({ queryKey: ["me"] }),
+  );
+  return (
+    <Sheet
+      title="Your name"
+      submit="Save"
+      busy={save.isPending}
+      problem={save.error?.message}
+      close={close}
+      onSubmit={() =>
+        boxes.changed("name")
+          ? save.mutate(boxes.typed("name"), {
+              onSuccess: () => {
+                say("Your name is saved.");
+                close();
+              },
+            })
+          : close()
+      }
+    >
+      {boxes.line("name", "Name, as others see it", { required: true })}
+    </Sheet>
   );
 }

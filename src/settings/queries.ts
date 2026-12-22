@@ -1,0 +1,150 @@
+import { OllieApiError } from "@olliefms/sdk";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInstall } from "../app.js";
+import { useSaveAbout } from "../save.js";
+import { useCan } from "../trips/queries.js";
+import type { Account, Device, Principal } from "./model.js";
+
+/** With an outside identity provider the server keeps no accounts, and has no such page. */
+const none = (e: unknown): null => {
+  if (e instanceof OllieApiError && e.status === 404) return null;
+  throw e;
+};
+
+/** Everybody with an account, by name; null where an outside identity provider keeps them. */
+export function useAccounts() {
+  const { client } = useInstall().session;
+  const allowed = useCan()("idp.users.list");
+  return useQuery({
+    queryKey: ["settings", "accounts"],
+    enabled: allowed,
+    queryFn: async ({ signal }) => {
+      const accounts: Account[] = [];
+      try {
+        for await (const account of client.idp.users.listAll({ limit: 200 }, { signal }))
+          accounts.push(account);
+      } catch (e) {
+        return none(e);
+      }
+      return accounts.sort((a, b) => a.displayName.localeCompare(b.displayName));
+    },
+  });
+}
+
+/** One account, or null where there is none by that id. */
+export function useAccount(id: string) {
+  const { client } = useInstall().session;
+  return useQuery({
+    queryKey: ["settings", "account", id],
+    refetchOnMount: "always",
+    queryFn: () => client.idp.users.get(id).catch(none),
+  });
+}
+
+/** Everybody the server has met, whoever keeps their accounts. When it last did is null where it wasn't kept. */
+export function usePeople() {
+  const { client } = useInstall().session;
+  const allowed = useCan()("principals.list");
+  return useQuery({
+    queryKey: ["settings", "people"],
+    enabled: allowed,
+    queryFn: async ({ signal }) => {
+      const people: Principal[] = [];
+      for await (const person of client.principals.listAll({ kind: "user", limit: 200 }, { signal }))
+        people.push(person);
+      return people.sort((a, b) => a.displayName.localeCompare(b.displayName));
+    },
+  });
+}
+
+export function usePasskeys(id: string) {
+  const { client } = useInstall().session;
+  return useQuery({
+    queryKey: ["settings", "passkeys", id],
+    queryFn: async () => (await client.users.listCredentials(id)).items,
+  });
+}
+
+export function useDevices() {
+  const { client } = useInstall().session;
+  const allowed = useCan()("devices.list");
+  return useQuery({
+    queryKey: ["settings", "devices"],
+    enabled: allowed,
+    queryFn: async ({ signal }) => {
+      const devices: Device[] = [];
+      for await (const device of client.devices.listAll({ limit: 200 }, { signal })) devices.push(device);
+      return devices;
+    },
+  });
+}
+
+export function useCompany() {
+  const { client } = useInstall().session;
+  const allowed = useCan()("brand.get");
+  return useQuery({
+    queryKey: ["settings", "company"],
+    enabled: allowed,
+    queryFn: () => client.brand.get(),
+  });
+}
+
+export function useRules(fresh = false) {
+  const { client } = useInstall().session;
+  const allowed = useCan()("settings.fleet.get");
+  return useQuery({
+    queryKey: ["settings", "rules"],
+    enabled: allowed,
+    refetchOnMount: fresh ? "always" : true,
+    queryFn: async () => (await client.settings.fleet.get()).settings,
+  });
+}
+
+export function useEmail(fresh = false) {
+  const { client } = useInstall().session;
+  const allowed = useCan()("email.settings");
+  return useQuery({
+    queryKey: ["settings", "email"],
+    enabled: allowed,
+    refetchOnMount: fresh ? "always" : true,
+    queryFn: () => client.email.settings(),
+  });
+}
+
+export type MessageStatus = "queued" | "sent" | "failed" | "suppressed" | "cancelled";
+export function useMessages(status: MessageStatus | "") {
+  const { client } = useInstall().session;
+  const allowed = useCan()("email.messages");
+  return useInfiniteQuery({
+    queryKey: ["settings", "messages", status],
+    enabled: allowed,
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }) =>
+      client.email.messages(
+        { limit: 25, ...(status ? { status } : {}), ...(pageParam ? { cursor: pageParam } : {}) },
+        { signal },
+      ),
+    getNextPageParam: (page) => page.nextCursor,
+    // One that is on its way is watched until it is there.
+    refetchInterval: ({ state }) =>
+      state.data?.pages.some(({ items }) => items.some((message) => message.status === "queued"))
+        ? 5_000
+        : false,
+  });
+}
+
+export function useRefusals() {
+  const { client } = useInstall().session;
+  return useInfiniteQuery({
+    queryKey: ["settings", "refusals"],
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }) =>
+      client.email.suppressions({ limit: 25, ...(pageParam ? { cursor: pageParam } : {}) }, { signal }),
+    getNextPageParam: (page) => page.nextCursor,
+  });
+}
+
+/** What says something else once a setting, an account, a tablet or a terminal changed. */
+export const READS = ["settings", "terminals", "find"];
+export const useSettingsSave = <T, R>(change: (input: T, idempotencyKey: string) => Promise<R>) =>
+  useSaveAbout(READS, change);

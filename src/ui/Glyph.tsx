@@ -2,8 +2,22 @@ import { Children, type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./Icon.js";
 
-/** What each kind of button looks like. The first whose words begin the button's own is used. */
-const LOOKS: [IconName, string[]][] = [
+/**
+ * What each kind of button looks like, by how its words begin. The longest match wins, so "Change roles" isn't
+ * "Change". Null keeps the words: for a step whose icon would say something else.
+ */
+const LOOKS: [IconName | null, string[]][] = [
+  [
+    null,
+    [
+      "Close ",
+      "Open the books",
+      "Record its filing",
+      "Record an amended filing",
+      "Pay some back",
+      "Correct on the next one",
+    ],
+  ],
   [
     "edit",
     [
@@ -17,14 +31,14 @@ const LOOKS: [IconName, string[]][] = [
       "Fill in what is missing",
     ],
   ],
-  ["key", ["Change roles", "Link a sign-in", "Unlink the sign-in", "Make a new secret", "New secret"]],
+  ["key", ["Change roles", "Link a sign-in", "Make a new secret", "New secret"]],
   ["people", ["Add an app people sign in to", "Change drivers", "Choose a driver"]],
-  ["truck", ["Choose a truck", "Put in a truck", "Dispatch", "Plan a trip"]],
+  ["truck", ["Choose a truck", "Change truck", "Put in a truck", "Dispatch", "Plan a trip"]],
   ["link", ["Change trailers", "Match it", "Match something else", "Make a sign-in link"]],
   ["calendar", ["Change start", "Change schedule", "Add its date", "Book it", "Plan a repair"]],
-  ["skip", ["Correct on the next one", "Hold for the next one", "Skip", "Pass over"]],
+  ["skip", ["Hold for the next one", "Skip", "Pass over"]],
   ["trash", ["Delete", "Remove"]],
-  ["ban", ["Void", "Cancel", "No repair needed", "Leave out", "Turned down", "Retire"]],
+  ["ban", ["Void", "Cancel", "No repair needed", "Leave out", "Turned down", "Retire", "Unlink the sign-in"]],
   ["archive", ["Archive", "Set aside"]],
   [
     "undo",
@@ -46,7 +60,7 @@ const LOOKS: [IconName, string[]][] = [
       "Start again",
     ],
   ],
-  ["clip", ["Add a document", "Add a receipt"]],
+  ["clip", ["Add a document", "Add document", "Add a receipt"]],
   ["upload", ["Load a statement"]],
   ["plus", ["Add", "New", "Enter", "Start", "Take something regularly", "Put more on it", "Write an entry"]],
   ["plus", ["Give more access", "Record an expense", "Open an account", "Make a statement", "Make a file"]],
@@ -80,13 +94,13 @@ const LOOKS: [IconName, string[]][] = [
   ["clock", ["Change your time zone", "Dispatching…", "Closing…", "Saving…", "Downloading…"]],
 ];
 
-/** The icon for a button's words, if it has one. A longer match wins, so "Change roles" isn't "Change". */
+/** The icon for a button's words, if it has one. */
 export function lookOf(words: string): IconName | undefined {
-  let best: [IconName, number] | undefined;
+  let best: [IconName | null, number] | undefined;
   for (const [icon, starts] of LOOKS)
     for (const start of starts)
       if (words.startsWith(start) && start.length > (best?.[1] ?? 0)) best = [icon, start.length];
-  return best?.[0];
+  return best?.[0] ?? undefined;
 }
 
 /**
@@ -111,9 +125,11 @@ export function Glyph({ children }: { children: ReactNode }) {
 const HOVER_MS = 350;
 const LEAVE_MS = 120;
 
+const labelOf = (button: Element) => button.querySelector<HTMLElement>(".glyph > span");
+
 /** Shows the words of the icon button under the mouse, or reached by keyboard. Escape puts them away. */
 export function Tips() {
-  const [tip, setTip] = useState<{ words: string; box: DOMRect }>();
+  const [tip, setTip] = useState<{ button: Element; words: string; box: DOMRect; keys: boolean }>();
   const place = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let timer = 0;
@@ -127,42 +143,67 @@ export function Tips() {
     };
     const of = (target: EventTarget | null) => {
       const button = target instanceof Element ? target.closest(".button") : null;
-      const label = button?.querySelector<HTMLElement>(".glyph > span");
+      const label = button && labelOf(button);
       // Where the words show, they need no tooltip.
-      if (!button || !label || label.offsetWidth > 1) return undefined;
-      return { button, words: label.textContent ?? "" };
+      return label && label.offsetWidth <= 1 ? button : null;
     };
-    const show = (target: EventTarget | null) => {
-      const found = of(target);
-      if (found?.button.isConnected)
-        setTip({ words: found.words, box: found.button.getBoundingClientRect() });
+    const show = (button: Element, keys: boolean) => {
+      if (button.isConnected)
+        setTip({
+          button,
+          words: labelOf(button)?.textContent ?? "",
+          box: button.getBoundingClientRect(),
+          keys,
+        });
     };
     const over = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse") return;
+      if (e.pointerType === "touch") return;
+      const button = of(e.target);
       if (e.target instanceof Element && e.target.closest(".tip")) clearTimeout(timer);
-      else if (of(e.target)) later(place.current ? 0 : HOVER_MS, () => show(e.target));
+      else if (button) later(place.current ? 0 : HOVER_MS, () => show(button, false));
       else later(LEAVE_MS, hide);
     };
     const focus = (e: FocusEvent) => {
-      if (e.target instanceof Element && e.target.matches(":focus-visible")) show(e.target);
+      const button = of(e.target);
+      if (button?.matches(":focus-visible")) show(button, true);
     };
+    // Reaching a button by keyboard can scroll it into view, and its words go along.
+    const scroll = () =>
+      setTip((was) => (was?.keys ? { ...was, box: was.button.getBoundingClientRect() } : undefined));
     const key = (e: KeyboardEvent) => e.key === "Escape" && hide();
+    const out = document.documentElement;
     document.addEventListener("pointerover", over);
+    out.addEventListener("pointerleave", hide);
+    window.addEventListener("blur", hide);
     document.addEventListener("focusin", focus);
     document.addEventListener("focusout", hide);
     document.addEventListener("click", hide);
     document.addEventListener("keydown", key);
-    document.addEventListener("scroll", hide, true);
+    document.addEventListener("scroll", scroll, true);
     return () => {
       clearTimeout(timer);
       document.removeEventListener("pointerover", over);
+      out.removeEventListener("pointerleave", hide);
+      window.removeEventListener("blur", hide);
       document.removeEventListener("focusin", focus);
       document.removeEventListener("focusout", hide);
       document.removeEventListener("click", hide);
       document.removeEventListener("keydown", key);
-      document.removeEventListener("scroll", hide, true);
+      document.removeEventListener("scroll", scroll, true);
     };
   }, []);
+  // A list that is read again can take the button away, or give it other words.
+  const button = tip?.button;
+  useEffect(() => {
+    if (!button) return;
+    const watch = new MutationObserver(() =>
+      setTip((was) =>
+        was && (!was.button.isConnected || labelOf(was.button)?.textContent !== was.words) ? undefined : was,
+      ),
+    );
+    watch.observe(document.body, { childList: true, characterData: true, subtree: true });
+    return () => watch.disconnect();
+  }, [button]);
   // Kept inside the window, and under the button when there is no room above it.
   useEffect(() => {
     const el = place.current;

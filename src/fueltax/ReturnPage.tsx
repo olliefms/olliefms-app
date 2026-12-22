@@ -78,6 +78,14 @@ function Now({ shown }: { shown: Return }) {
           </p>
           <h1 className={`say tone-${tone}`}>{title}</h1>
         </div>
+        <div className="actions">
+          {files && !why && status !== "filed" && (
+            <Opens main sheet={(close) => <RecordFiling given={shown} close={close} />}>
+              {status === "draft" ? "Record its filing" : "Record an amended filing"}
+            </Opens>
+          )}
+          <Again from={from} to={to} />
+        </div>
       </header>
       {recomputing && (
         <p className="old" role="status">
@@ -89,14 +97,6 @@ function Now({ shown }: { shown: Return }) {
           {why} {!draft.baseJurisdiction && <Link to="/fuel-tax">See the set-up</Link>}
         </p>
       )}
-      <div className="actions acts">
-        {files && !why && status !== "filed" && (
-          <Opens main sheet={(close) => <RecordFiling given={shown} close={close} />}>
-            {status === "draft" ? "Record its filing" : "Record an amended filing"}
-          </Opens>
-        )}
-        <Again from={from} to={to} />
-      </div>
       <div className="trip">
         <div>
           {status === "changed_since_filed" && changedSinceFiled && <Changed changes={changedSinceFiled} />}

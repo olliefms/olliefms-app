@@ -389,7 +389,7 @@ function ToMatch({ account }: { account: BankAccount }) {
         </ul>
         {query.data?.nextCursor && <p className="muted">There are more than these {SUGGESTED}.</p>}
         {(query.data?.nextCursor || cursor) && (
-          <div className="actions">
+          <div className="actions pager">
             {query.data?.nextCursor && (
               <button
                 type="button"

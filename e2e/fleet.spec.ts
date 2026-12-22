@@ -199,4 +199,14 @@ test("a button is an icon with a tooltip for a mouse, and words on a phone", asy
   await page.keyboard.press("Shift+Tab");
   await expect(button).toBeFocused();
   await expect(tip).toHaveText("Change drivers");
+  // Also where the button had to be scrolled to.
+  await page.setViewportSize({ width: 1000, height: 300 });
+  await page.goto("/fleet");
+  const last = page.locator(".button:has(> .glyph)").last();
+  await expect(last).toBeAttached();
+  await expect(last).not.toBeInViewport();
+  await page.keyboard.press("Tab");
+  await last.focus();
+  await expect(last).toBeInViewport();
+  await expect(tip).toBeInViewport();
 });

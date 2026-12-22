@@ -71,7 +71,7 @@ export function AdjustmentRows(props: {
 }) {
   const { adjustments, today, names, empty, more, children } = props;
   const may = useCan();
-  if (!adjustments.length && !empty) return null;
+  if (!adjustments.length && !empty && !children) return null;
   return (
     <section className="card list">
       <h2>

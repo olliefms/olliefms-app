@@ -1951,14 +1951,14 @@ fieldset.held {
   }
 }
 
-/* Icon buttons. Phones have no hovering, so they show the words. */
+/* Icon buttons. A finger can't hover, so wherever there is a touchscreen the words show. */
 .glyph {
   display: contents;
 }
 .glyph > svg {
   display: none;
 }
-@media (pointer: fine) and (min-width: 761px) {
+@media (pointer: fine) and (not (any-pointer: coarse)) and (min-width: 761px) {
   .page main .button:has(> .glyph):not(.sheet *, .form *) {
     width: var(--row);
     min-width: 28px;
@@ -1989,25 +1989,32 @@ fieldset.held {
     align-items: center;
   }
   /* A card's own icons go up beside its heading. */
-  .card:has(> :is(h2, .split):first-child):not(.form *):has(> .actions:last-child > .button > .glyph) {
+  .card:has(> :is(h2, .split):first-child):not(.form *):has(
+    > .actions:not(.pager):last-child > .button > .glyph
+  ) {
     position: relative;
   }
   .card:not(.form *)
     > :is(h2, .split):first-child
-    ~ .actions:last-child:has(> .button > .glyph):not(:has(> .button > .words, > :not(.button))) {
+    ~ .actions:not(.pager):last-child:has(> .button > .glyph):not(:has(> .button > .words, > :not(.button))) {
     position: absolute;
     top: calc(var(--gap) - 4px);
     right: var(--gap);
     margin: 0;
   }
-  .card:not(.form *):has(> .actions:last-child > .button > .glyph) > :is(h2, .split):first-child {
+  .card:not(.form *):has(> .actions:not(.pager):last-child > .button > .glyph) > :is(h2, .split):first-child {
     padding-right: 116px;
   }
-  .card > p:has(+ .actions:last-child > .button > .glyph) {
+  .card > p:has(+ .actions:not(.pager):last-child > .button > .glyph) {
     margin-bottom: 0;
   }
   .bank-line {
-    grid-template: "what is amount do" auto / minmax(0, 3fr) minmax(0, 4fr) 110px 68px;
+    --do: 68px;
+  }
+}
+@container list (min-width: 780px) {
+  .bank-line {
+    grid-template: "what is amount do" auto / minmax(0, 3fr) minmax(0, 4fr) 110px var(--do, 230px);
   }
   .bank-line.read {
     grid-template: "what is amount" auto / minmax(0, 3fr) minmax(0, 4fr) 120px;
@@ -2017,6 +2024,8 @@ fieldset.held {
   }
 }
 .tip {
+  /* Drawn only where the system sets the colours. */
+  border: 1px solid transparent;
   position: fixed;
   z-index: 60;
   max-width: 280px;

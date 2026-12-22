@@ -179,6 +179,7 @@ function Today() {
             more={adjustments.data?.more}
             today={today}
             names={names}
+            empty={may("payAdjustments.create") ? "None wait for a statement." : undefined}
           >
             {may("payAdjustments.create") && (
               <div className="actions">

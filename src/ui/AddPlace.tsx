@@ -43,7 +43,13 @@ export function AddPlace({ done, close }: { done: (place: Choice) => void; close
       close={close}
       onSubmit={() =>
         save.mutate(form, {
-          onSuccess: (f) => done({ id: f.id, label: f.name, more: `${f.address.city}, ${f.address.state}` }),
+          onSuccess: (f) =>
+            done({
+              id: f.id,
+              label: f.name,
+              more: `${f.address.city}, ${f.address.state}`,
+              zone: f.timezone,
+            }),
         })
       }
     >

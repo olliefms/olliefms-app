@@ -5,8 +5,9 @@ import { boxValue, here, when } from "../time.js";
 import { Icon } from "../ui/Icon.js";
 import { say } from "../ui/Said.js";
 import { Sheet, Zoned } from "../ui/Sheet.js";
+import { useSheets } from "../ui/Sheets.js";
 import { currentStop, place, type Stop, type Trip } from "./model.js";
-import { useCan, useChange, useDrivers } from "./queries.js";
+import { useCan, useChange, useDrivers, useTrip } from "./queries.js";
 
 type CheckCallBody = Body<"checkCalls.create">;
 
@@ -203,7 +204,8 @@ function StopTime({ trip, stop: live, close }: { trip: Trip; stop: Stop; close: 
   const { client } = useInstall().session;
   // An arrival recorded by a geofence meanwhile must not turn this into a departure.
   const [stop] = useState(live);
-  const now = trip.stops?.find((s) => s.id === stop.id);
+  // The trip given is as it was when this was opened.
+  const now = (useTrip(trip.id).data ?? trip).stops?.find((s) => s.id === stop.id);
   const what = stop.actualArrival ? "actualDeparture" : "actualArrival";
   const word = stop.actualArrival ? "left" : "arrived";
   const already = now?.[what];
@@ -243,8 +245,7 @@ export function TripActions({ trip, full = false }: { trip: Trip; full?: boolean
   const { client } = useInstall().session;
   const may = useCan();
   const online = useOnline();
-  const [open, setOpen] = useState<"check-call" | "time">();
-  const close = () => setOpen(undefined);
+  const show = useSheets();
   const move = useChange(trip.id, (step: "dispatch" | "complete", idempotencyKey) =>
     client.trips[step](trip.id, { idempotencyKey }),
   );
@@ -270,13 +271,18 @@ export function TripActions({ trip, full = false }: { trip: Trip; full?: boolean
             type="button"
             className="button quiet"
             disabled={!online}
-            onClick={() => setOpen("check-call")}
+            onClick={() => show((close) => <CheckCall trip={trip} close={close} />)}
           >
             Log check call
           </button>
         )}
         {full && rolling && stop && may("trips.updateStop") && (
-          <button type="button" className="button quiet" disabled={!online} onClick={() => setOpen("time")}>
+          <button
+            type="button"
+            className="button quiet"
+            disabled={!online}
+            onClick={() => show((close) => <StopTime trip={trip} stop={stop} close={close} />)}
+          >
             {stop.actualArrival ? `Left ${place(stop)}` : `Arrived in ${place(stop)}`}
           </button>
         )}
@@ -297,8 +303,6 @@ export function TripActions({ trip, full = false }: { trip: Trip; full?: boolean
           {move.error.message}
         </p>
       )}
-      {open === "check-call" && <CheckCall trip={trip} close={close} />}
-      {open === "time" && stop && <StopTime trip={trip} stop={stop} close={close} />}
     </>
   );
 }

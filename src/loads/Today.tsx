@@ -39,6 +39,8 @@ function Board({ loads, more, now }: { loads: Load[]; more: boolean; now: number
   });
   const about = byLoad(items);
   const sorted = [...loads].sort((a, b) => (startOf(a) ?? 0) - (startOf(b) ?? 0));
+  // One with no booked times is among the dated ones too when its trip expects to get there.
+  const others = (undated.data ?? []).filter((load) => !byId.has(load.id));
   const inPhase = (...phases: string[]) => sorted.filter((load) => phases.includes(phaseOf(load)));
   return (
     <>
@@ -99,8 +101,15 @@ function Board({ loads, more, now }: { loads: Load[]; more: boolean; now: number
           />
           <LoadRows
             title="No dates yet"
-            loads={undated.data ?? []}
+            loads={others.filter((load) => phaseOf(load) !== "extra")}
             now={now}
+            note={`Among the ${NEWEST} newest open loads.`}
+          />
+          <LoadRows
+            title="Billing only, not invoiced"
+            loads={[...inPhase("extra"), ...others.filter((load) => phaseOf(load) === "extra")]}
+            now={now}
+            items={about}
             note={`Among the ${NEWEST} newest open loads.`}
           />
         </div>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Item } from "../src/attention/attention.js";
 import { type CustomerDraft, customerPatch } from "../src/customers/CustomersSection.js";
-import { rateEntries, type StopDraft, stopDraft, stopEntries } from "../src/loads/LoadForm.js";
+import { clashes, rateEntries, type StopDraft, stopDraft, stopEntries } from "../src/loads/LoadForm.js";
 import {
   candidateSays,
   candidates,
@@ -12,6 +12,7 @@ import {
   loadWords,
   phaseOf,
 } from "../src/loads/model.js";
+import { filed } from "../src/loads/queries.js";
 import type { Trip } from "../src/trips/model.js";
 
 const NOW = Date.parse("2026-12-22T18:00:00Z");
@@ -110,7 +111,7 @@ describe("trucks for a load", () => {
         },
       ],
     }) as unknown as Trip;
-  const rank = (trips: Trip[], ids: string[]) =>
+  const rank = (trips: Trip[], ids: string[], places: [string, typeof waco][] = [["Waco", waco]]) =>
     candidates(
       { from: NOW + 5 * 3_600_000, to: NOW + 9 * 3_600_000, at: dallas },
       ids.map((id) => ({ id })),
@@ -120,7 +121,7 @@ describe("trucks for a load", () => {
         ["near", waco],
         ["late", waco],
       ]),
-      new Map([["Waco", waco]]),
+      new Map(places),
       NOW,
     );
   it("puts one free in time and near first, and one busy then last", () => {
@@ -141,8 +142,48 @@ describe("trucks for a load", () => {
     );
     expect(says[3]).toBe("On T-busy at that time");
   });
+  it("doesn't call a truck free when nobody can say that it is", () => {
+    const says = (c: Parameters<typeof candidateSays>[0] | undefined) =>
+      c && candidateSays(c, NOW + 5 * 3_600_000, NOW);
+    // Its last stop's place, or its own, isn't known.
+    const [unread] = rank([run("late", 1, 2, "Waco")], ["late"], []);
+    expect(unread?.fits).toBe(false);
+    expect(says(unread)).toContain("how far away isn't known");
+    // Due an hour ago and not there: free only once it could have come from where it is, or else unknown.
+    const [overdue] = rank([run("far", -9, -1, "Waco")], ["far"]);
+    expect(overdue?.free).toBeGreaterThan(NOW + 5 * 3_600_000);
+    expect(overdue?.fits).toBe(false);
+    expect(says(overdue)).toContain("after the pickup time");
+    const [lost] = rank([run("silent", -9, -1, "Waco")], ["silent"]);
+    expect(lost?.fits).toBe(false);
+    expect(says(lost)).toBe("Late on T-silent, and nobody can say when it is free");
+    // A trip with no times could be any time.
+    const untimed = { ...run("near", 0, 0, "Waco"), stops: [] } as unknown as Trip;
+    const [vague] = rank([untimed], ["near"]);
+    expect(vague?.fits).toBe(false);
+    expect(says(vague)).toBe("On T-near, which has no times yet");
+    // Those not known to be free come after those that are, and before those that are too late.
+    expect(
+      rank([untimed, run("late", 1, 4.5, "Waco")], ["late", "near", "ok"]).map(({ truck }) => truck.id),
+    ).toEqual(["near", "ok", "late"]);
+  });
   it("isn't put off by work after the load", () => {
     expect(rank([run("near", 10, 14, "Waco")], ["near"])[0]?.fits).toBe(true);
+  });
+});
+
+describe("a load's papers", () => {
+  it("tells apart what is filed with a trip that can carry others", () => {
+    const found = (id: string, ...links: [string, string][]) =>
+      ({ id, links: links.map(([kind, to]) => ({ kind, id: to })) }) as Parameters<typeof filed>[1][number];
+    const own = found("a", ["loadStop", "d"], ["trip", "t"]);
+    const trips = found("b", ["trip", "t"]);
+    const another = found("c", ["load", "other"], ["trip", "t"]);
+    const it = load([stop("p", "Dallas", 5, on()), stop("d", "Waco", 9, on())]);
+    expect(filed(it, [own, trips, another, own])).toEqual([
+      { document: own },
+      { document: trips, trip: "T-1" },
+    ]);
   });
 });
 
@@ -161,10 +202,31 @@ describe("what a form sends", () => {
     expect(stopEntries([{ ...was[0], place: { id: "x", label: "X" } }, was[1]], was)?.[0]).toEqual({
       id: "p",
       facilityId: "x",
+      label: null,
       appointmentKind: "appointment",
       appointmentStart: "2026-12-22T17:00",
       appointmentEnd: null,
     });
+  });
+  it("lets go of what belonged to the old kind of stop, and says a zone where the place has none", () => {
+    expect(stopEntries([{ ...was[0], type: "delivery" }, was[1]], was)?.[0]).toEqual({
+      id: "p",
+      type: "delivery",
+      serviceType: null,
+    });
+    const place = { id: "x", label: "X", zone: null };
+    expect(stopEntries([{ ...was[0], place, zone: "America/Chicago" }, was[1]], was)?.[0]).toMatchObject({
+      timezone: "America/Chicago",
+      appointmentStart: "2026-12-22T17:00",
+    });
+  });
+  it("finds what others changed only where it would be written over", () => {
+    const mine = load([stop("p", "Dallas", 5)], { notes: "old", commodity: "Steel" });
+    const theirs = { ...mine, notes: "The gate moved" };
+    expect(clashes({ notes: "old, and mine" }, theirs, mine)).toBe(true);
+    expect(clashes({ commodity: "Paper" }, theirs, mine)).toBe(false);
+    expect(clashes({ stops: [] }, theirs, mine)).toBe(false);
+    expect(clashes({ stops: [] }, load([stop("p", "Dallas", 6)]), mine)).toBe(true);
   });
   it("sends the list when one is taken out or moved", () => {
     expect(stopEntries([was[1]], was)).toEqual([{ id: "d" }]);

@@ -10,6 +10,8 @@ export interface World {
   trips: Record<"late" | "loading" | "waiting" | "rolling" | "shop" | "next", string>;
   loads: Record<"late" | "uncovered" | "delivered", string>;
   customer: string;
+  /** Marcus, who drives the late trip. */
+  driver: string;
 }
 
 const PLACES = {
@@ -204,6 +206,7 @@ export async function makeWorld(baseUrl: string, ownerToken: string): Promise<Wo
     tag,
     trips: { late, loading, waiting, rolling, shop, next },
     loads: { late: loads["10482"] ?? "", uncovered: loads["10499"] ?? "", delivered: loads["10478"] ?? "" },
+    driver: marcus.driverId,
     customer: customer.id,
   };
 }

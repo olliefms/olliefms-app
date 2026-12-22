@@ -1,10 +1,12 @@
-import { type OllieClient, reach } from "@olliefms/sdk";
+import { type OllieClient, type Result, reach } from "@olliefms/sdk";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useInstall, useMe } from "../app.js";
 import { useSave } from "../save.js";
 import { MINUTE } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { type Load, startOf, tripsOf } from "./model.js";
+
+type Document = Result<"documents.get">;
 
 /** More loads than this and the page says that it shows only some. */
 const MOST = 1000;
@@ -34,7 +36,7 @@ export function useLoadsBetween(from: number, to: number, status: NonNullable<Lo
   });
 }
 
-/** Open loads nobody has booked a time for. No span of time finds them. */
+/** Open loads nobody has booked a time for, and those that are only to be billed. No span of time finds them. */
 export function useUndated() {
   const { client } = useInstall().session;
   return useQuery({
@@ -43,16 +45,18 @@ export function useUndated() {
     queryFn: async ({ signal }) => {
       const page = await client.loads.list({ status: ["open"], order: "newest", limit: NEWEST }, { signal });
       return page.items.filter(
-        (load) => load.kind !== "administrative" && !load.deliveredAt && startOf(load) === undefined,
+        (load) => load.kind === "administrative" || (!load.deliveredAt && startOf(load) === undefined),
       );
     },
   });
 }
 
-export function useLoad(id: string) {
+/** One load. `fresh` reads it even if it was read a moment ago. */
+export function useLoad(id: string, fresh = false) {
   const { client } = useInstall().session;
   return useQuery({
     queryKey: ["loads", "one", id],
+    refetchOnMount: fresh ? "always" : true,
     refetchInterval: useEvery(),
     queryFn: () => client.loads.get(id),
   });
@@ -90,9 +94,23 @@ export function useDocuments(load: Load) {
       allowed,
       pending: results.some((r) => r.isPending),
       error: results.find((r) => r.error && !r.data)?.error,
-      documents: [
-        ...new Map(results.flatMap((r) => r.data ?? []).map((document) => [document.id, document])).values(),
-      ],
+      documents: filed(
+        load,
+        results.flatMap((r) => r.data ?? []),
+      ),
     }),
+  });
+}
+
+/** Each paper once. A trip can carry other loads, so what hangs only on it says so, and what is another load's goes. */
+export function filed(load: Load, found: Document[]): { document: Document; trip?: string }[] {
+  const stops = new Set(load.stops?.map((stop) => stop.id));
+  const trips = new Map(tripsOf(load).map((trip) => [trip.id, trip.tripNumber]));
+  return [...new Map(found.map((document) => [document.id, document])).values()].flatMap((document) => {
+    const links = document.links.filter((link) => link.kind === "load" || link.kind === "loadStop");
+    if (links.some((link) => link.id === load.id || stops.has(link.id))) return [{ document }];
+    if (links.length) return [];
+    const trip = document.links.map((link) => trips.get(link.id)).find(Boolean);
+    return [{ document, ...(trip ? { trip } : {}) }];
   });
 }

@@ -23,7 +23,11 @@ export function Week() {
     "invoiced",
   ]);
   const loads = [...(query.data?.loads ?? [])].sort((a, b) => (startOf(a) ?? 0) - (startOf(b) ?? 0));
-  const running = loads.filter((load) => (startDay(load) ?? first) < first);
+  const started = midnight(first);
+  const running = loads.filter(
+    (load) =>
+      (startDay(load) ?? first) < first && !(load.deliveredAt && Date.parse(load.deliveredAt) < started),
+  );
   return (
     <>
       <WeekNav path="/loads/week" first={first} today={today} />
@@ -41,6 +45,11 @@ export function Week() {
           />
         ))}
         <LoadRows title="Started before this week" loads={running} now={now} />
+        <LoadRows
+          title="On a trip this week, with no time booked"
+          loads={loads.filter((load) => startDay(load) === undefined)}
+          now={now}
+        />
         <p className="muted">
           Cancelled loads are left out. <Link to="/loads/all">All loads</Link> has them.
         </p>

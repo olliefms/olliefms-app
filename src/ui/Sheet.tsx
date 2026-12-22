@@ -18,7 +18,8 @@ export function Sheet(props: {
     const opener = document.activeElement;
     if (!dialog.current?.open) dialog.current?.showModal();
     return () => {
-      if (opener instanceof HTMLElement) opener.focus();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+      else document.getElementById("main")?.focus({ preventScroll: true });
     };
   }, []);
   const send = (e: FormEvent) => {

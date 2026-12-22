@@ -110,18 +110,189 @@ test("a load is made, then only what changed is sent", async ({ page }) => {
   await expect(page.getByRole("heading", { name: /^Cancelled/ })).toHaveCount(0);
 });
 
-test("a change somebody else made to a load is not written over", async ({ page }) => {
-  const token = readFileSync(TOKEN_FILE, "utf8");
-  await signIn(page, await someone("dispatcher"), `/loads/${world.loads.late}/edit`);
-  await page.getByRole("button", { name: "Add a charge" }).click();
-  await page.getByLabel("Amount, $").last().fill("50");
-  await fetch(`${SERVER}/v1/loads/${world.loads.late}`, {
-    method: "PATCH",
-    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-    body: JSON.stringify({ notes: `Called ${test.info().project.name}` }),
+/** Does something to the server as another person would meanwhile. */
+const meanwhile = async (method: string, path: string, body?: unknown) => {
+  const answer = await fetch(`${SERVER}/v1/${path}`, {
+    method,
+    headers: {
+      authorization: `Bearer ${readFileSync(TOKEN_FILE, "utf8")}`,
+      ...(body ? { "content-type": "application/json" } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const said = await answer.text();
+  expect(answer.ok, said).toBe(true);
+  return said ? JSON.parse(said) : undefined;
+};
+const newLoad = (number: string, more: object = {}) =>
+  meanwhile("POST", "loads", {
+    loadNumber: `L-${number}-${crypto.randomUUID().slice(0, 6)}`,
+    customerId: world.customer,
+    ...more,
+  });
+
+test("a change somebody else made is not written over, and one that meets no other is saved", async ({
+  page,
+}) => {
+  const { id } = await newLoad("EDIT", { notes: "Old note" });
+  await signIn(page, await someone("dispatcher"), `/loads/${id}`);
+  await expect(page.getByText("Old note")).toBeVisible();
+  // Changed after the page read it: the form opens on how it is now.
+  await meanwhile("PATCH", `loads/${id}`, { notes: "The gate moved" });
+  await page.getByRole("link", { name: "Edit" }).click();
+  const notes = page.getByLabel("Notes for the office only");
+  await expect(notes).toHaveValue("The gate moved");
+  await notes.fill("The gate moved, and mine");
+  await meanwhile("PATCH", `loads/${id}`, { notes: "The gate moved twice" });
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("alert")).toContainText("Somebody else changed the same part of this load");
+  await expect(notes).toHaveValue("The gate moved, and mine");
+  await notes.fill("The gate moved");
+  await page.getByLabel("Commodity").fill("Paper");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("The gate moved twice")).toBeVisible();
+  await expect(page.getByText("Paper", { exact: true })).toBeVisible();
+});
+
+test("saving again after a lost answer is the same save", async ({ page }) => {
+  const { id } = await newLoad("LOST");
+  await signIn(page, await someone("dispatcher"), `/loads/${id}/edit`);
+  await page.getByLabel("Commodity").fill("Paper");
+  let lost = 0;
+  await page.route(`**/v1/loads/${id}`, async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    await route.fetch();
+    lost++;
+    await route.abort();
   });
   await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("alert")).toContainText("Somebody else changed this load");
+  await expect(page.getByRole("alert")).toBeVisible({ timeout: 30_000 });
+  expect(lost).toBeGreaterThan(0);
+  await page.unroute(`**/v1/loads/${id}`);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page).toHaveURL(`/loads/${id}`);
+  await expect(page.getByText("Paper", { exact: true })).toBeVisible();
+});
+
+test("a customer's page doesn't write over others either", async ({ page }) => {
+  const { id } = await meanwhile("POST", "customers", { name: `Shared ${crypto.randomUUID().slice(0, 8)}` });
+  await signIn(page, await someone("owner"), `/customers/${id}/edit`);
+  await page.getByRole("textbox", { name: "Email invoices to" }).fill("mine@example.com");
+  await meanwhile("PATCH", `customers/${id}`, { invoiceEmails: ["theirs@example.com"] });
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("alert")).toContainText("Somebody else changed the same part of this customer");
+});
+
+test("Enter chooses only from the list for what is typed", async ({ page }) => {
+  await signIn(page, await someone("dispatcher"), "/loads/new");
+  const box = page.getByRole("combobox", { name: "Customer" });
+  await box.fill("Northgate Foods");
+  await expect(page.getByRole("listbox").getByRole("option").nth(1)).toBeVisible();
+  await page.route("**/v1/customers?*", async (route) => {
+    await new Promise((done) => setTimeout(done, 1_000));
+    await route.continue();
+  });
+  const name = `Northgate Foods ${world.tag}`;
+  await box.fill(name);
+  await box.press("Enter");
+  await page.waitForTimeout(500);
+  await box.press("Enter");
+  await expect(box).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("listbox").getByRole("option")).toHaveCount(1);
+  await box.press("Enter");
+  await expect(box).toHaveAttribute("aria-expanded", "false");
+  await expect(box).toHaveValue(name);
+});
+
+test("a finger that scrolls the list chooses nothing", async ({ page, hasTouch }) => {
+  test.skip(!hasTouch, "needs a touch screen");
+  await signIn(page, await someone("dispatcher"), "/loads/new");
+  const box = page.getByRole("combobox", { name: "Customer" });
+  await box.fill("Northgate");
+  const option = page.getByRole("listbox").getByRole("option").nth(3);
+  await expect(option).toBeVisible();
+  const at = await option.boundingBox();
+  if (!at) throw new Error("not on screen");
+  const touch = await page.context().newCDPSession(page);
+  const finger = (type: string, dy: number) =>
+    touch.send("Input.dispatchTouchEvent", {
+      type: type as "touchStart",
+      touchPoints: type === "touchEnd" ? [] : [{ x: at.x + 40, y: at.y + 10 - dy }],
+    });
+  await finger("touchStart", 0);
+  for (const dy of [15, 40, 80]) await finger("touchMove", dy);
+  await finger("touchEnd", 80);
+  await expect(box).toHaveAttribute("aria-expanded", "true");
+  await expect(box).toHaveValue("Northgate");
+  await page.getByRole("listbox").getByRole("option").nth(4).tap();
+  await expect(box).toHaveAttribute("aria-expanded", "false");
+  await expect(box).toHaveValue(/^Northgate Foods/);
+});
+
+test("a form over the page stays when others settle what it was about", async ({ page }) => {
+  const soon = new Date(Date.now() + 3 * 3_600_000).toISOString();
+  const { id, loadNumber, stops } = await newLoad("RACE", {
+    stops: await Promise.all(
+      ["pickup", "delivery"].map(async (type) => ({
+        type,
+        facilityId: (await meanwhile("GET", `facilities?q=${world.tag}&limit=1`)).items[0].id,
+        appointmentStart: soon,
+      })),
+    ),
+  });
+  await signIn(page, await someone("dispatcher"), `/loads/${id}`);
+  const next = page.locator("section").filter({ has: page.getByRole("heading", { name: "Do next" }) });
+  await next.getByRole("button", { name: "Plan a trip" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading")).toHaveText(`Plan a trip for ${loadNumber}`);
+  await meanwhile("POST", "trips", { stops: stops.map((s: { id: string }) => ({ loadStopId: s.id })) });
+  await expect(next).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Make the trip" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("main")).toBeFocused();
+});
+
+test("the fee of a cancelled load can be put right, and billing-only loads are listed", async ({ page }) => {
+  const made = await newLoad("FEE", { rateItems: [{ type: "tonu", amount: 25 }] });
+  await meanwhile("PUT", `loads/${made.id}/cancellation`, { reason: "tonu" });
+  const extra = await newLoad("EXTRA", {
+    kind: "administrative",
+    rateItems: [{ type: "other", amount: 99 }],
+  });
+  await signIn(page, await someone("dispatcher"), `/loads/${made.id}`);
+  await page.getByRole("link", { name: "Edit" }).click();
+  await page.getByLabel("Amount, $").fill("250");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("$250.00");
+  await page.goto("/loads");
+  await expect(
+    group(page, /^Billing only/)
+      .getByRole("listitem")
+      .filter({ hasText: extra.loadNumber }),
+  ).toContainText("$99.00");
+});
+
+test("a place whose time zone isn't known asks for it", async ({ page }) => {
+  await signIn(page, await someone("dispatcher"), "/loads/new");
+  await page.getByRole("button", { name: "The place isn't listed" }).first().click();
+  const dialog = page.getByRole("dialog");
+  const name = `Tennessee Mill ${crypto.randomUUID().slice(0, 8)}`;
+  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByLabel("Address").fill("1 Mill Road");
+  await dialog.getByLabel("City").fill("Nowhere");
+  await dialog.getByLabel("State or province").fill("TN");
+  await dialog.getByRole("button", { name: "Add it" }).click();
+  await page.getByLabel("Time zone there").selectOption("Central");
+  await page.getByRole("button", { name: "Remove stop" }).last().click();
+  await expect(page.getByRole("group", { name: "Stop 1, pickup" })).toBeFocused();
+  await page.getByLabel("At, local time there").fill("2031-03-04T08:00");
+  const box = page.getByRole("combobox", { name: "Customer" });
+  await box.fill(`Northgate Foods ${world.tag}`);
+  await page.getByRole("option", { name: `Northgate Foods ${world.tag}` }).click();
+  await page.getByRole("button", { name: "Make the load" }).click();
+  await expect(page.getByText("Tue, Mar 4 2031, 8:00 am")).toBeVisible();
 });
 
 test("the week and all loads look further", async ({ page }) => {
@@ -150,7 +321,20 @@ test("a customer shows what it owes and its loads, and can be changed", async ({
   await expect(page.getByRole("link", { name: "555-0199" })).toBeVisible();
 });
 
-test("safety staff and drivers see no money they may not see", async ({ page }) => {
+test("people see no loads or money that they may not", async ({ page, browser }) => {
   await signIn(page, await someone("safety"), "/trips");
   await expect(page.getByRole("link", { name: "Loads" }).filter({ visible: true })).toHaveCount(0);
+
+  // Another browser, because the server remembers who signed in.
+  const other = await (await browser.newContext()).newPage();
+  const driver = await someone("driver", (principalId) =>
+    meanwhile("PATCH", `drivers/${world.driver}`, { principalId }),
+  );
+  await signIn(other, driver, "http://localhost:4173/loads");
+  await heading(other, "Your loads");
+  await other.getByRole("link", { name: `L-10482-${world.tag}` }).click();
+  await heading(other, `L-10482-${world.tag}`);
+  await expect(other.getByText("Keep at 34°F")).toBeVisible();
+  await expect(other.getByRole("main")).not.toContainText("$");
+  await other.context().close();
 });

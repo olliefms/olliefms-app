@@ -5,11 +5,29 @@ import { Link } from "react-router";
 import { useInstall, useOnline } from "../app.js";
 import type { Item } from "../attention/attention.js";
 import { HOUR } from "../time.js";
-import { useCan, useNow, useOpenTrips, usePlaces, usePositions, useTrucks } from "../trips/queries.js";
+import {
+  useCan,
+  useHolds,
+  useNow,
+  useOpenTrips,
+  usePlaces,
+  usePositions,
+  useTrucks,
+} from "../trips/queries.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
-import { candidateSays, candidates, type Load, loadRoute, PAPERS, phaseOf, waiting } from "./model.js";
+import { useSheets } from "../ui/Sheets.js";
+import {
+  candidateSays,
+  candidates,
+  endsBefore,
+  type Load,
+  loadRoute,
+  PAPERS,
+  phaseOf,
+  waiting,
+} from "./model.js";
 import { useLoad, useLoadSave } from "./queries.js";
 
 type TripBody = Body<"trips.create">;
@@ -17,6 +35,7 @@ type PaperType = keyof typeof PAPERS;
 
 /** The nearest trucks shown before the rest are asked for. */
 const FIRST = 5;
+const MOST_PLACES = 200;
 
 /** Puts what no trip works yet of a load on a new trip. */
 function PlanTrip({ load, close }: { load: Load; close: () => void }) {
@@ -44,14 +63,17 @@ function PlanTrip({ load, close }: { load: Load; close: () => void }) {
   const from = Date.parse(stops[0]?.appointmentStart ?? "") || now;
   const end = stops.at(-1);
   const to = Math.max(from + HOUR, Date.parse(end?.appointmentEnd ?? end?.appointmentStart ?? "") || 0);
-  // Only the last stop before this load matters, and only for the trucks that end near its time.
-  const ends = (trips.data?.trips ?? []).flatMap((trip) => trip.stops?.at(-1)?.facility?.id ?? []);
+  const usable = (trucks.data ?? []).filter((truck) => !truck.outOfService);
+  const planned = trips.data?.trips ?? [];
   const pickup = stops[0]?.facility.id;
-  const places = usePlaces(pickup ? [pickup, ...ends.slice(0, 60)] : []);
+  // Each place is a read of its own. A truck whose place isn't read is said to be of unknown distance.
+  const places = usePlaces(
+    pickup ? [pickup, ...endsBefore({ from, to }, usable, planned, now).slice(0, MOST_PLACES)] : [],
+  );
   const ranked = candidates(
     { from, to, at: places.get(pickup ?? "") },
-    (trucks.data ?? []).filter((truck) => !truck.outOfService),
-    trips.data?.trips ?? [],
+    usable,
+    planned,
     new Map(
       (positions.data ?? []).flatMap(({ truck, position }) => (position ? [[truck.id, position]] : [])),
     ),
@@ -260,8 +282,8 @@ export function LoadActions(props: { id: string; number: string; load?: Load | u
   const { id, number, load, about } = props;
   const may = useCan();
   const online = useOnline();
-  const [open, setOpen] = useState<"plan" | "paper" | "cancel">();
-  const close = () => setOpen(undefined);
+  const holds = useHolds();
+  const show = useSheets();
   const { client } = useInstall().session;
   const reinstate = useLoadSave((_: null, idempotencyKey) => client.loads.reinstate(id, { idempotencyKey }));
   const phase = load && phaseOf(load);
@@ -270,17 +292,21 @@ export function LoadActions(props: { id: string; number: string; load?: Load | u
     may("trips.create") &&
     (about ? about.kind === "load_uncovered" : phase === "uncovered" && !!load?.stops?.length);
   const missing = about?.kind === "load_papers_missing" ? about.facts.missingDocuments?.[0] : undefined;
+  const wanted = missing && missing in PAPERS ? (missing as PaperType) : undefined;
   const add = may("documents.create") && (about ? !!missing : !!phase);
-  const edit = may("loads.update") && (about ? about.kind === "load_rate_missing" : phase !== "cancelled");
+  // Of a cancelled load only the charges matter still, such as the fee for a truck not used.
+  const edit =
+    may("loads.update") &&
+    (about ? about.kind === "load_rate_missing" : phase !== "cancelled" || holds("rates:write"));
   // Refused while a trip carries any of it.
   const cancel =
     !about && load?.status === "open" && !load.stops?.some((stop) => stop.trip) && may("loads.cancel");
-  const button = (what: NonNullable<typeof open>, words: string, quiet = true) => (
+  const button = (words: string, sheet: Parameters<typeof show>[0], quiet = true) => (
     <button
       type="button"
       className={`button${quiet ? " quiet" : ""}`}
       disabled={!online}
-      onClick={() => setOpen(what)}
+      onClick={() => show(sheet)}
     >
       {words}
     </button>
@@ -288,20 +314,20 @@ export function LoadActions(props: { id: string; number: string; load?: Load | u
   return (
     <>
       <div className="actions">
-        {plan && button("plan", "Plan a trip", !!about)}
+        {plan && button("Plan a trip", (close) => <PlanLoad id={id} load={load} close={close} />, !!about)}
         {add &&
-          button(
-            "paper",
-            missing && missing in PAPERS
-              ? `Add ${PAPERS[missing as PaperType].toLowerCase()}`
-              : "Add document",
-          )}
+          button(wanted ? `Add ${PAPERS[wanted].toLowerCase()}` : "Add document", (close) => (
+            <AddPaper id={id} number={number} type={wanted} close={close} />
+          ))}
         {edit && (
           <Link className="button quiet" to={`/loads/${id}/edit`}>
             {about ? "Enter the rate" : "Edit"}
           </Link>
         )}
-        {cancel && button("cancel", freight ? "Cancel load" : "Cancel")}
+        {cancel &&
+          button(freight ? "Cancel load" : "Cancel", (close) => (
+            <Cancel id={id} number={number} close={close} />
+          ))}
         {!about && load?.status === "cancelled" && may("loads.reinstate") && (
           <button
             type="button"
@@ -318,16 +344,6 @@ export function LoadActions(props: { id: string; number: string; load?: Load | u
           {reinstate.error.message}
         </p>
       )}
-      {open === "plan" && <PlanLoad id={id} load={load} close={close} />}
-      {open === "paper" && (
-        <AddPaper
-          id={id}
-          number={number}
-          type={missing && missing in PAPERS ? (missing as PaperType) : undefined}
-          close={close}
-        />
-      )}
-      {open === "cancel" && <Cancel id={id} number={number} close={close} />}
     </>
   );
 }

@@ -6,6 +6,8 @@ export interface Choice {
   label: string;
   /** What tells it from others of its name. */
   more?: string;
+  /** A place's time zone, null where it isn't known yet. */
+  zone?: string | null;
 }
 
 /** A box to find one record by typing part of its name. What is typed counts for nothing until one is chosen. */
@@ -35,7 +37,11 @@ export function Pick(props: {
     const timer = setTimeout(() => setAsked(value ? "" : typed.trim()), 200);
     return () => clearTimeout(timer);
   }, [typed, value]);
-  const { data = [], error } = useQuery({
+  const {
+    data = [],
+    error,
+    isPlaceholderData,
+  } = useQuery({
     queryKey: ["find", of, asked],
     enabled: open,
     placeholderData: keepPreviousData,
@@ -43,6 +49,11 @@ export function Pick(props: {
     queryFn: ({ signal }) => find(asked, signal),
   });
   const shown = open && !disabled;
+  // The list can still be the one for what was typed a moment ago.
+  const current = !isPlaceholderData && asked === (value ? "" : typed.trim());
+  useEffect(() => {
+    if (shown) document.getElementById(`${id}-${at}`)?.scrollIntoView({ block: "nearest" });
+  }, [shown, id, at]);
   const take = (choice: Choice | undefined) => {
     if (!choice) return;
     onChange(choice);
@@ -79,7 +90,7 @@ export function Pick(props: {
             else setAt(Math.max(0, Math.min(data.length - 1, at + (e.key === "ArrowDown" ? 1 : -1))));
           } else if (e.key === "Enter" && shown) {
             e.preventDefault();
-            take(data[at]);
+            if (current) take(data[at]);
           } else if (e.key === "Escape" && shown) {
             e.preventDefault();
             e.stopPropagation();
@@ -91,17 +102,16 @@ export function Pick(props: {
         <div className="choices">
           <div id={`${id}-list`} role="listbox" aria-label={label}>
             {data.map((choice, i) => (
+              // biome-ignore lint/a11y/useKeyWithClickEvents: the box has the keyboard, and its Enter chooses
               <div
                 key={choice.id}
                 id={`${id}-${i}`}
                 role="option"
                 tabIndex={-1}
                 aria-selected={i === at}
-                // Before the box loses the keyboard, which closes the list.
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  take(choice);
-                }}
+                // Keeps the keyboard in the box: losing it closes the list before the click.
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => take(choice)}
               >
                 {choice.label} {choice.more && <span className="muted">{choice.more}</span>}
               </div>

@@ -5,7 +5,7 @@ import { SERVER, TOKEN_FILE } from "./setup.js";
 export const PASSWORD = "a long enough password 42";
 
 /** Makes someone new to sign in as: the server slows down repeated sign-ins as one person. */
-export async function someone(role = "owner"): Promise<string> {
+export async function someone(role = "owner", known?: (principalId: string) => Promise<unknown>) {
   const username = `${role.replace("_", "-")}-${crypto.randomUUID().slice(0, 13)}`;
   const made = await fetch(`${SERVER}/v1/idp/users`, {
     method: "POST",
@@ -20,7 +20,9 @@ export async function someone(role = "owner"): Promise<string> {
       allowPrivileged: role === "owner",
     }),
   });
-  expect(made.status, await made.text()).toBe(201);
+  const said = await made.text();
+  expect(made.status, said).toBe(201);
+  await known?.(JSON.parse(said).principalId);
   return username;
 }
 

@@ -43,3 +43,18 @@ export function useSave<T, R>(
     onError: (e) => keys.done(e),
   });
 }
+
+/**
+ * Refuses to write over what others changed since a form was opened. Asking again with the same
+ * key after a lost answer isn't checked: the change it would find can be this form's own.
+ */
+export function openedOn(what: string) {
+  let sent: string | undefined;
+  return async (idempotencyKey: string, changed: () => Promise<boolean>) => {
+    if (sent !== idempotencyKey && (await changed()))
+      throw new Error(
+        `Somebody else changed the same part of this ${what} while it was open here. Nothing is saved. Open it again to see how it is now.`,
+      );
+    sent = idempotencyKey;
+  };
+}

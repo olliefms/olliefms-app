@@ -1,11 +1,13 @@
 import type { Body } from "@olliefms/sdk";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useInstall, useOnline, useTitle } from "../app.js";
+import { openedOn } from "../save.js";
 import { boxValue } from "../time.js";
 import { useCan, useHolds } from "../trips/queries.js";
 import { AddPlace } from "../ui/AddPlace.js";
 import { type Choice, Pick } from "../ui/Pick.js";
+import { ZONES } from "../ui/zones.js";
 import { EQUIPMENT, type Load, type LoadStop, RATES, type RateType } from "./model.js";
 import { useLoadSave } from "./queries.js";
 
@@ -23,6 +25,9 @@ export interface StopDraft {
   start: string;
   end: string;
   reference: string;
+  notes: string;
+  /** Said by hand, where the place has no time zone on file. */
+  zone: string;
 }
 export interface RateDraft {
   key: string;
@@ -41,6 +46,8 @@ const freshStop = (type: LoadStop["type"]): StopDraft => ({
   start: "",
   end: "",
   reference: "",
+  notes: "",
+  zone: "",
 });
 
 export const stopDraft = (stop: LoadStop): StopDraft => ({
@@ -56,6 +63,8 @@ export const stopDraft = (stop: LoadStop): StopDraft => ({
   start: stop.appointmentStart ? boxValue(Date.parse(stop.appointmentStart), stop.timezone) : "",
   end: stop.appointmentEnd ? boxValue(Date.parse(stop.appointmentEnd), stop.timezone) : "",
   reference: stop.reference ?? "",
+  notes: stop.notes ?? "",
+  zone: "",
 });
 const rateDraft = (line: NonNullable<Load["rateItems"]>[number]): RateDraft => ({
   key: line.id,
@@ -72,17 +81,22 @@ export function stopEntries(now: StopDraft[], was: StopDraft[]): StopEntry[] | u
     const old = was.find((s) => s.id && s.id === stop.id);
     const moved = stop.place?.id !== old?.place?.id;
     // A time is on the clock of its place, so another place needs it said again.
-    const timed = moved || stop.kind !== old?.kind || stop.start !== old.start || stop.end !== old.end;
+    const zoned = stop.zone !== (old?.zone ?? "");
+    const timed =
+      moved || zoned || stop.kind !== old?.kind || stop.start !== old.start || stop.end !== old.end;
     return {
       ...(old?.id ? { id: old.id } : {}),
-      ...(stop.type === old?.type ? {} : { type: stop.type }),
-      ...(moved && stop.place ? { facilityId: stop.place.id } : {}),
+      // The kind of service goes with picking up or delivering, and the name for the spot with the place.
+      ...(stop.type === old?.type ? {} : { type: stop.type, ...(old ? { serviceType: null } : {}) }),
+      ...(moved && stop.place ? { facilityId: stop.place.id, ...(old ? { label: null } : {}) } : {}),
+      ...(stop.zone && zoned ? { timezone: stop.zone } : {}),
       ...(timed
         ? stop.kind === "to_schedule"
           ? { appointmentKind: stop.kind }
           : { appointmentKind: stop.kind, appointmentStart: stop.start, appointmentEnd: stop.end || null }
         : {}),
       ...(stop.reference === (old?.reference ?? "") ? {} : { reference: stop.reference || null }),
+      ...(stop.notes === (old?.notes ?? "") ? {} : { notes: stop.notes || null }),
     };
   });
   return sameList(now, was) && entries.every((entry) => Object.keys(entry).length === 1)
@@ -157,6 +171,19 @@ export function changedFields(now: Fields, was: Fields): Patch {
   );
 }
 
+/** Whether others have changed anything since that this would write over. The lists are replaced whole. */
+export function clashes(body: Patch, now: Load, was: Load): boolean {
+  const theirs = changedFields(fieldsOf(now), fieldsOf(was));
+  return (
+    Object.keys(theirs).some((name) => name in body) ||
+    (!!body.customerId && now.customer?.id !== was.customer?.id) ||
+    (body.hazmat !== undefined && now.hazmat !== was.hazmat) ||
+    (!!body.stops && !!stopEntries((now.stops ?? []).map(stopDraft), (was.stops ?? []).map(stopDraft))) ||
+    (!!body.rateItems &&
+      !!rateEntries((now.rateItems ?? []).map(rateDraft), (was.rateItems ?? []).map(rateDraft)))
+  );
+}
+
 /** A new load, or a change to one: only what is changed here is sent. */
 export function LoadForm({ load: given }: { load?: Load }) {
   // As it was when opened: what others change meanwhile must not be written over.
@@ -193,16 +220,10 @@ export function LoadForm({ load: given }: { load?: Load }) {
   const [hazmat, setHazmat] = useState(!!load?.hazmat);
   const [adding, setAdding] = useState<string>();
 
+  const [guard] = useState(() => openedOn("load"));
   const save = useLoadSave(async (body: Patch, idempotencyKey) => {
     if (!load) return client.loads.create(body as Created, { idempotencyKey });
-    // These lists are replaced whole, so one that somebody added to meanwhile would lose it.
-    if (body.stops || body.rateItems) {
-      const now = await client.loads.get(load.id);
-      if (now.updatedAt !== load.updatedAt)
-        throw new Error(
-          "Somebody else changed this load while it was open here. Open it again to see how it is now.",
-        );
-    }
+    await guard(idempotencyKey, async () => clashes(body, await client.loads.get(load.id), load));
     return client.loads.update(load.id, body, { idempotencyKey });
   });
   const send = (e: FormEvent) => {
@@ -211,9 +232,20 @@ export function LoadForm({ load: given }: { load?: Load }) {
     const newStops = billingOnly ? undefined : stopEntries(stops, was.stops);
     const newRates = rates ? rateEntries(priced, was.rates) : undefined;
     const body: Patch = {
-      ...changedFields(fields, was.fields),
+      ...changedFields(
+        // Boxes that "billing only" hides keep what was typed, in case it is unticked, but aren't sent.
+        !load && billingOnly
+          ? {
+              ...was.fields,
+              loadNumber: fields.loadNumber,
+              customerRef: fields.customerRef,
+              notes: fields.notes,
+            }
+          : fields,
+        was.fields,
+      ),
       ...(customer && customer.id !== load?.customer?.id ? { customerId: customer.id } : {}),
-      ...(hazmat === !!load?.hazmat ? {} : { hazmat }),
+      ...(hazmat === !!load?.hazmat || (!load && billingOnly) ? {} : { hazmat }),
       ...(!load && billingOnly ? { kind: "administrative" as const } : {}),
       ...(newStops ? { stops: newStops } : {}),
       ...(newRates ? { rateItems: newRates } : {}),
@@ -227,12 +259,22 @@ export function LoadForm({ load: given }: { load?: Load }) {
     setStops((all) => all.map((stop) => (stop.key === key ? { ...stop, ...change } : stop)));
   const setLine = (key: string, change: Partial<RateDraft>) =>
     setLines((all) => all.map((line) => (line.key === key ? { ...line, ...change } : line)));
-  const move = (i: number, by: number) =>
-    setStops((all) => {
-      const next = [...all];
-      next.splice(i + by, 0, ...next.splice(i, 1));
-      return next;
-    });
+  // The button that was pressed can go with its row, so the keyboard is put on the row that is meant.
+  const [focus, setFocus] = useState<{ row: string | undefined }>();
+  useEffect(() => {
+    if (focus?.row) document.getElementById(`row-${focus.row}`)?.focus();
+  }, [focus]);
+  const move = (i: number, by: number) => {
+    const next = [...stops];
+    next.splice(i + by, 0, ...next.splice(i, 1));
+    setStops(next);
+    setFocus({ row: stops[i]?.key });
+  };
+  const without = <T extends { key: string }>(all: T[], key: string): T[] => {
+    const i = all.findIndex((row) => row.key === key);
+    setFocus({ row: (all[i - 1] ?? all[i + 1])?.key });
+    return all.filter((row) => row.key !== key);
+  };
 
   return (
     <>
@@ -302,9 +344,7 @@ export function LoadForm({ load: given }: { load?: Load }) {
                 set={(change) => setStop(stop.key, change)}
                 addPlace={may("facilities.create") ? () => setAdding(stop.key) : undefined}
                 up={i > 0 ? () => move(i, -1) : undefined}
-                remove={
-                  stops.length > 1 ? () => setStops(stops.filter((s) => s.key !== stop.key)) : undefined
-                }
+                remove={stops.length > 1 ? () => setStops(without(stops, stop.key)) : undefined}
               />
             ))}
             <div className="actions">
@@ -329,7 +369,7 @@ export function LoadForm({ load: given }: { load?: Load }) {
           <fieldset className="card">
             <legend>What the customer pays</legend>
             {lines.map((line, i) => (
-              <div key={line.key} className="rate">
+              <div key={line.key} id={`row-${line.key}`} tabIndex={-1} className="rate">
                 <label className="field">
                   Charge
                   <select
@@ -369,7 +409,7 @@ export function LoadForm({ load: given }: { load?: Load }) {
                     type="button"
                     className="button quiet"
                     aria-label={`Remove charge ${i + 1}`}
-                    onClick={() => setLines(lines.filter((l) => l.key !== line.key))}
+                    onClick={() => setLines(without(lines, line.key))}
                   >
                     Remove
                   </button>
@@ -480,7 +520,7 @@ export function LoadForm({ load: given }: { load?: Load }) {
         <AddPlace
           close={() => setAdding(undefined)}
           done={(place) => {
-            setStop(adding, { place });
+            setStop(adding, { place, zone: "" });
             setAdding(undefined);
           }}
         />
@@ -501,7 +541,7 @@ function StopBoxes(props: {
   const { stop, number, locked, set, addPlace, up, remove } = props;
   const { client } = useInstall().session;
   return (
-    <fieldset className="stop">
+    <fieldset className="stop" id={`row-${stop.key}`} tabIndex={-1}>
       <legend>
         Stop {number}, {stop.type}
       </legend>
@@ -517,16 +557,30 @@ function StopBoxes(props: {
           label="Place"
           of="facilities"
           value={stop.place}
-          onChange={(place) => set({ place })}
+          onChange={(place) => set({ place, zone: "" })}
           disabled={locked}
           find={async (q, signal) =>
             (await client.facilities.list({ limit: 20, ...(q ? { q } : {}) }, { signal })).items.map((f) => ({
               id: f.id,
               label: f.name,
               more: `${f.address.city}, ${f.address.state}`,
+              zone: f.timezone,
             }))
           }
         />
+        {stop.place?.zone === null && (
+          <label className="field">
+            Time zone there, not known yet
+            <select required value={stop.zone} onChange={(e) => set({ zone: e.target.value })}>
+              <option value="">Choose one</option>
+              {ZONES.map(([zone, name]) => (
+                <option key={zone} value={zone}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="field">
           Time
           <select value={stop.kind} onChange={(e) => set({ kind: e.target.value as StopDraft["kind"] })}>
@@ -567,6 +621,15 @@ function StopBoxes(props: {
           </>
         )}
       </div>
+      <label className="field">
+        Notes for this stop
+        <textarea
+          rows={2}
+          maxLength={10_000}
+          value={stop.notes}
+          onChange={(e) => set({ notes: e.target.value })}
+        />
+      </label>
       <div className="actions">
         {addPlace && (
           <button type="button" className="button quiet" onClick={addPlace}>

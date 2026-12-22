@@ -348,11 +348,12 @@ function Documents({ load }: { load: Load }) {
         </p>
       )}
       <ul>
-        {documents.map((document) => (
+        {documents.map(({ document, trip }) => (
           <li key={document.id}>
             <strong>{document.title ?? paper(document.type)}</strong>
             <p className="muted">
               {document.title && `${paper(document.type)}. `}Added {when(document.createdAt)}
+              {trip && `. Filed with ${trip}, not with this load`}
             </p>
             <div className="actions">
               {document.pages.map((page) => (

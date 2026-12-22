@@ -7,6 +7,7 @@ import type { Section } from "../sections.js";
 import { Brand } from "../ui/Brand.js";
 import { Icon } from "../ui/Icon.js";
 import { Said } from "../ui/Said.js";
+import { Sheets } from "../ui/Sheets.js";
 
 /** The frame round every signed-in page: the menu, and on a phone a bar along the bottom. */
 export function Shell(props: {
@@ -100,7 +101,7 @@ export function Shell(props: {
         )}
         <Said />
         <main id="main" ref={main} tabIndex={-1}>
-          {children}
+          <Sheets>{children}</Sheets>
         </main>
       </div>
       <nav className="bar" aria-label="Sections on a phone">

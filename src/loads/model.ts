@@ -123,8 +123,8 @@ export function loadSays(load: Load, now = Date.now()): { title: string; tone: T
   if (phase === "cancelled" || phase === "invoiced" || phase === "extra" || !stop)
     return { title: PHASE[phase], tone: "quiet" };
   const does = stop.type === "pickup" ? "Picks up" : "Delivers";
-  if (!stop.appointmentStart) return { title: `${does}, no appointment yet`, tone: "quiet" };
   if (stop.trip?.actualArrival) return { title: `At ${city(stop)} now`, tone: "good" };
+  if (!stop.appointmentStart) return { title: `${does}, no appointment yet`, tone: "quiet" };
   const due = Date.parse(stop.appointmentEnd ?? stop.appointmentStart);
   const time = when(stop.appointmentStart, stop.timezone, now);
   if (due < now) return { title: `Was due ${time}`, tone: "bad" };
@@ -195,7 +195,9 @@ export interface Candidate<T> {
   miles?: number;
   /** The trip that keeps it busy during the load. */
   busy?: Trip;
-  /** Free in time to drive there, as far as is known. */
+  /** Why nobody can say when or where it is free: a trip with no times, or one that should have ended. */
+  unsure?: { trip: Trip; why: "no times" | "late" };
+  /** Known to be free in time to drive there. */
   fits: boolean;
 }
 
@@ -203,7 +205,41 @@ export interface Candidate<T> {
 const ROAD = 1.2;
 const MPH = 50;
 
-/** The trucks for a load, best first: free in time, then nearest. */
+const drive = (miles: number): number => ((miles * ROAD) / MPH) * HOUR;
+
+/** What is planned for a truck around a load. */
+function around(truck: { id: string }, trips: Trip[], from: number, to: number, now: number) {
+  const open = trips.filter((trip) => trip.truck?.id === truck.id && isOpen(trip));
+  const runs = open.flatMap((trip) => {
+    const time = span(trip, now);
+    return time ? [{ trip, ...time }] : [];
+  });
+  const before = runs.filter((run) => run.to <= from).sort((a, b) => b.to - a.to)[0];
+  return {
+    busy: runs.find((run) => run.from < to && run.to > from)?.trip,
+    before,
+    last: before?.trip.stops?.filter((stop) => !stop.skipped).at(-1),
+    untimed: open.find((trip) => !span(trip, now)),
+  };
+}
+
+/** The places where trucks come free for a load, the latest first, to find how far each is from it. */
+export const endsBefore = (
+  load: { from: number; to: number },
+  trucks: { id: string }[],
+  trips: Trip[],
+  now: number,
+): string[] => [
+  ...new Set(
+    trucks
+      .map((truck) => around(truck, trips, load.from, load.to, now))
+      .filter(({ busy, last }) => !busy && last?.facility)
+      .sort((a, b) => (b.before?.to ?? 0) - (a.before?.to ?? 0))
+      .flatMap(({ last }) => last?.facility?.id ?? []),
+  ),
+];
+
+/** The trucks for a load, best first: free in time, then not known to be, each nearest first. */
 export function candidates<T extends { id: string }>(
   load: { from: number; to: number; at?: Position | undefined },
   trucks: T[],
@@ -212,21 +248,25 @@ export function candidates<T extends { id: string }>(
   places: Map<string, Position>,
   now = Date.now(),
 ): Candidate<T>[] {
+  const rank = (c: Candidate<T>) =>
+    c.busy ? 3 : c.fits ? 0 : c.unsure || c.miles === undefined || !load.at ? 1 : 2;
   return trucks
     .map((truck): Candidate<T> => {
-      const runs = trips
-        .filter((trip) => trip.truck?.id === truck.id && isOpen(trip))
-        .flatMap((trip) => {
-          const time = span(trip, now);
-          return time ? [{ trip, ...time }] : [];
-        });
-      const busy = runs.find((run) => run.from < load.to && run.to > load.from)?.trip;
-      const before = runs.filter((run) => run.to <= load.from).sort((a, b) => b.to - a.to)[0];
-      const last = before?.trip.stops?.filter((stop) => !stop.skipped).at(-1);
-      const where = last ? places.get(last.facility?.id ?? "") : positions.get(truck.id);
-      const free = Math.max(now, before?.to ?? now);
+      const { busy, before, last, untimed } = around(truck, trips, load.from, load.to, now);
+      const here = positions.get(truck.id);
+      const end = last && places.get(last.facility?.id ?? "");
+      const where = last ? end : here;
+      const underway = !!last && !last.actualArrival;
+      // It can't be free before it could get to its last stop from where it is now.
+      const reach = underway && here && end ? now + drive(straightMiles(here, end)) : now;
+      const late = underway && !!before && before.to <= now;
+      const unsure = untimed
+        ? { trip: untimed, why: "no times" as const }
+        : late && !(here && end)
+          ? { trip: before.trip, why: "late" as const }
+          : undefined;
+      const free = Math.max(before?.to ?? now, reach, now);
       const miles = where && load.at ? straightMiles(where, load.at) : undefined;
-      const drive = miles === undefined ? 0 : ((miles * ROAD) / MPH) * HOUR;
       return {
         truck,
         ...(before ? { after: before.trip } : {}),
@@ -234,25 +274,33 @@ export function candidates<T extends { id: string }>(
         place: last ? (isAt(last) ? `In ${placeOf(last)}` : placeOf(last)) : "",
         ...(miles === undefined ? {} : { miles }),
         ...(busy ? { busy } : {}),
-        fits: !busy && free + drive <= load.from,
+        ...(unsure ? { unsure } : {}),
+        fits: !busy && !unsure && miles !== undefined && free + drive(miles) <= load.from,
       };
     })
     .sort(
       (a, b) =>
-        Number(!!a.busy) - Number(!!b.busy) ||
-        Number(b.fits) - Number(a.fits) ||
-        (a.miles ?? Number.POSITIVE_INFINITY) - (b.miles ?? Number.POSITIVE_INFINITY) ||
-        a.free - b.free,
+        rank(a) - rank(b) || (a.miles ?? Number.MAX_VALUE) - (b.miles ?? Number.MAX_VALUE) || a.free - b.free,
     );
 }
 
 /** What to say about a truck beside the others. */
 export function candidateSays(c: Candidate<unknown>, pickup: number, now = Date.now()): string {
   if (c.busy) return `On ${c.busy.tripNumber} at that time`;
-  const away = c.miles === undefined ? "" : `about ${Math.round(c.miles)} miles away in a straight line`;
+  if (c.unsure?.why === "no times") return `On ${c.unsure.trip.tripNumber}, which has no times yet`;
+  if (c.unsure) return `Late on ${c.unsure.trip.tripNumber}, and nobody can say when it is free`;
+  const away =
+    c.miles === undefined
+      ? "how far away isn't known"
+      : `about ${Math.round(c.miles)} miles away in a straight line`;
   const free = c.after
     ? `Free ${when(c.free, undefined, now)}${c.place ? ` in ${c.place.replace(/^In /, "")}` : ""} after ${c.after.tripNumber}`
     : "Free now";
-  const tight = c.fits ? "" : `, with only ${duration((pickup - c.free) / MINUTE)} to get there`;
-  return `${free}${away && `, ${away}`}${tight}`;
+  const tight =
+    c.fits || c.miles === undefined
+      ? ""
+      : c.free >= pickup
+        ? ", after the pickup time"
+        : `, with only ${duration((pickup - c.free) / MINUTE)} to get there`;
+  return `${free}, ${away}${tight}`;
 }

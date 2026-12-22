@@ -58,10 +58,11 @@ function OneLoad() {
 
 function EditLoad() {
   const { id = "" } = useParams();
-  const query = useLoad(id);
+  const query = useLoad(id, true);
+  // What was read before can be old, and a form keeps what it is opened on.
   return (
     <Reading query={query} what="Load">
-      {query.data && <LoadForm key={id} load={query.data} />}
+      {query.data && query.isFetchedAfterMount && <LoadForm key={id} load={query.data} />}
     </Reading>
   );
 }

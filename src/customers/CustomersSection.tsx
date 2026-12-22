@@ -5,7 +5,7 @@ import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { NotFound, useInstall, useOnline, useTitle } from "../app.js";
 import { LoadPages, useLoadPages } from "../loads/AllLoads.js";
 import { money, PAPERS, paper } from "../loads/model.js";
-import { useSave } from "../save.js";
+import { openedOn, useSave } from "../save.js";
 import { MINUTE } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
@@ -18,9 +18,13 @@ type Paper = NonNullable<Patch["requiredDocuments"]>[number];
 
 const terms = (days: number | null) => (days === null || days === 0 ? "Due on receipt" : `Net ${days}`);
 
-function useCustomer(id: string) {
+function useCustomer(id: string, fresh = false) {
   const { client } = useInstall().session;
-  return useQuery({ queryKey: ["customers", "one", id], queryFn: () => client.customers.get(id) });
+  return useQuery({
+    queryKey: ["customers", "one", id],
+    refetchOnMount: fresh ? "always" : true,
+    queryFn: () => client.customers.get(id),
+  });
 }
 
 function List() {
@@ -374,11 +378,19 @@ function Form({ customer }: { customer?: Customer }) {
   const old = customer?.requiredDocuments as Paper[] | undefined;
   const [required, setRequired] = useState(old);
   useTitle(customer ? `Edit ${customer.name}` : "New customer");
+  const [guard] = useState(() => openedOn("customer"));
   const save = useSave(
-    (body: Patch, idempotencyKey) =>
-      customer
-        ? client.customers.update(customer.id, body, { idempotencyKey })
-        : client.customers.create(body as Body<"customers.create">, { idempotencyKey }),
+    async (body: Patch, idempotencyKey) => {
+      if (!customer) return client.customers.create(body as Body<"customers.create">, { idempotencyKey });
+      await guard(idempotencyKey, async () => {
+        const now = await client.customers.get(customer.id);
+        return (
+          Object.keys(customerPatch(draftOf(now), was)).some((name) => name in body) ||
+          (!!body.requiredDocuments && now.requiredDocuments.join() !== old?.join())
+        );
+      });
+      return client.customers.update(customer.id, body, { idempotencyKey });
+    },
     () => {
       for (const key of ["customers", "find", "loads", "attention"])
         queries.invalidateQueries({ queryKey: [key] });
@@ -506,10 +518,10 @@ function Form({ customer }: { customer?: Customer }) {
 
 function Edit() {
   const { id = "" } = useParams();
-  const query = useCustomer(id);
+  const query = useCustomer(id, true);
   return (
     <Reading query={query} what="Customer">
-      {query.data && <Form key={id} customer={query.data} />}
+      {query.data && query.isFetchedAfterMount && <Form key={id} customer={query.data} />}
     </Reading>
   );
 }

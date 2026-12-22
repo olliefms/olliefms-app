@@ -9,6 +9,9 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
 - `src/auth/session.ts`: sign-in, the tokens every tab shares, sign-out.
 - `src/sections.ts`: the menu, and what each section needs.
 - `src/theme/`: the theme format and its checks, the built-in theme, applying one.
+- `src/trips/`: the Trips section. `model.ts` turns a trip into words and stretches of time.
+- `src/map/`: the live map. `provider.ts` is what the app asks of a map; `maplibre.ts` answers it.
+- `src/live.ts`: one events stream for every open tab, and what to read again after a change.
 - `src/shell/`: the menu and the frame. `src/pages/`: the pages. `src/ui/`: shared pieces.
 - `test/`: Vitest. `e2e/`: Playwright, against a real server.
 
@@ -29,6 +32,9 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
   an optional entry is fine. Changing or removing one needs a new format version.
 - **The About screen stays** reachable by everyone, signed in or not, with its
   copyright, licence, warranty and source lines. The licence exception depends on it.
+- **A stop's times are shown on the stop's own clock**, naming the zone where it isn't
+  the reader's. What the hours planner worked out is drawn dashed and called estimated.
+- **Drivers and trucks are never on the map alone.** The list beside it says the same.
 - **No inline scripts or styles**, and no other hosts: the Content-Security-Policy
   in the `Caddyfile` refuses them. A new host is a setting, documented.
 - **Nothing read as one person stays for the next.** Whatever is kept in the

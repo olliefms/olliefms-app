@@ -1,0 +1,195 @@
+import { can, type OperationId } from "@olliefms/sdk";
+import { type QueryClient, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useInstall, useMe } from "../app.js";
+import { MINUTE } from "../time.js";
+import type { Status, Trip } from "./model.js";
+
+/** More open trips than this and the page says that it shows only some. */
+const MOST = 1000;
+const OPEN: Status[] = ["planned", "assigned", "dispatched", "in_transit", "delivered"];
+
+export function useCan(): (operation: OperationId) => boolean {
+  const me = useMe();
+  return (operation) => can(me, operation);
+}
+
+/** The time, moving on every half minute so that "12 min ago" stays true. */
+export function useNow(): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), MINUTE / 2);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+/** Changes arrive by themselves for whoever may read the journal; others ask each minute. */
+const useEvery = () => (useCan()("events.stream") ? 5 * MINUTE : MINUTE);
+
+/** Every trip that is not closed or cancelled. */
+export function useOpenTrips(enabled = true) {
+  const { client } = useInstall().session;
+  const allowed = useCan()("trips.list");
+  return useQuery({
+    queryKey: ["trips", "open"],
+    enabled: enabled && allowed,
+    refetchInterval: useEvery(),
+    queryFn: async ({ signal }) => {
+      const found = await Promise.all(
+        OPEN.map(async (status) => {
+          const trips: Trip[] = [];
+          for await (const trip of client.trips.listAll({ status, limit: 200 }, { signal })) {
+            if (trips.length === MOST) return { trips, more: true };
+            trips.push(trip);
+          }
+          return { trips, more: false };
+        }),
+      );
+      // A trip that moved on between two of the reads is in both. The later status is right.
+      const byId = new Map(found.flatMap((f) => f.trips).map((trip) => [trip.id, trip]));
+      return { trips: [...byId.values()], more: found.some((f) => f.more) };
+    },
+  });
+}
+
+export function useTrip(id: string) {
+  const { client } = useInstall().session;
+  const queries = useQueryClient();
+  return useQuery({
+    queryKey: ["trips", "one", id],
+    refetchInterval: useEvery(),
+    queryFn: () => client.trips.get(id),
+    placeholderData: () =>
+      queries.getQueryData<{ trips: Trip[] }>(["trips", "open"])?.trips.find((trip) => trip.id === id),
+  });
+}
+
+/** The hours plan of one trip: where the drivers' breaks and rests fall, and when each stop is reached. */
+export function usePlanQuery() {
+  const { client } = useInstall().session;
+  const allowed = useCan()("trips.hoursPlan");
+  return (trip: Trip | undefined, enabled = true) => ({
+    queryKey: ["plans", trip?.id ?? ""],
+    enabled: enabled && allowed && !!trip && plannable(trip),
+    staleTime: 5 * MINUTE,
+    refetchInterval: 5 * MINUTE,
+    retry: false,
+    queryFn: async () => {
+      const { id, stops } = trip as Trip;
+      const plan = await client.trips.hoursPlan(id);
+      // Without a start the server plans to leave now. A trip still to start is shown leaving when it has to.
+      const begun = stops?.some((stop) => stop.actualArrival);
+      const early = plan.leaveBy && Date.parse(plan.leaveBy) - Date.parse(plan.startAt) > 15 * MINUTE;
+      return begun || !early ? plan : client.trips.hoursPlan(id, { startAt: plan.leaveBy as string });
+    },
+  });
+}
+const plannable = (trip: Trip) =>
+  ["assigned", "dispatched", "in_transit"].includes(trip.status) &&
+  !!trip.stops?.some((stop) => !stop.skipped && !stop.actualDeparture);
+
+/** What each driver has left now, by driver id. */
+export function useHours() {
+  const { client } = useInstall().session;
+  const allowed = useCan()("hos.available");
+  return useQuery({
+    queryKey: ["hours"],
+    enabled: allowed,
+    refetchInterval: 5 * MINUTE,
+    queryFn: async ({ signal }) => {
+      const hours = new Map<string, Awaited<ReturnType<typeof client.hos.available>>["items"][number]>();
+      for await (const item of client.hos.availableAll({ limit: 200 }, { signal }))
+        hours.set(item.driver.id, item);
+      return hours;
+    },
+  });
+}
+
+/** Every truck's last position. Positions aren't in the journal, so they are asked for. */
+export function usePositions() {
+  const { client } = useInstall().session;
+  const allowed = useCan()("positions.latest");
+  return useQuery({
+    queryKey: ["positions"],
+    enabled: allowed,
+    refetchInterval: MINUTE / 2,
+    queryFn: async () => (await client.positions.latest({})).items,
+  });
+}
+
+export function useTrucks(enabled = true) {
+  const { client } = useInstall().session;
+  const allowed = useCan()("trucks.list");
+  return useQuery({
+    queryKey: ["trucks"],
+    enabled: enabled && allowed,
+    staleTime: 5 * MINUTE,
+    queryFn: async ({ signal }) => {
+      const trucks = [];
+      for await (const truck of client.trucks.listAll({ limit: 200 }, { signal })) trucks.push(truck);
+      return trucks;
+    },
+  });
+}
+
+/** Reads everything about trips again, after a change made here. */
+export const readTripsAgain = (queries: QueryClient) =>
+  Promise.all(
+    ["trips", "plans", "check-calls", "hours"].map((key) => queries.invalidateQueries({ queryKey: [key] })),
+  );
+
+/** One change to a trip. Its answer, or why it was refused, is for the caller to show. */
+export function useChange<T, R>(change: (input: T, idempotencyKey: string) => Promise<R>) {
+  const queries = useQueryClient();
+  // A press repeated after a lost answer is the same change, until one gets through.
+  const [key, setKey] = useState(() => crypto.randomUUID());
+  return useMutation({
+    networkMode: "always",
+    mutationFn: (input: T) => change(input, key),
+    onSuccess: () => {
+      setKey(crypto.randomUUID());
+      return readTripsAgain(queries);
+    },
+    // A refusal is an answer too: the next press is a new request.
+    onError: (e) => {
+      if ("status" in e) setKey(crypto.randomUUID());
+    },
+  });
+}
+
+/** The people on a trip, with their phone numbers where the reader may see them. */
+export function useDrivers(trip: Trip) {
+  const { client } = useInstall().session;
+  const allowed = useCan()("drivers.get");
+  return useQueries({
+    queries: trip.drivers.map(({ id }) => ({
+      queryKey: ["drivers", id],
+      enabled: allowed,
+      staleTime: 5 * MINUTE,
+      queryFn: () => client.drivers.get(id),
+    })),
+  }).flatMap((query) => (query.data ? [query.data] : []));
+}
+
+/** Where a trip's stops are, by facility id. The server gives a stop only its city. */
+export function useFacilities(trip: Trip | undefined) {
+  const { client } = useInstall().session;
+  const allowed = useCan()("facilities.get");
+  const ids = [...new Set((trip?.stops ?? []).flatMap((stop) => (stop.facility ? [stop.facility.id] : [])))];
+  return useQueries({
+    queries: ids.map((id) => ({
+      queryKey: ["facilities", id],
+      enabled: allowed,
+      staleTime: 60 * MINUTE,
+      queryFn: () => client.facilities.get(id),
+    })),
+    combine: placesOf,
+  });
+}
+const placesOf = (queries: { data?: { id: string; lat: number | null; lng: number | null } }[]) =>
+  new Map(
+    queries.flatMap(({ data }) =>
+      data && data.lat !== null && data.lng !== null ? [[data.id, { lat: data.lat, lng: data.lng }]] : [],
+    ),
+  );

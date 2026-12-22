@@ -1,0 +1,38 @@
+import { readFileSync } from "node:fs";
+import { expect, type Page } from "@playwright/test";
+import { SERVER, TOKEN_FILE } from "./setup.js";
+
+export const PASSWORD = "a long enough password 42";
+
+/** Makes someone new to sign in as: the server slows down repeated sign-ins as one person. */
+export async function someone(role = "owner"): Promise<string> {
+  const username = `${role.replace("_", "-")}-${crypto.randomUUID().slice(0, 13)}`;
+  const made = await fetch(`${SERVER}/v1/idp/users`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${readFileSync(TOKEN_FILE, "utf8")}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      username,
+      password: PASSWORD,
+      roles: [role],
+      allowPrivileged: role === "owner",
+    }),
+  });
+  expect(made.status, await made.text()).toBe(201);
+  return username;
+}
+
+export async function signIn(page: Page, username: string, at = "/") {
+  await page.goto(at);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL(`${SERVER}/**`);
+  await page.locator('input[name="username"]').fill(username);
+  await page.locator('input[name="password"]').fill(PASSWORD);
+  await page.locator('input[name="password"]').press("Enter");
+  await page.waitForURL("http://localhost:4173/**");
+}
+
+export const heading = (page: Page, name: string | RegExp) =>
+  expect(page.getByRole("heading", { level: 1, name })).toBeVisible();

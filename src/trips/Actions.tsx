@@ -1,0 +1,269 @@
+import type { Body } from "@olliefms/sdk";
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useInstall, useOnline } from "../app.js";
+import { boxValue, clock, here } from "../time.js";
+import { Icon } from "../ui/Icon.js";
+import { currentStop, place, type Stop, type Trip } from "./model.js";
+import { useCan, useChange, useDrivers } from "./queries.js";
+
+type CheckCallBody = Body<"checkCalls.create">;
+
+/** A form over the page. Escape and Cancel close it, and the browser keeps the keyboard inside. */
+function Sheet(props: {
+  title: string;
+  submit: string;
+  busy: boolean;
+  problem?: string;
+  close: () => void;
+  onSubmit: () => void;
+  children: ReactNode;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const title = useId();
+  useEffect(() => dialog.current?.showModal(), []);
+  const send = (e: FormEvent) => {
+    e.preventDefault();
+    props.onSubmit();
+  };
+  return (
+    <dialog ref={dialog} className="sheet" aria-labelledby={title} onClose={props.close}>
+      <form onSubmit={send}>
+        <h2 id={title}>{props.title}</h2>
+        {props.children}
+        {props.problem && (
+          <p className="problem" role="alert">
+            {props.problem}
+          </p>
+        )}
+        <div className="actions">
+          <button type="submit" className="button" disabled={props.busy}>
+            {props.busy ? "Saving…" : props.submit}
+          </button>
+          <button type="button" className="button quiet" onClick={props.close}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+const STATUSES: [CheckCallBody["status"], string][] = [
+  ["en_route", "On the way"],
+  ["at_stop", "At the stop"],
+  ["delayed", "Delayed"],
+  ["issue", "Has a problem"],
+  ["other", "Something else"],
+];
+const REASONS: [NonNullable<CheckCallBody["delayReason"]>, string][] = [
+  ["traffic", "Traffic"],
+  ["weather", "Weather"],
+  ["breakdown", "Breakdown"],
+  ["shipper_receiver", "Shipper or receiver"],
+  ["driver", "Driver"],
+  ["hours_of_service", "Hours of service"],
+  ["other", "Other"],
+];
+
+function CheckCall({ trip, close }: { trip: Trip; close: () => void }) {
+  const { client } = useInstall().session;
+  const stop = currentStop(trip);
+  const zone = stop?.timezone ?? here;
+  const [form, setForm] = useState<CheckCallBody>({ status: stop?.actualArrival ? "at_stop" : "en_route" });
+  const set = (change: Partial<CheckCallBody>) => setForm((was) => ({ ...was, ...change }));
+  const save = useChange((body: CheckCallBody, idempotencyKey) =>
+    client.checkCalls.create(trip.id, body, { idempotencyKey }),
+  );
+  return (
+    <Sheet
+      title={`Check call for ${trip.tripNumber}`}
+      submit="Save check call"
+      busy={save.isPending}
+      problem={save.error?.message}
+      close={close}
+      onSubmit={() =>
+        save.mutate({ ...form, ...(stop ? { tripStopId: stop.id } : {}) }, { onSuccess: close })
+      }
+    >
+      <label className="field">
+        How is it going?
+        <select
+          value={form.status}
+          onChange={(e) =>
+            set({
+              status: e.target.value as CheckCallBody["status"],
+              delayReason: e.target.value === "delayed" ? "traffic" : undefined,
+            })
+          }
+        >
+          {STATUSES.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {form.status === "delayed" && (
+        <label className="field">
+          Why?
+          <select
+            value={form.delayReason ?? "other"}
+            onChange={(e) => set({ delayReason: e.target.value as CheckCallBody["delayReason"] })}
+          >
+            {REASONS.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label className="field">
+        Where is the truck?
+        <input
+          maxLength={200}
+          value={form.location ?? ""}
+          onChange={(e) => set({ location: e.target.value || undefined })}
+        />
+      </label>
+      {stop && !stop.actualArrival && (
+        <label className="field">
+          <Zoned words={`New ETA in ${place(stop)}, if it changed`} zone={zone} />
+          <input
+            type="datetime-local"
+            value={form.eta ?? ""}
+            onChange={(e) => set({ eta: e.target.value || undefined })}
+          />
+        </label>
+      )}
+      <label className="field">
+        Notes
+        <textarea
+          rows={3}
+          maxLength={2000}
+          value={form.notes ?? ""}
+          onChange={(e) => set({ notes: e.target.value || undefined })}
+        />
+      </label>
+    </Sheet>
+  );
+}
+
+/** Says whose clock a time box is on, where it isn't the reader's own. */
+function Zoned({ words, zone }: { words: string; zone: string }) {
+  const zoneName = /[A-Z]{2,}.*$|GMT.*$/.exec(clock(Date.now(), zone))?.[0];
+  return (
+    <span>
+      {words}
+      {zoneName && ` (${zoneName} time)`}
+    </span>
+  );
+}
+
+function StopTime({ trip, stop, close }: { trip: Trip; stop: Stop; close: () => void }) {
+  const { client } = useInstall().session;
+  const what = stop.actualArrival ? "actualDeparture" : "actualArrival";
+  const word = stop.actualArrival ? "left" : "arrived";
+  const [time, setTime] = useState(() => boxValue(Date.now(), stop.timezone));
+  const save = useChange((at: string, idempotencyKey) =>
+    client.trips.updateStop(trip.id, stop.id, { [what]: at }, { idempotencyKey }),
+  );
+  return (
+    <Sheet
+      title={`The truck ${word}, ${place(stop)}`}
+      submit={`Save as ${word}`}
+      busy={save.isPending}
+      problem={save.error?.message}
+      close={close}
+      onSubmit={() => save.mutate(time, { onSuccess: close })}
+    >
+      <label className="field">
+        <Zoned words={`When it ${word}`} zone={stop.timezone} />
+        <input type="datetime-local" required value={time} onChange={(e) => setTime(e.target.value)} />
+      </label>
+    </Sheet>
+  );
+}
+
+/** What this person can do to a trip next. Nothing they can't do is shown. */
+export function TripActions({ trip, full = false }: { trip: Trip; full?: boolean }) {
+  const { client } = useInstall().session;
+  const may = useCan();
+  const online = useOnline();
+  const [open, setOpen] = useState<"check-call" | "time">();
+  const close = () => setOpen(undefined);
+  const move = useChange((step: "dispatch" | "complete", idempotencyKey) =>
+    client.trips[step](trip.id, { idempotencyKey }),
+  );
+  const stop = currentStop(trip);
+  const rolling = trip.status === "dispatched" || trip.status === "in_transit";
+  const warnings = move.data && "warnings" in move.data ? (move.data.warnings as unknown[]) : [];
+  return (
+    <>
+      <div className="actions">
+        {trip.status === "assigned" && may("trips.dispatch") && (
+          <button
+            type="button"
+            className="button"
+            disabled={move.isPending || !online}
+            onClick={() => move.mutate("dispatch")}
+          >
+            {move.isPending ? "Dispatching…" : "Dispatch"}
+          </button>
+        )}
+        {rolling && may("checkCalls.create") && (
+          <button
+            type="button"
+            className="button quiet"
+            disabled={!online}
+            onClick={() => setOpen("check-call")}
+          >
+            Log check call
+          </button>
+        )}
+        {full && rolling && stop && may("trips.updateStop") && (
+          <button type="button" className="button quiet" disabled={!online} onClick={() => setOpen("time")}>
+            {stop.actualArrival ? `Left ${place(stop)}` : `Arrived in ${place(stop)}`}
+          </button>
+        )}
+        {full && trip.status === "delivered" && may("trips.complete") && (
+          <button
+            type="button"
+            className="button"
+            disabled={move.isPending || !online}
+            onClick={() => move.mutate("complete")}
+          >
+            {move.isPending ? "Closing…" : "Close trip"}
+          </button>
+        )}
+        {full && <CallDriver trip={trip} />}
+      </div>
+      {move.error && (
+        <p className="problem" role="alert">
+          {move.error.message}
+        </p>
+      )}
+      {warnings.length > 0 && (
+        <div className="old" role="status">
+          Dispatched. {warnings.map(words).join(" ")}
+        </div>
+      )}
+      {open === "check-call" && <CheckCall trip={trip} close={close} />}
+      {open === "time" && stop && <StopTime trip={trip} stop={stop} close={close} />}
+    </>
+  );
+}
+const words = (warning: unknown): string =>
+  typeof warning === "string" ? warning : String((warning as { message?: unknown }).message ?? "");
+
+function CallDriver({ trip }: { trip: Trip }) {
+  const drivers = useDrivers(trip);
+  return drivers.map(
+    (driver) =>
+      driver.phone && (
+        <a key={driver.id} className="button quiet" href={`tel:${driver.phone.replace(/[^+\d]/g, "")}`}>
+          <Icon name="phone" size={18} /> Call {driver.name.split(" ")[0]}
+        </a>
+      ),
+  );
+}

@@ -1,0 +1,139 @@
+import { readFileSync } from "node:fs";
+import { createClient } from "@olliefms/sdk";
+import { expect, type Page, test } from "@playwright/test";
+import { heading, signIn, someone } from "./people.js";
+import { SERVER, TOKEN_FILE } from "./setup.js";
+import { at, makeWorld, type World } from "./world.js";
+
+let world: World;
+let token: string;
+test.beforeAll(async () => {
+  token = readFileSync(TOKEN_FILE, "utf8");
+  world = await makeWorld(SERVER, token);
+});
+test.beforeEach(({ context }) =>
+  // The map's own host is outside. Its answer still has to get past the page's security policy.
+  context.route("https://tiles.openfreemap.org/**", (route) =>
+    route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      json: { version: 8, sources: {}, layers: [{ id: "land", type: "background" }] },
+    }),
+  ),
+);
+const mine = (page: Page, number: string) =>
+  page.getByRole("listitem").filter({ hasText: `${number}-${world.tag}` });
+
+test("Trips opens on what needs a dispatcher, and dispatches from there", async ({ page }) => {
+  await signIn(page, await someone("dispatcher"), "/trips");
+  const needs = page.getByRole("region", { name: /need/ });
+  await expect(needs.getByRole("listitem").filter({ hasText: `T-2291-${world.tag}` })).toContainText(
+    "35 min late to Memphis",
+  );
+  await expect(needs.getByRole("listitem").filter({ hasText: `T-2296-${world.tag}` })).toContainText(
+    "In Wichita for 2h",
+  );
+  // On its way and on time, or not leaving for hours: not on the list.
+  await expect(needs).not.toContainText(`T-2294-${world.tag}`);
+  await expect(needs).not.toContainText(`T-2302-${world.tag}`);
+  const waiting = needs.getByRole("listitem").filter({ hasText: `T-2299-${world.tag}` });
+  await expect(waiting).toContainText("Not dispatched, Fort Worth to Amarillo");
+  await waiting.getByRole("button", { name: "Dispatch" }).click();
+  await expect(waiting).toHaveCount(0);
+  await expect(mine(page, "130").first()).toContainText("On the way to Fort Worth");
+});
+
+test("one trip shows its stops, miles and hours, and no money", async ({ page }) => {
+  await signIn(page, await someone("owner"), `/trips/${world.trips.late}`);
+  await heading(page, "35 min late to Memphis");
+  const steps = page.getByRole("region", { name: "Plan and progress" }).getByRole("listitem");
+  await expect(steps.nth(0)).toContainText("Picked up, Northgate Dallas");
+  await expect(steps.nth(1)).toContainText("Fuelled, Texarkana");
+  await expect(steps.nth(2)).toContainText("Truck seen");
+  await expect(steps.filter({ hasText: "Break, 30 min" })).toBeVisible();
+  await expect(steps.last()).toContainText("With the hours left");
+  await expect(page.locator("main")).toContainText("The driver's log decides.");
+  await expect(page.getByRole("link", { name: /T-2305/ })).toBeVisible();
+  await expect(page.locator("main")).not.toContainText(/\$|2,?345|rate|revenue|\bpay\b/i);
+});
+
+test("a trip to the shop needs no load", async ({ page }) => {
+  await signIn(page, await someone("dispatcher"), `/trips/${world.trips.shop}`);
+  await heading(page, "Not dispatched, Eight drive tires");
+  await expect(page.locator("main")).toContainText("This trip carries no load.");
+});
+
+test("a check call and an arrival are saved, and every open page follows", async ({ page, context }) => {
+  await signIn(page, await someone("dispatcher"), `/trips/${world.trips.rolling}`);
+  await heading(page, "On the way to Amarillo");
+  const other = await context.newPage();
+  await other.goto("/trips");
+  await expect(mine(other, "118").first()).toContainText("On the way to Amarillo");
+
+  await page.getByRole("button", { name: "Log check call" }).click();
+  await page.getByLabel("How is it going?").selectOption("Delayed");
+  await page.getByLabel("Why?").selectOption("Weather");
+  await page.getByLabel("Where is the truck?").fill("Childress, TX");
+  await page.getByRole("button", { name: "Save check call" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("main")).toContainText("weather, Childress, TX");
+
+  await page.getByRole("button", { name: "Arrived in Amarillo" }).click();
+  await page.getByRole("button", { name: "Save as arrived" }).click();
+  await heading(page, /^In Amarillo for/);
+  await expect(mine(other, "118").first()).toContainText("In Amarillo for", { timeout: 15_000 });
+});
+
+test("a change made elsewhere shows without a reload", async ({ page }) => {
+  await signIn(page, await someone("dispatcher"), `/trips/${world.trips.late}`);
+  await heading(page, "35 min late to Memphis");
+  await page.waitForTimeout(1000); // the stream opens after the page
+  const client = createClient({ baseUrl: SERVER, auth: token });
+  const stops = (await client.trips.stops(world.trips.late)).items;
+  await client.trips.updateStop(world.trips.late, stops.at(-1)?.id ?? "", { eta: at(3) });
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(/^(1h 5\d|2h).* late to Memphis/, {
+    timeout: 15_000,
+  });
+});
+
+test("the week and all trips look further", async ({ page }) => {
+  await signIn(page, await someone("dispatcher"), "/trips/week");
+  await expect(page.getByRole("row").filter({ hasText: `114-${world.tag}` })).toContainText(
+    "Memphis to Dallas",
+  );
+  await page.getByRole("link", { name: "All trips" }).click();
+  await page.getByLabel("Status").selectOption("Not dispatched");
+  await expect(page).toHaveURL(/status=assigned/);
+  await expect(page.getByRole("table")).toContainText("Not dispatched");
+});
+
+test("the map lists trucks by what needs attention, and places them", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("console", (m) => /Content Security|Map:/.test(m.text()) && problems.push(m.text()));
+  await signIn(page, await someone("dispatcher"), "/map");
+  const row = page
+    .getByRole("region", { name: "Needs you" })
+    .getByRole("button", { name: `114-${world.tag}` });
+  await row.click();
+  await expect(row).toHaveAttribute("aria-pressed", "true");
+  const map = page.getByRole("region", { name: "Map of trucks" });
+  await expect(map.getByRole("button", { name: new RegExp(`^Truck 114-${world.tag},`) })).toBeVisible();
+  await expect(map.getByRole("img", { name: "Memphis" })).toBeVisible();
+  await expect(map.locator("canvas")).toBeVisible();
+  await expect(page.getByText("background can't be read")).toHaveCount(0);
+  await page.getByRole("link", { name: /Open trip/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/trips/${world.trips.late}`));
+  expect(problems).toEqual([]);
+});
+
+test("the map still places trucks when its background can't be read", async ({ page, context }) => {
+  await context.route("https://tiles.openfreemap.org/**", (route) => route.abort());
+  await signIn(page, await someone("dispatcher"), "/map");
+  await expect(page.getByText("background can't be read")).toBeVisible();
+  await expect(page.getByRole("button", { name: new RegExp(`^Truck 114-${world.tag},`) })).toBeAttached();
+});
+
+test("someone who only reads trips sees no way to change one", async ({ page }) => {
+  await signIn(page, await someone("billing"), `/trips/${world.trips.late}`);
+  await heading(page, /late to Memphis/);
+  await expect(page.getByRole("button", { name: /check call|Arrived|Dispatch/ })).toHaveCount(0);
+});

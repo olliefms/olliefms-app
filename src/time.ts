@@ -1,0 +1,63 @@
+// The server gives a stop's times in the stop's own zone, and that is how people
+// who run trucks speak of them. A zone is named only where it isn't the reader's.
+
+export const MINUTE = 60_000;
+export const HOUR = 60 * MINUTE;
+export const DAY = 24 * HOUR;
+
+export const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+const part = (at: Date, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("en-US", options).format(at);
+
+const wall = (at: Date, timeZone: string) =>
+  part(at, { timeZone, dateStyle: "short", timeStyle: "short", hourCycle: "h23" });
+
+/** "2:35 pm", or "2:35 pm CST" when a clock on the reader's wall says something else. */
+export function clock(iso: string | number, timeZone = here): string {
+  const at = new Date(iso);
+  const time = part(at, { timeZone, hour: "numeric", minute: "2-digit" }).toLowerCase();
+  if (wall(at, timeZone) === wall(at, here)) return time;
+  const zone = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
+    .formatToParts(at)
+    .find((p) => p.type === "timeZoneName")?.value;
+  return `${time} ${zone}`;
+}
+
+/** The calendar day of a moment in a zone, as YYYY-MM-DD. */
+export const dayOf = (at: string | number, timeZone = here): string =>
+  new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(
+    new Date(at),
+  );
+
+/** The day so many after another, both YYYY-MM-DD. */
+export const addDays = (day: string, count: number): string =>
+  new Date(Date.parse(`${day}T12:00:00Z`) + count * DAY).toISOString().slice(0, 10);
+
+/** "Tue, Dec 22" */
+export const dayName = (day: string): string =>
+  part(new Date(`${day}T12:00:00Z`), { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
+
+/** The time, with its day unless that is today: "2:35 pm", "Wed, Dec 23, 8:00 am". */
+export function when(iso: string | number, timeZone = here, now = Date.now()): string {
+  const day = dayOf(iso, timeZone);
+  return day === dayOf(now, timeZone) ? clock(iso, timeZone) : `${dayName(day)}, ${clock(iso, timeZone)}`;
+}
+
+/** "35 min", "4h", "4h 10m" */
+export function duration(minutes: number): string {
+  const whole = Math.max(0, Math.round(minutes));
+  if (whole < 60) return `${whole} min`;
+  if (whole >= 48 * 60) return `${Math.round(whole / 1440)} days`;
+  return whole % 60 ? `${Math.floor(whole / 60)}h ${whole % 60}m` : `${whole / 60}h`;
+}
+
+/** "just now", "12 min ago" */
+export const ago = (iso: string, now = Date.now()): string => {
+  const minutes = (now - Date.parse(iso)) / MINUTE;
+  return minutes < 1 ? "just now" : `${duration(minutes)} ago`;
+};
+
+/** The value of a datetime-local box for a moment, on a zone's clock. */
+export const boxValue = (at: number, timeZone: string): string =>
+  `${dayOf(at, timeZone)}T${part(new Date(at), { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`;

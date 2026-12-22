@@ -44,14 +44,17 @@ docker run -d -p 8080:8080 -e OLLIEFMS_SERVER=https://api.example.com olliefms-a
 
 Put your reverse proxy, which holds the https certificate, in front of port 8080.
 
-| Setting                      | Default                    | What it does                                                                                                                                                      |
-| ---------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OLLIEFMS_SERVER`            | the app's own address      | The server's address, with `https://` and nothing after the host name                                                                                             |
-| `OLLIEFMS_CLIENT_ID`         | `olliefms-app`             | The client id from step 1                                                                                                                                         |
-| `OLLIEFMS_IDENTITY_PROVIDER` | none                       | Only for an outside identity provider: its address, such as `https://login.example.com`. If its token address is on another host, give both, separated by a space |
-| `OLLIEFMS_THEME`             | the built-in theme         | The path of a theme, such as `/themes/acme/theme.json`: see [themes](themes.md)                                                                                   |
-| `OLLIEFMS_SCOPE`             | every scope the server has | The scopes to ask for at sign-in, separated by spaces. Keep `openid offline_access` in it                                                                         |
-| `PORT`                       | `8080`                     | The port inside the container                                                                                                                                     |
+| Setting                      | Default                         | What it does                                                                                                                                                      |
+| ---------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OLLIEFMS_SERVER`            | the app's own address           | The server's address, with `https://` and nothing after the host name                                                                                             |
+| `OLLIEFMS_CLIENT_ID`         | `olliefms-app`                  | The client id from step 1                                                                                                                                         |
+| `OLLIEFMS_IDENTITY_PROVIDER` | none                            | Only for an outside identity provider: its address, such as `https://login.example.com`. If its token address is on another host, give both, separated by a space |
+| `OLLIEFMS_THEME`             | the built-in theme              | The path of a theme, such as `/themes/acme/theme.json`: see [themes](themes.md)                                                                                   |
+| `OLLIEFMS_SCOPE`             | every scope the server has      | The scopes to ask for at sign-in, separated by spaces. Keep `openid offline_access` in it                                                                         |
+| `OLLIEFMS_MAP_STYLE`         | OpenFreeMap's Positron          | The address of a [MapLibre style](https://maplibre.org/maplibre-style-spec/), such as `https://maps.example.com/style.json`                                       |
+| `OLLIEFMS_MAP_STYLE_DARK`    | OpenFreeMap's Dark              | The style for dark mode. With only `OLLIEFMS_MAP_STYLE` set, that one is used for both                                                                            |
+| `OLLIEFMS_MAP_HOSTS`         | `https://tiles.openfreemap.org` | Every host the map reads from, separated by spaces: see [the map](#the-map)                                                                                       |
+| `PORT`                       | `8080`                          | The port inside the container                                                                                                                                     |
 
 `APP_SOURCE_URL` is a build setting. The About screen links to it as the source
 code of the version you run. **If you change the app's code, the AGPL requires
@@ -75,7 +78,7 @@ server must also do what the [Caddyfile](../Caddyfile) does:
 - Send `Cache-Control: no-cache` for everything outside `/assets/`, so that new
   versions and settings are seen.
 - Send the same `Content-Security-Policy` headers, with your server's address in
-  `connect-src` and `img-src`. Sign-ins are kept in the
+  `connect-src` and `img-src`, and the map's hosts in `connect-src`. Sign-ins are kept in the
   browser's storage, and this policy is what stops foreign code from reading them.
 
 ### On the server's own address
@@ -95,7 +98,26 @@ app uses, its version, and why a theme was refused.
 | "The sign-in page could not be opened"                                    | The server isn't reachable from the browser, or the app's address isn't in `CORS_ORIGINS` |
 | The server says the redirect address isn't valid                          | The client's redirect address isn't exactly the app's address followed by `/callback`     |
 | "The sign-in page could not be opened", with an outside identity provider | `OLLIEFMS_IDENTITY_PROVIDER` is missing one of its addresses                              |
+| "The map's background can't be read right now"                            | The style's address is wrong, or its host isn't in `OLLIEFMS_MAP_HOSTS`                   |
 | "The server can't be reached" after signing in                            | As the first row, or `OLLIEFMS_SERVER` has something after the host name                  |
+
+## The map
+
+The map's background is [OpenStreetMap](https://www.openstreetmap.org/copyright)
+data drawn by [OpenFreeMap](https://openfreemap.org), which needs no account or
+key and promises no uptime. Each person's browser reads it from there directly,
+so OpenFreeMap sees that person's network address and which area they look at. It
+is not sent the names or positions of your trucks.
+
+To use another service, or tiles you host, set `OLLIEFMS_MAP_STYLE` and
+list in `OLLIEFMS_MAP_HOSTS` every host the style names: for tiles, fonts and
+icons as well as the style itself. A host left out is refused by the browser.
+If the service needs a key in its address, everyone who uses the app can see that key, so
+limit it to the app's address. In `config.json` the first two settings are
+`mapStyle` and `mapStyleDark`. Keep the credit the service asks for: the app
+shows the one named in the style.
+
+When the background can't be read, trucks and routes still show on a plain one.
 
 ## What each person sees
 

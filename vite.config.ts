@@ -90,6 +90,19 @@ const failOnServerError = {
   },
 };
 
+/** In the service worker: so does one that hasn't begun to answer in 4 seconds. */
+const failWhenSlow = {
+  requestWillFetch: async ({ request, state }: { request: Request; state?: Record<string, unknown> }) => {
+    const slow = new AbortController();
+    if (state) state.timer = setTimeout(() => slow.abort(), 4000);
+    return new Request(request, { signal: slow.signal });
+  },
+  fetchDidSucceed: async ({ response, state }: { response: Response; state?: Record<string, unknown> }) => {
+    clearTimeout(state?.timer as number);
+    return response;
+  },
+};
+
 export default defineConfig({
   define: {
     __BUILD__: JSON.stringify(build),
@@ -111,10 +124,12 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         navigateFallback: null,
+        // Or "/" is the kept index.html, with the security headers of the day it was kept.
+        directoryIndex: null,
         runtimeCaching: [
           {
             // Pages come from the host, with its current security headers. The kept copy is for
-            // when it can't answer. On a server that shares this address, its own pages stay its own.
+            // when it can't answer, or not soon. On a server that shares this address, its own pages stay its own.
             urlPattern: ({ request, url, sameOrigin }) =>
               sameOrigin &&
               request.mode === "navigate" &&
@@ -124,7 +139,7 @@ export default defineConfig({
             handler: "NetworkOnly",
             options: {
               precacheFallback: { fallbackURL: "/index.html" },
-              plugins: [failOnServerError],
+              plugins: [failOnServerError, failWhenSlow],
             },
           },
           {

@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { useInstall, useOnline } from "../app.js";
+import { useCounts } from "../attention/attention.js";
 import type { Me } from "../auth/session.js";
 import type { Section } from "../sections.js";
 import { Brand } from "../ui/Brand.js";
@@ -45,12 +46,22 @@ export function Shell(props: {
     return () => removeEventListener("keydown", close);
   }, [open]);
 
-  const link = (section: Section) => (
-    <NavLink key={section.id} to={`/${section.id}`} onClick={() => setOpen(false)}>
-      <Icon name={section.icon} />
-      <span>{section.label}</span>
-    </NavLink>
-  );
+  const counts = useCounts();
+  const link = (section: Section) => {
+    const count = counts.get(section.id) ?? 0;
+    return (
+      <NavLink key={section.id} to={`/${section.id}`} onClick={() => setOpen(false)}>
+        <Icon name={section.icon} />
+        <span>{section.label}</span>
+        {count > 0 && (
+          <b className="count">
+            {count > 99 ? "99+" : count}
+            <span className="hidden"> to look at</span>
+          </b>
+        )}
+      </NavLink>
+    );
+  };
   const own = (
     <>
       <NavLink to="/account" onClick={() => setOpen(false)}>

@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useInstall } from "./app.js";
 import type { Me } from "./auth/session.js";
 import type { HoursPlan, OpenTrips, Trip } from "./trips/model.js";
-import { isListed } from "./trips/model.js";
+import { isListed, runsIn } from "./trips/model.js";
 
 // The server allows a person a handful of open streams, so one tab holds one and tells the rest.
 
@@ -52,6 +52,15 @@ export async function readTrips(queries: QueryClient, client: OllieClient, ids: 
         const kept = was.trips.filter((t) => t.id !== id);
         return { ...was, trips: trip && isListed(trip) ? [...kept, trip] : kept };
       });
+      for (const [key, was] of queries.getQueriesData<OpenTrips>({ queryKey: ["trips", "between"] })) {
+        if (!was) continue;
+        const [, , from, to, status] = key as [string, string, number, number, Trip["status"][]];
+        const kept = was.trips.filter((t) => t.id !== id);
+        queries.setQueryData<OpenTrips>(key, {
+          ...was,
+          trips: trip && status.includes(trip.status) && runsIn(trip, from, to) ? [...kept, trip] : kept,
+        });
+      }
     }),
   );
 }
@@ -116,10 +125,13 @@ export function useLive(me: Me) {
     const stopped = new AbortController();
     const channel = new BroadcastChannel(name);
     const gathered = gather((changes) => readChanged(queries, session.client, changes));
+    // Nearly any change can add or settle something that needs somebody, and the list costs the server more.
+    const attention = gather(() => queries.invalidateQueries({ queryKey: ["attention"] }), 1_000, 30_000);
     let last: number | undefined;
     const take = (change: Change) => {
       last = change.id;
       gathered.add(change);
+      attention.add(change);
     };
     channel.onmessage = (e: MessageEvent<Change>) => take(e.data);
     const hold = async () => {
@@ -149,6 +161,7 @@ export function useLive(me: Me) {
     return () => {
       stopped.abort();
       gathered.stop();
+      attention.stop();
       channel.close();
     };
   }, [allowed, session, config, me.id, queries]);

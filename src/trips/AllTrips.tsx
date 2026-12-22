@@ -1,48 +1,90 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useInstall } from "../app.js";
 import { when } from "../time.js";
 import { Reading } from "../ui/Reading.js";
 import { arrival, crew, routeName, STATUS, type Status } from "./model.js";
 
-/** Every trip there has been, a page at a time, in the order they were made. */
+/** Every trip there has been, a page at a time, to search and narrow. The address keeps what was asked. */
 export function AllTrips() {
   const { client } = useInstall().session;
   const [params, setParams] = useSearchParams();
   const asked = params.get("status") ?? "";
   const status = asked in STATUS ? (asked as Status) : undefined;
+  const order = params.get("order") === "oldest" ? "oldest" : "newest";
+  const q = params.get("q") ?? "";
+  const set = (name: string, value: string) =>
+    setParams(
+      (was) => {
+        if (value) was.set(name, value);
+        else was.delete(name);
+        return was;
+      },
+      { replace: true },
+    );
+  const [typed, setTyped] = useState(q);
+  useEffect(() => {
+    const words = typed.trim();
+    if (words === q) return;
+    // A search reads every trip there is, so it waits for a pause.
+    const timer = setTimeout(() => set("q", words), 350);
+    return () => clearTimeout(timer);
+  });
   const trips = useInfiniteQuery({
-    queryKey: ["trips", "all", status ?? ""],
+    queryKey: ["trips", "all", status ?? "", order, q],
     initialPageParam: "",
-    queryFn: ({ pageParam }) =>
-      client.trips.list({
-        limit: 50,
-        ...(status ? { status } : {}),
-        ...(pageParam ? { cursor: pageParam } : {}),
-      }),
+    placeholderData: keepPreviousData,
+    queryFn: ({ pageParam, signal }) =>
+      client.trips.list(
+        {
+          limit: 50,
+          order,
+          ...(status ? { status: [status] } : {}),
+          ...(q ? { q } : {}),
+          ...(pageParam ? { cursor: pageParam } : {}),
+        },
+        { signal },
+      ),
     getNextPageParam: (page) => page.nextCursor,
   });
   const rows = trips.data?.pages.flatMap((page) => page.items) ?? [];
   return (
     <>
-      <label className="field narrow">
-        Status
-        <select
-          value={status ?? ""}
-          onChange={(e) => setParams(e.target.value ? { status: e.target.value } : {}, { replace: true })}
-        >
-          <option value="">Any</option>
-          {Object.entries(STATUS).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <search className="filters">
+        <label className="field">
+          Search
+          <input
+            type="search"
+            maxLength={200}
+            placeholder="Trip, load, driver, truck or place"
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+          />
+        </label>
+        <label className="field">
+          Status
+          <select value={status ?? ""} onChange={(e) => set("status", e.target.value)}>
+            <option value="">Any</option>
+            {Object.entries(STATUS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          Order
+          <select value={order} onChange={(e) => set("order", e.target.value === "oldest" ? "oldest" : "")}>
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+          </select>
+        </label>
+      </search>
       <Reading query={trips} what="Trips">
         <div className="card scroll">
           <table className="rows">
-            <caption className="muted">Oldest first</caption>
+            <caption className="hidden">Trips</caption>
             <thead>
               <tr>
                 <th scope="col">Trip</th>
@@ -72,7 +114,11 @@ export function AllTrips() {
               })}
             </tbody>
           </table>
-          {!rows.length && <p className="muted">There are no such trips.</p>}
+          {!rows.length && (
+            <p className="muted" role="status">
+              There are no such trips.
+            </p>
+          )}
         </div>
         {trips.hasNextPage && (
           <button

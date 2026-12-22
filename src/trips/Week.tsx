@@ -1,24 +1,30 @@
 import { Link, useSearchParams } from "react-router";
+import { tripSays, useTripItems } from "../attention/attention.js";
 import { addDays, dayName, dayOf } from "../time.js";
 import { Reading } from "../ui/Reading.js";
-import { crew, headline, lanes, routeName, span, type Trip } from "./model.js";
-import { useNow, useOpenTrips } from "./queries.js";
+import { crew, lanes, routeName, type Status, span, type Trip } from "./model.js";
+import { useNow, useOpenTrips, useTripsBetween } from "./queries.js";
 
 const DAY_FORMAT = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Every truck by day. What is closed is under All trips, so the week starts today. */
+const SHOWN: Status[] = ["planned", "assigned", "dispatched", "in_transit", "delivered", "completed"];
+const midnight = (day: string) => new Date(`${day}T00:00`).getTime();
+
+/** Every truck by day, on the reader's calendar: this week, the ones to come and the ones behind. */
 export function Week() {
-  const open = useOpenTrips();
   const now = useNow();
   const [params] = useSearchParams();
+  const items = useTripItems();
+  const open = useOpenTrips();
   const today = dayOf(now);
   const asked = params.get("from") ?? "";
-  const first = DAY_FORMAT.test(asked) && !Number.isNaN(Date.parse(asked)) && asked > today ? asked : today;
+  const first = DAY_FORMAT.test(asked) && !Number.isNaN(Date.parse(asked)) ? asked : today;
   const days = Array.from({ length: 7 }, (_, i) => addDays(first, i));
   const step = (count: number) => `/trips/week?from=${addDays(first, count)}`;
   const last = days[6] as string;
+  const week = useTripsBetween(midnight(first), midnight(addDays(first, 7)), SHOWN);
 
-  const placed = (open.data?.trips ?? []).flatMap((trip) => {
+  const placed = (week.data?.trips ?? []).flatMap((trip) => {
     const runs = span(trip, now);
     if (!runs) return [];
     const [start, end] = [dayOf(runs.from), dayOf(runs.to)];
@@ -33,7 +39,7 @@ export function Week() {
   const chip = (trip: Trip, day: string) => {
     const p = byTrip.get(trip.id);
     const goesOn = !!p && p.start < day && day !== first;
-    const { title, tone } = headline(trip, now);
+    const { title, tone } = tripSays(trip, items.get(trip.id), now);
     return (
       <Link key={trip.id} to={`/trips/${trip.id}`} className={`chip tone-${tone}`}>
         <strong>{goesOn ? "Continues" : routeName(trip)}</strong>
@@ -44,11 +50,15 @@ export function Week() {
   };
 
   return (
-    <Reading query={open} what="Trips">
+    <Reading query={week} what="Trips">
+      {week.data?.more && <p className="old">There are more trips in this week than this page can show.</p>}
       <nav className="actions" aria-label="Which week">
-        {first > today && (
-          <Link className="button quiet" to={step(-7)}>
-            Earlier
+        <Link className="button quiet" to={step(-7)}>
+          Earlier
+        </Link>
+        {first !== today && (
+          <Link className="button quiet" to="/trips/week">
+            Today
           </Link>
         )}
         <Link className="button quiet" to={step(7)}>
@@ -87,7 +97,7 @@ export function Week() {
             ))}
           </tbody>
         </table>
-        {!placed.length && <p className="muted">No open trip runs in these days.</p>}
+        {!placed.length && <p className="muted">No trip runs in these days.</p>}
       </div>
       {undated.length > 0 && (
         <section className="card list">

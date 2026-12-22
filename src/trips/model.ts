@@ -145,7 +145,7 @@ export interface Segment {
   label: string;
 }
 
-const REST = new Set(["break", "rest", "recap", "restart"]);
+const REST = new Set(["break", "rest", "split_rest", "recap", "restart"]);
 
 /**
  * A trip as stretches of time: what happened, from the stops' actual times, then
@@ -274,3 +274,19 @@ export function leftToDrive(hours: (Hours | undefined)[]): string | undefined {
   const left = hours.flatMap((h) => (h ? [duration(beforeRest(h))] : []));
   return left.length ? `${left.join(" and ")} left to drive` : undefined;
 }
+
+/** Whether a trip runs in a span of time, as the server's list counts it. */
+export function runsIn(trip: Trip, from: number, to: number, now = Date.now()): boolean {
+  const runs = span(trip, now);
+  return !!runs && runs.to >= from && runs.from < to;
+}
+
+/** On its first stop within hours, and the driver hasn't been told. */
+export function isDueOut(trip: Trip, now = Date.now()): boolean {
+  const starts = arrivalOf(currentStop(trip));
+  return trip.status === "assigned" && starts !== undefined && starts - now < 4 * HOUR;
+}
+const arrivalOf = (stop: Stop | undefined) => {
+  const at = stop && arrival(stop);
+  return at ? Date.parse(at) : undefined;
+};

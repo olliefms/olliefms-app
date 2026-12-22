@@ -7,7 +7,7 @@ import { MINUTE } from "../time.js";
 import type { OpenTrips, Status, Trip } from "./model.js";
 
 /** More open trips than this and the page says that it shows only some. */
-const MOST = 1000;
+const MOST = 2000;
 const OPEN: Status[] = ["planned", "assigned", "dispatched", "in_transit", "delivered"];
 
 export function useCan(): (operation: OperationId) => boolean {
@@ -36,21 +36,33 @@ export function useOpenTrips(enabled = true) {
     queryKey: ["trips", "open"],
     enabled: enabled && allowed,
     refetchInterval: useEvery(),
-    queryFn: async ({ signal }): Promise<OpenTrips> => {
-      const found = await Promise.all(
-        OPEN.map(async (status) => {
-          const trips: Trip[] = [];
-          for await (const trip of client.trips.listAll({ status, limit: 200 }, { signal })) {
-            if (trips.length === MOST) return { trips, more: true };
-            trips.push(trip);
-          }
-          return { trips, more: false };
-        }),
-      );
-      // A trip that moved on between two of the reads is in both. The later status is right.
-      const byId = new Map(found.flatMap((f) => f.trips).map((trip) => [trip.id, trip]));
-      return { trips: [...byId.values()], more: found.some((f) => f.more) };
-    },
+    queryFn: ({ signal }) => upTo(MOST, client.trips.listAll({ status: OPEN, limit: 200 }, { signal })),
+  });
+}
+
+async function upTo(most: number, all: AsyncIterable<Trip>): Promise<OpenTrips> {
+  const trips: Trip[] = [];
+  for await (const trip of all) {
+    if (trips.length === most) return { trips, more: true };
+    trips.push(trip);
+  }
+  return { trips, more: false };
+}
+
+/** The trips of these statuses that run between two moments. live.ts keeps them up to date by their key. */
+export function useTripsBetween(from: number, to: number, status: Status[]) {
+  const { client } = useInstall().session;
+  return useQuery({
+    queryKey: ["trips", "between", from, to, status],
+    refetchInterval: useEvery(),
+    queryFn: ({ signal }) =>
+      upTo(
+        MOST,
+        client.trips.listAll(
+          { from: new Date(from).toISOString(), to: new Date(to).toISOString(), status, limit: 200 },
+          { signal },
+        ),
+      ),
   });
 }
 
@@ -170,6 +182,7 @@ export function useChange<T, R>(trip: string, change: (input: T, idempotencyKey:
     onSuccess: () => {
       keys.done();
       readTrips(queries, client, [trip]);
+      queries.invalidateQueries({ queryKey: ["attention"] });
     },
     onError: (e) => keys.done(e),
   });

@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Link, Route, Routes, useSearchParams } from "react-router";
 import { NotFound, useTitle } from "../app.js";
+import { tripSays, useTripItems } from "../attention/attention.js";
 import { ago, MINUTE, when } from "../time.js";
 import { TripActions } from "../trips/Actions.js";
 import {
   appointment,
   crew,
   currentStop,
-  headline,
   isOpen,
   needsSomeone,
   stopTitle,
@@ -27,9 +27,9 @@ interface Row extends Position {
   trip?: Trip;
   title: string;
   tone: Tone;
-  group: "Needs you" | "On time" | "Not rolling" | "Trucks";
+  group: "Needs you" | "Late or held up" | "On time" | "Not rolling" | "Trucks";
 }
-const GROUPS: Row["group"][] = ["Needs you", "On time", "Not rolling", "Trucks"];
+const GROUPS: Row["group"][] = ["Needs you", "Late or held up", "On time", "Not rolling", "Trucks"];
 
 const ACTIVE = ["in_transit", "dispatched", "assigned", "planned"];
 
@@ -45,6 +45,7 @@ function Trucks() {
   const now = useNow();
   const positions = usePositions();
   const open = useOpenTrips();
+  const items = useTripItems();
   const [params, setParams] = useSearchParams();
   const chosenId = params.get("truck");
   const choose = (id: string) => setParams(id === chosenId ? {} : { truck: id }, { replace: true });
@@ -71,14 +72,21 @@ function Trucks() {
         if (!open.data) return { ...at, title: "", tone: "quiet", group: "Trucks" };
         const trip = byTruck.get(at.truck.id);
         if (!trip) return { ...at, title: "On no trip", tone: "quiet", group: "Not rolling" };
-        const { title, tone } = headline(trip, now);
+        const item = items.get(trip.id);
+        const { title, tone } = tripSays(trip, item, now);
         const rolling = trip.status === "in_transit" || trip.status === "dispatched";
         return {
           ...at,
           trip,
           title,
           tone,
-          group: needsSomeone(trip, now) ? "Needs you" : rolling ? "On time" : "Not rolling",
+          group: item
+            ? "Needs you"
+            : needsSomeone(trip, now)
+              ? "Late or held up"
+              : rolling
+                ? "On time"
+                : "Not rolling",
         };
       })
       .sort(
@@ -86,7 +94,7 @@ function Trucks() {
           Number(b.tone === "bad") - Number(a.tone === "bad") ||
           a.truck.unitNumber.localeCompare(b.truck.unitNumber, "en", { numeric: true }),
       );
-  }, [positions.data, open.data, now]);
+  }, [positions.data, open.data, items, now]);
 
   const chosen = rows.find((row) => row.truck.id === chosenId);
   const places = useFacilities(chosen?.trip);

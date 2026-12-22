@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { Link } from "react-router";
 import { useInstall, useTitle } from "../app.js";
+import { tripSays, useTripItems } from "../attention/attention.js";
 import { MapFrame } from "../map/MapFrame.js";
 import { OLD } from "../map/MapPage.js";
 import type { Scene } from "../map/provider.js";
@@ -65,7 +66,7 @@ function Detail({ trip }: { trip: Trip }) {
   const now = useNow();
   const planOf = usePlanQuery();
   const plan = useQuery(planOf(trip)).data;
-  const { title, tone } = headline(trip, now, plan);
+  const { title, tone } = tripSays(trip, useTripItems().get(trip.id), now, plan);
   useTitle(`${trip.tripNumber}, ${title}`);
   return (
     <>
@@ -104,6 +105,7 @@ type Row =
 const RESTS: Partial<Record<HoursPlan["events"][number]["type"], string>> = {
   break: "Break",
   rest: "Rest",
+  split_rest: "Split rest in the sleeper",
   recap: "Wait for hours",
   restart: "34-hour restart",
 };
@@ -267,6 +269,22 @@ function Hours({ trip, plan }: { trip: Trip; plan: HoursPlan | undefined }) {
           </div>
         );
       })}
+      {plan?.splitSuggestion?.verdict === "on_time" && (
+        <p>
+          <strong>A split sleeper rest would make every appointment:</strong>{" "}
+          {plan.splitSuggestion.rests
+            .map(
+              (rest) =>
+                `${duration((Date.parse(rest.to) - Date.parse(rest.from)) / MINUTE)}${rest.sleeper ? " in the sleeper" : " off duty"} from ${when(rest.from, plan.timezone)}`,
+            )
+            .join(", then ")}
+          .
+          {plan.splitSuggestion.owes.map(
+            (owed) =>
+              ` ${plan.drivers[owed.driver]?.name ?? "The driver"} still owes ${duration(owed.minutes)}${owed.sleeper ? " in the sleeper" : ""} after it.`,
+          )}
+        </p>
+      )}
       {plan?.warnings.map((warning) => (
         <p key={warning.code + warning.message} className="muted">
           {warning.message}

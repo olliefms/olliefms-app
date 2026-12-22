@@ -1,0 +1,109 @@
+import type { Result } from "@olliefms/sdk";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { useInstall } from "../app.js";
+import { duration, MINUTE, when } from "../time.js";
+import { type HoursPlan, headline, place, type Tone, type Trip } from "../trips/model.js";
+
+// The server works out what needs somebody, and tells each person only what they can put right.
+
+export type Item = Result<"attention.list">["items"][number];
+type SectionId = Item["section"];
+
+const MOST = 500;
+/** The server asks not to be asked every few seconds; changes bring it sooner (live.ts). */
+const EVERY = 2 * MINUTE;
+
+export function useAttention(section: SectionId) {
+  const { client } = useInstall().session;
+  return useQuery({
+    queryKey: ["attention", "list", section],
+    refetchInterval: EVERY,
+    queryFn: async ({ signal }) => {
+      const items: Item[] = [];
+      for await (const item of client.attention.listAll({ section, limit: 200 }, { signal })) {
+        items.push(item);
+        if (items.length === MOST) break;
+      }
+      return items;
+    },
+  });
+}
+
+/** How many things wait in each section, for the menu. */
+export function useCounts(): Map<string, number> {
+  const { client } = useInstall().session;
+  const { data } = useQuery({
+    queryKey: ["attention", "counts"],
+    refetchInterval: EVERY,
+    queryFn: () => client.attention.counts(),
+  });
+  return useMemo(() => new Map(data?.sections.map(({ section, total }) => [section, total])), [data]);
+}
+
+/** The first, and so most urgent, item about each trip. */
+export function useTripItems(): Map<string, Item> {
+  const { data } = useAttention("trips");
+  return useMemo(() => new Map([...(data ?? [])].reverse().map((item) => [item.subject.id, item])), [data]);
+}
+
+const REST = {
+  break: "A 30-minute break",
+  split_rest: "Part of a split rest",
+  rest: "A 10-hour rest",
+  recap: "A wait for hours to come back",
+  restart: "A 34-hour restart",
+};
+
+/** An item about a trip in a dispatcher's words. The trip, where it was read, names the city. */
+export function tripWords(
+  item: Item,
+  trip?: Trip,
+  now = Date.now(),
+): { title: string; tone: Tone; more: string } {
+  const { facts } = item;
+  const stop = trip?.stops?.find((s) => s.id === facts.stopId);
+  const where = stop ? place(stop) : (facts.stopName ?? "its next stop");
+  const late = duration(facts.minutesLate ?? 0);
+  const say = (title: string, tone: Tone, more = "") => ({ title, tone, more });
+  switch (item.kind) {
+    case "trip_late":
+      if (facts.opensAt)
+        return say(
+          `${where} is closed at the ETA`,
+          "bad",
+          `It opens ${when(facts.opensAt, stop?.timezone, now)}.`,
+        );
+      if (facts.basis === "passed") return say(`At least ${late} late to ${where}`, "bad");
+      if (facts.basis === "plan")
+        return say(`Can't make ${where} on time, about ${late} late`, "bad", "Worked out from driving time.");
+      return say(`${late} late to ${where}`, "bad");
+    case "trip_hours_short":
+      return say(
+        `Short of hours, about ${late} late to ${where}`,
+        "bad",
+        [
+          facts.rest && `${REST[facts.rest]} comes first.`,
+          facts.splitHelps && "A split sleeper rest would make every appointment.",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
+    case "trip_silent":
+      return say(
+        facts.minutesSilent === undefined ? "No word lately" : `No word for ${duration(facts.minutesSilent)}`,
+        "watch",
+        `Next is ${where}.`,
+      );
+    case "trip_held":
+      return say(`Held in ${where} for ${duration(facts.minutesHeld ?? 0)}`, "watch");
+    case "trip_unassigned":
+      return say(`No ${facts.missing?.join(" or ") ?? "truck or driver"} yet for ${where}`, "watch");
+    default:
+      return say("Needs a look", "watch");
+  }
+}
+
+/** How a trip is going: what the server says needs somebody, else what its own times say. */
+export const tripSays = (trip: Trip, item: Item | undefined, now: number, plan?: HoursPlan) =>
+  item && trip.status !== "delivered" ? tripWords(item, trip, now) : headline(trip, now, plan);

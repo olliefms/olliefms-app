@@ -5,6 +5,10 @@ import { SERVER } from "./setup.js";
 
 /** The menu's entries, whichever way this screen shows them. */
 async function menu(page: Page): Promise<string[]> {
+  // A count of what waits may follow the name.
+  return (await entries(page)).map((entry) => entry.split("\n")[0] ?? "");
+}
+async function entries(page: Page): Promise<string[]> {
   const phone = page.getByRole("button", { name: "More" });
   if (await phone.isVisible()) {
     const bar = await page

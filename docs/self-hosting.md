@@ -3,7 +3,8 @@
 The app is a set of static files. It holds no data and has no secrets: it runs
 in each person's browser and talks to your OllieFMS server.
 
-You need a running [olliefms-server](https://github.com/olliefms/olliefms-server)
+You need a running [olliefms-server](https://github.com/olliefms/olliefms-server),
+no older than the commit in [`e2e/server-version`](../e2e/server-version),
 and an https address for the app, such as `https://fleet.example.com`. Browsers
 only allow installing the app, and opening it offline, over https. The app needs
 an address of its own: it can't live in a folder such as `example.com/fleet/`.
@@ -126,9 +127,14 @@ server through [roles and scopes](https://github.com/olliefms/olliefms-server/bl
 There is nothing to set in the app. Access you take away is
 gone within minutes. Access you add reaches the app when the person signs in again.
 
+The numbers beside the sections, and the list Trips opens on, are what the server
+finds that person could put right. When a silent truck, a long stop or an uncovered
+trip starts to count is set on the server: see its guide,
+[What needs attention](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/attention.md).
+
 ## Updating
 
-Build and start the new version. People with the app open are offered a reload;
+Update the server first, then build and start the new version of the app. People with the app open are offered a reload;
 it never reloads by itself. Signed-in people stay signed in.
 
 ## Shared computers

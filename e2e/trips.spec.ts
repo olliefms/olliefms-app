@@ -30,7 +30,7 @@ test("Trips opens on what needs a dispatcher, and dispatches from there", async 
     "35 min late to Memphis",
   );
   await expect(needs.getByRole("listitem").filter({ hasText: `T-2296-${world.tag}` })).toContainText(
-    "In Wichita for 2h",
+    "Held in Wichita for 2h",
   );
   // On its way and on time, or not leaving for hours: not on the list.
   await expect(needs).not.toContainText(`T-2294-${world.tag}`);
@@ -134,11 +134,48 @@ test("a change made elsewhere shows without a reload", async ({ page }) => {
   });
 });
 
+test("a check call can carry the driver's hours, which the page then goes by", async ({ page }) => {
+  await signIn(page, await someone("dispatcher"), `/trips/${world.trips.loading}`);
+  await page.getByRole("button", { name: "Log check call" }).click();
+  await page.getByText("Hours the driver has left").click();
+  await page.getByLabel("Driving", { exact: true }).fill("3:15");
+  await page.getByLabel("Window").fill("6");
+  await page.getByRole("button", { name: "Save check call" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible(); // the week is still missing
+  await page.getByLabel("Week", { exact: true }).fill("40:30");
+  await page.getByRole("button", { name: "Save check call" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("dl").first()).toContainText(/3h 1[45]m/, { timeout: 15_000 });
+});
+
+test("the menu counts what waits, and the page lists as many", async ({ page }) => {
+  await signIn(page, await someone("dispatcher"), "/trips");
+  const count = page.getByRole("link", { name: /^Trips \d+\+? to look at$/ }).filter({ visible: true });
+  await expect(count).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^\d+ needs? you$/ })).toBeVisible();
+});
+
+test("all trips can be searched, and the address keeps the search", async ({ page }) => {
+  await signIn(page, await someone("dispatcher"), "/trips/all");
+  await page.getByLabel("Search").fill(`L-10485-${world.tag}`);
+  await expect(page).toHaveURL(/q=L-10485/);
+  await expect(page.getByRole("row")).toHaveCount(2); // the headings, and the one trip
+  await expect(page.getByRole("link", { name: `T-2294-${world.tag}` })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Search")).toHaveValue(`L-10485-${world.tag}`);
+  await expect(page.getByRole("row")).toHaveCount(2);
+  await page.getByLabel("Search").fill("no such thing anywhere");
+  await expect(page.getByText("There are no such trips.")).toBeVisible();
+});
+
 test("the week and all trips look further", async ({ page }) => {
   await signIn(page, await someone("dispatcher"), "/trips/week");
   await expect(page.getByRole("row").filter({ hasText: `114-${world.tag}` })).toContainText(
     "Memphis to Dallas",
   );
+  await page.getByRole("link", { name: "Earlier" }).click();
+  await expect(page).toHaveURL(/from=/);
+  await expect(page.getByRole("columnheader")).toHaveCount(8);
   await page.getByRole("link", { name: "All trips" }).click();
   await page.getByLabel("Status").selectOption("Not dispatched");
   await expect(page).toHaveURL(/status=assigned/);

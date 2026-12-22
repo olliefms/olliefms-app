@@ -104,7 +104,7 @@ export async function makeWorld(baseUrl: string, ownerToken: string): Promise<Wo
   const waiting = await trip("2299", {
     ...luis,
     loadedMiles: 365,
-    stops: await load("10495", "fortWorth", "amarillo", 3, 11),
+    stops: await load("10495", "fortWorth", "amarillo", 3, 16),
   });
   const loading = await trip("2296", {
     ...priya,

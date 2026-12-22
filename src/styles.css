@@ -265,6 +265,16 @@ img.brand {
 .page main {
   padding: 28px 32px 40px;
 }
+.count {
+  margin-left: auto;
+  padding: 0 8px;
+  border-radius: 99px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.6;
+}
 .skip {
   position: fixed;
   z-index: 5;
@@ -361,6 +371,18 @@ img.brand {
     font-size: 0.75rem;
     font-weight: 600;
     text-decoration: none;
+  }
+  .bar a {
+    position: relative;
+  }
+  .bar .count {
+    position: absolute;
+    top: 3px;
+    left: calc(50% + 6px);
+    margin: 0;
+    padding: 0 5px;
+    border: 1px solid var(--control);
+    font-size: 0.7rem;
   }
   .bar a[aria-current="page"],
   .bar button[aria-expanded="true"] {
@@ -538,8 +560,10 @@ summary h2 {
   margin-bottom: 14px;
   font-weight: 600;
 }
-.field.narrow {
-  max-width: 240px;
+.filters {
+  display: grid;
+  grid-template-columns: minmax(220px, 420px) 200px 200px;
+  gap: 0 12px;
 }
 .field input,
 .field select,
@@ -1021,4 +1045,21 @@ button.pin {
     padding-top: 16px;
     border: 0;
   }
+}
+.next {
+  margin-top: 20px;
+}
+@media (max-width: 760px) {
+  .filters {
+    grid-template-columns: 1fr 1fr;
+  }
+  .filters > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+.three {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 10px;
 }

@@ -375,7 +375,7 @@ function Form({ customer }: { customer?: Customer }) {
   const online = useOnline();
   const [was] = useState(() => draftOf(customer));
   const [form, setForm] = useState(was);
-  const old = customer?.requiredDocuments as Paper[] | undefined;
+  const [old] = useState(customer?.requiredDocuments as Paper[] | undefined);
   const [required, setRequired] = useState(old);
   useTitle(customer ? `Edit ${customer.name}` : "New customer");
   const [guard] = useState(() => openedOn("customer"));

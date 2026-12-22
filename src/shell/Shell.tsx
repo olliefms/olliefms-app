@@ -47,6 +47,16 @@ export function Shell(props: {
     return () => removeEventListener("keydown", close);
   }, [open]);
 
+  // A wheel turned over a number box would change the number, where all that was meant was to scroll.
+  useEffect(() => {
+    const leave = () => {
+      const box = document.activeElement;
+      if (box instanceof HTMLInputElement && box.type === "number") box.blur();
+    };
+    addEventListener("wheel", leave, { capture: true, passive: true });
+    return () => removeEventListener("wheel", leave, { capture: true });
+  }, []);
+
   const counts = useCounts();
   const link = (section: Section) => {
     const count = counts.get(section.id) ?? 0;

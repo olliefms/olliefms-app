@@ -1,0 +1,397 @@
+import type { Result } from "@olliefms/sdk";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { Link, Navigate, NavLink, Route, Routes, useSearchParams } from "react-router";
+import { NotFound, useInstall, useTitle } from "../app.js";
+import { useAttention } from "../attention/attention.js";
+import { money } from "../loads/model.js";
+import { addDays, dayOf, MINUTE } from "../time.js";
+import { useCan, useNow } from "../trips/queries.js";
+import { useAsked } from "../ui/asked.js";
+import { NeedRow } from "../ui/NeedRow.js";
+import { Reading } from "../ui/Reading.js";
+import { ItemActions } from "./Actions.js";
+import { InvoicePage } from "./InvoicePage.js";
+import { billingWords, dayFull, type Invoice, STATUS } from "./model.js";
+import { PaymentForm } from "./PaymentForm.js";
+import { PaymentPage, UseCredit } from "./PaymentPage.js";
+import { useNeverSent, useOwed, usePayments } from "./queries.js";
+import { InvoiceRows, PaymentRows } from "./Rows.js";
+
+const VIEWS = { today: "Today", month: "Month", all: "All invoices", payments: "Payments" };
+
+function Views({ view }: { view: keyof typeof VIEWS }) {
+  const may = useCan();
+  useTitle(view === "today" ? "Billing" : `Billing, ${VIEWS[view].toLowerCase()}`);
+  return (
+    <>
+      <header className="top">
+        <h1>Billing</h1>
+        <div className="actions">
+          <nav className="views" aria-label="What to look at">
+            <NavLink to="/billing" end>
+              {VIEWS.today}
+            </NavLink>
+            {may("invoices.list") && (
+              <>
+                <NavLink to="/billing/month">{VIEWS.month}</NavLink>
+                <NavLink to="/billing/all">{VIEWS.all}</NavLink>
+              </>
+            )}
+            {may("payments.list") && <NavLink to="/billing/payments">{VIEWS.payments}</NavLink>}
+          </nav>
+          {may("payments.create") && may("customers.list") && (
+            <Link className="button" to="/billing/payments/new">
+              Record a payment
+            </Link>
+          )}
+        </div>
+      </header>
+      {view === "today" ? (
+        <Today />
+      ) : view === "month" ? (
+        <Month />
+      ) : view === "all" ? (
+        <AllInvoices />
+      ) : (
+        <Payments />
+      )}
+    </>
+  );
+}
+
+const SOON = 7;
+
+const OnlyNewest = () => (
+  <p className="old">There are more payments than this page can show. These are the newest.</p>
+);
+
+function Today() {
+  const now = useNow();
+  const today = dayOf(now);
+  const attention = useAttention("billing");
+  const owed = useOwed();
+  const credit = usePayments({ unapplied: "true" });
+  const items = attention.data ?? [];
+  const invoices = owed.data?.invoices ?? [];
+  const soon = addDays(today, SOON);
+  // The factor is sent its invoices with a schedule, and some customers are sent none at all.
+  const unsent = invoices.filter((invoice) => !invoice.lastSentAt && !invoice.factorId);
+  const never = useNeverSent(unsent.map((invoice) => invoice.customerId));
+  return (
+    <div className="today">
+      <div>
+        <section className="card list" aria-labelledby="needs">
+          <h2 id="needs">
+            {!attention.data
+              ? "What needs you"
+              : items.length
+                ? `${items.length} need${items.length === 1 ? "s" : ""} you`
+                : "Nothing needs you"}
+          </h2>
+          <Reading query={attention} what="What needs you">
+            <ul>
+              {items.map((item) => {
+                const { title, tone, more } = billingWords(item, today, now);
+                const customer = item.related.find(({ type }) => type === "customer")?.label;
+                return (
+                  <NeedRow
+                    key={item.key}
+                    to={
+                      item.subject.type === "load"
+                        ? `/loads/${item.subject.id}`
+                        : `/billing/invoices/${item.subject.id}`
+                    }
+                    title={title}
+                    tone={tone}
+                    facts={[customer && `${customer}.`, more]}
+                  >
+                    <ItemActions item={item} />
+                  </NeedRow>
+                );
+              })}
+            </ul>
+          </Reading>
+        </section>
+      </div>
+      <div>
+        <Aging />
+        {owed.isEnabled && (
+          <Reading query={owed} what="Invoices">
+            {owed.data?.more && <p className="old">There are more invoices than this page can show.</p>}
+            <InvoiceRows
+              title="Not sent yet"
+              invoices={unsent.filter((invoice) => !never.has(invoice.customerId))}
+              today={today}
+              empty="Every invoice still owed has been sent."
+            />
+            <InvoiceRows
+              title={`Due in the next ${SOON} days`}
+              invoices={invoices.filter(
+                (invoice) => invoice.lastSentAt && !invoice.overdue && invoice.dueOn <= soon,
+              )}
+              today={today}
+            />
+          </Reading>
+        )}
+        {credit.isEnabled && (
+          <Reading query={credit} what="Money on account">
+            {credit.data?.more && <OnlyNewest />}
+            <PaymentRows title="Money on account" payments={credit.data?.payments ?? []} today={today} left />
+          </Reading>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const AGES = [
+  ["current", "Not due yet"],
+  ["days1to30", "1 to 30 days late"],
+  ["days31to60", "31 to 60 days late"],
+  ["days61to90", "61 to 90 days late"],
+  ["over90", "Over 90 days late"],
+] as const;
+
+function Aging() {
+  const { client } = useInstall().session;
+  const allowed = useCan()("receivables.aging");
+  const query = useQuery({
+    queryKey: ["receivables", "aging"],
+    enabled: allowed,
+    refetchInterval: 5 * MINUTE,
+    queryFn: () => client.receivables.aging({}),
+  });
+  if (!allowed) return null;
+  return (
+    <Reading query={query} what="What is owed">
+      {query.data && <Ages totals={query.data.totals} />}
+    </Reading>
+  );
+}
+
+function Ages({ totals }: { totals: Result<"receivables.aging">["totals"] }) {
+  return (
+    <section className="card">
+      <h2>{money(totals.total)} owed to you</h2>
+      <dl className="facts">
+        {AGES.map(([age, label]) => (
+          <div key={age}>
+            <dt>{label}</dt>
+            <dd>{money(totals[age])}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+const monthName = (month: string) =>
+  new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", year: "numeric" }).format(
+    new Date(`${month}-15T12:00:00Z`),
+  );
+const moved = (month: string, by: number) => addDays(`${month}-15`, by * 30).slice(0, 7);
+
+/** The weeks of a month, Monday to Sunday, cut at its ends. */
+export function weeksOf(month: string): { from: string; to: string }[] {
+  const weeks = [];
+  let from = `${month}-01`;
+  while (from.startsWith(month)) {
+    const weekday = (new Date(`${from}T12:00:00Z`).getUTCDay() + 6) % 7;
+    let to = addDays(from, 6 - weekday);
+    while (!to.startsWith(month)) to = addDays(to, -1);
+    weeks.push({ from, to });
+    from = addDays(to, 1);
+  }
+  return weeks;
+}
+
+/** What is due in a month, week by week, and what came in. */
+function Month() {
+  const today = dayOf(useNow());
+  const [params] = useSearchParams();
+  const asked = params.get("month") ?? "";
+  const month = /^20\d{2}-(0[1-9]|1[0-2])$/.test(asked) ? asked : today.slice(0, 7);
+  const owed = useOwed();
+  const weeks = weeksOf(month);
+  const end = weeks.at(-1)?.to ?? "";
+  const payments = usePayments({ receivedFrom: `${month}-01`, receivedTo: end });
+  const invoices = owed.data?.invoices ?? [];
+  return (
+    <>
+      <nav className="actions" aria-label="Which month">
+        <Link className="button quiet" to={`/billing/month?month=${moved(month, -1)}`}>
+          Earlier
+        </Link>
+        {month !== today.slice(0, 7) && (
+          <Link className="button quiet" to="/billing/month">
+            This month
+          </Link>
+        )}
+        <Link className="button quiet" to={`/billing/month?month=${moved(month, 1)}`}>
+          Later
+        </Link>
+      </nav>
+      <h2>{monthName(month)}</h2>
+      <Reading query={owed} what="Invoices">
+        {owed.data?.more && <p className="old">There are more invoices than this page can show.</p>}
+        <InvoiceRows
+          title="Still owed from before"
+          invoices={invoices.filter(({ dueOn }) => dueOn < `${month}-01`)}
+          today={today}
+        />
+        {weeks.map(({ from, to }) => (
+          <InvoiceRows
+            key={from}
+            title={`Due ${dayFull(from, today)}${from === to ? "" : ` to ${dayFull(to, today)}`}`}
+            invoices={invoices.filter(({ dueOn }) => dueOn >= from && dueOn <= to)}
+            today={today}
+            empty="Nothing still owed is due then."
+          />
+        ))}
+      </Reading>
+      {payments.isEnabled && (
+        <Reading query={payments} what="Payments">
+          {payments.data?.more && <OnlyNewest />}
+          <PaymentRows
+            title={`Came in, ${monthName(month)}`}
+            payments={payments.data?.payments ?? []}
+            today={today}
+          />
+        </Reading>
+      )}
+    </>
+  );
+}
+
+function AllInvoices() {
+  const { client } = useInstall().session;
+  const today = dayOf(useNow());
+  const { params, q, set, box } = useAsked();
+  const asked = params.get("status") ?? "";
+  const status = asked in STATUS ? (asked as Invoice["status"]) : undefined;
+  const pages = useInfiniteQuery({
+    queryKey: ["invoices", "all", status ?? "", q],
+    initialPageParam: "",
+    placeholderData: keepPreviousData,
+    queryFn: ({ pageParam, signal }) =>
+      client.invoices.list(
+        {
+          limit: 50,
+          ...(status ? { status } : {}),
+          ...(q ? { q } : {}),
+          ...(pageParam ? { cursor: pageParam } : {}),
+        },
+        { signal },
+      ),
+    getNextPageParam: (page) => page.nextCursor,
+  });
+  return (
+    <>
+      <search className="filters">
+        <label className="field">
+          Search
+          <input type="search" maxLength={64} placeholder="Invoice number" {...box} />
+        </label>
+        <label className="field">
+          Status
+          <select value={status ?? ""} onChange={(e) => set("status", e.target.value)}>
+            <option value="">Any</option>
+            {Object.entries(STATUS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </search>
+      <Reading query={pages} what="Invoices">
+        <InvoiceRows
+          title="Invoices shown, oldest first"
+          invoices={pages.data?.pages.flatMap((page) => page.items) ?? []}
+          today={today}
+          empty="There are no such invoices."
+        />
+        {pages.hasNextPage && (
+          <button
+            type="button"
+            className="button quiet"
+            disabled={pages.isFetchingNextPage}
+            onClick={() => pages.fetchNextPage()}
+          >
+            {pages.isFetchingNextPage ? "Reading…" : "Show more"}
+          </button>
+        )}
+      </Reading>
+    </>
+  );
+}
+
+const SINCE = 90;
+const WHOLE_DAY = /^20\d{2}-\d{2}-\d{2}$/;
+
+function Payments() {
+  const today = dayOf(useNow());
+  const { params, q, set, box } = useAsked();
+  const asked = params.get("since") ?? "";
+  const since = WHOLE_DAY.test(asked) ? asked : addDays(today, -SINCE);
+  // A year typed digit by digit is in the first century for a while.
+  const [typed, setTyped] = useState(since);
+  const payments = usePayments({ receivedFrom: since, ...(q ? { q } : {}) });
+  return (
+    <>
+      <search className="filters">
+        <label className="field">
+          Search
+          <input type="search" maxLength={100} placeholder="Check number, reference or notes" {...box} />
+        </label>
+        <label className="field">
+          Received since
+          <input
+            type="date"
+            value={typed}
+            onChange={(e) => {
+              setTyped(e.target.value);
+              if (!e.target.value || WHOLE_DAY.test(e.target.value)) set("since", e.target.value);
+            }}
+          />
+        </label>
+      </search>
+      <Reading query={payments} what="Payments">
+        {payments.data?.more && <OnlyNewest />}
+        <PaymentRows
+          title="Payments"
+          payments={payments.data?.payments ?? []}
+          today={today}
+          empty="There are no such payments."
+        />
+      </Reading>
+    </>
+  );
+}
+
+export function BillingSection() {
+  const may = useCan();
+  return (
+    <Routes>
+      <Route index element={<Views view="today" />} />
+      {may("invoices.list") && (
+        <>
+          <Route path="month" element={<Views view="month" />} />
+          <Route path="all" element={<Views view="all" />} />
+          <Route path="invoices/:id" element={<InvoicePage />} />
+          <Route path="invoices" element={<Navigate to="/billing/all" replace />} />
+        </>
+      )}
+      {may("payments.list") && (
+        <>
+          <Route path="payments" element={<Views view="payments" />} />
+          <Route path="payments/:id" element={<PaymentPage />} />
+        </>
+      )}
+      {may("payments.create") && <Route path="payments/new" element={<PaymentForm />} />}
+      {may("payments.apply") && <Route path="payments/:id/use" element={<UseCredit />} />}
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+  );
+}

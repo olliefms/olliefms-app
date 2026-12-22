@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 
 /** Whether trying again unchanged could still be the same request, or this one was turned down. */
-const refused = (e: Error) =>
+export const refused = (e: Error) =>
   e instanceof OllieApiError &&
   e.status < 500 &&
   ![408, 425, 429].includes(e.status) &&

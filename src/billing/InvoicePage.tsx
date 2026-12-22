@@ -1,0 +1,288 @@
+import { OllieApiError } from "@olliefms/sdk";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useParams } from "react-router";
+import { NotFound, useInstall, useTitle } from "../app.js";
+import { useAttention } from "../attention/attention.js";
+import { money, RATES } from "../loads/model.js";
+import { dayOf, when } from "../time.js";
+import { useCan, useNow } from "../trips/queries.js";
+import { Reading } from "../ui/Reading.js";
+import { InvoiceActions } from "./Actions.js";
+import {
+  billingWords,
+  dayFull,
+  type Invoice,
+  invoiceSays,
+  isOwed,
+  LOWERINGS,
+  METHODS,
+  REASONS,
+} from "./model.js";
+import { useInvoice } from "./queries.js";
+
+export function InvoicePage() {
+  const { id = "" } = useParams();
+  const query = useInvoice(id);
+  if (query.error instanceof OllieApiError && query.error.status === 404 && !query.data) return <NotFound />;
+  return (
+    <>
+      <p>
+        <Link to="/billing">Billing</Link>
+      </p>
+      <Reading query={query} what="Invoice">
+        {query.data && <Detail key={id} invoice={query.data} />}
+      </Reading>
+    </>
+  );
+}
+
+function Detail({ invoice }: { invoice: Invoice }) {
+  const now = useNow();
+  const today = dayOf(now);
+  const may = useCan();
+  const { title, tone } = invoiceSays(invoice, today);
+  const item = (useAttention("billing").data ?? []).find(({ subject }) => subject.id === invoice.id);
+  const { address } = invoice.billTo;
+  useTitle(invoice.invoiceNumber);
+  return (
+    <>
+      <header className="top">
+        <div>
+          <p className="muted">
+            {invoice.invoiceNumber}, {invoice.billTo.name}
+          </p>
+          <h1>
+            {invoice.balance === undefined || !isOwed(invoice)
+              ? invoice.invoiceNumber
+              : `${money(invoice.balance)} owed`}
+          </h1>
+          <p className={`say tone-${tone}`}>{title}</p>
+        </div>
+        <InvoiceActions invoice={invoice} />
+      </header>
+      {invoice.voided && (
+        <p className="old">
+          Voided {when(invoice.voided.voidedAt)}. {invoice.voided.reason}
+        </p>
+      )}
+      {item && isOwed(invoice) && billingWords(item, today, now).more && (
+        <p className="old">{billingWords(item, today, now).more}</p>
+      )}
+      <div className="trip">
+        <div>
+          <section className="card">
+            <h2>What it bills</h2>
+            {invoice.lines ? (
+              <dl className="facts">
+                {invoice.lines.map((line) => (
+                  <div key={line.id}>
+                    <dt>
+                      {RATES[line.type]}
+                      {line.description && `, ${line.description}`}
+                      {invoice.loads.length > 1 &&
+                        `, ${invoice.loads.find((load) => load.id === line.loadId)?.loadNumber}`}
+                    </dt>
+                    <dd>{money(line.amount)}</dd>
+                  </div>
+                ))}
+                <div className="total">
+                  <dt>Total</dt>
+                  <dd>{money(invoice.total ?? 0)}</dd>
+                </div>
+              </dl>
+            ) : (
+              <p className="muted">You can't see its amounts.</p>
+            )}
+            {invoice.documentsWaived && (
+              <p className="muted">
+                Made without all of the customer's papers. {invoice.documentsWaived.reason}
+              </p>
+            )}
+            {invoice.notes && <p className="notes">{invoice.notes}</p>}
+          </section>
+          {may("invoices.payments") && <Paid invoice={invoice} today={today} />}
+          {may("invoices.collectionNotes") && <Calls id={invoice.id} today={today} />}
+        </div>
+        <div>
+          <section className="card">
+            <h2>About it</h2>
+            <dl className="facts">
+              <dt>{invoice.loads.length === 1 ? "Load" : "Loads"}</dt>
+              <dd>
+                {invoice.loads.map((load, i) => (
+                  <span key={load.id}>
+                    {i > 0 && ", "}
+                    <Link to={`/loads/${load.id}`}>{load.loadNumber}</Link>
+                  </span>
+                ))}
+              </dd>
+              {invoice.supplements && (
+                <>
+                  <dt>Adds to</dt>
+                  <dd>
+                    <Link to={`/billing/invoices/${invoice.supplements.id}`}>
+                      {invoice.supplements.invoiceNumber}
+                    </Link>
+                  </dd>
+                </>
+              )}
+              <dt>Dated</dt>
+              <dd>{dayFull(invoice.invoicedOn, today)}</dd>
+              <dt>Due</dt>
+              <dd>{dayFull(invoice.dueOn, today)}</dd>
+              <dt>Billed to</dt>
+              <dd>
+                {may("customers.get") ? (
+                  <Link to={`/customers/${invoice.customerId}`}>{invoice.billTo.name}</Link>
+                ) : (
+                  invoice.billTo.name
+                )}
+                {address &&
+                  `, ${[address.line1, address.line2, address.city, address.state, address.postalCode].filter(Boolean).join(", ")}`}
+              </dd>
+              {invoice.factorId && (
+                <>
+                  <dt>Paid to</dt>
+                  <dd>The factoring company</dd>
+                </>
+              )}
+            </dl>
+          </section>
+          <Sent invoice={invoice} now={now} today={today} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Paid({ invoice, today }: { invoice: Invoice; today: string }) {
+  const { client } = useInstall().session;
+  const query = useQuery({
+    queryKey: ["invoices", "payments", invoice.id],
+    queryFn: () => client.invoices.payments(invoice.id),
+  });
+  const applications = query.data?.applications.filter((entry) => !entry.reversed) ?? [];
+  const adjustments = query.data?.adjustments.filter((entry) => !entry.reversed) ?? [];
+  return (
+    <section className="card">
+      <h2>What came in</h2>
+      <Reading query={query} what="Payments">
+        {applications.length + adjustments.length === 0 ? (
+          <p className="muted">Nothing yet.</p>
+        ) : (
+          <dl className="facts">
+            {applications.map((entry) => (
+              <div key={entry.id}>
+                <dt>
+                  <Link to={`/billing/payments/${entry.paymentId}`}>
+                    {METHODS[entry.method]}
+                    {entry.reference && ` ${entry.reference}`}
+                  </Link>
+                  , {dayFull(entry.receivedOn, today)}
+                </dt>
+                <dd>{money(entry.amount)}</dd>
+              </div>
+            ))}
+            {adjustments.map((entry) => (
+              <div key={entry.id}>
+                <dt>
+                  {LOWERINGS[entry.kind]}, {REASONS[entry.reason].toLowerCase()}
+                  {entry.note && `. ${entry.note}`}
+                </dt>
+                <dd>{money(entry.amount)}</dd>
+              </div>
+            ))}
+            {invoice.balance !== undefined && (
+              <div className="total">
+                <dt>Still owed</dt>
+                <dd>{money(invoice.balance)}</dd>
+              </div>
+            )}
+          </dl>
+        )}
+      </Reading>
+    </section>
+  );
+}
+
+function Calls({ id, today }: { id: string; today: string }) {
+  const { client } = useInstall().session;
+  const query = useQuery({
+    queryKey: ["invoices", "calls", id],
+    queryFn: () => client.invoices.collectionNotes(id),
+  });
+  if (!query.data?.items.length) return null;
+  return (
+    <section className="card list">
+      <h2>Calls and emails about it</h2>
+      <ul>
+        {query.data.items.map((call) => (
+          <li key={call.id}>
+            <p className="notes">{call.note}</p>
+            <p className="muted">
+              {[
+                when(call.createdAt),
+                call.contact && `with ${call.contact}`,
+                call.promisedOn && `promised for ${dayFull(call.promisedOn, today)}`,
+                call.followUpOn && `ask again ${dayFull(call.followUpOn, today)}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const WAY = {
+  email: "Email",
+  portal: "Uploaded to the customer's site",
+  mail: "Post",
+  none: "Not sent",
+  factoring: "Through the factor",
+  edi: "EDI",
+};
+
+function Sent({ invoice, now, today }: { invoice: Invoice; now: number; today: string }) {
+  const { client } = useInstall().session;
+  const query = useQuery({
+    queryKey: ["invoices", "sent", invoice.id],
+    // An email is sent a little after it was asked for.
+    refetchInterval: ({ state }) => (state.data?.items.some((d) => d.status === "queued") ? 3_000 : false),
+    queryFn: () => client.invoices.deliveries(invoice.id),
+  });
+  return (
+    <section className="card list">
+      <h2>Sent</h2>
+      <Reading query={query} what="Sendings">
+        {!query.data?.items.length && <p className="muted">It hasn't been sent yet.</p>}
+        <ul>
+          {query.data?.items.map((delivery) => (
+            <li key={delivery.id}>
+              <div className="split">
+                <strong>{WAY[delivery.method]}</strong>
+                <span className={delivery.status === "failed" ? "late" : "muted"}>
+                  {delivery.status === "queued"
+                    ? "On its way"
+                    : delivery.status === "failed"
+                      ? "Failed"
+                      : delivery.sentOn
+                        ? dayFull(delivery.sentOn, today)
+                        : when(delivery.createdAt, undefined, now)}
+                </span>
+              </div>
+              <p className="muted">
+                {[delivery.recipients.join(", "), delivery.reference, delivery.note]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              {delivery.failure && <p className="late">{delivery.failure}</p>}
+            </li>
+          ))}
+        </ul>
+      </Reading>
+    </section>
+  );
+}

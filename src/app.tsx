@@ -4,14 +4,17 @@ import { createContext, type ReactNode, useContext, useEffect, useState, useSync
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import type { Me, Session } from "./auth/session.js";
 import type { AppConfig } from "./config.js";
+import { useLive } from "./live.js";
+import { MapPage } from "./map/MapPage.js";
 import { About } from "./pages/About.js";
 import { Account } from "./pages/Account.js";
 import { SectionPage } from "./pages/SectionPage.js";
 import { Notice, SignedOut } from "./pages/SignedOut.js";
-import { homeSection, SECTIONS, sectionsFor } from "./sections.js";
+import { homeSection, keepSection, SECTIONS, type Section as SectionEntry, sectionsFor } from "./sections.js";
 import { Shell } from "./shell/Shell.js";
 import { UpdateNotice } from "./shell/UpdateNotice.js";
 import type { Theme } from "./theme/theme.js";
+import { TripsSection } from "./trips/TripsSection.js";
 
 export interface Install {
   config: AppConfig;
@@ -26,6 +29,14 @@ export function useInstall(): Install {
   const install = useContext(InstallContext);
   if (!install) throw new Error("useInstall outside the app");
   return install;
+}
+
+const MeContext = createContext<Me | undefined>(undefined);
+/** Who is signed in. Only for pages inside the signed-in frame. */
+export function useMe(): Me {
+  const me = useContext(MeContext);
+  if (!me) throw new Error("useMe outside the signed-in app");
+  return me;
 }
 
 export function useOnline(): boolean {
@@ -122,23 +133,33 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
 function SignedIn({ me, stale, retry }: { me: Me; stale: boolean; retry: () => void }) {
   const theirs = sectionsFor(me);
   const home = homeSection(me);
+  useLive(me);
   return (
-    <Shell me={me} sections={theirs} stale={stale} retry={retry}>
-      <Routes>
-        <Route path="/" element={home ? <Navigate to={`/${home.id}`} replace /> : <NothingYet />} />
-        {SECTIONS.map((section) => (
-          <Route
-            key={section.id}
-            path={`/${section.id}`}
-            element={theirs.includes(section) ? <SectionPage section={section} /> : <NotYours />}
-          />
-        ))}
-        <Route path="/account" element={<Account me={me} />} />
-        <Route path="/about" element={<About />} />
-        <Route path="*" element={<NotFound />} />
-      </Routes>
-    </Shell>
+    <MeContext value={me}>
+      <Shell me={me} sections={theirs} stale={stale} retry={retry}>
+        <Routes>
+          <Route path="/" element={home ? <Navigate to={`/${home.id}`} replace /> : <NothingYet />} />
+          {SECTIONS.map((section) => (
+            <Route
+              key={section.id}
+              path={`/${section.id}/*`}
+              element={theirs.includes(section) ? <Section section={section} /> : <NotYours />}
+            />
+          ))}
+          <Route path="/account" element={<Account me={me} />} />
+          <Route path="/about" element={<About />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </Shell>
+    </MeContext>
   );
+}
+
+function Section({ section }: { section: SectionEntry }) {
+  useEffect(() => keepSection(section), [section]);
+  if (section.id === "trips") return <TripsSection />;
+  if (section.id === "map") return <MapPage />;
+  return <SectionPage section={section} />;
 }
 
 function Plain({ title, children }: { title: string; children: ReactNode }) {
@@ -161,7 +182,9 @@ const NotYours = () => (
     Ask whoever manages your company's users if you need it.
   </Plain>
 );
-const NotFound = () => <Plain title="There's nothing at this address">Pick a section from the menu.</Plain>;
+export const NotFound = () => (
+  <Plain title="There's nothing at this address">Pick a section from the menu.</Plain>
+);
 
 export function App({ install, signInProblem }: { install: Install; signInProblem?: string }) {
   const [queries] = useState(

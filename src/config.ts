@@ -8,6 +8,9 @@ export interface AppConfig {
   theme?: string;
   /** Scopes to ask for at sign-in. Every scope the server lists when absent. */
   scope?: string;
+  /** The address of the map's style, in light and in dark. */
+  mapStyle: string;
+  mapStyleDark: string;
   /** Settings this version doesn't know. An older copy opened offline may meet a newer file. */
   unknown?: string[];
 }
@@ -15,7 +18,11 @@ export interface AppConfig {
 /** The host didn't answer: likely to pass, unlike a wrong setting. */
 export class HostUnreachable extends Error {}
 
-const KEYS = ["server", "clientId", "theme", "scope"];
+const KEYS = ["server", "clientId", "theme", "scope", "mapStyle", "mapStyleDark"];
+const MAP = {
+  mapStyle: "https://tiles.openfreemap.org/styles/positron",
+  mapStyleDark: "https://tiles.openfreemap.org/styles/dark",
+};
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\]|.+\.localhost)$/;
 
 /** Checks a parsed config.json. Throws an Error a person setting up the app can act on. */
@@ -39,7 +46,23 @@ export function parseConfig(raw: unknown, origin: string): AppConfig {
   if (url.search || url.hash || url.username)
     throw new Error(`config.json: "server" must be a plain address, with nothing after the path`);
 
-  const config: AppConfig = { server: url.href.replace(/\/+$/, ""), clientId: clientId || "olliefms-app" };
+  const style = (key: keyof typeof MAP, otherwise: string) => {
+    const value = (given[key] as string | undefined) || otherwise;
+    const at = URL.canParse(value, origin) ? new URL(value, origin) : undefined;
+    if (!at || (at.protocol !== "https:" && at.origin !== origin && !LOCAL.test(at.hostname)))
+      throw new Error(
+        `config.json: "${key}" must start with https://, or be a path on the app's own address`,
+      );
+    return at.href;
+  };
+  const mapStyle = style("mapStyle", MAP.mapStyle);
+  const config: AppConfig = {
+    server: url.href.replace(/\/+$/, ""),
+    clientId: clientId || "olliefms-app",
+    mapStyle,
+    // An install with one style of its own uses it for both.
+    mapStyleDark: style("mapStyleDark", given.mapStyle ? mapStyle : MAP.mapStyleDark),
+  };
   if (theme) {
     if (new URL(theme, origin).origin !== origin)
       throw new Error(`config.json: "theme" must be on the app's own address`);

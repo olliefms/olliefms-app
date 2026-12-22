@@ -2,10 +2,14 @@ import { expect, it } from "vitest";
 import { parseConfig } from "../src/config.js";
 
 const origin = "https://fleet.example.com";
+const map = {
+  mapStyle: "https://tiles.openfreemap.org/styles/positron",
+  mapStyleDark: "https://tiles.openfreemap.org/styles/dark",
+};
 const parse = (raw: unknown) => parseConfig(raw, origin);
 
 it("needs nothing when the server shares the app's address", () => {
-  expect(parse({})).toEqual({ server: origin, clientId: "olliefms-app" });
+  expect(parse({})).toEqual({ server: origin, clientId: "olliefms-app", ...map });
 });
 
 it("takes every setting, and drops a slash after the server", () => {
@@ -16,6 +20,7 @@ it("takes every setting, and drops a slash after the server", () => {
     clientId: "web",
     theme: `${origin}/themes/a/theme.json`,
     scope: "x",
+    ...map,
   });
 });
 
@@ -27,6 +32,7 @@ it.each([
   [{ server: "http://api.example.com" }, "https://"],
   [{ server: "https://api.example.com?x=1" }, "plain address"],
   [{ theme: "https://elsewhere.example/theme.json" }, "own address"],
+  [{ mapStyle: "http://maps.example.com/style.json" }, '"mapStyle" must start with https://'],
 ])("refuses %j", (raw, reason) => {
   expect(() => parse(raw)).toThrow(reason);
 });
@@ -37,4 +43,13 @@ it("opens with a setting it doesn't know, and names it", () => {
 
 it("allows http for a server on this computer", () => {
   expect(parse({ server: "http://localhost:3000" }).server).toBe("http://localhost:3000");
+});
+
+it("uses an install's one map style in light and dark, from anywhere or from beside the app", () => {
+  const own = `${origin}/themes/map.json`;
+  expect(parse({ mapStyle: "/themes/map.json" })).toMatchObject({ mapStyle: own, mapStyleDark: own });
+  expect(parse({ mapStyle: "", mapStyleDark: "https://m.example/dark" })).toMatchObject({
+    mapStyle: map.mapStyle,
+    mapStyleDark: "https://m.example/dark",
+  });
 });

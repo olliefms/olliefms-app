@@ -18,6 +18,9 @@ const PATHS = {
   info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 11v5M12 8h.01",
   more: "M4 7h16M4 12h16M4 17h16",
   next: "M9 5l7 7-7 7",
+  warn: "M12 4l9.500 16.500h-19zM12 10v4.500M12 17.500h.01",
+  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 7v5l3.500 2",
+  phone: "M5 3h4l2 5-2.500 1.500a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2",
 } as const;
 export type IconName = keyof typeof PATHS;
 

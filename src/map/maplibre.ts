@@ -1,0 +1,174 @@
+import "maplibre-gl/dist/maplibre-gl.css";
+import {
+  type GeoJSONSource,
+  LngLatBounds,
+  Map as MapLibre,
+  Marker,
+  NavigationControl,
+  setWorkerUrl,
+} from "maplibre-gl";
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
+import type { MapOptions, MapProvider, MapView, Point, Scene } from "./provider.js";
+
+setWorkerUrl(workerUrl);
+
+const color = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const EMPTY = { version: 8 as const, sources: {}, layers: [] };
+/** The middle of the lower 48, until there is a truck to look at. */
+const START = { center: [-96, 38] as [number, number], zoom: 3.4 };
+
+function mount(element: HTMLElement, options: MapOptions): MapView {
+  const still = options.still ?? false;
+  let dark = options.dark;
+  let scene: Scene = { trucks: [], lines: [], places: [] };
+  let plain = false;
+  /** Whether the style is in place. Its tiles may still be on their way, and lines needn't wait for them. */
+  let ready = false;
+  let gone = false;
+  const map = new MapLibre({
+    container: element,
+    style: EMPTY,
+    ...START,
+    interactive: !still,
+    attributionControl: { compact: true },
+    dragRotate: false,
+    pitchWithRotate: false,
+  });
+  if (!still) {
+    map.touchZoomRotate.disableRotation();
+    map.addControl(new NavigationControl({ showCompass: false }), "top-right");
+  }
+
+  const pins = new Map<string, { marker: Marker; element: HTMLElement }>();
+  const dots: Marker[] = [];
+
+  const drawLines = () => {
+    if (!ready) return;
+    const data = {
+      type: "FeatureCollection" as const,
+      features: scene.lines.map(({ points, kind }) => ({
+        type: "Feature" as const,
+        properties: { kind },
+        geometry: { type: "LineString" as const, coordinates: points.map((p) => [p.lng, p.lat]) },
+      })),
+    };
+    const source = map.getSource<GeoJSONSource>("lines");
+    if (source) {
+      source.setData(data);
+      return;
+    }
+    map.addSource("lines", { type: "geojson", data });
+    const line = { type: "line" as const, source: "lines", layout: { "line-cap": "round" as const } };
+    map.addLayer({
+      ...line,
+      id: "driven",
+      filter: ["==", ["get", "kind"], "driven"],
+      paint: { "line-color": color("--accent"), "line-width": 4 },
+    });
+    map.addLayer({
+      ...line,
+      id: "ahead",
+      filter: ["==", ["get", "kind"], "ahead"],
+      paint: { "line-color": color("--accent"), "line-width": 3, "line-dasharray": [0.5, 2] },
+    });
+  };
+  map.on("style.load", () => {
+    ready = true;
+    drawLines();
+  });
+  const setStyle = (style: Parameters<typeof map.setStyle>[0]) => {
+    ready = false;
+    map.setStyle(style, { diff: false });
+  };
+
+  // The style is read here and not by the map, so that one that can't be had is told apart from a lost tile.
+  const paint = async () => {
+    const wanted = dark ? options.style.dark : options.style.light;
+    try {
+      const res = await fetch(wanted);
+      if (!res.ok) throw new Error(String(res.status));
+      const style = await res.json();
+      if (gone || wanted !== (dark ? options.style.dark : options.style.light)) return;
+      plain = false;
+      setStyle(style);
+      options.onBackground(true);
+    } catch {
+      if (gone) return;
+      if (!plain) setStyle(EMPTY);
+      plain = true;
+      options.onBackground(false);
+    }
+  };
+  paint();
+  // A map drops what it can't fetch, and draws the rest.
+  map.on("error", (e) => console.warn(`Map: ${e.error?.message}`));
+
+  return {
+    draw(next) {
+      scene = next;
+      drawLines();
+      const seen = new Set<string>();
+      for (const truck of next.trucks) {
+        seen.add(truck.id);
+        let pin = pins.get(truck.id);
+        if (!pin) {
+          const el = document.createElement(still ? "span" : "button");
+          if (el instanceof HTMLButtonElement) {
+            el.type = "button";
+            el.addEventListener("click", () => options.onTruck?.(truck.id));
+          }
+          // The library places what it is given, so the pin that moves on hover is inside it.
+          const marker = new Marker({ element: el }).setLngLat([truck.lng, truck.lat]).addTo(map);
+          pin = { marker, element: el };
+          pins.set(truck.id, pin);
+        }
+        const { element: el, marker } = pin;
+        marker.setLngLat([truck.lng, truck.lat]);
+        el.classList.remove("tone-bad", "tone-watch", "tone-good", "tone-quiet");
+        el.classList.add("pin", `tone-${truck.tone}`);
+        el.classList.toggle("old-pin", truck.old);
+        el.classList.toggle("chosen", truck.chosen);
+        el.textContent = truck.label;
+        el.setAttribute("aria-label", truck.description);
+        if (still) el.setAttribute("role", "img");
+        else el.setAttribute("aria-pressed", String(truck.chosen));
+      }
+      for (const [id, pin] of pins)
+        if (!seen.has(id)) {
+          pin.marker.remove();
+          pins.delete(id);
+        }
+      for (const dot of dots.splice(0)) dot.remove();
+      for (const place of next.places) {
+        const el = document.createElement("span");
+        el.className = "place";
+        el.textContent = place.name;
+        el.setAttribute("role", "img");
+        el.setAttribute("aria-label", place.name);
+        dots.push(new Marker({ element: el, anchor: "left" }).setLngLat([place.lng, place.lat]).addTo(map));
+      }
+    },
+    fit(points: Point[]) {
+      if (!points.length) return;
+      const bounds = new LngLatBounds();
+      for (const point of points) bounds.extend([point.lng, point.lat]);
+      const calm = still || matchMedia("(prefers-reduced-motion: reduce)").matches;
+      // A place's name runs to the right of it, and the chosen truck's card lies along the bottom of a tall map.
+      const padding = still
+        ? { top: 30, bottom: 30, left: 40, right: 90 }
+        : { top: 60, bottom: element.clientHeight > 600 ? 260 : 60, left: 60, right: 110 };
+      map.fitBounds(bounds, { padding, maxZoom: 8, animate: !calm });
+    },
+    setDark(now) {
+      if (now === dark) return;
+      dark = now;
+      paint();
+    },
+    destroy() {
+      gone = true;
+      map.remove();
+    },
+  };
+}
+
+export default { mount } satisfies MapProvider;

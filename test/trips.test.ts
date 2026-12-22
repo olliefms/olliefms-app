@@ -1,0 +1,262 @@
+import { OllieApiError, type OllieClient } from "@olliefms/sdk";
+import { QueryClient } from "@tanstack/react-query";
+import { describe, expect, it, vi } from "vitest";
+import { type Change, gather, readChanged } from "../src/live.js";
+import { clock, duration, when } from "../src/time.js";
+import {
+  type HoursPlan,
+  headline,
+  lanes,
+  leftToDrive,
+  needsSomeone,
+  type OpenTrips,
+  routeName,
+  type Stop,
+  segments,
+  type Trip,
+} from "../src/trips/model.js";
+import { requestKeys } from "../src/trips/queries.js";
+
+const NOW = Date.parse("2026-12-22T18:00:00Z");
+const h = (hours: number) => new Date(NOW + hours * 3_600_000).toISOString();
+let n = 0;
+const stop = (type: Stop["type"], city: string, more: Partial<Stop> = {}) =>
+  ({
+    id: `s${++n}`,
+    type,
+    name: city,
+    label: null,
+    facility: { id: city, name: city, city, state: "TX" },
+    timezone: "America/Chicago",
+    ...more,
+  }) as Stop;
+const load = { id: "l1", loadNumber: "L-1" } as Stop["load"];
+const trip = (status: Trip["status"], stops: Stop[], more: Partial<Trip> = {}) =>
+  ({
+    id: `t${++n}`,
+    status,
+    stops,
+    truck: { id: "k", unitNumber: "114" },
+    drivers: [{ id: "d", name: "Marcus Bell" }],
+    ...more,
+  }) as Trip;
+const done = (came: number, left: number) => ({ actualArrival: h(came), actualDeparture: h(left) });
+
+describe("times", () => {
+  it("names the zone only where the reader's clock says something else", () => {
+    expect(clock("2026-12-22T18:35:00Z", "America/Chicago")).toBe("12:35 pm CST");
+    expect(clock("2026-12-22T18:35:00Z", "America/New_York")).toBe("1:35 pm");
+  });
+  it("names the day unless it is today where the stop is", () => {
+    expect(when("2026-12-23T04:00:00Z", "America/Chicago", NOW)).not.toContain("Dec");
+    expect(when("2026-12-23T07:00:00Z", "America/Chicago", NOW)).toContain("Wed, Dec 23");
+  });
+  it("says how long", () => {
+    expect([35, 60, 250, 3000, 4200, 7200].map(duration)).toEqual([
+      "35 min",
+      "1h",
+      "4h 10m",
+      "50h",
+      "70h",
+      "5 days",
+    ]);
+  });
+});
+
+describe("a trip's headline", () => {
+  const run = (more: Partial<Stop>) =>
+    trip("in_transit", [stop("pickup", "Dallas", done(-6, -5)), stop("delivery", "Memphis", more)]);
+  it.each([
+    [run({ eta: h(2), runningLateMinutes: 35 }), "35 min late to Memphis", "bad"],
+    [run({ eta: h(2) }), "On the way to Memphis", "good"],
+    [run({ appointmentStart: h(-1) }), "At least 1h late to Memphis", "bad"],
+    [run({ appointmentStart: h(-3), eta: h(-3.1) }), "At least 3h late to Memphis", "bad"],
+    [run({ appointmentStart: h(2), eta: h(-1) }), "Expected in Memphis 1h ago", "watch"],
+    [
+      trip("dispatched", [stop("pickup", "Dallas", { appointmentStart: h(72) }), stop("delivery", "Waco")]),
+      "Dispatched, Dallas to Waco",
+      "good",
+    ],
+    [run({ actualArrival: h(-1) }), "In Memphis for 1h", "good"],
+    [run({ actualArrival: h(-2.5) }), "In Memphis for 2h 30m", "watch"],
+    [
+      trip("assigned", [stop("pickup", "Dallas", { appointmentStart: h(3) })]),
+      "Not dispatched, Pick up, Dallas",
+      "watch",
+    ],
+    [
+      trip("assigned", [
+        stop("maintenance", "Dallas", { label: "Eight drive tires", appointmentStart: h(20) }),
+      ]),
+      "Not dispatched, Eight drive tires",
+      "quiet",
+    ],
+    [
+      trip("planned", [stop("pickup", "Dallas"), stop("delivery", "Waco")], { truck: null }),
+      "No truck yet, Dallas to Waco",
+      "quiet",
+    ],
+  ])("%#: %s", (t, title, tone) => {
+    expect(headline(t as Trip, NOW)).toEqual({ title, tone });
+    expect(needsSomeone(t as Trip, NOW)).toBe(tone === "bad" || tone === "watch");
+  });
+  it("says when the drivers' hours won't make it, though nobody has given an ETA", () => {
+    const t = run({ appointmentStart: h(2) });
+    const plan = { verdict: "late", stops: [{ tripStopId: t.stops?.[1]?.id, lateMinutes: 421 }] };
+    expect(headline(t, NOW, plan as unknown as HoursPlan)).toEqual({
+      title: "Short of hours, about 7h 1m late to Memphis",
+      tone: "bad",
+    });
+  });
+  it("leaves skipped stops out of the route", () => {
+    expect(
+      routeName(
+        trip("dispatched", [
+          stop("pickup", "Dallas"),
+          stop("delivery", "Waco", { skipped: true }),
+          stop("delivery", "Austin"),
+        ]),
+      ),
+    ).toBe("Dallas to Austin");
+  });
+});
+
+describe("a trip as stretches of time", () => {
+  const stops = [
+    stop("terminal", "Waco", done(-8, -7)),
+    stop("pickup", "Dallas", { ...done(-6, -5), load }),
+    stop("delivery", "Memphis", { load, eta: h(2) }),
+  ];
+  const said = (plan?: HoursPlan) =>
+    segments(trip("in_transit", stops), plan, NOW).map((s) => [
+      s.kind,
+      (s.from - NOW) / 3_600_000,
+      (s.to - NOW) / 3_600_000,
+      s.estimated,
+    ]);
+  const past = [
+    ["stop", -8, -7, false],
+    ["empty", -7, -6, false],
+    ["stop", -6, -5, false],
+    ["loaded", -5, 0, false],
+  ];
+  it("goes by the ETA without a plan", () => expect(said()).toEqual([...past, ["loaded", 0, 2, true]]));
+  it("puts the plan's breaks after what happened", () => {
+    const event = (type: string, from: number, to: number) => ({ type, from: h(from), to: h(to), stop: 0 });
+    const plan = {
+      stops: [{ tripStopId: stops[2]?.id }],
+      events: [
+        event("drive", -0.1, 1),
+        event("break", 1, 1.5),
+        event("drive", 1.5, 3),
+        event("service", 3, 5),
+      ],
+    } as unknown as HoursPlan;
+    expect(said(plan)).toEqual([
+      ...past,
+      ["loaded", 0, 1, true],
+      ["rest", 1, 1.5, true],
+      ["loaded", 1.5, 3, true],
+      ["stop", 3, 5, true],
+    ]);
+  });
+});
+
+it("puts trucks in number order, and each one's trips in time order", () => {
+  const on = (unit: string, at: number) =>
+    trip("assigned", [stop("pickup", "Dallas", { appointmentStart: h(at) })], {
+      truck: { id: unit, unitNumber: unit },
+    });
+  const [late, early, other] = [on("114", 9), on("114", 2), on("20", 5)];
+  expect(
+    lanes([late, early, other], NOW).map((l) => [l.truck?.unitNumber, l.trips.map((t) => t.id)]),
+  ).toEqual([
+    ["20", [other.id]],
+    ["114", [early.id, late.id]],
+  ]);
+});
+
+it("gathers a burst of changes, then waits before reading again", () => {
+  vi.useFakeTimers();
+  const read = vi.fn();
+  const gathered = gather(read);
+  for (let id = 0; id < 50; id++) gathered.add({ id, kind: "trip", entity: "t1" });
+  vi.advanceTimersByTime(600);
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(read.mock.calls[0]?.[0]).toHaveLength(50);
+  gathered.add({ id: 52, kind: "trip", entity: "t1" });
+  vi.advanceTimersByTime(1000);
+  expect(read).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(5000);
+  expect(read).toHaveBeenCalledTimes(2);
+  vi.useRealTimers();
+});
+
+describe("a change made elsewhere", () => {
+  const setUp = () => {
+    const queries = new QueryClient();
+    const [a, b] = [trip("in_transit", [stop("delivery", "Waco", { load })]), trip("in_transit", [])];
+    queries.setQueryData(["trips", "open"], { trips: [a, b], more: false });
+    const get = vi.fn(async (id: string) => ({ ...(id === a.id ? a : b), status: "completed" }));
+    const invalidated = vi.spyOn(queries, "invalidateQueries");
+    const read = (change: Omit<Change, "id">) =>
+      readChanged(queries, { trips: { get } } as unknown as OllieClient, [{ id: 1, ...change }]);
+    const open = () => queries.getQueryData<OpenTrips>(["trips", "open"])?.trips.map((t) => t.id);
+    return { queries, a, b, get, invalidated, read, open };
+  };
+  it("reads the one trip it touched, and takes a closed one off the list", async () => {
+    const { a, b, get, read, open, invalidated } = setUp();
+    await read({ kind: "load", entity: "l1" });
+    expect(get.mock.calls).toEqual([[a.id]]);
+    expect(open()).toEqual([b.id]);
+    expect(invalidated.mock.calls.map(([q]) => q?.queryKey)).not.toContainEqual(["trips"]);
+  });
+  it("reads nothing for what isn't on a trip", async () => {
+    const { get, read, invalidated } = setUp();
+    await read({ kind: "invoice", entity: "i1" });
+    expect(get).not.toHaveBeenCalled();
+    expect(invalidated).not.toHaveBeenCalled();
+  });
+  it("plans again only the trips of the driver whose hours changed", async () => {
+    const { queries, read } = setUp();
+    queries.setQueryData(["plans", "x"], { drivers: [{ id: "d" }] });
+    queries.setQueryData(["plans", "y"], { drivers: [{ id: "e" }] });
+    await read({ kind: "driver_hours", entity: "h1", driver: "d" });
+    const stale = (id: string) => queries.getQueryState(["plans", id])?.isInvalidated;
+    expect([stale("x"), stale("y")]).toEqual([true, false]);
+  });
+});
+
+describe("a request's key", () => {
+  const answer = (status: number, code = "x") =>
+    Object.assign(Object.create(OllieApiError.prototype), { status, code });
+  it("stays for the same request after a lost answer, and changes with what is asked", () => {
+    const keys = requestKeys();
+    const first = keys.for({ notes: "FIRST" });
+    for (const lost of [new Error("offline"), answer(502), answer(409, "idempotency-in-progress")]) {
+      keys.done(lost);
+      expect(keys.for({ notes: "FIRST" })).toBe(first);
+    }
+    expect(keys.for({ notes: "CORRECTED" })).not.toBe(first);
+  });
+  it("is new once it was answered, either way", () => {
+    const keys = requestKeys();
+    const first = keys.for("a");
+    keys.done(answer(409));
+    const second = keys.for("a");
+    keys.done();
+    expect(new Set([first, second, keys.for("a")]).size).toBe(3);
+  });
+});
+
+it("counts a driver out at whichever limit comes first, and both drivers of a team", () => {
+  const hours = (driveMinutes: number, windowMinutes: number) => ({
+    driveMinutes,
+    windowMinutes,
+    cycleMinutes: 4200,
+    breakMinutes: 480,
+    drivableMinutes: 0,
+  });
+  expect(leftToDrive([hours(480, 4), hours(660, 840)])).toBe("4 min and 11h left to drive");
+  expect(leftToDrive([undefined])).toBeUndefined();
+});

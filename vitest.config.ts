@@ -1,5 +1,8 @@
 import { defineConfig } from "vitest/config";
 
+// Another zone than the test trucks are in, so that a time without its zone is caught.
+process.env.TZ = "America/New_York";
+
 export default defineConfig({
   test: {
     environment: "jsdom",

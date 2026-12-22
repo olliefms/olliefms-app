@@ -1,7 +1,12 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { createSession, safePath } from "../src/auth/session.js";
 
-const config = { server: "https://api.example.com", clientId: "olliefms-app" };
+const config = {
+  server: "https://api.example.com",
+  clientId: "olliefms-app",
+  mapStyle: "",
+  mapStyleDark: "",
+};
 const TOKENS = "olliefms.tokens:olliefms-app@https://api.example.com";
 const SIGN_IN = "olliefms.sign-in-id:olliefms-app@https://api.example.com";
 

@@ -1,0 +1,57 @@
+import type { Tone } from "../trips/model.js";
+
+// What the app asks of a map. MapLibre is the first to answer it (maplibre.ts); another
+// provider is one more file with a `mount`. It is not a designated extension interface yet.
+
+export interface Point {
+  lat: number;
+  lng: number;
+}
+export interface TruckPin extends Point {
+  id: string;
+  label: string;
+  /** What a screen reader says for it. */
+  description: string;
+  tone: Tone;
+  /** Its last position is too old to go by. */
+  old: boolean;
+  chosen: boolean;
+}
+export interface Line {
+  points: Point[];
+  /** Where the truck was, or a straight line to where it is going. */
+  kind: "driven" | "ahead";
+}
+export interface Place extends Point {
+  name: string;
+}
+export interface Scene {
+  trucks: TruckPin[];
+  lines: Line[];
+  places: Place[];
+}
+
+export interface MapOptions {
+  style: { light: string; dark: string };
+  dark: boolean;
+  /** Set for a small picture of a trip: nothing to press or drag. */
+  still?: boolean;
+  onTruck?: (id: string) => void;
+  /** Whether the background could be read. Without one, what was put on the map still shows. */
+  onBackground: (read: boolean) => void;
+}
+
+export interface MapView {
+  draw(scene: Scene): void;
+  /** Moves so that every point shows. One point is shown at a zoom that still names the towns round it. */
+  fit(points: Point[]): void;
+  setDark(dark: boolean): void;
+  destroy(): void;
+}
+
+export interface MapProvider {
+  mount(element: HTMLElement, options: MapOptions): MapView;
+}
+
+/** The provider this install uses, with its code read only when a map is first shown. */
+export const loadProvider = async (): Promise<MapProvider> => (await import("./maplibre.js")).default;

@@ -1,10 +1,12 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { useInstall, useOnline } from "../app.js";
+import { useCounts } from "../attention/attention.js";
 import type { Me } from "../auth/session.js";
 import type { Section } from "../sections.js";
 import { Brand } from "../ui/Brand.js";
 import { Icon } from "../ui/Icon.js";
+import { Said } from "../ui/Said.js";
 
 /** The frame round every signed-in page: the menu, and on a phone a bar along the bottom. */
 export function Shell(props: {
@@ -44,12 +46,17 @@ export function Shell(props: {
     return () => removeEventListener("keydown", close);
   }, [open]);
 
-  const link = (section: Section) => (
-    <NavLink key={section.id} to={`/${section.id}`} onClick={() => setOpen(false)}>
-      <Icon name={section.icon} />
-      <span>{section.label}</span>
-    </NavLink>
-  );
+  const counts = useCounts();
+  const link = (section: Section) => {
+    const count = counts.get(section.id) ?? 0;
+    return (
+      <NavLink key={section.id} to={`/${section.id}`} onClick={() => setOpen(false)}>
+        <Icon name={section.icon} />
+        <span>{section.label}</span>
+        <Count of={count} />
+      </NavLink>
+    );
+  };
   const own = (
     <>
       <NavLink to="/account" onClick={() => setOpen(false)}>
@@ -91,6 +98,7 @@ export function Shell(props: {
             </button>
           </div>
         )}
+        <Said />
         <main id="main" ref={main} tabIndex={-1}>
           {children}
         </main>
@@ -106,6 +114,7 @@ export function Shell(props: {
         >
           <Icon name="more" />
           <span>More</span>
+          <Count of={inMore.reduce((sum, section) => sum + (counts.get(section.id) ?? 0), 0)} />
         </button>
       </nav>
       {open && (
@@ -126,3 +135,11 @@ export function Shell(props: {
     </div>
   );
 }
+
+const Count = ({ of }: { of: number }) =>
+  of > 0 && (
+    <b className="count">
+      {of > 99 ? "99+" : of}
+      <span className="hidden"> to look at</span>
+    </b>
+  );

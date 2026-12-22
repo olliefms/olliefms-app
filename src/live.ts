@@ -1,0 +1,197 @@
+import { can, OllieApiError, type OllieClient } from "@olliefms/sdk";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useInstall } from "./app.js";
+import type { Item } from "./attention/attention.js";
+import type { Me } from "./auth/session.js";
+import type { HoursPlan, OpenTrips, Trip } from "./trips/model.js";
+import { isListed, isOpen, runsIn } from "./trips/model.js";
+
+// The server allows a person a handful of open streams, so one tab holds one and tells the rest.
+
+export interface Change {
+  id: number;
+  kind: string;
+  entity: string;
+  /** The trip and driver it was about, where the event names them. */
+  trip?: string;
+  driver?: string;
+}
+
+/** More trips than this at once are read as a list instead of one by one. */
+const ONE_BY_ONE = 20;
+
+/** Each trip as last read by itself, and when: it can be newer than a list that was being read meanwhile. */
+const alone = new WeakMap<QueryClient, Map<string, { at: number; trip?: Trip }>>();
+
+/** A list whose reading began at a moment, with what trips read by themselves have said since. */
+export function brought(
+  queries: QueryClient,
+  began: number,
+  list: OpenTrips,
+  belongs: (trip: Trip) => boolean,
+): OpenTrips {
+  let { trips } = list;
+  for (const [id, { at, trip }] of alone.get(queries) ?? []) {
+    if (at < began) continue;
+    const listed = trips.find((t) => t.id === id);
+    if (listed && trip && Date.parse(listed.updatedAt) > Date.parse(trip.updatedAt)) continue;
+    trips = trips.filter((t) => t.id !== id);
+    if (trip && belongs(trip)) trips.push(trip);
+  }
+  return { ...list, trips };
+}
+
+/** Reads these trips again, and puts them in the lists on screen without reading every other one. */
+export async function readTrips(queries: QueryClient, client: OllieClient, ids: Iterable<string>) {
+  const changed = [...new Set(ids)];
+  if (!changed.length) return;
+  queries.invalidateQueries({ queryKey: ["trips", "all"] });
+  for (const id of changed) {
+    queries.invalidateQueries({ queryKey: ["plans", id] });
+    queries.invalidateQueries({ queryKey: ["check-calls", id] });
+  }
+  if (changed.length > ONE_BY_ONE) {
+    queries.invalidateQueries({ queryKey: ["trips"] });
+    return;
+  }
+  await Promise.all(
+    changed.map(async (id) => {
+      let trip: Trip | undefined;
+      try {
+        trip = await client.trips.get(id);
+      } catch (e) {
+        // Deleted, or no longer this person's: it goes. Anything else is left for the next read.
+        if (!(e instanceof OllieApiError && (e.status === 404 || e.status === 403))) {
+          queries.invalidateQueries({ queryKey: ["trips"] });
+          return;
+        }
+      }
+      const known = alone.get(queries) ?? new Map();
+      alone.set(queries, known.set(id, { at: Date.now(), trip }));
+      if (trip) queries.setQueryData(["trips", "one", id], trip);
+      else queries.invalidateQueries({ queryKey: ["trips", "one", id] });
+      // What needed somebody about a trip that is over goes with it, before the list is next read.
+      if (!trip || !isOpen(trip))
+        queries.setQueriesData<Item[]>({ queryKey: ["attention", "list"] }, (was) =>
+          was?.filter((item) => item.subject.id !== id),
+        );
+      queries.setQueryData<OpenTrips>(["trips", "open"], (was) => {
+        if (!was) return was;
+        const kept = was.trips.filter((t) => t.id !== id);
+        return { ...was, trips: trip && isListed(trip) ? [...kept, trip] : kept };
+      });
+      for (const [key, was] of queries.getQueriesData<OpenTrips>({ queryKey: ["trips", "between"] })) {
+        if (!was) continue;
+        const [, , from, to, status] = key as [string, string, number, number, Trip["status"][]];
+        const kept = was.trips.filter((t) => t.id !== id);
+        queries.setQueryData<OpenTrips>(key, {
+          ...was,
+          trips: trip && status.includes(trip.status) && runsIn(trip, from, to) ? [...kept, trip] : kept,
+        });
+      }
+    }),
+  );
+}
+
+/** Reads again whatever these changes touched, and nothing else. */
+export function readChanged(queries: QueryClient, client: OllieClient, changes: Change[]) {
+  const trips = new Set<string>();
+  const open = queries.getQueryData<OpenTrips>(["trips", "open"])?.trips ?? [];
+  for (const { kind, entity, trip, driver } of changes) {
+    if (kind === "trip") trips.add(entity);
+    if (trip) trips.add(trip);
+    if (kind === "load")
+      for (const t of open) if (t.stops?.some((stop) => stop.load?.id === entity)) trips.add(t.id);
+    if (kind === "driver_hours") {
+      queries.invalidateQueries({ queryKey: ["hours"] });
+      // Only the plans this driver is in. One that hasn't been worked out has nothing to be wrong.
+      queries.invalidateQueries({
+        queryKey: ["plans"],
+        predicate: (query) =>
+          !driver || !!(query.state.data as HoursPlan | undefined)?.drivers.some((d) => d.id === driver),
+      });
+    }
+    if (kind === "driver") queries.invalidateQueries({ queryKey: ["drivers", entity] });
+    if (kind === "truck") queries.invalidateQueries({ queryKey: ["trucks"] });
+  }
+  return readTrips(queries, client, trips);
+}
+
+/** Gathers changes, so that a busy minute costs a few reads and not one for each change. */
+export function gather(read: (changes: Change[]) => void, soon = 500, atMostEvery = 5_000) {
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+  let last = 0;
+  let changes: Change[] = [];
+  return {
+    add(change: Change) {
+      changes.push(change);
+      waiting ??= setTimeout(
+        () => {
+          waiting = undefined;
+          last = Date.now();
+          const all = changes;
+          changes = [];
+          read(all);
+        },
+        Math.max(soon, last + atMostEvery - Date.now()),
+      );
+    },
+    stop: () => clearTimeout(waiting),
+  };
+}
+
+const text = (value: unknown) => (typeof value === "string" ? value : undefined);
+
+/** Keeps what is on screen up to date with what others change, for whoever may read the journal. */
+export function useLive(me: Me) {
+  const { session, config } = useInstall();
+  const queries = useQueryClient();
+  const allowed = can(me, "events.stream");
+  useEffect(() => {
+    if (!allowed) return;
+    const name = `olliefms.live:${config.clientId}@${config.server}:${me.id}`;
+    const stopped = new AbortController();
+    const channel = new BroadcastChannel(name);
+    const gathered = gather((changes) => readChanged(queries, session.client, changes));
+    // Nearly any change can add or settle something that needs somebody, and the list costs the server more.
+    const attention = gather(() => queries.invalidateQueries({ queryKey: ["attention"] }), 1_000, 30_000);
+    let last: number | undefined;
+    const take = (change: Change) => {
+      last = change.id;
+      gathered.add(change);
+      attention.add(change);
+    };
+    channel.onmessage = (e: MessageEvent<Change>) => take(e.data);
+    const hold = async () => {
+      const events = session.client.events.stream(
+        {},
+        { signal: stopped.signal, ...(last === undefined ? {} : { lastEventId: last }) },
+      );
+      for await (const event of events) {
+        const trip = text(event.payload.tripId);
+        const driver = text(event.payload.driverId);
+        const change: Change = {
+          id: event.id,
+          kind: event.entityKind,
+          entity: event.entityId,
+          ...(trip ? { trip } : {}),
+          ...(driver ? { driver } : {}),
+        };
+        take(change);
+        channel.postMessage(change);
+      }
+    };
+    // Whichever tab holds the lock listens; when it closes, the next one takes over from the last change.
+    // A stream the server refuses ends here: the pages still read again on their own timers.
+    (navigator.locks ? navigator.locks.request(name, { signal: stopped.signal }, hold) : hold()).catch(
+      () => {},
+    );
+    return () => {
+      stopped.abort();
+      gathered.stop();
+      attention.stop();
+      channel.close();
+    };
+  }, [allowed, session, config, me.id, queries]);
+}

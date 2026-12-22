@@ -86,7 +86,7 @@ export function useNames(): Map<string, string> {
 }
 
 /** What says something else once an expense changed: statements, jobs and loads count them. */
-export const READS = ["expenses", "settlements", "maintenance", "loads", "documents"];
+export const READS = ["expenses", "settlements", "maintenance", "loads", "documents", "ifta"];
 export const useExpenseSave = <T, R>(change: (input: T, idempotencyKey: string) => Promise<R>) =>
   useSaveAbout(READS, change);
 

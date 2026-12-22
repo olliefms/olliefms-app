@@ -1,4 +1,4 @@
-import type { Body, Result } from "@olliefms/sdk";
+import { type Body, OllieApiError, type Result } from "@olliefms/sdk";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useInstall, useOnline } from "../app.js";
@@ -14,7 +14,6 @@ import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
 import { AddAdjustment } from "./Forms.js";
 import {
-  filledIn,
   isTripPay,
   type Lacks,
   type Line,
@@ -24,7 +23,6 @@ import {
   periodSays,
   RATES,
   type Rate,
-  rateSays,
   SKIPPED,
   type Statement,
   sameStatement,
@@ -228,6 +226,8 @@ export function Totals({ statement }: { statement: Statement }) {
   );
 }
 
+const CHANGED =
+  "Somebody else changed this statement while it was open here. Nothing is approved. Open it again to see how it is now.";
 function Approve({ statement: given, close }: { statement: Statement; close: () => void }) {
   const { client } = useInstall().session;
   // What is approved is what is shown here, whatever has been added since.
@@ -237,11 +237,15 @@ function Approve({ statement: given, close }: { statement: Statement; close: () 
     // Looked at on every try: a lost answer doesn't say whether it was approved, or what was added since.
     const now = await client.settlements.get(statement.id);
     if (now.status !== "draft" && sameSums(now, statement)) return now;
-    if (!sameStatement(now, statement))
-      throw new Error(
-        "Somebody else changed this statement while it was open here. Nothing is approved. Open it again to see how it is now.",
-      );
-    return client.settlements.approve(statement.id, { idempotencyKey });
+    if (!sameStatement(now, statement)) throw new Error(CHANGED);
+    const { earnings, deductions, netPay, carriedOut } = statement;
+    // Checked by the server too, at the moment it approves.
+    return client.settlements
+      .approve(statement.id, { earnings, deductions, netPay, carriedOut }, { idempotencyKey })
+      .catch((e: unknown) => {
+        if (e instanceof OllieApiError && e.code === "settlement-changed") throw new Error(CHANGED);
+        throw e;
+      });
   });
   return (
     <Sheet
@@ -254,12 +258,7 @@ function Approve({ statement: given, close }: { statement: Statement; close: () 
       onSubmit={() =>
         save.mutate(null, {
           onSuccess: (approved) => {
-            if (sameSums(approved, statement)) say(`${nameSays(approved)} is approved.`);
-            else
-              say(
-                `${nameSays(approved)} is approved with ${money(approved.netPay)} to pay, not the ${money(statement.netPay)} shown, because it changed at that moment. Check it, and open it again if that is wrong.`,
-                true,
-              );
+            say(`${nameSays(approved)} is approved.`);
             close();
           },
         })
@@ -627,11 +626,7 @@ export function Hold({ id, line, held }: { id: string; line: Line; held: boolean
 export function useFills(): boolean {
   const may = useCan();
   const holds = useHolds();
-  return (
-    holds("pay:write") &&
-    holds("pay:read") &&
-    (["trips.get", "trips.update", "trips.reopen", "trips.complete"] as const).every(may)
-  );
+  return holds("pay:read") && may("trips.get") && may("trips.correctPay");
 }
 
 /** Opens what fills in a trip's missing pay, for whoever may do all of it. */
@@ -650,6 +645,7 @@ export function FillIn({ line }: { line: Line }) {
   );
 }
 
+type Correction = Body<"trips.correctPay">;
 const NOTHING: Lacks = { rates: [], miles: [], hours: false, others: false };
 function ReadTrip({ id, line, close }: { id: string; line: Line; close: () => void }) {
   const { driverId } = line;
@@ -680,38 +676,23 @@ function Missing(props: { trip: Result<"trips.get">; given: Lacks; driverId: str
   const { client } = useInstall().session;
   const [{ trip, need }] = useState({ trip: props.trip, need: props.given });
   const [form, setForm] = useState<Record<string, string>>({});
-  // Set once the trip may have been opened from here, until it is known to be completed again.
-  const [begun, setBegun] = useState(false);
   const save = usePaySave(
-    async (body: Body<"trips.update">) => {
+    async (body: Correction, idempotencyKey) => {
       const now = await client.trips.get(trip.id);
-      if (!begun && now.status !== trip.status)
-        throw new Error(`${trip.tripNumber} isn't completed any more, so change it on its own page.`);
-      const held = filledIn(now, body, driverId);
-      if (held === "otherwise" || (held === "yes" && !begun))
-        throw new Error(
-          `Somebody else has filled in the pay for ${trip.tripNumber}. Nothing is changed. Open this again to see how it is now.`,
-        );
-      if (held === "yes" && now.status === "completed") return;
-      setBegun(true);
-      let problem: unknown;
-      // A completed trip takes no changes, so it is opened for a moment and completed again.
+      const changed = `The pay for ${trip.tripNumber} was filled in while this was open. Open it again to see how it is now.`;
+      // The server checks the values themselves. A rate can also be there now by way of the driver or terminal.
+      const held = now.pay?.find((one) => one.driverId === driverId)?.rates;
+      const asked = body.payRates ?? body.driverRates?.[0]?.payRates ?? {};
+      if (
+        need.rates.some((name) => typeof held?.[name]?.value === "number" && held[name].value !== asked[name])
+      )
+        throw new Error(changed);
       try {
-        await client.trips.reopen(trip.id);
-        if (held !== "yes") await client.trips.update(trip.id, body);
+        await client.trips.correctPay(trip.id, body, { idempotencyKey });
       } catch (e) {
-        problem = e;
+        if (e instanceof OllieApiError && e.code === "trip-pay-changed") throw new Error(changed);
+        throw e;
       }
-      // Left open, it would drop off the statement, which could then be approved without it.
-      try {
-        await client.trips.complete(trip.id);
-        setBegun(false);
-      } catch {
-        const open = `${trip.tripNumber} may be open now, and an open trip isn't on the statement. Don't approve it until the trip is completed again: save this again, or complete it on its own page.`;
-        say(open, true);
-        throw new Error(open);
-      }
-      if (problem) throw problem;
     },
     ["trips", "plans", "attention"],
   );
@@ -732,19 +713,8 @@ function Missing(props: { trip: Result<"trips.get">; given: Lacks; driverId: str
   );
   const nothing = !need.rates.length && !need.miles.length && !need.hours;
   const driver = trip.drivers.find(({ id }) => id === driverId)?.name ?? "the driver";
-  // A trip's own rate counts for everybody on it, so it takes the place of a rate a co-driver has.
-  const replaced = (trip.pay ?? [])
-    .filter((one) => one.driverId !== driverId)
-    .flatMap((one) =>
-      need.rates.flatMap((name) => {
-        const value = one.rates[name]?.value;
-        return typeof value === "number" && form[name] && Number(form[name]) !== value
-          ? `${trip.drivers.find(({ id }) => id === one.driverId)?.name ?? "The other driver"} is paid ${RATES[name].label.toLowerCase()} ${rateSays(name, value)}, and would be paid ${rateSays(name, Number(form[name]))} on this trip instead.`
-          : [];
-      }),
-    );
-  // Bringing a cancelled trip back to change it could dispatch its truck again.
-  const cannot = trip.status === "cancelled" || nothing;
+  const closed = trip.status === "completed" || trip.status === "cancelled";
+  const cannot = !closed || nothing;
   return (
     <Sheet
       title={`${driver}'s pay for ${trip.tripNumber}`}
@@ -755,13 +725,24 @@ function Missing(props: { trip: Result<"trips.get">; given: Lacks; driverId: str
       close={close}
       onSubmit={() => {
         if (cannot) return close();
-        const read = (names: string[]) => Object.fromEntries(names.map((name) => [name, Number(form[name])]));
+        const values = (names: string[], of: (name: string) => number | null) =>
+          Object.fromEntries(names.map((name) => [name, of(name)]));
+        const part = (of: (name: string) => number | null) => {
+          const payRates = values(need.rates, of);
+          return {
+            ...values(need.miles, of),
+            // On a team a rate is this driver's alone, so that it doesn't take the place of the other's own.
+            ...(!need.rates.length
+              ? {}
+              : trip.drivers.length > 1
+                ? { driverRates: [{ driverId, payRates }] }
+                : { payRates }),
+            ...(need.hours ? { paidHours: [{ driverId, hours: of("hours") }] } : {}),
+          };
+        };
         save.mutate(
-          {
-            ...read(need.miles),
-            ...(need.rates.length ? { payRates: read(need.rates) } : {}),
-            ...(need.hours ? { paidHours: [{ driverId, hours: Number(form.hours) }] } : {}),
-          },
+          // All of it was missing when this was opened, which is what the server holds it to.
+          { ...part((name) => Number(form[name])), was: part(() => null) },
           {
             onSuccess: () => {
               say(`The pay for ${trip.tripNumber} is filled in.`);
@@ -771,12 +752,8 @@ function Missing(props: { trip: Result<"trips.get">; given: Lacks; driverId: str
         );
       }}
     >
-      {trip.status === "cancelled" ? (
-        <p>
-          This trip was cancelled, and a cancelled trip takes no changes. To pay for it, add the amount once
-          by hand and hold the trip. It comes back on each new statement, so hold it there too and don't pay
-          it again.
-        </p>
+      {!closed ? (
+        <p>{trip.tripNumber} isn't closed any more, so change it on its own page.</p>
       ) : (
         <>
           {need.others && (
@@ -800,17 +777,14 @@ function Missing(props: { trip: Result<"trips.get">; given: Lacks; driverId: str
               ),
             )}
           </div>
-          {replaced.length > 0 && (
-            <label>
-              <input type="checkbox" required />
-              <span>{replaced.join(" ")} That is right.</span>
-            </label>
-          )}
           {need.rates.length > 0 && (
             <p className="muted">
               What you enter counts for this trip only
-              {trip.drivers.length > 1 && ", and for both its drivers"}. Set the driver's own rates so that
-              the next trip has them.
+              {trip.drivers.length > 1 &&
+                (need.miles.length
+                  ? ", the rates for this driver alone and the miles for both"
+                  : ", and for this driver alone")}
+              . Set the driver's own rates so that the next trip has them.
             </p>
           )}
         </>

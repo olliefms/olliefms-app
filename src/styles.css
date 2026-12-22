@@ -1087,6 +1087,19 @@ button.pin {
   grid-template-columns: minmax(0, 2.4fr) minmax(0, 2fr) minmax(0, 1fr) 110px;
   gap: 2px 16px;
 }
+.suggested.left {
+  margin-left: 0;
+}
+.sums th:not(:first-child),
+.sums td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 761px) {
+  .rate.state {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto;
+  }
+}
 .load.acts {
   grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) auto;
 }

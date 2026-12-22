@@ -28,4 +28,17 @@ export AUTH_SECRET=end-to-end-tests-only-end-to-end-tests-only BLOB_DIR="$work/b
 export CORS_ORIGINS=http://localhost:5173,http://localhost:4173
 export IDP_CLIENTS_FILE="$work/clients.json"
 export IDP_BOOTSTRAP_OWNER_USERNAME=owner IDP_BOOTSTRAP_OWNER_PASSWORD_FILE="$work/password"
+# Diesel tax rates for the quarters the tests file. There are none for gasoline, which one of them needs.
+node -e '
+  const now = new Date();
+  console.log("quarter,jurisdiction,fuel_type,rate,surcharge");
+  for (let year = now.getUTCFullYear() - 5; year <= now.getUTCFullYear(); year += 1)
+    for (const quarter of [1, 2, 3, 4])
+      for (const rate of ["TN,diesel,0.2700,", "AR,diesel,0.2850,", "KY,diesel,0.2460,0.1050", "TX,diesel,0.2000,"])
+        console.log(`${year}-Q${quarter},${rate}`);
+' > "$work/rates.csv"
+(
+  until curl -sf localhost:3000/v1/system/health > /dev/null; do sleep 1; done
+  node --import tsx src/cli/index.ts ifta rates import "$work/rates.csv"
+) &
 exec node --import tsx src/index.ts

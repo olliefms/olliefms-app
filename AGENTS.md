@@ -19,13 +19,15 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
 - `src/trips/TripForm.tsx`: makes and edits a trip. A load's stop takes its place and time from the load. Stops
   already reached keep their place. Suggested miles are shown as suggestions until somebody takes them.
 - `src/pay/`: drivers' statements, adjustments, regular deductions, escrow, rates and the pay schedule. A draft is
-  worked out by the server at each read, so approving first checks that it still says what was shown. How a
+  worked out by the server at each read, so approving sends the four sums that were shown. How a
   trip is paid is shown here and never on the trip. `lacks` says what a trip's pay still needs.
 - `src/expenses/`: what the company and its drivers spend, its review, and totals. `payChange` says what a review
   does to a driver's pay, before it is made. `lookalikes` points out an expense that may be entered twice.
   Days and times are on the fleet's clock (`useFleetClock`). A rejected expense goes back for review only when
   something besides its notes and receipts changes. Reviewers are told the effect on pay even without `pay:read`,
   because it is what they decide.
+- `src/fueltax/`: IFTA fuel tax returns, miles by truck and state, and trip sheets. The server works a return out
+  at each read, and a filing keeps the figures it was sent. The app files nothing with a state: it records what was.
 - `src/maintenance/`: jobs, defects, service plans, and the calendar. The server says what is due. The day a
   service counted in miles falls due is this app's guess, always drawn dashed and called estimated.
 - `src/compliance/`: permits, policies, filings, and the dates kept on drivers, trucks and trailers. `papersOf`

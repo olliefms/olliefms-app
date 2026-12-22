@@ -87,22 +87,22 @@ async function fill(page: Page, rate: string) {
   await inSheet(page).getByLabel("Detention, per hour, $").fill("20");
 }
 
-test("a trip that couldn't be completed again is said to be open, and saving again completes it", async ({
-  page,
-}) => {
+test("a trip's pay is filled in once, though the answer is lost", async ({ page }) => {
   const { driver, trip } = await drove();
   const draft = await meanwhile("POST", "settlements", { driverId: driver.id });
   await signIn(page, await someone("fleet_manager"), `/driver-pay/statements/${draft.id}`);
   await fill(page, "0.7");
-  const lost = (url: URL) => url.pathname.endsWith(`/trips/${trip.id}/completion`);
-  await page.route(lost, (route) => (route.request().method() === "PUT" ? route.abort() : route.continue()));
+  const lost = (url: URL) => url.pathname.endsWith(`/trips/${trip.id}/pay`);
+  await page.route(lost, async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    await route.fetch();
+    await route.abort();
+  });
   await press(page, "Save");
-  await expect(inSheet(page).getByRole("alert")).toContainText("may be open now", { timeout: 20_000 });
-  expect((await meanwhile("GET", `trips/${trip.id}`)).status).toBe("delivered");
+  await expect(inSheet(page).getByRole("alert")).toBeVisible({ timeout: 20_000 });
   await page.unrouteAll();
   await press(page, "Save");
   await expect(page.getByRole("status").filter({ hasText: "is filled in." })).toBeVisible();
-  await expect(page.getByText("may be open now")).toHaveCount(0);
   await expect(card(page, "In all")).toContainText("$317.10");
   expect((await meanwhile("GET", `trips/${trip.id}`)).status).toBe("completed");
 });
@@ -112,28 +112,69 @@ test("a rate somebody else filled in meanwhile stays", async ({ page }) => {
   const draft = await meanwhile("POST", "settlements", { driverId: driver.id });
   await signIn(page, await someone("fleet_manager"), `/driver-pay/statements/${draft.id}`);
   await fill(page, "0.7");
-  await meanwhile("DELETE", `trips/${trip.id}/completion`);
-  await meanwhile("PATCH", `trips/${trip.id}`, { payRates: { loadedRatePerMile: 0.8 } });
-  await meanwhile("PUT", `trips/${trip.id}/completion`);
+  await meanwhile("PATCH", `trips/${trip.id}/pay`, {
+    payRates: { loadedRatePerMile: 0.8 },
+    was: { payRates: { loadedRatePerMile: null } },
+  });
   await press(page, "Save");
-  await expect(inSheet(page).getByRole("alert")).toContainText("Somebody else has filled in");
+  await expect(inSheet(page).getByRole("alert")).toContainText("was filled in while this was open");
   const now = await meanwhile("GET", `trips/${trip.id}`);
   expect(now).toMatchObject({ status: "completed", payRates: { loadedRatePerMile: 0.8 } });
 });
 
-test("a rate that would replace a co-driver's own is asked about", async ({ page }) => {
+test("a team's drivers can be paid at different rates for one trip", async ({ page }) => {
   const second = (await equipment({ driver: { payRates: { ...BY_THE_MILE, loadedRatePerMile: 0.65 } } }))
     .driver;
-  const { driver } = await drove(undefined, { team: second.id });
+  const { driver, trip } = await drove(undefined, { team: second.id });
   const draft = await meanwhile("POST", "settlements", { driverId: driver.id });
   await signIn(page, await someone("fleet_manager"), `/driver-pay/statements/${draft.id}`);
   await fill(page, "0.6");
-  await expect(inSheet(page)).toContainText(`${second.name} is paid per loaded mile $0.65`);
-  await press(page, "Save");
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await inSheet(page).getByRole("checkbox").check();
+  await expect(inSheet(page)).toContainText("for this driver alone");
   await press(page, "Save");
   await expect(page.getByRole("status").filter({ hasText: "is filled in." })).toBeVisible();
+  const { pay } = await meanwhile("GET", `trips/${trip.id}`);
+  const paid = (id: string) =>
+    pay.find((one: { driverId: string }) => one.driverId === id).rates.loadedRatePerMile.value;
+  expect([paid(driver.id), paid(second.id)]).toEqual([0.6, 0.65]);
+});
+
+test("a cancelled trip's pay is filled in without bringing it back", async ({ page }) => {
+  const { driver, truck, load } = await drove(BY_THE_MILE);
+  const tag = crypto.randomUUID().slice(0, 6);
+  const again = await meanwhile("POST", "loads", {
+    loadNumber: `LD-${tag}`,
+    customerId: load.customer.id,
+    stops: load.stops.map((stop: { type: string; facility: { id: string } }, i: number) => ({
+      type: stop.type,
+      facilityId: stop.facility.id,
+      appointmentKind: "appointment",
+      appointmentStart: `${day(1)}T0${5 + i}:00`,
+    })),
+  });
+  const trip = await meanwhile("POST", "trips", {
+    tripNumber: `TR-${tag}`,
+    truckId: truck.id,
+    driverId: driver.id,
+    loadedMiles: 0,
+    deadheadMiles: 30,
+    stops: again.stops.map(({ id }: { id: string }) => ({ loadStopId: id })),
+  });
+  await meanwhile("PUT", `trips/${trip.id}/dispatch`);
+  await meanwhile("PUT", `trips/${trip.id}/cancellation`, { reason: "tonu" });
+  const draft = await meanwhile("POST", "settlements", {
+    driverId: driver.id,
+    periodStart: day(-4),
+    periodEnd: day(1),
+    payDate: day(2),
+  });
+  await signIn(page, await someone("fleet_manager"), `/driver-pay/statements/${draft.id}`);
+  await press(page, /Fill in what is missing/);
+  await inSheet(page)
+    .getByLabel(/^Truck ordered, not used/)
+    .fill("150");
+  await press(page, "Save");
+  await expect(page.getByRole("status").filter({ hasText: "is filled in." })).toBeVisible();
+  expect((await meanwhile("GET", `trips/${trip.id}`)).status).toBe("cancelled");
 });
 
 test("an approval tried again looks again at what it approves", async ({ page }) => {

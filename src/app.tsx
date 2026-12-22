@@ -9,6 +9,7 @@ import type { AppConfig } from "./config.js";
 import { CustomersSection } from "./customers/CustomersSection.js";
 import { ExpensesSection } from "./expenses/ExpensesSection.js";
 import { FleetSection } from "./fleet/FleetSection.js";
+import { FuelTaxSection } from "./fueltax/FuelTaxSection.js";
 import { useLive } from "./live.js";
 import { LoadsSection } from "./loads/LoadsSection.js";
 import { MaintenanceSection } from "./maintenance/MaintenanceSection.js";
@@ -173,6 +174,7 @@ function Section({ section }: { section: SectionEntry }) {
   if (section.id === "maintenance") return <MaintenanceSection />;
   if (section.id === "compliance") return <ComplianceSection />;
   if (section.id === "expenses") return <ExpensesSection />;
+  if (section.id === "fuel-tax") return <FuelTaxSection />;
   if (section.id === "driver-pay") return <PaySection />;
   if (section.id === "map") return <MapPage />;
   return <SectionPage section={section} />;

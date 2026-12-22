@@ -398,11 +398,12 @@ export function EscrowForm(props: { driver: Person; escrow?: Escrow; close: () =
       {boxes.line("name", "Name", { required: true, most: 100 })}
       <div className="pair">
         {boxes.dollars("targetAmount", "Target, $")}
-        {boxes.dollars("minimumAmount", "Meant to keep at least, $")}
+        {boxes.dollars("minimumAmount", "Keep at least, $")}
       </div>
       <p className="muted">
-        Neither stops anything: this app only says when they are passed. To end the deposits at the target,
-        set "Stops once this much is paid" on the regular deduction.
+        Regular deposits stop at the target, and start again on the statement after money is taken out. A
+        statement that would leave less than the least can't be approved. Once a driver's last day has come,
+        no more is taken and all of it can be paid back.
       </p>
       {!given && (
         <p className="muted">

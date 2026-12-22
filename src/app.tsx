@@ -1,5 +1,12 @@
 import { OllieApiError, OllieAuthError } from "@olliefms/sdk";
-import { MutationCache, QueryCache, QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import {
+  MutationCache,
+  QueryCache,
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { AccountingSection } from "./accounting/AccountingSection.js";
@@ -11,6 +18,7 @@ import { CustomersSection } from "./customers/CustomersSection.js";
 import { ExpensesSection } from "./expenses/ExpensesSection.js";
 import { FleetSection } from "./fleet/FleetSection.js";
 import { FuelTaxSection } from "./fueltax/FuelTaxSection.js";
+import { bringBack, keepCopy } from "./kept.js";
 import { useLive } from "./live.js";
 import { LoadsSection } from "./loads/LoadsSection.js";
 import { MaintenanceSection } from "./maintenance/MaintenanceSection.js";
@@ -147,6 +155,9 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
 function SignedIn({ me, stale, retry }: { me: Me; stale: boolean; retry: () => void }) {
   const theirs = sectionsFor(me);
   const home = homeSection(me);
+  const { session } = useInstall();
+  const queries = useQueryClient();
+  useEffect(() => keepCopy(queries, session.signInId), [queries, session]);
   useLive(me);
   useNoticesLive(me);
   useKeptPush(me);
@@ -218,15 +229,22 @@ export const NotFound = () => (
   <Plain title="There's nothing at this address">Pick a section from the menu.</Plain>
 );
 
-export function App({ install, signInProblem }: { install: Install; signInProblem?: string }) {
-  const [queries] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: { queries: { staleTime: 30_000, networkMode: "always" } },
-        queryCache: new QueryCache({ onError: tell }),
-        mutationCache: new MutationCache({ onError: tell }),
-      }),
-  );
+export function App(props: {
+  install: Install;
+  /** What to show until the server answers, from when it last did. */
+  kept?: Parameters<typeof bringBack>[1];
+  signInProblem?: string;
+}) {
+  const { install, kept = [], signInProblem } = props;
+  const [queries] = useState(() => {
+    const made = new QueryClient({
+      defaultOptions: { queries: { staleTime: 30_000, networkMode: "always" } },
+      queryCache: new QueryCache({ onError: tell }),
+      mutationCache: new MutationCache({ onError: tell }),
+    });
+    bringBack(made, kept);
+    return made;
+  });
   // What was read as one person must not be there for the next.
   useEffect(
     () =>

@@ -168,6 +168,12 @@ If you serve `dist/` yourself, serve `push.js` and `sw.js` from the top of the a
 Update the server first, then build and start the new version of the app. People with the app open are offered a reload;
 it never reloads by itself. Signed-in people stay signed in.
 
+## Without a connection
+
+The app opens without a connection, and shows the open trips, their plans and the trucks' last positions as they were
+when it was last connected, for up to three days. It says how old they are, and nothing can be changed until it is back. That copy stays in the
+person's browser. It holds no rates, pay or driver records, and signing out removes it.
+
 ## Shared computers
 
 Signing out removes the person's details from that browser and ends their

@@ -261,3 +261,45 @@ test("a change made before the live updates have started shows once they do", as
   open();
   await heading(page, `Renamed ${own.tag}`);
 });
+
+test("shows the trips it last read when it opens offline, and forgets them at sign-out", async ({
+  page,
+  context,
+}) => {
+  await signIn(page, await someone("dispatcher"), "/trips");
+  await expect(mine(page, "T-2291").first()).toBeVisible();
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => {}));
+  await page.reload();
+  await expect(mine(page, "T-2291").first()).toBeVisible();
+  const copies = () =>
+    page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          const opening = indexedDB.open("olliefms", 1);
+          opening.onsuccess = () => {
+            const asked = opening.result.transaction("kept").objectStore("kept").count();
+            asked.onsuccess = () => {
+              opening.result.close();
+              resolve(asked.result);
+            };
+          };
+        }),
+    );
+  // As when a phone puts the page away.
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(copies).toBe(1);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByText("You're offline.")).toBeVisible();
+  await expect(mine(page, "T-2291").first()).toBeVisible();
+  await page.goto(`/trips/${world.trips.late}`);
+  await heading(page, "35 min late to Memphis");
+  await context.setOffline(false);
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await heading(page, "Sign in to OllieFMS");
+  expect(await copies()).toBe(0);
+});

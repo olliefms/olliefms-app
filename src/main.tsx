@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./app.js";
 import { CALLBACK_PATH, createSession } from "./auth/session.js";
 import { HostUnreachable, loadConfig } from "./config.js";
+import { readKept } from "./kept.js";
 import { Legal } from "./pages/Legal.js";
 import { applyTheme, loadTheme } from "./theme/apply.js";
 import { BUILTIN } from "./theme/builtin.js";
@@ -42,9 +43,10 @@ async function start() {
       }
       history.replaceState(null, "", next);
     }
+    const kept = session.signedIn() ? await readKept(session.signInId()) : [];
     root.render(
       <StrictMode>
-        <App install={{ config, theme, themeProblem, session }} signInProblem={signInProblem} />
+        <App kept={kept} install={{ config, theme, themeProblem, session }} signInProblem={signInProblem} />
       </StrictMode>,
     );
   } catch (e) {

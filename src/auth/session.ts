@@ -11,6 +11,7 @@ import {
   type TokenStore,
 } from "@olliefms/sdk";
 import type { AppConfig } from "../config.js";
+import { forgetKept } from "../kept.js";
 import { dropPush, PUSH_KEY } from "../notices/push.js";
 
 export type Me = Result<"me.get">;
@@ -49,6 +50,8 @@ export class SignOutUnfinished extends Error {}
 export interface Session {
   client: OllieClient;
   signedIn(): boolean;
+  /** Tells one sign-in from the next. Renewing the tokens doesn't change it. */
+  signInId(): string | null;
   /** Goes to the sign-in page, to come back to `returnTo`. */
   signIn(returnTo: string): Promise<void>;
   /** Finishes a sign-in on the callback page and says where to go next. */
@@ -108,6 +111,7 @@ export function createSession(config: AppConfig): Session {
   return {
     client,
     signedIn,
+    signInId,
     async signIn(returnTo) {
       const request = await createAuthorizationRequest({
         ...app,
@@ -149,11 +153,13 @@ export function createSession(config: AppConfig): Session {
       }
       clear();
       localStorage.removeItem(PUSH_KEY);
+      await forgetKept();
       location.assign(next ?? "/");
     },
     forget(ended = false) {
       clear();
       void dropPush();
+      void forgetKept();
       if (!ended) localStorage.removeItem(PUSH_KEY);
       changed();
     },

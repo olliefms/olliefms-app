@@ -58,6 +58,7 @@ test("shows each person only the sections their scopes allow", async ({ page, br
     "Fuel tax",
     "Accounting",
     "Settings",
+    "Notifications",
     expect.any(String),
     "About",
   ]);

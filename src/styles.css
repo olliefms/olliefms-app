@@ -153,10 +153,6 @@ dd {
   border: 1px solid currentColor;
   border-radius: var(--radius);
 }
-.opening {
-  padding: 40vh 0 0;
-  text-align: center;
-}
 
 .brand {
   font-size: 1.35rem;
@@ -244,10 +240,18 @@ img.brand {
 .menu nav a[aria-current="page"] {
   background: var(--nav-active);
   color: var(--on-nav-active);
+  /* The current page is marked by shape as well as colour. */
+  box-shadow: inset 4px 0 0 currentColor;
 }
 .menu :focus-visible {
   outline-color: var(--on-nav);
   outline-offset: -3px;
+}
+.menu nav a[aria-current="page"]:focus-visible {
+  outline-color: var(--on-nav-active);
+}
+.shell[data-navigation="top"] .menu nav a[aria-current="page"] {
+  box-shadow: inset 0 -3px 0 currentColor;
 }
 .page main {
   padding: 28px 32px 40px;
@@ -354,6 +358,9 @@ img.brand {
     background: var(--accent-soft);
     color: var(--text);
   }
+  .bar a[aria-current="page"] {
+    box-shadow: inset 0 3px 0 var(--accent);
+  }
   .scrim {
     position: fixed;
     z-index: 1;
@@ -386,6 +393,7 @@ img.brand {
   }
   .more a[aria-current="page"] {
     background: var(--accent-soft);
+    box-shadow: inset 4px 0 0 var(--accent);
   }
 }
 @media print {

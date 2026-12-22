@@ -45,18 +45,18 @@ export function Shell(props: {
   }, [open]);
 
   const link = (section: Section) => (
-    <NavLink key={section.id} to={`/${section.id}`}>
+    <NavLink key={section.id} to={`/${section.id}`} onClick={() => setOpen(false)}>
       <Icon name={section.icon} />
       <span>{section.label}</span>
     </NavLink>
   );
   const own = (
     <>
-      <NavLink to="/account">
+      <NavLink to="/account" onClick={() => setOpen(false)}>
         <Icon name="person" />
         <span>{me.displayName}</span>
       </NavLink>
-      <NavLink to="/about">
+      <NavLink to="/about" onClick={() => setOpen(false)}>
         <Icon name="info" />
         <span>About</span>
       </NavLink>

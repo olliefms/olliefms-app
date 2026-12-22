@@ -1,12 +1,11 @@
 import { useEffect } from "react";
 import { useTitle } from "../app.js";
-import type { Me } from "../auth/session.js";
 import { keepSection, type Section } from "../sections.js";
 
 /** Stands in for a section until its own screens are built. */
-export function SectionPage({ me, section }: { me: Me; section: Section }) {
+export function SectionPage({ section }: { section: Section }) {
   useTitle(section.label);
-  useEffect(() => keepSection(me, section), [me, section]);
+  useEffect(() => keepSection(section), [section]);
   return (
     <>
       <h1>{section.label}</h1>

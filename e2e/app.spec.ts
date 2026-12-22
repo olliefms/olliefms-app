@@ -65,9 +65,7 @@ test("signs in, comes back to the page asked for, reopens there, and signs out",
   await page.goto("/account");
   await page.getByRole("button", { name: "Sign out" }).click();
   await heading(page, "Sign in to OllieFMS");
-  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /tokens|\.me:/.test(k)))).toEqual(
-    [],
-  );
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
   // The server's own session ended too: signing in asks for the password again.
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.locator('input[name="password"]')).toBeVisible();
@@ -218,4 +216,67 @@ test("says what is wrong when the install isn't set up", async ({ page }) => {
   await page.goto("/");
   await heading(page, "The app isn't set up yet");
   await expect(page.getByText("must start with https://")).toBeVisible();
+});
+
+test("shows the notices when the app can't start, whatever the reason", async ({ page, context }) => {
+  const notices = async () => {
+    await expect(page.getByText("Copyright © 2026 OG Holdings US, Inc.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "source code" })).toBeVisible();
+  };
+  await page.route("**/config.json", (route) => route.fulfill({ status: 502 }));
+  await page.goto("/about");
+  await heading(page, "The app can't open right now");
+  await notices();
+  await context.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new Error("blocked");
+      },
+    });
+  });
+  await page.goto("/");
+  await expect(page.getByText("blocks storage")).toBeVisible();
+  await notices();
+});
+
+test("stays signed in when signing out can't reach the server, until told otherwise", async ({ page }) => {
+  await signIn(page, await someone(), "/account");
+  await heading(page, "Your account");
+  await page.route(`${SERVER}/**`, (route) => route.abort());
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByText("you're still signed in")).toBeVisible();
+  await page.getByRole("button", { name: "this device only" }).click();
+  await heading(page, "Sign in to OllieFMS");
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+});
+
+test("offers a new version, and leaves the page alone until told", async ({ page }) => {
+  await page.route("**/version.json", (route) => route.fulfill({ json: { build: "newer" } }));
+  await page.clock.install();
+  await page.goto("/about");
+  await heading(page, "About this app");
+  await page.clock.runFor(61 * 60 * 1000);
+  const offer = page.getByText("A new version of the app is ready.");
+  await expect(offer).toBeVisible();
+  await page.getByRole("button", { name: "Later" }).click();
+  await expect(offer).toBeHidden();
+});
+
+test("once kept, pages still come from the host with its current headers", async ({ page, context }) => {
+  await page.goto("/about");
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+  // The worker's own requests, so this is what an installed app gets.
+  let status = 200;
+  await context.route("**/about", async (route) => {
+    if (status !== 200) return route.fulfill({ status, body: "down" });
+    const response = await route.fetch();
+    return route.fulfill({ response, headers: { ...response.headers(), "x-settings": "changed" } });
+  });
+  const page1 = await page.reload();
+  expect(page1?.fromServiceWorker()).toBe(true);
+  expect(page1?.headers()["x-settings"]).toBe("changed");
+  status = 502;
+  const page2 = await page.reload();
+  expect(page2?.headers()["x-settings"]).toBeUndefined();
+  await heading(page, "About this app");
 });

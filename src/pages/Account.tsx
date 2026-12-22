@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useInstall, useTitle } from "../app.js";
+import { ONLY_HERE, useInstall, useTitle } from "../app.js";
 import type { Me } from "../auth/session.js";
 import { type Appearance, appearance, setAppearance } from "../theme/apply.js";
 
@@ -17,10 +17,12 @@ export function Account({ me }: { me: Me }) {
   const [unreached, setUnreached] = useState(false);
   const leave = async () => {
     setBusy(true);
+    setUnreached(false);
     try {
       await session.signOut();
     } catch {
       setUnreached(true);
+      setBusy(false);
     }
   };
   return (
@@ -29,21 +31,22 @@ export function Account({ me }: { me: Me }) {
       <section className="card">
         <h2>{me.displayName}</h2>
         {me.username && <p className="muted">Signs in as {me.username}</p>}
-        {unreached ? (
-          <>
-            <p role="alert">
-              You're signed out on this device, but the server couldn't be told. Your sign-in page may still
-              remember you, so don't leave a shared computer until you've tried again.
-            </p>
-            <button type="button" className="button" onClick={() => session.forget()}>
-              Done
-            </button>
-          </>
-        ) : (
+        {unreached && (
+          <p className="problem" role="alert">
+            The server can't be reached, so you're still signed in. Try again when you're connected.{" "}
+            {ONLY_HERE}
+          </p>
+        )}
+        <div className="actions">
           <button type="button" className="button" disabled={busy} onClick={leave}>
             {busy ? "Signing out…" : "Sign out"}
           </button>
-        )}
+          {unreached && (
+            <button type="button" className="button quiet" onClick={() => session.forget()}>
+              Sign out on this device only
+            </button>
+          )}
+        </div>
       </section>
       {theme.colors.light && theme.colors.dark && (
         <fieldset className="card">

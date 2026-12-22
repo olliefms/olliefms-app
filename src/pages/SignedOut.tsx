@@ -4,7 +4,7 @@ import { useInstall, useTitle } from "../app.js";
 import { Brand } from "../ui/Brand.js";
 
 /** A page outside the menu: signed out, or stopped before the app could open. */
-export function Notice({ title, children }: { title: string; children: ReactNode }) {
+export function Notice({ title, children }: { title: string; children?: ReactNode }) {
   useTitle(title);
   return (
     <main className="notice">

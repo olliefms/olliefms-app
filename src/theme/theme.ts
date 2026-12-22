@@ -69,6 +69,9 @@ const PAIRS: [front: ColorName, back: ColorName, ratio: number][] = [
   ["warning", "warningSoft", 4.5],
   ["success", "successSoft", 4.5],
   ["control", "surface", 3],
+  ["control", "background", 3],
+  ["accent", "surface", 3],
+  ["link", "warningSoft", 3],
 ];
 
 function luminance(hex: string): number {
@@ -120,7 +123,9 @@ export function parseTheme(raw: unknown, url: string): Theme {
     const path = text(value, at, 200);
     if (path === undefined) return undefined;
     const found = URL.canParse(path, url) ? new URL(path, url) : undefined;
-    if (found?.href.startsWith(folder) && !found.search && !found.hash && kinds.test(found.pathname))
+    // An encoded slash passes for a name here and is a folder to the web server.
+    const plain = found && !/%2f|%5c/i.test(found.pathname);
+    if (plain && found.href.startsWith(folder) && !found.search && !found.hash && kinds.test(found.pathname))
       return found.href;
     wrong.push(`${at} must name a file in the theme's own folder, ending in ${kinds.source.slice(3, -2)}`);
     return undefined;

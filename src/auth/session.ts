@@ -15,6 +15,7 @@ import type { AppConfig } from "../config.js";
 export type Me = Result<"me.get">;
 
 export const CALLBACK_PATH = "/callback";
+export const LAST_SECTION_KEY = "olliefms.last-section";
 
 /** Keeps the sign-in in localStorage, so every tab of this app shares it, and one signing out signs all out. */
 export function browserTokenStore(key: string): TokenStore {
@@ -41,6 +42,9 @@ export function safePath(path: unknown): string {
   return url.pathname + url.search + url.hash;
 }
 
+/** The server couldn't be told, so nothing was signed out. */
+export class SignOutUnfinished extends Error {}
+
 export interface Session {
   client: OllieClient;
   signedIn(): boolean;
@@ -48,13 +52,14 @@ export interface Session {
   signIn(returnTo: string): Promise<void>;
   /** Finishes a sign-in on the callback page and says where to go next. */
   finishSignIn(): Promise<string>;
-  /** Signs out of every tab here, and of the server. */
+  /** Signs out of every tab here, and of the server. Throws SignOutUnfinished, still signed in, when it can't. */
   signOut(): Promise<void>;
-  /** Forgets a sign-in that is over. */
+  /** Forgets a sign-in here without telling the server. */
   forget(): void;
-  /** Who was signed in when the server last answered, for opening without a connection. */
+  /** Reads who is signed in, and keeps it for opening without a connection. */
+  readMe(): Promise<Me>;
+  /** Who was signed in when the server last answered. */
   lastMe(): Me | undefined;
-  keepMe(me: Me): void;
   /** Calls back when a tab signs in or out. */
   onChange(listener: () => void): () => void;
 }
@@ -64,32 +69,43 @@ export function createSession(config: AppConfig): Session {
   const scope = `${config.clientId}@${config.server}`;
   const tokenKey = `olliefms.tokens:${scope}`;
   const meKey = `olliefms.me:${scope}`;
+  // Which sign-in the tokens came from. They are renewed; this changes only when somebody signs in.
+  const idKey = `olliefms.sign-in-id:${scope}`;
   const requestKey = `olliefms.sign-in:${scope}`;
   const store = browserTokenStore(tokenKey);
+  const auth = refreshingToken({ ...app, store });
+  const client = createClient({ baseUrl: config.server, auth });
   const redirectUri = `${location.origin}${CALLBACK_PATH}`;
   const listeners = new Set<() => void>();
+  const signedIn = () => localStorage.getItem(tokenKey) !== null;
+  const signInId = () => localStorage.getItem(idKey);
+  let was = signedIn();
+  let current = signInId();
   const changed = () => {
+    was = signedIn();
+    current = signInId();
     for (const listener of listeners) listener();
   };
-  const signedIn = () => localStorage.getItem(tokenKey) !== null;
-  const forget = () => {
+  /** Removes everything read or chosen by the person signed in. */
+  const clear = () => {
     localStorage.removeItem(tokenKey);
+    localStorage.removeItem(idKey);
     localStorage.removeItem(meKey);
-    changed();
+    localStorage.removeItem(LAST_SECTION_KEY);
   };
-  let was = signedIn();
-  let current: string | undefined;
+
   addEventListener("storage", (e) => {
-    // Another tab signed in as someone else: nothing read as the last person may stay on screen.
-    if (e.key === meKey && e.newValue && current && JSON.parse(e.newValue).id !== current)
-      return location.reload();
-    if ((e.key !== tokenKey && e.key !== null) || signedIn() === was) return;
-    was = signedIn();
-    changed();
+    // Another tab signed in anew: nothing read before it may stay on screen.
+    if (e.key === idKey && was && e.newValue && e.newValue !== current) location.reload();
+    else if ((e.key === tokenKey || e.key === null) && signedIn() !== was) changed();
+  });
+  // A page brought back by the Back button is as it was left, perhaps by someone else.
+  addEventListener("pageshow", (e) => {
+    if (e.persisted && (signedIn() !== was || signInId() !== current)) location.reload();
   });
 
   return {
-    client: createClient({ baseUrl: config.server, auth: refreshingToken({ ...app, store }) }),
+    client,
     signedIn,
     async signIn(returnTo) {
       const request = await createAuthorizationRequest({
@@ -106,34 +122,49 @@ export function createSession(config: AppConfig): Session {
       if (!kept) throw new OllieAuthError("This sign-in was started in another tab, or already used");
       const { request, returnTo } = JSON.parse(kept);
       const tokens = await completeAuthorization({ ...app, request, callbackUrl: location.href });
-      localStorage.removeItem(meKey);
+      clear();
+      localStorage.setItem(idKey, crypto.randomUUID());
       await store.set(tokens);
       was = true;
+      current = signInId();
       return safePath(returnTo);
     },
     async signOut() {
-      localStorage.removeItem(meKey);
-      const next = await signOut({ ...app, store, postLogoutRedirectUri: `${location.origin}/` }).finally(
-        () => {
-          was = false;
-        },
-      );
+      // The server signs out without asking only on a fresh ID token, which a renewal
+      // brings. It also shows the server is there before anything is thrown away.
+      try {
+        auth.invalidate?.(await auth.getToken());
+        await auth.getToken();
+      } catch (e) {
+        if (!(e instanceof OllieAuthError && e.signedOut)) throw new SignOutUnfinished();
+      }
+      let next: string | undefined;
+      try {
+        next = await signOut({ ...app, store, postLogoutRedirectUri: `${location.origin}/` });
+      } catch {
+        // Renewed a moment ago, then lost. What is left to do is on the sign-in page.
+      }
+      clear();
       location.assign(next ?? "/");
     },
     forget() {
-      was = false;
-      forget();
+      clear();
+      changed();
+    },
+    async readMe() {
+      const id = signInId();
+      const me = await client.me.get();
+      // An answer that comes after a sign-out, or for the last person, is not kept.
+      if (id && id === signInId()) localStorage.setItem(meKey, JSON.stringify({ id, me }));
+      return me;
     },
     lastMe() {
       try {
-        return JSON.parse(localStorage.getItem(meKey) ?? "") as Me;
+        const kept = JSON.parse(localStorage.getItem(meKey) ?? "");
+        return kept.id === signInId() ? (kept.me as Me) : undefined;
       } catch {
         return undefined;
       }
-    },
-    keepMe(me) {
-      current = me.id;
-      if (signedIn()) localStorage.setItem(meKey, JSON.stringify(me));
     },
     onChange(listener) {
       listeners.add(listener);

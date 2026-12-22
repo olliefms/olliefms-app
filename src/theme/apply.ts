@@ -7,8 +7,12 @@ export type Appearance = "system" | Mode;
 const APPEARANCE_KEY = "olliefms.appearance";
 
 export function appearance(): Appearance {
-  const kept = localStorage.getItem(APPEARANCE_KEY);
-  return kept === "light" || kept === "dark" ? kept : "system";
+  try {
+    const kept = localStorage.getItem(APPEARANCE_KEY);
+    return kept === "light" || kept === "dark" ? kept : "system";
+  } catch {
+    return "system"; // a browser that blocks storage still gets a readable page
+  }
 }
 
 /** The colours to use: the theme's only ones, else what the person or their system asks for. */

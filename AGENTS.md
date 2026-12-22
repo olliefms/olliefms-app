@@ -32,6 +32,8 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
 - **No inline scripts or styles**, and no other hosts: the Content-Security-Policy
   in the `Caddyfile` refuses them. A new host is a setting, documented.
 - **Nothing read as one person stays for the next.** Whatever is kept in the
-  browser is removed at sign-out.
+  browser is removed at sign-out: add new keys to `clear()` in `session.ts`.
+- **Pages come from the host first**, and from the browser's copy only when the host
+  can't answer, so new versions, settings and headers reach everyone on a reload.
 - **WCAG 2.2 AA:** works by keyboard, never says something by colour alone.
 - Licence texts and the designation file change only with the owner's approval.

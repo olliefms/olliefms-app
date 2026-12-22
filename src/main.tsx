@@ -4,15 +4,28 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app.js";
 import { CALLBACK_PATH, createSession } from "./auth/session.js";
-import { loadConfig } from "./config.js";
+import { HostUnreachable, loadConfig } from "./config.js";
+import { Legal } from "./pages/Legal.js";
 import { applyTheme, loadTheme } from "./theme/apply.js";
 import { BUILTIN } from "./theme/builtin.js";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+function storageWorks(): boolean {
+  try {
+    localStorage.setItem("olliefms.probe", "1");
+    localStorage.removeItem("olliefms.probe");
+    return !!sessionStorage;
+  } catch {
+    return false;
+  }
+}
+
 async function start() {
   const root = createRoot(document.getElementById("root") as HTMLElement);
   try {
+    if (!storageWorks())
+      throw new Error("This browser blocks storage for this site. Allow it, then try again.");
     const config = await loadConfig();
     const { theme, problem: themeProblem } = await loadTheme(config.theme);
     applyTheme(theme);
@@ -36,17 +49,24 @@ async function start() {
     );
   } catch (e) {
     applyTheme(BUILTIN);
+    const passing = e instanceof HostUnreachable;
     root.render(
-      <main className="notice">
-        <h1>The app isn't set up yet</h1>
+      <main className="notice wide">
+        <h1>{passing ? "The app can't open right now" : "The app isn't set up yet"}</h1>
         <p>{message(e)}</p>
-        <p>If you run this install, the self-hosting guide explains every setting.</p>
+        <p>
+          {passing
+            ? "This usually passes. Try again in a moment."
+            : "If you run this install, the self-hosting guide explains every setting."}
+        </p>
         <button type="button" className="button" onClick={() => location.reload()}>
           Try again
         </button>
+        <Legal />
       </main>,
     );
   }
 }
 
 start();
+if (import.meta.env.PROD) navigator.serviceWorker?.register("/sw.js").catch(() => {});

@@ -50,6 +50,10 @@ export function useTitle(title: string) {
   }, [title, theme]);
 }
 
+/** What signing out without the server leaves behind. */
+export const ONLY_HERE =
+  "Signing out on this device only may leave you signed in on the sign-in page, so avoid it on a shared computer.";
+
 const overBecause = (e: unknown) =>
   (e instanceof OllieAuthError && e.signedOut) || (e instanceof OllieApiError && e.status === 401);
 
@@ -62,12 +66,8 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
   const me = useQuery({
     queryKey: ["me"],
     enabled: signedIn,
-    queryFn: async () => {
-      const found = await session.client.me.get();
-      session.keepMe(found);
-      return found;
-    },
-    retry: (count, e) => !overBecause(e) && count < 2,
+    queryFn: () => session.readMe(),
+    retry: false, // the SDK has already tried again
   });
   const over = signedIn && overBecause(me.error);
   useEffect(() => {
@@ -99,19 +99,18 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
             me.error ? (
               <Notice title="The server can't be reached">
                 <p>Check your connection, then try again. {me.error.message}</p>
+                <p>{ONLY_HERE}</p>
                 <div className="actions">
                   <button type="button" className="button" onClick={() => me.refetch()}>
                     Try again
                   </button>
                   <button type="button" className="button quiet" onClick={() => session.forget()}>
-                    Sign out on this device
+                    Sign out on this device only
                   </button>
                 </div>
               </Notice>
             ) : (
-              <p className="opening" role="status">
-                Opening…
-              </p>
+              <Notice title="Opening…" />
             )
           }
         />
@@ -131,7 +130,7 @@ function SignedIn({ me, stale, retry }: { me: Me; stale: boolean; retry: () => v
           <Route
             key={section.id}
             path={`/${section.id}`}
-            element={theirs.includes(section) ? <SectionPage me={me} section={section} /> : <NotYours />}
+            element={theirs.includes(section) ? <SectionPage section={section} /> : <NotYours />}
           />
         ))}
         <Route path="/account" element={<Account me={me} />} />

@@ -1,25 +1,40 @@
-import { useRegisterSW } from "virtual:pwa-register/react";
+import { useEffect, useState } from "react";
 
 const HOUR = 60 * 60 * 1000;
 
-/** Offers a new version once it has been fetched. It never reloads by itself, so nothing typed is lost. */
+/**
+ * Offers a reload once the host has a newer version than this page. Each tab
+ * reloads only when its own person says so, so nothing typed is lost.
+ */
 export function UpdateNotice() {
-  const {
-    needRefresh: [ready, setReady],
-    updateServiceWorker,
-  } = useRegisterSW({
-    onRegisteredSW(_url, registration) {
-      if (registration) setInterval(() => navigator.onLine && registration.update().catch(() => {}), HOUR);
-    },
-  });
-  if (!ready) return null;
+  const [offered, setOffered] = useState(false);
+  useEffect(() => {
+    let last = Date.now();
+    const check = async () => {
+      last = Date.now();
+      const found = await fetch("/version.json", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : undefined))
+        .catch(() => undefined);
+      if (typeof found?.build === "string" && found.build !== __BUILD__) setOffered(true);
+    };
+    const back = () => {
+      if (document.visibilityState === "visible" && Date.now() - last > HOUR / 12) check();
+    };
+    const timer = setInterval(check, HOUR);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, []);
+  if (!offered) return null;
   return (
     <div className="banner floating" role="status">
       <span>A new version of the app is ready.</span>
-      <button type="button" className="button" onClick={() => updateServiceWorker(true)}>
+      <button type="button" className="button" onClick={() => location.reload()}>
         Reload
       </button>
-      <button type="button" className="button quiet" onClick={() => setReady(false)}>
+      <button type="button" className="button quiet" onClick={() => setOffered(false)}>
         Later
       </button>
     </div>

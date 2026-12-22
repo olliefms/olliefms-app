@@ -6,5 +6,9 @@ export default defineConfig({
     environmentOptions: { jsdom: { url: "https://fleet.example.com/" } },
     include: ["test/**/*.test.{ts,tsx}"],
   },
-  define: { __APP_VERSION__: '"0.0.0-test"', __SOURCE_URL__: '"https://example.com/source"' },
+  define: {
+    __APP_VERSION__: '"0.0.0-test"',
+    __BUILD__: '"test"',
+    __SOURCE_URL__: '"https://example.com/source"',
+  },
 });

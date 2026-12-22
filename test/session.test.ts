@@ -1,9 +1,9 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { createSession, type Me, safePath } from "../src/auth/session.js";
+import { createSession, safePath } from "../src/auth/session.js";
 
 const config = { server: "https://api.example.com", clientId: "olliefms-app" };
 const TOKENS = "olliefms.tokens:olliefms-app@https://api.example.com";
-const ME = "olliefms.me:olliefms-app@https://api.example.com";
+const SIGN_IN = "olliefms.sign-in-id:olliefms-app@https://api.example.com";
 
 beforeEach(() => {
   localStorage.clear();
@@ -41,16 +41,31 @@ it("hears another tab sign in and out, but not a token being renewed", () => {
   expect(session.signedIn()).toBe(false);
 });
 
-it("forgets who was signed in, and keeps nobody after that", () => {
-  localStorage.setItem(TOKENS, "{}");
+it("keeps who is signed in until they leave, and never an answer that comes too late", async () => {
+  localStorage.setItem(TOKENS, JSON.stringify({ access_token: "a", expires_at: Date.now() + 9e5 }));
+  localStorage.setItem(SIGN_IN, "one");
+  let answer = (_: Response) => {};
+  vi.stubGlobal("fetch", () => new Promise<Response>((resolve) => (answer = resolve)));
+  const me = () => new Response('{"id":"u1"}', { headers: { "content-type": "application/json" } });
   const session = createSession(config);
-  session.keepMe({ id: "u1" } as Me);
-  expect(session.lastMe()?.id).toBe("u1");
+
+  const first = session.readMe();
+  await vi.waitFor(() => answer(me()));
+  await vi.waitFor(async () => {
+    answer(me());
+    expect(session.lastMe()?.id).toBe("u1");
+  });
+  await first;
+
+  const late = session.readMe();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  localStorage.setItem("olliefms.last-section", "loads");
   session.forget();
-  expect(localStorage.getItem(TOKENS)).toBeNull();
+  answer(me());
+  await late;
   expect(session.lastMe()).toBeUndefined();
-  session.keepMe({ id: "u1" } as Me);
-  expect(localStorage.getItem(ME)).toBeNull();
+  expect(Object.keys(localStorage)).toEqual([]);
+  vi.unstubAllGlobals();
 });
 
 it("refuses a callback it did not start", async () => {

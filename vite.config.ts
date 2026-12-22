@@ -5,6 +5,9 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin, type ViteDevServer } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
+/** Tells an open page that a newer one is being served. */
+const build = Date.now().toString(36);
+
 const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 
 /**
@@ -16,6 +19,10 @@ function sourceUrl(): string {
   const repository = "https://github.com/olliefms/olliefms-app";
   try {
     const commit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", stdio: "pipe" }).trim();
+    if (execFileSync("git", ["status", "--porcelain"], { encoding: "utf8" }).trim())
+      console.warn(
+        "There are uncommitted changes. Before others use this build, set APP_SOURCE_URL to the changed source.",
+      );
     return `${repository}/tree/${commit}`;
   } catch {
     throw new Error(
@@ -24,11 +31,11 @@ function sourceUrl(): string {
   }
 }
 
-/** Serves the licence texts the About screen links to, with one for every package in the build. */
-function licenses(): Plugin {
+/** Adds version.json, and the licence texts the About screen links to: ours and every package's in the build. */
+function extraFiles(): Plugin {
   const own = ["LICENSE", "LICENSE-EXTENSION-EXCEPTION.md"];
   return {
-    name: "licenses",
+    name: "extra-files",
     configureServer(server) {
       server.middlewares.use("/licenses", (req, res) => {
         const file = own.find((name) => req.url === `/${name.replace(/\.md$/, "")}.txt`);
@@ -37,6 +44,7 @@ function licenses(): Plugin {
       });
     },
     generateBundle() {
+      this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify({ build }) });
       const roots = new Set<string>();
       for (const id of this.getModuleIds()) {
         const found = /^\0?(.*\/node_modules\/(?:@[^/]+\/)?[^/]+)\//.exec(id);
@@ -74,29 +82,55 @@ function localConfig(): Plugin {
   return { name: "local-config", configureServer: serve, configurePreviewServer: serve };
 }
 
+/** In the service worker: a host that is restarting counts as one that can't be reached. */
+const failOnServerError = {
+  fetchDidSucceed: async ({ response }: { response: Response }) => {
+    if (response.status >= 500) throw new Error(`The host answered ${response.status}`);
+    return response;
+  },
+};
+
 export default defineConfig({
   define: {
+    __BUILD__: JSON.stringify(build),
     __APP_VERSION__: JSON.stringify(pkg.version),
     __SOURCE_URL__: JSON.stringify(sourceUrl()),
   },
   plugins: [
     react(),
-    licenses(),
+    extraFiles(),
     localConfig(),
     VitePWA({
-      registerType: "prompt",
+      registerType: "autoUpdate",
+      injectRegister: false, // src/main.tsx does it
       manifest: false,
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,woff2,txt,webmanifest}"],
         globIgnores: ["themes/**"],
-        // On a server that shares this address, its own pages must reach it.
-        navigateFallbackDenylist: [/^\/(v1|idp|oauth|track|unsubscribe|\.well-known|licenses|themes)(\/|$)/],
+        skipWaiting: true,
+        clientsClaim: true,
+        navigateFallback: null,
         runtimeCaching: [
+          {
+            // Pages come from the host, with its current security headers. The kept copy is for
+            // when it can't answer. On a server that shares this address, its own pages stay its own.
+            urlPattern: ({ request, url, sameOrigin }) =>
+              sameOrigin &&
+              request.mode === "navigate" &&
+              !/^\/(v1|idp|track|brand|\.well-known|openapi\.json|llms\.txt|licenses|themes)(\/|$)/.test(
+                url.pathname,
+              ),
+            handler: "NetworkOnly",
+            options: {
+              precacheFallback: { fallbackURL: "/index.html" },
+              plugins: [failOnServerError],
+            },
+          },
           {
             urlPattern: ({ url, sameOrigin }) =>
               sameOrigin && (url.pathname === "/config.json" || url.pathname.startsWith("/themes/")),
             handler: "NetworkFirst",
-            options: { cacheName: "install", networkTimeoutSeconds: 4 },
+            options: { cacheName: "install", networkTimeoutSeconds: 4, plugins: [failOnServerError] },
           },
         ],
       },

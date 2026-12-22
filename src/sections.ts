@@ -1,5 +1,5 @@
 import { can, type OperationId } from "@olliefms/sdk";
-import type { Me } from "./auth/session.js";
+import { LAST_SECTION_KEY, type Me } from "./auth/session.js";
 import type { IconName } from "./ui/Icon.js";
 
 export interface Section {
@@ -30,14 +30,11 @@ export const SECTIONS: Section[] = [
 export const sectionsFor = (me: Pick<Me, "scopes" | "scopePrefix">): Section[] =>
   SECTIONS.filter((section) => section.needs.some((operation) => can(me, operation)));
 
-const lastKey = (me: Pick<Me, "id">) => `olliefms.last-section:${me.id}`;
-
-export const keepSection = (me: Pick<Me, "id">, section: Section) =>
-  localStorage.setItem(lastKey(me), section.id);
+export const keepSection = (section: Section) => localStorage.setItem(LAST_SECTION_KEY, section.id);
 
 /** Where the app opens: the section last used, else the first one this person has. */
-export function homeSection(me: Pick<Me, "id" | "scopes" | "scopePrefix">): Section | undefined {
+export function homeSection(me: Pick<Me, "scopes" | "scopePrefix">): Section | undefined {
   const theirs = sectionsFor(me);
-  const last = localStorage.getItem(lastKey(me));
+  const last = localStorage.getItem(LAST_SECTION_KEY);
   return theirs.find((section) => section.id === last) ?? theirs[0];
 }

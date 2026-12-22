@@ -22,7 +22,6 @@ it("takes every setting, and drops a slash after the server", () => {
 it.each([
   [null, "one object"],
   [[], "one object"],
-  [{ sever: "https://a.example" }, 'unknown setting, "sever"'],
   [{ server: 4 }, '"server" must be text'],
   [{ server: "api.example.com" }, "not a web address"],
   [{ server: "http://api.example.com" }, "https://"],
@@ -30,6 +29,10 @@ it.each([
   [{ theme: "https://elsewhere.example/theme.json" }, "own address"],
 ])("refuses %j", (raw, reason) => {
   expect(() => parse(raw)).toThrow(reason);
+});
+
+it("opens with a setting it doesn't know, and names it", () => {
+  expect(parse({ sever: "https://a.example" }).unknown).toEqual(["sever"]);
 });
 
 it("allows http for a server on this computer", () => {

@@ -257,6 +257,14 @@ test("a server that moved is reached after one reload of the first page", async 
   await expect.poll(() => asked.length).toBeGreaterThan(0);
 });
 
+test("once kept, the first page opens when the host doesn't answer in time", async ({ page, context }) => {
+  await page.goto("/");
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+  await context.route("http://localhost:4173/", () => {}); // never answered
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+});
+
 test("once kept, pages still come from the host with its current headers", async ({ page, context }) => {
   await page.goto("/about");
   await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);

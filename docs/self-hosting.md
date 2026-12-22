@@ -107,9 +107,10 @@ app uses, its version, and why a theme was refused.
 | "The server can't be reached" after signing in                            | As the first row, or `OLLIEFMS_SERVER` has something after the host name                  |
 | "The sign-in page could not be opened", after changing `OLLIEFMS_SERVER`  | The page was open since before the change: reload it. See below                           |
 
-A changed `OLLIEFMS_SERVER` reaches each person when they next load a page. If the change comes together with an
-update from a version of the app before 23 December 2026, they load it twice: those versions kept the first page
-with the old address in its security policy.
+A changed `OLLIEFMS_SERVER` reaches each person when they next load a page. The exception is a browser that last
+opened a version of the app without [this fix](https://github.com/olliefms/olliefms-app/pull/14), which kept the
+first page with the old address in its security policy. Update the app, and have that person open it, wait a few
+seconds and reload.
 
 ## The map
 

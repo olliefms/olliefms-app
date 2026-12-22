@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { NotFound, useInstall, useTitle } from "../app.js";
 import { money } from "../loads/model.js";
+import { useHeld } from "../save.js";
 import { dayFull, dayOf } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
@@ -254,6 +255,8 @@ function useNumbers(factorId: string) {
 }
 
 const FEW = 50;
+/** What the server gives of a ledger, the oldest first. */
+const LEDGER_MOST = 5000;
 
 function Ledger({ factor }: { factor: Factor }) {
   const { client } = useInstall().session;
@@ -275,6 +278,12 @@ function Ledger({ factor }: { factor: Factor }) {
       <Reading query={query} what="Ledger">
         {!entries.length && (
           <p className="muted">Nothing yet. It fills as schedules are paid and you enter its report.</p>
+        )}
+        {entries.length >= LEDGER_MOST && (
+          <p className="old">
+            The ledger is longer than this page can show, and the newest entries are missing. The costs beside
+            it count them all.
+          </p>
         )}
         <ul>
           {entries.slice(0, shown).map((entry) => {
@@ -398,15 +407,16 @@ function NewEntry({ factor, close }: { factor: Factor; close: () => void }) {
         .map((entry) => [entry.invoiceId, entry] as const),
     ).values(),
   ];
+  const { held, problem, send } = useHeld(save);
   return (
     <Sheet
       title={`From ${factor.name}'s report`}
       submit="Enter it"
       busy={save.isPending}
-      problem={save.error?.message}
+      problem={problem}
       close={close}
       onSubmit={() =>
-        save.mutate(
+        send(
           {
             kind,
             amount: Number(typed("amount")),
@@ -414,46 +424,47 @@ function NewEntry({ factor, close }: { factor: Factor; close: () => void }) {
             invoiceId: invoice?.id ?? null,
             note: typed("note") || null,
           },
-          {
-            onSuccess: () => {
-              say("It is entered.");
-              close();
-            },
+          () => {
+            say("It is entered.");
+            close();
           },
         )
       }
     >
-      {choice("kind", "What happened", BY_HAND)}
-      <Pick
-        key={schedules.length}
-        label={needed ? "Invoice" : "Invoice, if it names one"}
-        of={`bought-${factor.id}`}
-        optional={!needed}
-        value={invoice}
-        onChange={setInvoice}
-        find={async (q) =>
-          bought
-            .filter((entry) =>
-              `${entry.invoiceNumber} ${entry.customerName}`.toLowerCase().includes(q.toLowerCase()),
-            )
-            .slice(0, 20)
-            .map((entry) => ({
-              id: entry.invoiceId,
-              label: entry.invoiceNumber,
-              more: `${entry.customerName}, ${money(entry.amount)}`,
-            }))
-        }
-      />
-      <div className="pair">
-        {dollars("amount", "Amount, $", { required: true })}
-        {day("entryOn", "Day on its report", { required: true, max: today })}
-      </div>
-      {needed && (
-        <p className="muted">
-          The invoice is yours to collect again. Its customer is to pay you, so send it the invoice once more.
-        </p>
-      )}
-      {line("note", "Note", { most: 500 })}
+      <fieldset className="held" disabled={held}>
+        {choice("kind", "What happened", BY_HAND)}
+        <Pick
+          key={schedules.length}
+          label={needed ? "Invoice" : "Invoice, if it names one"}
+          of={`bought-${factor.id}`}
+          optional={!needed}
+          value={invoice}
+          onChange={setInvoice}
+          find={async (q) =>
+            bought
+              .filter((entry) =>
+                `${entry.invoiceNumber} ${entry.customerName}`.toLowerCase().includes(q.toLowerCase()),
+              )
+              .slice(0, 20)
+              .map((entry) => ({
+                id: entry.invoiceId,
+                label: entry.invoiceNumber,
+                more: `${entry.customerName}, ${money(entry.amount)}`,
+              }))
+          }
+        />
+        <div className="pair">
+          {dollars("amount", "Amount, $", { required: true })}
+          {day("entryOn", "Day on its report", { required: true, max: today })}
+        </div>
+        {needed && (
+          <p className="muted">
+            The invoice is yours to collect again. Its customer is to pay you, so send it the invoice once
+            more.
+          </p>
+        )}
+        {line("note", "Note", { most: 500 })}
+      </fieldset>
     </Sheet>
   );
 }

@@ -8,45 +8,111 @@ export interface RemittanceLine {
 }
 type Matched = Result<"payments.match">["items"][number];
 
-// The last sum on a line, with something before it that parts it from the reference.
-const SUM = /(^|[\s,;"'])(\(|-)?\$?\s?(-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\)?["']?[\s,;]*$/;
+// Days say nothing of what was paid, and their numbers would pass for sums.
+const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?";
+const DATES = new RegExp(
+  [
+    "\\b\\d{4}-\\d{1,2}-\\d{1,2}\\b",
+    "\\b\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?\\b",
+    "\\b\\d{1,2}-\\d{1,2}-\\d{4}\\b",
+    `\\b${MONTH}\\s+\\d{1,2}(?:,?\\s+\\d{4})?\\b`,
+    `\\b\\d{1,2}[\\s-]${MONTH}(?:[\\s-]\\d{2,4})?\\b`,
+  ].join("|"),
+  "gi",
+);
+// A number that stands alone, with whatever says that it was taken back.
+const NUMBER =
+  /(?<![\w.-])(\(|-)?\s?(\$)?\s?(-)?(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)(?!\w|\.\d|,\d{3}(?!\d))(\s?\)|-(?![\w-])|\s?CR\b)?/gi;
+
+const tidy = (cell: string) => cell.replace(/^["'\s]+|["'\s]+$/g, "");
 
 /**
- * Reads what a customer sent with its money, as it was pasted from an email or a spreadsheet: the
- * first thing on each line names the invoice, and the last sum on it is what it was paid.
+ * Reads what a customer sent with its money, as it was pasted from an email or a spreadsheet. The
+ * first thing on a line names the invoice. Its amount has to look like money, or be the only other
+ * number there: what can't be told is left to a person, and never guessed.
  */
-export function remittanceLines(text: string): { lines: RemittanceLine[]; left: string[] } {
-  const lines: RemittanceLine[] = [];
+export function remittanceLines(text: string): {
+  lines: RemittanceLine[];
+  /** What was taken back, for all of it. */
+  taken: number;
+  left: string[];
+} {
+  const found: (RemittanceLine & { reference: string })[] = [];
   const left: string[] = [];
   for (const raw of text.split(/\r?\n/)) {
-    const row = raw.trim();
+    const row = raw
+      .trim()
+      .replace(DATES, "\t")
+      .replace(/(\d)\s?US[D$](?!\w)/gi, "$1 ");
     // Headings and totals name nothing.
-    if (!row || !/\d/.test(row)) continue;
-    const sum = SUM.exec(row);
-    let before = sum ? row.slice(0, sum.index) : row;
-    let amount = sum ? Number((sum[3] ?? "").replaceAll(",", "")) : undefined;
-    if (sum?.[2]) amount = -(amount ?? 0);
-    if (!before.replace(/[\s,;"']/g, "")) {
-      // A number alone is a reference, and so is what comes before the only comma of "447,200.00".
-      const [first = "", rest] = row.split(/[,;](.*)/s);
-      before = first;
-      amount = rest === undefined ? undefined : Number(rest.replace(/[$,\s"']/g, ""));
+    if (!/\d/.test(row) || /^["'\s]*(grand |sub[ -]?)?total\b/i.test(row)) continue;
+    const numbers = [...row.matchAll(NUMBER)].map((match) => {
+      const value = Number((match[4] ?? "").replaceAll(",", ""));
+      return {
+        text: match[0],
+        at: match.index,
+        money: !!match[2] || /[,.]/.test(match[4] ?? ""),
+        amount: match[1] || match[3] || match[5] ? -value : value,
+      };
+    });
+    const sums = numbers.filter(({ money }) => money);
+    let rest = row;
+    for (const { text: sum, at } of sums)
+      rest = `${rest.slice(0, at)}${"\t".repeat(sum.length)}${rest.slice(at + sum.length)}`;
+    let reference =
+      rest
+        .split(/[\t,;]|\s{2,}/)
+        .map(tidy)
+        .find((cell) => /\d/.test(cell)) ?? "";
+    if (!reference) continue;
+    let amount = sums.at(-1)?.amount;
+    if (sums.length > 1)
+      left.push(`${reference} has more than one sum. The last, ${money(Math.abs(amount ?? 0))}, was used.`);
+    if (!sums.length) {
+      // Whole numbers with nothing to say what they are: "8812 300" is plain, and more of them aren't.
+      const start = row.indexOf(reference);
+      const first = reference.split(/\s/)[0] ?? "";
+      const others = numbers.filter(({ at }) => at >= start + first.length);
+      if (others.length > 1) {
+        left.push(`${reference} has several numbers, and nothing says which is its amount.`);
+        continue;
+      }
+      if (others[0]) {
+        amount = others[0].amount;
+        reference = first;
+      }
     }
-    const reference = (before.split(/[\t,;]|\s{2,}/).find((cell) => cell.trim()) ?? "")
-      .replace(/^["'\s]+|["'\s]+$/g, "")
-      .slice(0, 200);
-    if (/^(grand |sub)?-?\s?total\b/i.test(reference) || !/\d/.test(reference)) continue;
-    if (amount !== undefined && !(amount >= 0)) left.push(`${reference} takes ${money(-amount)} back.`);
-    else lines.push({ reference, ...(amount === undefined ? {} : { amount }) });
+    found.push({ reference: reference.slice(0, 200), ...(amount === undefined ? {} : { amount }) });
   }
-  return { lines, left };
+  const priced = found.some(({ amount }) => amount !== undefined);
+  const lines: RemittanceLine[] = [];
+  for (const line of found) {
+    if (line.amount === undefined && priced)
+      left.push(`${line.reference} has no amount, so nothing is put against it.`);
+    else if (!(line.amount !== undefined && line.amount < 0)) lines.push(line);
+  }
+  if (lines.length && !priced) left.push("It gives no amounts, so each invoice is paid in full.");
+  let taken = 0;
+  for (const { reference, amount } of found) {
+    if (amount === undefined || amount >= 0) continue;
+    // Taken from what the same invoice was paid, or from the payment as a whole.
+    const own = lines.find((line) => line.reference === reference && (line.amount ?? 0) >= -amount);
+    if (own) own.amount = (cents(own.amount) + cents(amount)) / 100;
+    else {
+      taken += cents(-amount);
+      left.push(
+        `${reference} takes ${money(-amount)} back. Put that much less against the invoice it is for.`,
+      );
+    }
+  }
+  return { lines, taken: taken / 100, left };
 }
 
 /** What each invoice gets by a remittance, what it all comes to, and the lines somebody has to look at. */
-export function byRemittance(items: Matched[]) {
+export function byRemittance(items: Matched[], taken = 0) {
   const paid = new Map<string, { amount: number; balance: number; number: string }>();
   const left: string[] = [];
-  let total = 0;
+  let total = cents(-taken);
   for (const { reference, amount, matches, suggestion } of items) {
     total += cents(amount);
     const match = matches.find(({ invoiceId }) => invoiceId === suggestion.invoiceId);
@@ -59,6 +125,8 @@ export function byRemittance(items: Matched[]) {
       );
       continue;
     }
+    // One invoice for several loads is named by each of them, and is paid once.
+    if (amount === undefined && paid.has(match.invoiceId)) continue;
     if (amount === undefined) total += cents(match.balance);
     const known = paid.get(match.invoiceId);
     paid.set(match.invoiceId, {
@@ -82,5 +150,5 @@ export function byRemittance(items: Matched[]) {
         .map((m) => [m.customerId, m.customerName] as const),
     ),
   );
-  return { shares, left, total: total / 100, customers };
+  return { shares, left, total: Math.max(0, total) / 100, customers };
 }

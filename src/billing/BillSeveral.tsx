@@ -20,7 +20,9 @@ const billable = (load: Load) => unbilled(load).reduce((sum, line) => sum + cent
 /** Whether a load has earned what it bills: delivered, nothing to deliver, or cancelled for a fee. */
 export const isEarned = (load: Load) =>
   load.status === "cancelled"
-    ? unbilled(load).some((line) => line.type === "tonu")
+    ? load.cancellation?.reason === "tonu" &&
+      unbilled(load).some((line) => line.type === "tonu") &&
+      !unbilled(load).some((line) => line.type === "linehaul" || line.type === "fuel_surcharge")
     : load.kind === "administrative" || !!load.deliveredAt;
 
 function useToBill(customerId: string) {

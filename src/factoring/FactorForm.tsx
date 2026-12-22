@@ -163,7 +163,7 @@ export function FactorForm({ factor }: { factor?: Factor }) {
           {line("line2", "Second line")}
           <div className="pair">
             {line("city", "City", { required: true, most: 100 })}
-            {line("state", "State or province, such as TX", { required: true, most: 64 })}
+            {line("state", "State or province, such as TX", { required: true, most: 50 })}
             {line("postalCode", "Postal code", { most: 20 })}
             {choice("country", "Country", {
               ...Object.fromEntries(COUNTRIES),
@@ -181,6 +181,8 @@ export function FactorForm({ factor }: { factor?: Factor }) {
           </div>
           {box("portalUrl", "Its site, if you upload there", {
             type: "url",
+            pattern: "https://.*",
+            title: "An address that starts with https://",
             maxLength: 500,
             placeholder: "https://",
           })}

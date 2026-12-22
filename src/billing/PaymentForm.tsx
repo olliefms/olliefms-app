@@ -307,7 +307,7 @@ function Remittance(props: {
   const [busy, setBusy] = useState(false);
   const find = async () => {
     setProblem("");
-    const { lines, left } = remittanceLines(text);
+    const { lines, taken, left } = remittanceLines(text);
     if (!lines.length) return setProblem("No line names an invoice.");
     if (lines.length > MOST_LINES) return setProblem(`At most ${MOST_LINES} lines can be read at once.`);
     setBusy(true);
@@ -316,7 +316,7 @@ function Remittance(props: {
         lines,
         ...(customer ? { customerId: customer.id } : {}),
       });
-      const result = byRemittance(items);
+      const result = byRemittance(items, taken);
       if (!Object.keys(result.shares).length)
         return setProblem(
           customer

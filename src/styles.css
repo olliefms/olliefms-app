@@ -1631,3 +1631,6 @@ li > .ticks + .actions,
 .actions.after {
   margin-top: 8px;
 }
+fieldset.held {
+  display: contents;
+}

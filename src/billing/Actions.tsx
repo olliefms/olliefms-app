@@ -42,7 +42,7 @@ function MakeInvoice({ load, more = [], close }: { load: Load; more?: Load[]; cl
   const total = lines.reduce((sum, line) => sum + cents(line.amount), 0) / 100;
   // As it was when opened: a load that others invoice meanwhile isn't to be billed for more by this.
   const [{ adds, before }] = useState({
-    adds: load.status === "invoiced" ? load.invoice : undefined,
+    adds: load.status === "invoiced" && !more.length ? load.invoice : undefined,
     before: total,
   });
   const [form, setForm] = useState({ invoicedOn: "", dueOn: "", notes: "", waive: "", send: false });

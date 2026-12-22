@@ -70,6 +70,17 @@ test("a pasted remittance finds its invoices, and says what it couldn't place", 
   await page.getByRole("button", { name: "Pay some back" }).click();
   await dialog(page).getByLabel("Amount, $").fill("60");
   await dialog(page).getByLabel("Check number or reference").fill("CK-9");
+  // The answer is lost once it is recorded, and the same is sent again.
+  await page.route("**/refunds", async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await press(page, "Record it");
+  await expect(dialog(page).getByRole("alert")).toContainText("it is counted only once", {
+    timeout: 20_000,
+  });
+  await expect(dialog(page).getByLabel("Amount, $")).toBeDisabled();
+  await page.unrouteAll();
   await press(page, "Record it");
   await expect(group(page, "What it paid")).toContainText("Left on account$50.00");
   await expect(group(page, "What it paid")).toContainText("CK-9");
@@ -239,6 +250,10 @@ test("a schedule is built, sent, partly turned down, and paid to the cent", asyn
   await press(page, "Undo it");
   await expect(ledger).toContainText("Charged back, undone");
   await expect(ledger).toContainText("Undone since");
+  await page.goto(`/billing/invoices/${a.id}`);
+  await page.getByRole("button", { name: `Give it back to Factor ${own.tag}` }).click();
+  await press(page, "Give it back");
+  await expect(group(page, "Factoring")).toContainText("Bought by");
 });
 
 test("an invoice can be kept from a factor, or sold to one", async ({ page }) => {

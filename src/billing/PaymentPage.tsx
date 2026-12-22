@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { NotFound, useInstall, useOnline, useTitle } from "../app.js";
 import { money } from "../loads/model.js";
+import { useHeld } from "../save.js";
 import { dayFull, dayOf, when } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
@@ -207,39 +208,40 @@ function PayBack({ payment, close }: { payment: Payment; close: () => void }) {
   const save = useBillingSave((body: Body<"payments.refund">, idempotencyKey) =>
     client.payments.refund(payment.id, body, { idempotencyKey }),
   );
+  const { held, problem, send } = useHeld(save);
   return (
     <Sheet
       title={`Pay money back to ${payment.customerName}`}
       submit="Record it"
       busy={save.isPending}
-      problem={save.error?.message}
+      problem={problem}
       close={close}
       onSubmit={() =>
-        save.mutate(
+        send(
           {
             amount: Number(typed("amount")),
             refundedOn: typed("refundedOn"),
             reference: typed("reference") || null,
             note: typed("note") || null,
           },
-          {
-            onSuccess: () => {
-              say(`${money(Number(typed("amount")))} is recorded as paid back.`);
-              close();
-            },
+          () => {
+            say(`${money(Number(typed("amount")))} is recorded as paid back.`);
+            close();
           },
         )
       }
     >
-      <p className="muted">
-        This only records it. Send the money from your bank, or write the check, yourself.
-      </p>
-      <div className="pair">
-        {dollars("amount", "Amount, $", { required: true, most: payment.unapplied })}
-        {day("refundedOn", "Paid back on", { required: true, min: payment.receivedOn, max: today })}
-      </div>
-      {line("reference", "Check number or reference", { most: 100 })}
-      {line("note", "Why", { most: 500 })}
+      <fieldset className="held" disabled={held}>
+        <p className="muted">
+          This only records it. Send the money from your bank, or write the check, yourself.
+        </p>
+        <div className="pair">
+          {dollars("amount", "Amount, $", { required: true, most: payment.unapplied })}
+          {day("refundedOn", "Paid back on", { required: true, min: payment.receivedOn, max: today })}
+        </div>
+        {line("reference", "Check number or reference", { most: 100 })}
+        {line("note", "Why", { most: 500 })}
+      </fieldset>
     </Sheet>
   );
 }

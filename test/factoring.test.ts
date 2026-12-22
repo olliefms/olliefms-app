@@ -27,18 +27,68 @@ describe("a pasted remittance", () => {
     ]);
   });
   it("takes a number alone for a reference", () => {
-    expect(read("4471\n447,200.00\n8812 300")).toEqual([
-      { reference: "4471" },
-      { reference: "447", amount: 200 },
+    expect(read("4471,200.00\n8812 300")).toEqual([
+      { reference: "4471", amount: 200 },
       { reference: "8812", amount: 300 },
     ]);
+    expect(remittanceLines("4471\n8812")).toEqual({
+      lines: [{ reference: "4471" }, { reference: "8812" }],
+      taken: 0,
+      left: ["It gives no amounts, so each invoice is paid in full."],
+    });
   });
-  it("leaves out headings and totals, and says what was taken back", () => {
-    expect(
-      remittanceLines("Paid 3\n\nTotal 1,450.00\nTotal: $9.00\nCheck\nINV-3 (50.00)\nINV-4 -20.00"),
-    ).toEqual({
+  it("isn't misled by what follows the amount", () => {
+    for (const line of [
+      "INV-1\t1,250.00\t12/18/2026",
+      "INV-1\t1,250.00\t2026-12-18",
+      "INV-1\t1,250.00\tPaid",
+      "INV-1  1,250.00  Dec 18, 2026",
+      "INV-1  1,250.00  18-Dec-26",
+      "INV-1\t1,250.00\tACH 4471",
+      "INV-1\t1,250.00\t30",
+      "INV-1 1,250.00 USD",
+      "INV-1 1,250.00USD",
+      "INV-1 USD 1,250.00",
+      "12/18/2026\tINV-1\t$1250",
+      '"INV-1","1,250.00","Net 30"',
+    ])
+      expect(remittanceLines(line), line).toEqual({
+        lines: [{ reference: "INV-1", amount: 1250 }],
+        taken: 0,
+        left: [],
+      });
+  });
+  it("doesn't guess", () => {
+    expect(remittanceLines("INV-1 1250 30\nINV-2 80.00\nINV-3")).toEqual({
+      lines: [{ reference: "INV-2", amount: 80 }],
+      taken: 0,
+      left: [
+        "INV-1 1250 30 has several numbers, and nothing says which is its amount.",
+        "INV-3 has no amount, so nothing is put against it.",
+      ],
+    });
+    expect(remittanceLines("INV-1 1,500.00 1,250.00").left).toEqual([
+      "INV-1 has more than one sum. The last, $1,250.00, was used.",
+    ]);
+  });
+  it("leaves out headings and totals", () => {
+    expect(remittanceLines("Invoice Amount\n\nTotal 1,450.00\nTotal: $9.00\n$12,450.00\n12,450.00")).toEqual({
       lines: [],
-      left: ["INV-3 takes $50.00 back.", "INV-4 takes $20.00 back."],
+      taken: 0,
+      left: [],
+    });
+  });
+  it("takes back what the customer took back", () => {
+    for (const back of ["(50.00)", "-50.00", "-$50.00", "$-50.00", "50.00-", "50.00 CR", "-50.00 CR"])
+      expect(remittanceLines(`INV-1 1,000.00\nINV-2 ${back}`), back).toEqual({
+        lines: [{ reference: "INV-1", amount: 1000 }],
+        taken: 50,
+        left: ["INV-2 takes $50.00 back. Put that much less against the invoice it is for."],
+      });
+    expect(remittanceLines("INV-1 1,000.00\nINV-1 (50.10)")).toEqual({
+      lines: [{ reference: "INV-1", amount: 949.9 }],
+      taken: 0,
+      left: [],
     });
   });
 
@@ -81,6 +131,18 @@ describe("a pasted remittance", () => {
       "N-a is paid $20.30 more than it owes, which stays on account.",
     ]);
     expect([...found.customers]).toEqual([["c1", "c1"]]);
+  });
+  it("counts what was taken back, and an invoice named by several of its loads once", () => {
+    const pay = { kind: "pay" as const, invoiceId: "a" };
+    expect(
+      byRemittance([{ reference: "a", amount: 1000, matches: [match("a", 1000)], suggestion: pay }], 50)
+        .total,
+    ).toBe(950);
+    const twice = byRemittance([
+      { reference: "L1", matches: [match("a", 300)], suggestion: pay },
+      { reference: "L2", matches: [match("a", 300)], suggestion: pay },
+    ]);
+    expect(twice).toMatchObject({ total: 300, left: [], shares: { a: { amount: "300.00" } } });
   });
 });
 
@@ -166,5 +228,10 @@ it("a load is billed once it is delivered, or cancelled for a fee", () => {
   expect(isEarned(load({ deliveredAt: "2026-12-20T00:00:00Z" }))).toBe(true);
   expect(isEarned(load({ kind: "administrative" }))).toBe(true);
   expect(isEarned(load({ status: "cancelled", deliveredAt: "2026-12-20T00:00:00Z" }))).toBe(false);
-  expect(isEarned(load({ status: "cancelled", rateItems: [{ type: "tonu", amount: 200 }] }))).toBe(true);
+  const tonu = { type: "tonu", amount: 200 };
+  const cancelled = (reason: string, rateItems: object[]) =>
+    load({ status: "cancelled", cancellation: { reason }, rateItems });
+  expect(isEarned(cancelled("tonu", [tonu]))).toBe(true);
+  expect(isEarned(cancelled("weather", [tonu]))).toBe(false);
+  expect(isEarned(cancelled("tonu", [tonu, { type: "linehaul", amount: 9 }]))).toBe(false);
 });

@@ -134,7 +134,7 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
         ["expenses", "list"],
       ])
         again(key);
-    if (kind === "customer") again(["customers"]);
+    if (kind.startsWith("customer")) again(["customers"]);
     if (kind === "driver")
       for (const key of [entity, "all", "payees", "date", "list"]) again(["drivers", key]);
     if (kind.startsWith("compliance")) again(["compliance"]);

@@ -16,6 +16,8 @@ import { useFactoringSave, useFactors, useSchedules } from "./queries.js";
 
 const total = (invoices: Invoice[]) =>
   invoices.reduce((sum, invoice) => sum + cents(invoice.balance), 0) / 100;
+/** What the server gives of the schedules, the newest first. */
+const SCHEDULES_MOST = 200;
 /** Bought schedules shown before the rest are asked for. */
 const FEW = 10;
 
@@ -67,7 +69,13 @@ export function FactoringPage() {
                   draft={open.find((s) => s.factorId === id && s.status === "draft")}
                 />
               ))}
-              {owed.data && !offer.size && (
+              {(owed.data?.more || (schedules.data?.length ?? 0) >= SCHEDULES_MOST) && (
+                <p className="old">
+                  There is more than this page can look through, so an invoice can be missing here, or be on
+                  an old schedule already. Each invoice's own page is right.
+                </p>
+              )}
+              {owed.data && !owed.data.more && !offer.size && (
                 <section className="card">
                   <h2>Nothing to sell</h2>
                   <p className="muted">
@@ -171,7 +179,7 @@ function Offer(props: {
             Start a schedule
           </Opens>
         )}
-        {draft && may("factoringSchedules.addInvoices") && (
+        {factor && draft && may("factoringSchedules.addInvoices") && (
           <Opens main sheet={(close) => <PutOn schedule={draft} invoices={invoices} close={close} />}>
             Put them on schedule {draft.number}
           </Opens>

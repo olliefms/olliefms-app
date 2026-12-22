@@ -100,7 +100,7 @@ function Detail({ schedule }: { schedule: Schedule }) {
               Record what it paid
             </Opens>
           )}
-          {more.length > 0 && may("factoringSchedules.addInvoices") && (
+          {more.length > 0 && factor && !factor.archivedAt && may("factoringSchedules.addInvoices") && (
             <Opens sheet={(close) => <PutOn schedule={schedule} invoices={more} close={close} />}>
               Put more on it
             </Opens>
@@ -344,7 +344,7 @@ function SubmitForm(props: { schedule: Schedule; factor: Factor; close: () => vo
               </a>
             </p>
           )}
-          {line("reference", "Batch or confirmation number", { most: 200 })}
+          {line("reference", "Batch or confirmation number", { most: 100 })}
         </>
       )}
       {line("note", "Note", { most: 1000 })}
@@ -388,6 +388,8 @@ function FundForm(props: { schedule: Schedule; factor: Factor; close: () => void
     factor,
     live.map((entry) => entry.amount),
   );
+  // One turned down meanwhile isn't paid for.
+  const shown = figures?.filter((of) => live.some(({ invoiceId }) => invoiceId === of.invoiceId));
   const own = () =>
     setFigures(live.map(({ invoiceId }) => ({ invoiceId, advance: "", fee: "", reserve: "" })));
   return (
@@ -402,7 +404,7 @@ function FundForm(props: { schedule: Schedule; factor: Factor; close: () => void
       }
       close={close}
       onSubmit={() => {
-        const lines = figuresSent(figures ?? []);
+        const lines = figuresSent(shown ?? []);
         save.mutate(
           {
             fundedOn: typed("fundedOn"),
@@ -436,8 +438,8 @@ function FundForm(props: { schedule: Schedule; factor: Factor; close: () => void
         {day("fundedOn", "Paid on", { required: true, max: today })}
         {dollars("otherFees", "Wire or other fees it took, $", { zero: true })}
       </div>
-      {figures ? (
-        figures.map((of) => {
+      {figures && shown ? (
+        shown.map((of) => {
           const entry = live.find(({ invoiceId }) => invoiceId === of.invoiceId);
           return (
             <fieldset key={of.invoiceId} className="pays">

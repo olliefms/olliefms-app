@@ -32,11 +32,13 @@ function useCustomerFactoring(id: string, fresh = false) {
 export function CustomerFactoring({ id, name }: { id: string; name: string }) {
   const may = useCan();
   const query = useCustomerFactoring(id);
-  const factors = useFactors().data ?? [];
+  const { data: known, error: unknown } = useFactors();
+  const factors = known ?? [];
   const today = dayOf(Date.now());
   const own = query.data;
   // Of no use to a fleet that sells no invoices.
-  if (!own || (!factors.length && own.mode === "direct" && !own.notices.length)) return null;
+  if (!own || (!known && !unknown) || (!factors.length && own.mode === "direct" && !own.notices.length))
+    return null;
   const buyer =
     own.mode === "factored"
       ? (factors.find((factor) => (own.factorId ? factor.id === own.factorId : factor.isDefault)) ??
@@ -69,7 +71,8 @@ export function CustomerFactoring({ id, name }: { id: string; name: string }) {
                   {buyer ? (
                     <Link to={`/billing/factoring/factors/${buyer.id}`}>{buyer.name}</Link>
                   ) : (
-                    "no usual factor is set"
+                    (own.notices.find((notice) => notice.factorId === own.factorId)?.factorName ??
+                    (known && !own.factorId ? "no usual factor is set" : "a factor that can't be shown now"))
                   )}
                 </>
               )}
@@ -79,7 +82,14 @@ export function CustomerFactoring({ id, name }: { id: string; name: string }) {
             <div key={notice.factorId}>
               <h3>Notice to pay {notice.factorName}</h3>
               {notice.releasedOn ? (
-                <p className="muted">Released {dayFull(notice.releasedOn, today)}. It pays us again.</p>
+                notice.factorId === buyer?.id ? (
+                  <p className="late">
+                    Released {dayFull(notice.releasedOn, today)}, but new invoices still tell it to pay{" "}
+                    {notice.factorName}. Change who is paid below.
+                  </p>
+                ) : (
+                  <p className="muted">Released {dayFull(notice.releasedOn, today)}. It pays us again.</p>
+                )
               ) : (
                 <p className={notice.acknowledgedOn ? "muted" : "late"}>
                   {notice.acknowledgedOn

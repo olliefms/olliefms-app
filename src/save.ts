@@ -1,5 +1,5 @@
 import { OllieApiError } from "@olliefms/sdk";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { type UseMutationResult, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 /** Whether trying again unchanged could still be the same request, or this one was turned down. */
@@ -42,6 +42,31 @@ export function useSave<T, R>(
     },
     onError: (e) => keys.done(e),
   });
+}
+
+/**
+ * What was sent, held as it was until its answer is known: after a lost answer, only the very same
+ * request again is sure not to do the thing twice.
+ */
+export function useHeld<T, R>(save: UseMutationResult<R, Error, T>) {
+  const [sent, setSent] = useState<{ body: T }>();
+  return {
+    held: !!sent,
+    problem:
+      sent && save.error
+        ? "No answer came, so it may be saved already. Press the button again to be sure: it is counted only once."
+        : save.error?.message,
+    send: (body: T, onSuccess: (result: R) => void) => {
+      const now = sent ?? { body };
+      setSent(now);
+      save.mutate(now.body, {
+        onSuccess,
+        onError: (e) => {
+          if (refused(e)) setSent(undefined);
+        },
+      });
+    },
+  };
 }
 
 /** One change, and the reads to do again after it, or after it was refused: then it went by what was old. */

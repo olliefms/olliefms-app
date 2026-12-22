@@ -2,6 +2,7 @@ import type { Body } from "@olliefms/sdk";
 import { Link } from "react-router";
 import { useInstall } from "../app.js";
 import { type Invoice, isOwed } from "../billing/model.js";
+import { BILLING_READS } from "../billing/queries.js";
 import { dayFull } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
@@ -11,28 +12,62 @@ import { Sheet } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
 import type { Factor } from "./model.js";
-import { useFactoringSave, useFactors, useInvoiceFactoring } from "./queries.js";
+import { useFactoringSave, useFactors, useInvoiceFactoring, useSchedules } from "./queries.js";
 
 /** Who bought an invoice or is to, and how far that is. */
 export function InvoiceFactoring({ invoice, today }: { invoice: Invoice; today: string }) {
   const { client } = useInstall().session;
   const may = useCan();
   const factors = useFactors().data ?? [];
-  const query = useInvoiceFactoring(invoice.id, !!invoice.factorId);
+  const query = useInvoiceFactoring(
+    invoice.id,
+    !!invoice.factorId || (factors.length > 0 && isOwed(invoice)),
+  );
+  const schedules = useSchedules().data ?? [];
   if (!invoice.factorId) {
-    if (!factors.length || !isOwed(invoice) || !may("invoices.setFactoring")) return null;
+    if (!query.data || !factors.length || !isOwed(invoice) || !may("invoices.setFactoring")) return null;
+    // One that came back from the factor that bought it goes only to that factor again.
+    const { schedule: old, fundedOn: soldOn } = query.data;
+    const buyer = old && schedules.find((schedule) => schedule.id === old.id);
     return (
       <section className="card">
         <h2>Factoring</h2>
-        <p className="muted">Its customer pays you.</p>
-        <Opens sheet={(close) => <Sell invoice={invoice} factors={factors} close={close} />}>
-          Sell it to a factor
-        </Opens>
+        <p className="muted">
+          Its customer pays you.
+          {old && soldOn && " The factor bought it, and it came back to you."}
+        </p>
+        {!old ? (
+          <Opens sheet={(close) => <Sell invoice={invoice} factors={factors} close={close} />}>
+            Sell it to a factor
+          </Opens>
+        ) : (
+          buyer &&
+          soldOn && (
+            <Opens
+              sheet={(close) => (
+                <Sure
+                  title={`Give ${invoice.invoiceNumber} back to ${buyer.factorName}`}
+                  submit="Give it back"
+                  dismiss="Keep it"
+                  words={`For a chargeback entered by mistake: ${buyer.factorName} bought the invoice and still holds it. Its customer is to pay ${buyer.factorName}.`}
+                  done={`${buyer.factorName} holds ${invoice.invoiceNumber} again.`}
+                  reads={BILLING_READS}
+                  change={(idempotencyKey) =>
+                    client.invoices.setFactoring(invoice.id, { factorId: buyer.factorId }, { idempotencyKey })
+                  }
+                  close={close}
+                />
+              )}
+            >
+              Give it back to {buyer.factorName}
+            </Opens>
+          )
+        )}
       </section>
     );
   }
   if (!query.isEnabled) return null;
-  const { factor, schedule, fundedOn, recourseOn, noticeAcknowledged } = query.data ?? {};
+  const { factor, schedule, fundedOn, recourseOn, notice, noticeAcknowledged } = query.data ?? {};
   return (
     <section className="card">
       <h2>Factoring</h2>
@@ -40,7 +75,7 @@ export function InvoiceFactoring({ invoice, today }: { invoice: Invoice; today: 
         <dl className="facts">
           {factor && (
             <>
-              <dt>{fundedOn ? "Bought by" : "To be sold to"}</dt>
+              <dt>{fundedOn ? "Bought by" : isOwed(invoice) ? "To be sold to" : "Assigned to"}</dt>
               <dd>
                 <Link to={`/billing/factoring/factors/${factor.id}`}>{factor.name}</Link>
               </dd>
@@ -69,10 +104,12 @@ export function InvoiceFactoring({ invoice, today }: { invoice: Invoice; today: 
         </dl>
         {factor && !noticeAcknowledged && isOwed(invoice) && (
           <p className="late">
-            {invoice.billTo.name} hasn't accepted the notice to pay {factor.name}, and may still pay you.
+            {notice?.releasedOn
+              ? `${factor.name} released ${invoice.billTo.name}, so it may pay you and not ${factor.name}.`
+              : `${invoice.billTo.name} hasn't accepted the notice to pay ${factor.name}, and may still pay you.`}
           </p>
         )}
-        {factor && !schedule && may("invoices.setFactoring") && (
+        {factor && !schedule && isOwed(invoice) && may("invoices.setFactoring") && (
           <Opens
             sheet={(close) => (
               <Sure
@@ -81,7 +118,7 @@ export function InvoiceFactoring({ invoice, today }: { invoice: Invoice; today: 
                 dismiss="Still sell it"
                 words="Its customer is to pay you. The invoice is made again with your address, so send it to them."
                 done={`${invoice.invoiceNumber} is yours to collect.`}
-                reads={["invoices", "factoring"]}
+                reads={BILLING_READS}
                 change={(idempotencyKey) =>
                   client.invoices.setFactoring(invoice.id, { factorId: null }, { idempotencyKey })
                 }

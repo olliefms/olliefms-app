@@ -213,7 +213,7 @@ describe("a change made elsewhere", () => {
   });
   it("reads nothing for what isn't on a trip", async () => {
     const { get, read, invalidated } = setUp();
-    await read({ kind: "expense", entity: "e1" });
+    await read({ kind: "settlement", entity: "s1" });
     expect(get).not.toHaveBeenCalled();
     expect(invalidated).not.toHaveBeenCalled();
     // Money has lists of its own, and no trip shows any.

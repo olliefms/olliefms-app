@@ -3,12 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { NotFound, useInstall, useOnline, useTitle } from "../app.js";
 import { money } from "../loads/model.js";
-import { dayOf, when } from "../time.js";
+import { dayFull, dayOf, when } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { Reading } from "../ui/Reading.js";
 import { useSheets } from "../ui/Sheets.js";
 import { Void } from "./Actions.js";
-import { dayFull, LOWERINGS, METHODS, type Payment, REASONS } from "./model.js";
+import { LOWERINGS, METHODS, type Payment, REASONS } from "./model.js";
 import { PaymentForm } from "./PaymentForm.js";
 
 function usePayment(id: string, fresh = false) {

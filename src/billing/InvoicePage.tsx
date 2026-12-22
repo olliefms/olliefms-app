@@ -4,20 +4,11 @@ import { Link, useParams } from "react-router";
 import { NotFound, useInstall, useTitle } from "../app.js";
 import { useAttention } from "../attention/attention.js";
 import { money, RATES } from "../loads/model.js";
-import { dayOf, when } from "../time.js";
+import { dayFull, dayOf, when } from "../time.js";
 import { useCan, useNow } from "../trips/queries.js";
 import { Reading } from "../ui/Reading.js";
 import { InvoiceActions } from "./Actions.js";
-import {
-  billingWords,
-  dayFull,
-  type Invoice,
-  invoiceSays,
-  isOwed,
-  LOWERINGS,
-  METHODS,
-  REASONS,
-} from "./model.js";
+import { billingWords, type Invoice, invoiceSays, isOwed, LOWERINGS, METHODS, REASONS } from "./model.js";
 import { useInvoice } from "./queries.js";
 
 export function InvoicePage() {

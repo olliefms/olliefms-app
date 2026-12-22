@@ -4,10 +4,12 @@ import { createContext, type ReactNode, useContext, useEffect, useState, useSync
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import type { Me, Session } from "./auth/session.js";
 import { BillingSection } from "./billing/BillingSection.js";
+import { ComplianceSection } from "./compliance/ComplianceSection.js";
 import type { AppConfig } from "./config.js";
 import { CustomersSection } from "./customers/CustomersSection.js";
 import { useLive } from "./live.js";
 import { LoadsSection } from "./loads/LoadsSection.js";
+import { MaintenanceSection } from "./maintenance/MaintenanceSection.js";
 import { MapPage } from "./map/MapPage.js";
 import { About } from "./pages/About.js";
 import { Account } from "./pages/Account.js";
@@ -164,6 +166,8 @@ function Section({ section }: { section: SectionEntry }) {
   if (section.id === "loads") return <LoadsSection />;
   if (section.id === "billing") return <BillingSection />;
   if (section.id === "customers") return <CustomersSection />;
+  if (section.id === "maintenance") return <MaintenanceSection />;
+  if (section.id === "compliance") return <ComplianceSection />;
   if (section.id === "map") return <MapPage />;
   return <SectionPage section={section} />;
 }

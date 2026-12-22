@@ -1,7 +1,7 @@
 import type { Body, Result } from "@olliefms/sdk";
 import type { Item } from "../attention/attention.js";
 import { money } from "../loads/model.js";
-import { DAY, dayName, when } from "../time.js";
+import { dayFull, days, daysBetween, when } from "../time.js";
 import type { Tone } from "../trips/model.js";
 
 export type Invoice = Result<"invoices.get">;
@@ -47,17 +47,8 @@ export const STATUS: Record<Invoice["status"], string> = {
 /** Sums of money are worked out in cents, where they are whole. */
 export const cents = (amount: number | string | undefined): number => Math.round(Number(amount ?? 0) * 100);
 
-/** Whole days from one day to another, both YYYY-MM-DD. */
-export const daysBetween = (from: string, to: string): number =>
-  Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / DAY);
-export const days = (count: number): string => `${count} day${count === 1 ? "" : "s"}`;
-
 export const isOwed = (invoice: Invoice): boolean =>
   invoice.status === "issued" || invoice.status === "partial";
-
-/** A day, with its year unless that is this one. */
-export const dayFull = (day: string, today: string): string =>
-  day.slice(0, 4) === today.slice(0, 4) ? dayName(day) : `${dayName(day)} ${day.slice(0, 4)}`;
 
 /** How an invoice stands, in a few words. */
 export function invoiceSays(invoice: Invoice, today: string): { title: string; tone: Tone } {

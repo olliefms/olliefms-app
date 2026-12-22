@@ -1,12 +1,12 @@
 import { OllieApiError } from "@olliefms/sdk";
-import { useState } from "react";
 import { Link } from "react-router";
-import { useInstall, useTitle } from "../app.js";
+import { useTitle } from "../app.js";
 import { type Item, tripSays, useAttention, useTripItems } from "../attention/attention.js";
 import { BillLoad, unbilled } from "../billing/Actions.js";
 import { dayName, when } from "../time.js";
 import { crew } from "../trips/model.js";
 import { useCan, useNow, useOpenTrips } from "../trips/queries.js";
+import { DocumentList } from "../ui/Documents.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Reading } from "../ui/Reading.js";
 import { LoadActions } from "./Actions.js";
@@ -20,7 +20,6 @@ import {
   loadWords,
   money,
   PHASE,
-  paper,
   phaseOf,
   RATES,
   tripsOf,
@@ -330,60 +329,16 @@ function Invoice({ load }: { load: Load }) {
 }
 
 function Documents({ load }: { load: Load }) {
-  const { client } = useInstall().session;
   const { allowed, pending, error, documents } = useDocuments(load);
-  const [problem, setProblem] = useState("");
   if (!allowed) return null;
-  const open = async (id: string, page: number) => {
-    setProblem("");
-    // Opened before the link is asked for: afterwards the browser takes it for a pop-up.
-    const tab = window.open("", "_blank");
-    try {
-      const { url } = await client.documents.pageLink(id, page);
-      if (tab) {
-        tab.opener = null;
-        tab.location.replace(url);
-      } else window.location.assign(url);
-    } catch (e) {
-      tab?.close();
-      setProblem(e instanceof Error ? e.message : "It can't be opened.");
-    }
-  };
   return (
-    <section className="card list">
-      <h2>Documents</h2>
-      {!documents.length && (
-        <p className="muted">{pending ? "Reading documents…" : error ? "" : "None are on file."}</p>
-      )}
-      {(error || problem) && (
-        <p className="problem" role="alert">
-          {problem || `Some documents can't be shown. ${error?.message}`}
-        </p>
-      )}
-      <ul>
-        {documents.map(({ document, trip }) => (
-          <li key={document.id}>
-            <strong>{document.title ?? paper(document.type)}</strong>
-            <p className="muted">
-              {document.title && `${paper(document.type)}. `}Added {when(document.createdAt)}
-              {trip && `. Filed with ${trip}, not with this load`}
-            </p>
-            <div className="actions">
-              {document.pages.map((page) => (
-                <button
-                  key={page.number}
-                  type="button"
-                  className="button quiet"
-                  onClick={() => open(document.id, page.number)}
-                >
-                  {document.pages.length === 1 ? "Open" : `Page ${page.number}`}
-                  <span className="hidden"> of {document.title ?? paper(document.type)}, in a new tab</span>
-                </button>
-              ))}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <DocumentList
+      pending={pending}
+      error={error}
+      documents={documents.map(({ document, trip }) => ({
+        document,
+        ...(trip ? { note: `Filed with ${trip}, not with this load` } : {}),
+      }))}
+    />
   );
 }

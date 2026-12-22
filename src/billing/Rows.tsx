@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { money } from "../loads/model.js";
-import { dayFull, type Invoice, invoiceSays, isOwed, METHODS, type Payment } from "./model.js";
+import { dayFull } from "../time.js";
+import { type Invoice, invoiceSays, isOwed, METHODS, type Payment } from "./model.js";
 
 /** A group of invoices under one heading, with what they still come to. */
 export function InvoiceRows(props: {

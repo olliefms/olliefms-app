@@ -53,3 +53,17 @@ export const meanwhile = async (method: string, path: string, body?: unknown) =>
   expect(answer.ok, said).toBe(true);
   return said ? JSON.parse(said) : undefined;
 };
+
+/** Files a one-page paper as another person would meanwhile. */
+export async function filed(metadata: object) {
+  const form = new FormData();
+  form.append("metadata", JSON.stringify(metadata));
+  form.append("page", new Blob(["%PDF-1.4\n%%EOF\n"], { type: "application/pdf" }), "paper.pdf");
+  const answer = await fetch(`${SERVER}/v1/documents`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${readFileSync(TOKEN_FILE, "utf8")}` },
+    body: form,
+  });
+  expect(answer.ok, await answer.clone().text()).toBe(true);
+  return answer.json();
+}

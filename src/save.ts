@@ -54,7 +54,7 @@ export function useHeld<T, R>(save: UseMutationResult<R, Error, T>) {
     held: !!sent,
     problem:
       sent && save.error
-        ? "No answer came, so it may be saved already. Press the button again to be sure: it is counted only once."
+        ? `${save.error instanceof OllieApiError ? save.error.message : "No answer came."} It may be saved already. Press the button again to be sure: it is counted only once. If you close this instead, look whether it is there before you enter it again.`
         : save.error?.message,
     send: (body: T, onSuccess: (result: R) => void) => {
       const now = sent ?? { body };

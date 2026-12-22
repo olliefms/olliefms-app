@@ -12,7 +12,7 @@ import { Sheet } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
 import type { Factor } from "./model.js";
-import { useFactoringSave, useFactors, useInvoiceFactoring, useSchedules } from "./queries.js";
+import { useCameBack, useFactoringSave, useFactors, useInvoiceFactoring, useSchedule } from "./queries.js";
 
 /** Who bought an invoice or is to, and how far that is. */
 export function InvoiceFactoring({ invoice, today }: { invoice: Invoice; today: string }) {
@@ -23,12 +23,9 @@ export function InvoiceFactoring({ invoice, today }: { invoice: Invoice; today: 
     invoice.id,
     !!invoice.factorId || (factors.length > 0 && isOwed(invoice)),
   );
-  const schedules = useSchedules().data ?? [];
   if (!invoice.factorId) {
     if (!query.data || !factors.length || !isOwed(invoice) || !may("invoices.setFactoring")) return null;
-    // One that came back from the factor that bought it goes only to that factor again.
     const { schedule: old, fundedOn: soldOn } = query.data;
-    const buyer = old && schedules.find((schedule) => schedule.id === old.id);
     return (
       <section className="card">
         <h2>Factoring</h2>
@@ -36,33 +33,12 @@ export function InvoiceFactoring({ invoice, today }: { invoice: Invoice; today: 
           Its customer pays you.
           {old && soldOn && " The factor bought it, and it came back to you."}
         </p>
-        {!old ? (
+        {!old && (
           <Opens sheet={(close) => <Sell invoice={invoice} factors={factors} close={close} />}>
             Sell it to a factor
           </Opens>
-        ) : (
-          buyer &&
-          soldOn && (
-            <Opens
-              sheet={(close) => (
-                <Sure
-                  title={`Give ${invoice.invoiceNumber} back to ${buyer.factorName}`}
-                  submit="Give it back"
-                  dismiss="Keep it"
-                  words={`For a chargeback entered by mistake: ${buyer.factorName} bought the invoice and still holds it. Its customer is to pay ${buyer.factorName}.`}
-                  done={`${buyer.factorName} holds ${invoice.invoiceNumber} again.`}
-                  reads={BILLING_READS}
-                  change={(idempotencyKey) =>
-                    client.invoices.setFactoring(invoice.id, { factorId: buyer.factorId }, { idempotencyKey })
-                  }
-                  close={close}
-                />
-              )}
-            >
-              Give it back to {buyer.factorName}
-            </Opens>
-          )
         )}
+        {old && soldOn && <CameBack invoice={invoice} factors={factors} scheduleId={old.id} />}
       </section>
     );
   }
@@ -131,6 +107,45 @@ export function InvoiceFactoring({ invoice, today }: { invoice: Invoice; today: 
         )}
       </Reading>
     </section>
+  );
+}
+
+/** One that came back goes only to the factor that bought it, and only once what sent it back is undone. */
+function CameBack(props: { invoice: Invoice; factors: Factor[]; scheduleId: string }) {
+  const { invoice, factors, scheduleId } = props;
+  const { client } = useInstall().session;
+  const buyer = useSchedule(scheduleId).data;
+  const back = useCameBack(buyer?.factorId, invoice.id).data;
+  if (!buyer || back === undefined) return null;
+  const { factorId, factorName } = buyer;
+  if (back)
+    return (
+      <p className="muted">
+        If that was entered by mistake, undo it first in{" "}
+        <Link to={`/billing/factoring/factors/${factorId}`}>{factorName}'s ledger</Link>.
+      </p>
+    );
+  if (!factors.some(({ id }) => id === factorId))
+    return <p className="muted">{factorName} is no longer in use, so it can't be given back.</p>;
+  return (
+    <Opens
+      sheet={(close) => (
+        <Sure
+          title={`Give ${invoice.invoiceNumber} back to ${factorName}`}
+          submit="Give it back"
+          dismiss="Keep it"
+          words={`${factorName} bought the invoice and still holds it. The invoice is made again with ${factorName}'s address, so send it to its customer.`}
+          done={`${factorName} holds ${invoice.invoiceNumber} again.`}
+          reads={BILLING_READS}
+          change={(idempotencyKey) =>
+            client.invoices.setFactoring(invoice.id, { factorId }, { idempotencyKey })
+          }
+          close={close}
+        />
+      )}
+    >
+      Give it back to {factorName}
+    </Opens>
   );
 }
 

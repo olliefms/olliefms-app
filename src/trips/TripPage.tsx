@@ -252,11 +252,13 @@ function Skip({ trip, stop }: { trip: Trip; stop: Stop }) {
   const last =
     others.length > 0 && others.every((s) => s.actualDeparture) && others.at(-1)?.type !== "waypoint";
   const words = skipped
-    ? "The truck is to go there after all."
+    ? `The truck is to go there after all.${trip.status === "delivered" ? " The trip is under way again. A next trip that was sent out stays sent out." : ""}`
     : [
-        "The truck drives past it, and it no longer counts for miles or hours.",
-        stop.load && `Load ${stop.load.loadNumber} still needs it: put the stop on another trip.`,
-        last && "It is the last one left, so the trip then counts as delivered.",
+        "The truck drives past it. Miles that were entered, which pay goes by, stay as they are.",
+        stop.load &&
+          `Load ${stop.load.loadNumber} still needs it, unless the load is off: put the stop on another trip.`,
+        last &&
+          "It is the last one left, so the trip then counts as delivered, and the next one planned for the truck or driver is sent out.",
       ]
         .filter(Boolean)
         .join(" ");

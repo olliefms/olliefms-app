@@ -63,6 +63,24 @@ export function useSchedule(id: string) {
   });
 }
 
+/** What stands in a factor's ledger against an invoice that came back: until it is undone, it isn't the factor's. */
+export function useCameBack(factorId: string | undefined, invoiceId: string) {
+  const { client } = useInstall().session;
+  const allowed = useCan()("factors.ledger");
+  return useQuery({
+    queryKey: ["factoring", "came-back", factorId, invoiceId],
+    enabled: allowed && !!factorId,
+    queryFn: async () => {
+      const { items } = await client.factors.ledger(factorId ?? "", { invoiceId });
+      const undone = new Set(items.map(({ reversesId }) => reversesId));
+      return items.some(
+        ({ id, kind, reversesId }) =>
+          (kind === "chargeback" || kind === "repurchase") && !reversesId && !undone.has(id),
+      );
+    },
+  });
+}
+
 export function useInvoiceFactoring(id: string, factored: boolean) {
   const { client } = useInstall().session;
   const allowed = useCan()("invoices.factoring");

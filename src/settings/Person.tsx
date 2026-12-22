@@ -140,7 +140,7 @@ function Detail({ account }: { account: Account }) {
                 <dd>{account.hasPassword ? "Chosen" : "None yet"}</dd>
               </div>
             </dl>
-            <Passkeys account={account} change={change || mine} />
+            <Passkeys account={account} change={change || mine} mine={mine} />
             {theirs && !mine && !off && may("idp.users.signOut") && (
               <div className="actions">
                 <Opens
@@ -150,7 +150,7 @@ function Detail({ account }: { account: Account }) {
                       submit="Sign them out"
                       dismiss="Cancel"
                       words="For a lost phone or computer. Every browser and app is signed out, which can take up to a quarter of an hour, and links you made for them stop working. They can sign in again. If somebody else may know the password or hold a passkey, change those first, or turn the account off, which works at once."
-                      done={`${name} is signed out everywhere.`}
+                      done={`${name} is being signed out everywhere. It can take a quarter of an hour.`}
                       change={(idempotencyKey) => client.idp.users.signOut(account.id, { idempotencyKey })}
                       reads={READS}
                       close={close}
@@ -202,7 +202,7 @@ function Detail({ account }: { account: Account }) {
   );
 }
 
-function Passkeys({ account, change }: { account: Account; change: boolean }) {
+function Passkeys({ account, change, mine }: { account: Account; change: boolean; mine: boolean }) {
   const { client } = useInstall().session;
   const may = useCan();
   const query = usePasskeys(account.id);
@@ -226,7 +226,7 @@ function Passkeys({ account, change }: { account: Account; change: boolean }) {
                         title={`Remove the passkey ${name}?`}
                         submit="Remove it"
                         dismiss="Keep it"
-                        words="Nobody can sign in with it any more. A device that is signed in now stays signed in. If it is lost, sign them out everywhere too."
+                        words={`Nobody can sign in with it any more. A device that is signed in now stays signed in. If it is lost, ${mine ? "sign out everywhere on your own account's page" : "sign them out everywhere"} too.`}
                         done="The passkey is removed."
                         change={() => client.users.deleteCredential(account.id, id)}
                         reads={READS}

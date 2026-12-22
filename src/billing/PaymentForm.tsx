@@ -1,4 +1,4 @@
-import type { Body } from "@olliefms/sdk";
+import type { Body, Result } from "@olliefms/sdk";
 import { type FormEvent, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useInstall, useOnline, useTitle } from "../app.js";
@@ -307,16 +307,23 @@ function Remittance(props: {
   const [busy, setBusy] = useState(false);
   const find = async () => {
     setProblem("");
-    const { lines, taken, left } = remittanceLines(text);
+    const { lines, total, left } = remittanceLines(text);
     if (!lines.length) return setProblem("No line names an invoice.");
     if (lines.length > MOST_LINES) return setProblem(`At most ${MOST_LINES} lines can be read at once.`);
     setBusy(true);
     try {
-      const { items } = await client.payments.match({
-        lines,
-        ...(customer ? { customerId: customer.id } : {}),
-      });
-      const result = byRemittance(items, taken);
+      const references = [...new Set(lines.flatMap((line) => line.references))];
+      const items: Result<"payments.match">["items"] = [];
+      for (let from = 0; from < references.length; from += MOST_LINES)
+        items.push(
+          ...(
+            await client.payments.match({
+              lines: references.slice(from, from + MOST_LINES).map((reference) => ({ reference })),
+              ...(customer ? { customerId: customer.id } : {}),
+            })
+          ).items,
+        );
+      const result = byRemittance(lines, items, total);
       if (!Object.keys(result.shares).length)
         return setProblem(
           customer

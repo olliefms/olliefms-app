@@ -101,7 +101,7 @@ test("a lost phone: somebody is signed out everywhere, and can sign in again", a
   await expect(facts).toContainText("Last seen");
   await press(page, "Sign them out everywhere");
   await send(page, "Sign them out");
-  await said(page, /is signed out everywhere/);
+  await said(page, /is being signed out everywhere/);
   await expect(facts).toContainText("Signed inNowhere");
   expect((await accountOf(username)).status).toBe("active");
   await theirs.context().close();

@@ -50,11 +50,15 @@ test("a pasted remittance finds its invoices, and says what it couldn't place", 
   await press(page, "Find the invoices");
   await expect(dialog(page)).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "From" })).toHaveValue(own.name);
-  await expect(page.getByLabel("Amount, $")).toHaveValue("310.50");
-  await expect(page.getByText("XX-99, $10.00, names no invoice that is still owed.")).toBeVisible();
+  await expect(page.getByLabel("Amount, $")).toHaveValue("300.50");
+  await expect(
+    page.getByText("The remittance comes to $310.50, and what could be read to $300.50."),
+  ).toBeVisible();
+  await expect(page.getByText('"XX-99 10.00" names no invoice that is still owed.')).toBeVisible();
   const line = (number: string) => page.getByRole("group", { name: new RegExp(number) });
   await expect(line("S-R1").getByLabel("Pays, $")).toHaveValue("100.00");
   await expect(line("S-R2").getByLabel("Pays, $")).toHaveValue("200.50");
+  await page.getByLabel("Amount, $").fill("310.50");
   await expect(page.getByText("$10.00 is left, and stays on account.")).toBeVisible();
   await page.getByRole("button", { name: "Save the payment" }).click();
   await heading(page, `$310.50 from ${own.name}`);

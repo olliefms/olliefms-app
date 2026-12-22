@@ -30,6 +30,10 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
   at each read, and a filing keeps the figures it was sent. The app files nothing with a state: it records what was.
 - `src/accounting/`: the books: bills and vendors, bank statements, reports, the journal and closing a month. The
   server posts and matches; the app never adds up a balance. Everything read is kept under `["accounting", …]`.
+- `src/settings/`: the company, people and their access, terminals, truck tablets, the fleet's settings and email.
+  `model.ts` has the words for scopes and fleet settings; one it doesn't know is shown in the server's own. It names
+  roles, because an administrator gives them; it still decides nothing by them. `Once.tsx` shows what the server
+  tells once.
 - `src/maintenance/`: jobs, defects, service plans, and the calendar. The server says what is due. The day a
   service counted in miles falls due is this app's guess, always drawn dashed and called estimated.
 - `src/compliance/`: permits, policies, filings, and the dates kept on drivers, trucks and trailers. `papersOf`

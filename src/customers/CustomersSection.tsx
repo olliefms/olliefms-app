@@ -5,12 +5,15 @@ import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { NotFound, useInstall, useOnline, useTitle } from "../app.js";
 import { LoadPages, useLoadPages } from "../loads/AllLoads.js";
 import { money, PAPERS, paper } from "../loads/model.js";
-import { openedOn, useSave } from "../save.js";
+import { openedOn, useSave, useSaveAbout } from "../save.js";
 import { MINUTE } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { COUNTRIES } from "../ui/countries.js";
 import { Reading } from "../ui/Reading.js";
+import { say } from "../ui/Said.js";
+import { ReadingSheet, Sheet } from "../ui/Sheet.js";
+import { Opens } from "../ui/Sheets.js";
 
 type Customer = Result<"customers.get">;
 type Patch = Body<"customers.update">;
@@ -55,11 +58,16 @@ function List() {
     <>
       <header className="top">
         <h1>Customers</h1>
-        {may("customers.create") && (
-          <Link className="button" to="/customers/new">
-            New customer
-          </Link>
-        )}
+        <div className="actions">
+          {may("customers.create") && (
+            <Link className="button" to="/customers/new">
+              New customer
+            </Link>
+          )}
+          {may("settings.requiredDocuments.put") && may("settings.requiredDocuments.get") && (
+            <Opens sheet={(close) => <UsualPapers close={close} />}>Usual papers</Opens>
+          )}
+        </div>
       </header>
       <search className="filters">
         <label className="field">
@@ -464,22 +472,8 @@ function Form({ customer }: { customer?: Customer }) {
           </div>
           <fieldset>
             <legend>Papers needed before it can be invoiced</legend>
-            {!customer && !required && (
-              <p className="muted">With none ticked, your server's own default applies.</p>
-            )}
-            {(Object.keys(PAPERS) as (keyof typeof PAPERS)[]).map((type) => (
-              <label key={type}>
-                <input
-                  type="checkbox"
-                  checked={!!required?.includes(type)}
-                  onChange={(e) => {
-                    const others = (required ?? []).filter((t) => t !== type);
-                    setRequired(e.target.checked ? [...others, type] : others);
-                  }}
-                />
-                {PAPERS[type]}
-              </label>
-            ))}
+            {!customer && !required && <p className="muted">With none ticked, it needs your usual papers.</p>}
+            <PaperTicks ticked={required ?? []} set={setRequired} />
           </fieldset>
         </fieldset>
         <fieldset className="card">
@@ -513,6 +507,90 @@ function Form({ customer }: { customer?: Customer }) {
         </div>
       </form>
     </>
+  );
+}
+
+function PaperTicks({ ticked, set }: { ticked: Paper[]; set: (papers: Paper[]) => void }) {
+  return (Object.keys(PAPERS) as (keyof typeof PAPERS)[]).map((type) => (
+    <label key={type}>
+      <input
+        type="checkbox"
+        checked={ticked.includes(type)}
+        onChange={(e) => {
+          const others = ticked.filter((t) => t !== type);
+          set(e.target.checked ? [...others, type] : others);
+        }}
+      />
+      {PAPERS[type]}
+    </label>
+  ));
+}
+
+function UsualPapers({ close }: { close: () => void }) {
+  const { client } = useInstall().session;
+  const query = useQuery({
+    queryKey: ["customers", "papers"],
+    refetchOnMount: "always",
+    queryFn: () => client.settings.requiredDocuments.get(),
+  });
+  return (
+    <ReadingSheet query={query} what="Usual papers" close={close}>
+      {query.data && query.isFetchedAfterMount && <UsualPapersForm was={query.data} close={close} />}
+    </ReadingSheet>
+  );
+}
+
+function UsualPapersForm(props: { was: Result<"settings.requiredDocuments.get">; close: () => void }) {
+  const { close } = props;
+  const { client } = useInstall().session;
+  const [was] = useState(props.was);
+  const [papers, setPapers] = useState(was.requiredDocuments as Paper[]);
+  const [podFromBol, setPodFromBol] = useState(was.podFromBol);
+  const [guard] = useState(() => openedOn("list"));
+  const save = useSaveAbout(["customers"], async (body: typeof was, idempotencyKey) => {
+    await guard(idempotencyKey, async () => {
+      const now = await client.settings.requiredDocuments.get();
+      return (
+        now.podFromBol !== was.podFromBol || now.requiredDocuments.join() !== was.requiredDocuments.join()
+      );
+    });
+    return client.settings.requiredDocuments.put(body, { idempotencyKey });
+  });
+  return (
+    <Sheet
+      title="Usual papers"
+      submit="Save"
+      busy={save.isPending}
+      problem={save.error?.message}
+      close={close}
+      onSubmit={() =>
+        save.mutate(
+          { requiredDocuments: papers, podFromBol },
+          {
+            onSuccess: () => {
+              say("The usual papers are saved.");
+              close();
+            },
+          },
+        )
+      }
+    >
+      <p className="muted">
+        What a new customer asks for with each invoice, when you name nothing else. Customers you already have
+        keep their own.
+      </p>
+      <fieldset>
+        <legend>Papers needed before a load can be invoiced</legend>
+        <PaperTicks ticked={papers} set={setPapers} />
+      </fieldset>
+      <fieldset>
+        <legend>Signed bills of lading</legend>
+        <label>
+          <input type="checkbox" checked={podFromBol} onChange={(e) => setPodFromBol(e.target.checked)} />
+          Count one as the proof of delivery too
+        </label>
+      </fieldset>
+    </Sheet>
   );
 }
 

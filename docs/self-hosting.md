@@ -122,15 +122,28 @@ When the background can't be read, trucks and routes still show on a plain one.
 
 ## What each person sees
 
-The menu shows the sections a person's access allows, and you give access on the
-server through [roles and scopes](https://github.com/olliefms/olliefms-server/blob/main/docs/scopes.md).
-There is nothing to set in the app. Access you take away is
+The menu shows the sections a person's access allows, and you give access in
+the app, under Settings and People, or on the server, through [roles and scopes](https://github.com/olliefms/olliefms-server/blob/main/docs/scopes.md).
+With an outside identity provider you give it there, and the app can only keep somebody out. Access you take away is
 gone within minutes. Access you add reaches the app when the person signs in again.
 
 The numbers beside the sections, and the list Trips opens on, are what the server
 finds that person could put right. When a silent truck, a long stop or an uncovered
-trip starts to count is set on the server: see its guide,
+trip starts to count is set under Settings, How the fleet is run: see the server's guide,
 [What needs attention](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/attention.md).
+
+## What an administrator sets in the app
+
+Under Settings, somebody with `system:admin` (the owner role) sets the company's name, logo and address for
+replies, its own mail server, and the fleet's settings: arrival times, warnings, hours of service, maintenance
+and how long tracking links work. Each fleet setting follows the server's environment until the company chooses
+its own value, and an empty box goes back to the server's. Fleet managers add people, terminals and truck
+tablets. Nobody can give access they don't have themselves.
+
+The server doesn't email people their sign-in links: whoever adds somebody passes the link on. A link and a
+tablet's secret are shown once. The company's own mail server needs `MODULES_SECRET_KEY` on the server, and
+whoever runs the server can turn that choice off: see its guide,
+[Email and branding](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/email-and-branding.md).
 
 ## Updating
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Item } from "../src/attention/attention.js";
-import { jobPatch } from "../src/maintenance/Actions.js";
+import { jobPatch, repair } from "../src/maintenance/Actions.js";
 import {
   calendar,
   type Due,
@@ -12,6 +12,8 @@ import {
   jobSays,
   maintenanceWords,
   sunday,
+  undated,
+  unread,
 } from "../src/maintenance/model.js";
 
 const TODAY = "2026-12-22";
@@ -49,11 +51,11 @@ describe("when a service is due", () => {
   it("says how far off it is by each way it is counted", () => {
     expect(howFar({ dueOn: "2026-12-19", milesLeft: -1200 }, TODAY)).toEqual([
       "Sat, Dec 19, 3 days ago",
-      "1,200 mi ago",
+      "1,200 mi ago by the last reading",
     ]);
     expect(howFar({ dueOn: TODAY, milesLeft: null, engineHoursLeft: 40 }, TODAY)).toEqual([
       "Tue, Dec 22, today",
-      "in 40 engine hours",
+      "in 40 engine hours by the last reading",
     ]);
   });
   it("says how often, and that whichever comes first counts", () => {
@@ -79,7 +81,36 @@ describe("when a service is due", () => {
   });
   it("says when work on it is planned, and when a reading is missing", () => {
     expect(dueSays(due({ state: "overdue", openMaintenanceId: "j1" })).title).toBe("Overdue, planned");
-    expect(dueSays(due({ needsReading: true })).title).toBe("Needs an odometer reading");
+    const byMiles = { everyMiles: 10_000, everyEngineHours: null, everyDays: null };
+    expect(dueSays(due({ needsReading: true, intervals: byMiles })).title).toBe("Needs an odometer reading");
+    const never = { on: "2026-11-22", odometer: null, engineHours: null, maintenanceId: null };
+    expect(dueSays(due({ needsReading: true, intervals: byMiles, lastDone: never })).title).toBe(
+      "Not counted: no odometer for the last time",
+    );
+    const byHours = { everyMiles: null, everyEngineHours: 500, everyDays: null };
+    expect(dueSays(due({ needsReading: true, intervals: byHours, lastDone: never })).title).toBe(
+      "Not counted: no engine hours for the last time",
+    );
+  });
+  it("says what is lost without the reading a service is counted by", () => {
+    const none = { odometer: "", engineHours: "" };
+    expect(unread({ everyMiles: 10_000, everyEngineHours: null }, none)).toContain("odometer");
+    expect(unread({ everyMiles: 10_000, everyEngineHours: null }, { ...none, odometer: "0" })).toBe("");
+    expect(unread({ everyMiles: null, everyEngineHours: 500 }, { ...none, odometer: "9" })).toContain(
+      "hours",
+    );
+    expect(unread({ everyMiles: null, everyEngineHours: null }, none)).toBe("");
+  });
+  it("names a repair in one line, and keeps a long report whole in its notes", () => {
+    const unit = { kind: "truck", id: "t", number: "9" } as const;
+    const said = (description: string) => repair({ id: "d", category: "brakes", description }, unit);
+    expect(said("Left brake drags\nand squeals ")).toMatchObject({
+      description: "Left brake drags and squeals",
+    });
+    expect(said("Left brake drags").notes).toBeUndefined();
+    const long = "It pulls left. ".repeat(60);
+    expect(said(long).description).toHaveLength(500);
+    expect(said(long).notes).toBe(long);
   });
 });
 
@@ -114,6 +145,12 @@ describe("the calendar", () => {
     // Planned with no day yet, it still stands on the day it falls due.
     const open = calendar([job({})], [due({ dueOn: "2026-12-30", openMaintenanceId: "j1" })], [], TODAY);
     expect(kinds(open, "2026-12-30")).toEqual(["due Oil change"]);
+  });
+  it("doesn't call work late that has started, and tells what has no day", () => {
+    const map = calendar([job({ scheduledFor: "2026-12-20", status: "in_progress" })], [], [], TODAY);
+    expect(kinds(map, TODAY)).toEqual(["working Oil"]);
+    const hours = due({ engineHoursLeft: 90 });
+    expect(undated([hours, due({ dueOn: "2026-12-30" }), due({ state: "overdue" })], TODAY)).toEqual([hours]);
   });
   it("starts its weeks on Sunday", () => {
     expect(sunday(TODAY)).toBe("2026-12-20");
@@ -170,6 +207,8 @@ describe("a change to a job", () => {
     vendor: "Lone Star",
     workOrderRef: "",
     notes: "",
+    odometer: "",
+    engineHours: "",
     outOfService: false,
     annualInspection: true,
     defectIds: ["a", "b"],

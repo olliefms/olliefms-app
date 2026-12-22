@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { day, equipment } from "./fleet.js";
-import { heading, meanwhile, signIn, someone } from "./people.js";
+import { filed, heading, meanwhile, signIn, someone } from "./people.js";
 
 const group = (page: Page, name: string | RegExp) =>
   page.locator("section").filter({ has: page.getByRole("heading", { name }) });
@@ -144,4 +144,62 @@ test("a dispatcher sees the records, and is offered only the dates they may chan
   await heading(page, "TWIC card");
   await expect(page.getByRole("button", { name: /Record renewal|Archive/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Edit" })).toHaveCount(0);
+});
+
+test("a renewal says when its scan wasn't filed, however late that is known", async ({ page }) => {
+  const { truck } = await equipment();
+  const record = await meanwhile("POST", "compliance/records", {
+    kind: "permit",
+    type: "kyu",
+    truckId: truck.id,
+    expiresOn: day(12),
+  });
+  await signIn(page, await someone("safety"), `/compliance/records/${record.id}`);
+  await page.route("**/v1/documents", async (route) => {
+    // Long enough for the news of the renewal to come round first.
+    await new Promise((done) => setTimeout(done, 3000));
+    await route.fulfill({ status: 422, contentType: "application/problem+json", body: "{}" });
+  });
+  await page.getByRole("button", { name: "Record renewal" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Runs out").fill(day(400));
+  await dialog.getByLabel("A scan of the new one").setInputFiles(pdf);
+  await dialog.getByRole("button", { name: "Record the renewal" }).click();
+  await expect(page.getByText("Its document wasn't filed, so add it again")).toBeVisible({ timeout: 10_000 });
+  await expect(page).not.toHaveURL(new RegExp(record.id));
+});
+
+test("a certificate can be sent once there is one, whoever adds it", async ({ page }) => {
+  const policy = await meanwhile("POST", "compliance/records", {
+    kind: "insurance",
+    type: "motor_truck_cargo",
+    expiresOn: day(300),
+  });
+  await signIn(page, await someone("safety"), `/compliance/records/${policy.id}`);
+  await heading(page, "Motor truck cargo");
+  const links = [{ kind: "complianceRecord", id: policy.id }];
+  await filed({ type: "insurance", links });
+  await expect(group(page, "Documents").getByRole("button", { name: /Open/ })).toHaveCount(1, {
+    timeout: 15_000,
+  });
+  await expect(page.getByRole("button", { name: "Send the certificate" })).toHaveCount(0);
+  await filed({ type: "certificate_of_insurance", links });
+  await expect(page.getByRole("button", { name: "Send the certificate" })).toBeVisible({ timeout: 15_000 });
+});
+
+test("another kind of record takes along nothing it has no place for", async ({ page }) => {
+  const { driver, tag } = await equipment();
+  await signIn(page, await someone("safety"), "/compliance/new");
+  const which = page.getByLabel("Which one");
+  await which.selectOption({ label: "Another one" });
+  await page.getByLabel("Its name").fill("Beer permit");
+  await page.getByLabel("Who or what holds it").selectOption({ label: "A truck" });
+  await page.getByRole("combobox", { name: "Truck" }).fill(`9-${tag}`);
+  await page.getByRole("option", { name: `Truck 9-${tag}` }).click();
+  await which.selectOption({ label: "TWIC card" });
+  await page.getByRole("combobox", { name: "Driver" }).fill(tag);
+  await page.getByRole("option", { name: driver.name }).click();
+  await page.getByRole("button", { name: "Add the record" }).click();
+  await heading(page, "TWIC card");
+  await expect(page.getByRole("link", { name: driver.name })).toBeVisible();
 });

@@ -1,5 +1,5 @@
 import type { Body } from "@olliefms/sdk";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useInstall, useOnline, useTitle } from "../app.js";
 import { openedOn } from "../save.js";
@@ -9,6 +9,7 @@ import { type Choice, Pick } from "../ui/Pick.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { findHolders, holderOf } from "../ui/units.js";
+import { type PolicyPaper, PolicyPapers } from "./Actions.js";
 import {
   COVERAGES,
   type ComplianceRecord,
@@ -160,6 +161,7 @@ function Form({ record: given, types }: { record?: ComplianceRecord; types: Reco
   const [picked, setPicked] = useState<Choice | undefined>(asked);
   const [holds, setHolds] = useState<HolderKind | "">(asked ? holderOf(asked).kind : "");
   const [files, setFiles] = useState<File[]>([]);
+  const [paper, setPaper] = useState<PolicyPaper>("certificate_of_insurance");
   const def = types.find((t) => t.kind === kind && t.type === type);
   const holders = def?.holders ?? [];
   const holder = holders.length === 1 ? holders[0] : holds;
@@ -182,8 +184,8 @@ function Form({ record: given, types }: { record?: ComplianceRecord; types: Reco
       }
       const saved = await client.compliance.records.create(body as Create, { idempotencyKey });
       const links = [{ kind: "complianceRecord" as const, id: saved.id }];
-      const paper = kind === "insurance" ? ("insurance" as const) : ("permit" as const);
-      return { saved, wrong: await fileScan(client, { type: paper, links }, files, idempotencyKey) };
+      const scan = kind === "insurance" ? paper : "permit";
+      return { saved, wrong: await fileScan(client, { type: scan, links }, files, idempotencyKey) };
     },
   );
   const back = record ? `/compliance/records/${record.id}` : "/compliance";
@@ -198,12 +200,21 @@ function Form({ record: given, types }: { record?: ComplianceRecord; types: Reco
     const { id } = picked ? holderOf(picked) : { id: "" };
     save.mutate(
       {
-        names: fileNames(files),
+        names: [paper, ...fileNames(files)],
         body: {
           kind,
           type: def.type as Create["type"],
           ...(holder === "company" ? {} : { [`${holder}Id`]: id }),
-          ...fieldsOf(form, kind),
+          // Nothing goes along that the form no longer shows.
+          ...fieldsOf(
+            {
+              ...form,
+              name: def.type === "other" ? form.name : "",
+              schedulesUnits: form.schedulesUnits && holder === "company",
+              schedulesDrivers: form.schedulesDrivers && holder === "company",
+            },
+            kind,
+          ),
         },
       },
       {
@@ -266,10 +277,8 @@ function Form({ record: given, types }: { record?: ComplianceRecord; types: Reco
                     if (!chosen) return;
                     // What is usual for its kind, to be changed below.
                     set({ carryInCab: chosen.carryInCab, enforcement: chosen.enforcement });
-                    if (holds && !chosen.holders.includes(holds)) {
-                      setHolds("");
-                      setPicked(undefined);
-                    }
+                    if (holds && !chosen.holders.includes(holds)) setHolds("");
+                    if (picked && !chosen.holders.includes(holderOf(picked).kind)) setPicked(undefined);
                   }}
                 >
                   <option value="">Choose one</option>
@@ -400,8 +409,13 @@ function Form({ record: given, types }: { record?: ComplianceRecord; types: Reco
                   </select>
                 </label>
               </div>
-              {check("schedulesUnits", "It covers only the trucks and trailers listed on it")}
-              {check("schedulesDrivers", "It covers only the drivers listed on it")}
+              {/* Only the company's own policies keep a list. */}
+              {(record?.holder.kind ?? holder) === "company" && (
+                <>
+                  {check("schedulesUnits", "It covers only the trucks and trailers listed on it")}
+                  {check("schedulesDrivers", "It covers only the drivers listed on it")}
+                </>
+              )}
             </fieldset>
             <Covers coverages={form.coverages} onChange={(coverages) => set({ coverages })} />
           </>
@@ -410,6 +424,7 @@ function Form({ record: given, types }: { record?: ComplianceRecord; types: Reco
           <fieldset className="card">
             <legend>Document</legend>
             <ScanBox label="A scan of it, if you have one" onChange={setFiles} />
+            {insurance && files.length > 0 && <PolicyPapers type={paper} onChange={setPaper} />}
           </fieldset>
         )}
         {save.error && (
@@ -432,6 +447,7 @@ function Form({ record: given, types }: { record?: ComplianceRecord; types: Reco
 
 function Covers(props: { coverages: CoverageDraft[]; onChange: (coverages: CoverageDraft[]) => void }) {
   const { coverages, onChange } = props;
+  const add = useRef<HTMLSelectElement>(null);
   const free = (Object.keys(COVERAGES) as CoverageDraft["type"][]).filter(
     (type) => !coverages.some((c) => c.type === type),
   );
@@ -463,7 +479,11 @@ function Covers(props: { coverages: CoverageDraft[]; onChange: (coverages: Cover
           <button
             type="button"
             className="button quiet"
-            onClick={() => onChange(coverages.filter((c) => c.type !== cover.type))}
+            onClick={() => {
+              onChange(coverages.filter((c) => c.type !== cover.type));
+              // The button that had the keyboard goes with the coverage, and what follows comes later.
+              setTimeout(() => add.current?.focus());
+            }}
           >
             Remove<span className="hidden"> {COVERAGES[cover.type]}</span>
           </button>
@@ -473,6 +493,7 @@ function Covers(props: { coverages: CoverageDraft[]; onChange: (coverages: Cover
         <label className="field">
           Add a coverage
           <select
+            ref={add}
             value=""
             onChange={(e) => {
               const type = e.target.value as CoverageDraft["type"];

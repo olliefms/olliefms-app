@@ -19,6 +19,10 @@
 body {
   margin: 0;
 }
+/* What people type can hold a word longer than a phone is wide. */
+:is(main, dialog) :is(h1, h2, p, strong, dd) {
+  overflow-wrap: anywhere;
+}
 h1 {
   font-size: 1.75rem;
   line-height: 1.2;
@@ -1289,6 +1293,10 @@ input[type="checkbox"] {
 }
 .on.is-overdue {
   border-left-width: 5px;
+}
+.on.is-working {
+  border-width: 2px;
+  font-weight: 600;
 }
 .on.is-booked {
   border-style: double;

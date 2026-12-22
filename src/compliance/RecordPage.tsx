@@ -195,7 +195,13 @@ function Listed({ record }: { record: ComplianceRecord }) {
         )}
       </div>
       <Reading query={query} what="What is listed">
-        {!items.length && <p className="muted">Nothing is listed, so dispatch warns about every truck.</p>}
+        {!items.length && (
+          <p className="muted">
+            {record.insurance?.schedulesUnits
+              ? "Nothing is listed, so dispatch warns about every truck."
+              : "Nobody is listed, so dispatch warns about every driver."}
+          </p>
+        )}
         <ul>
           {items.map((entry) => (
             <li key={entry.id} className="split">
@@ -218,7 +224,7 @@ function Listed({ record }: { record: ComplianceRecord }) {
                     show((close) => (
                       <TakeOffPolicy
                         record={record.id}
-                        entry={entry.id}
+                        entry={entry}
                         name={entry.holder.label}
                         close={close}
                       />

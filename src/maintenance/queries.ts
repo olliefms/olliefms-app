@@ -49,10 +49,11 @@ export function useJob(id: string, fresh = false) {
 }
 
 /** Every service of every unit in a program, the soonest due first. */
-export function useDue(unit?: string) {
+export function useDue(unit?: string, enabled = true) {
   const { client } = useInstall().session;
   return useQuery({
     queryKey: ["maintenance", "due", unit ?? ""],
+    enabled,
     refetchInterval: useEvery(),
     queryFn: async () => {
       const ask = unit ? { unit } : {};
@@ -64,6 +65,12 @@ export function useDue(unit?: string) {
       return [...due.items, ...later.items];
     },
   });
+}
+
+/** How a service of a unit is counted, once that is known. */
+export function useIntervals(unit: string | undefined, service: string | null | undefined) {
+  const due = useDue(unit, !!unit && !!service);
+  return due.data?.find(({ serviceId }) => serviceId === service)?.intervals;
 }
 
 /** Defects nobody has put right yet, or every one of a unit. */
@@ -135,23 +142,24 @@ export function useCosts(from: string, to: string) {
 }
 
 /** Trucks and trailers with their annual inspection's day, where this person may see them. */
-export function useInspected(): Inspected[] {
-  const trucks = useTrucks().data ?? [];
-  const trailers = useTrailers().data ?? [];
-  return [
-    ...trucks.map((t) => ({
+export function useInspected(): { units: Inspected[]; failed: boolean } {
+  const trucks = useTrucks();
+  const trailers = useTrailers();
+  const units = [
+    ...(trucks.data ?? []).map((t) => ({
       kind: "truck" as const,
       id: t.id,
       number: t.unitNumber,
       inspectionDueOn: t.inspectionDueOn,
     })),
-    ...trailers.map((t) => ({
+    ...(trailers.data ?? []).map((t) => ({
       kind: "trailer" as const,
       id: t.id,
       number: t.unitNumber,
       inspectionDueOn: t.inspectionDueOn,
     })),
   ];
+  return { units, failed: [trucks, trailers].some(({ data, error }) => !!error && !data) };
 }
 
 /** One change to the shop's work, and what to read again after it. */

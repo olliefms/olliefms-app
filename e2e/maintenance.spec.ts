@@ -169,7 +169,7 @@ test("a service plan is made, put on a truck and changed", async ({ page }) => {
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("combobox", { name: "Truck" }).fill(`9-${tag}`);
   await dialog.getByRole("option", { name: `Truck 9-${tag}` }).click();
-  await dialog.getByLabel("Odometer then, miles").fill("5000");
+  await dialog.getByLabel("Odometer, miles").fill("5000");
   await dialog.getByRole("button", { name: "Add it" }).click();
   await expect(page.getByRole("link", { name: `Truck 9-${tag}` })).toBeVisible();
 
@@ -210,4 +210,118 @@ test("an entry on the calendar stays inside its day", async ({ page }) => {
     );
   });
   expect(outside).toBe(false);
+});
+
+test("a service counted in miles isn't recorded without its reading unawares", async ({ page }) => {
+  const { truck, tag } = await equipment();
+  await plan(truck, tag, { everyMiles: 10_000 }, -30, 100_000);
+  await signIn(page, await someone("fleet_manager"), `/maintenance/trucks/${truck.id}`);
+  await group(page, "Service").getByRole("button", { name: "Book it" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Yes").check();
+  await dialog.getByRole("button", { name: "Record it" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("the next one can't come due by miles");
+  await dialog.getByRole("button", { name: "Record it without" }).click();
+  await expect(group(page, "Service")).toContainText("Not counted: no odometer for the last time");
+
+  // The reading can still be added, and the service counts again.
+  await group(page, "What was done")
+    .getByRole("link", { name: `Oil change ${tag}` })
+    .click();
+  await page.getByRole("button", { name: "Edit" }).click();
+  await dialog.getByLabel("Odometer, miles").fill("109500");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("109,500 mi")).toBeVisible();
+  await page.goto(`/maintenance/trucks/${truck.id}`);
+  await expect(group(page, "Service")).toContainText("in 10,000 mi by the last reading");
+});
+
+test("a trailer's service is counted in miles too, from a start that can be put right", async ({ page }) => {
+  const { trailer, tag } = await equipment();
+  const program = await meanwhile("POST", "maintenance/programs", {
+    name: `Trailers ${tag}`,
+    appliesTo: "trailer",
+    services: [{ name: "Grease", category: "preventive_maintenance", everyMiles: 25_000 }],
+  });
+  await meanwhile("POST", `maintenance/programs/${program.id}/units`, { units: [{ unitId: trailer.id }] });
+  await meanwhile("POST", "maintenance", {
+    trailerId: trailer.id,
+    category: "tires",
+    description: "Tires",
+    complete: { odometer: 52_000 },
+  });
+  await signIn(page, await someone("fleet_manager"), `/maintenance/programs/${program.id}`);
+  await page.getByRole("button", { name: "Change start" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Odometer, miles").fill("50000");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.goto(`/maintenance/trailers/${trailer.id}`);
+  await expect(group(page, "Service")).toContainText("in 23,000 mi");
+});
+
+test("a defect told in several lines is planned, and cancelling its repair opens it again", async ({
+  page,
+}) => {
+  const { truck } = await equipment();
+  await meanwhile("POST", "me/defects", {
+    truckId: truck.id,
+    category: "brakes",
+    description: "Left brake drags\nand squeals",
+  });
+  await signIn(page, await someone("fleet_manager"), `/maintenance/trucks/${truck.id}`);
+  await page.getByRole("button", { name: "Plan a repair" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Add it" }).click();
+  await group(page, "Work to do")
+    .getByRole("link", { name: "Left brake drags and squeals", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Cancel it" }).click();
+  await page.getByRole("dialog").getByLabel("Why?").fill("Wrong truck");
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel the job" }).click();
+  await expect(page.getByText("Wrong truck")).toBeVisible();
+});
+
+test("work another finished meanwhile isn't recorded over", async ({ page }) => {
+  const { truck } = await equipment();
+  const job = await meanwhile("POST", "maintenance", {
+    truckId: truck.id,
+    category: "tires",
+    description: "Two steers",
+  });
+  await signIn(page, await someone("fleet_manager"), `/maintenance/jobs/${job.id}`);
+  await page.getByRole("button", { name: "Record it done" }).click();
+  await meanwhile("POST", `maintenance/${job.id}/complete`, {});
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Odometer, miles").fill("54321");
+  await dialog.getByRole("button", { name: "Record it" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Somebody else changed");
+});
+
+test("nothing is claimed of trailers that can't be read", async ({ page }) => {
+  await page.route(/\/v1\/trailers\?/, (route) =>
+    route.fulfill({
+      status: 422,
+      headers: { "access-control-allow-origin": "*" },
+      contentType: "application/problem+json",
+      body: JSON.stringify({ type: "about:blank", title: "Broken", status: 422 }),
+    }),
+  );
+  await signIn(page, await someone("fleet_manager"), "/maintenance");
+  await expect(group(page, "Out of service").getByRole("alert")).toContainText("Trailers can't be shown", {
+    timeout: 15_000,
+  });
+  await expect(page.getByText("Every truck and trailer can be dispatched")).toHaveCount(0);
+  await expect(page.getByText("Some annual inspections are missing here")).toBeVisible();
+});
+
+test("a word too long for the screen doesn't widen the page", async ({ page }) => {
+  const { truck } = await equipment();
+  await meanwhile("POST", "me/defects", {
+    truckId: truck.id,
+    category: "body",
+    description: "x".repeat(700),
+  });
+  await signIn(page, await someone("fleet_manager"), "/maintenance");
+  await expect(page.getByText("x".repeat(700)).first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });

@@ -1,6 +1,6 @@
 import type { Body } from "@olliefms/sdk";
 import { OllieApiError } from "@olliefms/sdk";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { NotFound, useInstall, useOnline, useTitle } from "../app.js";
 import { openedOn } from "../save.js";
@@ -11,7 +11,7 @@ import { Reading } from "../ui/Reading.js";
 import { Sheet } from "../ui/Sheet.js";
 import { useSheets } from "../ui/Sheets.js";
 import { findHolders, holderOf } from "../ui/units.js";
-import { UnitLink } from "./Actions.js";
+import { Readings, UnitLink } from "./Actions.js";
 import { CATEGORIES, type Category, every, type Program, type UnitKind } from "./model.js";
 import { useMaintenanceSave, useProgram, usePrograms } from "./queries.js";
 
@@ -144,25 +144,39 @@ function Detail({ program }: { program: Program }) {
                       {own.length > 0 && `. Has its own times for ${own.map(({ name }) => name).join(", ")}`}
                     </p>
                   </div>
-                  {may("maintenance.programs.units.remove") && (
-                    <button
-                      type="button"
-                      className="button quiet"
-                      disabled={!online}
-                      onClick={() =>
-                        show((close) => (
-                          <RemoveUnit
-                            program={program}
-                            id={unit.unitId}
-                            number={unit.unitNumber}
-                            close={close}
-                          />
-                        ))
-                      }
-                    >
-                      Take off<span className="hidden"> {unit.unitNumber}</span>
-                    </button>
-                  )}
+                  <div className="actions">
+                    {may("maintenance.programs.units.update") && !program.archived && (
+                      <button
+                        type="button"
+                        className="button quiet"
+                        disabled={!online}
+                        onClick={() =>
+                          show((close) => <ChangeStart program={program} unit={unit} close={close} />)
+                        }
+                      >
+                        Change start<span className="hidden"> of {unit.unitNumber}</span>
+                      </button>
+                    )}
+                    {may("maintenance.programs.units.remove") && (
+                      <button
+                        type="button"
+                        className="button quiet"
+                        disabled={!online}
+                        onClick={() =>
+                          show((close) => (
+                            <RemoveUnit
+                              program={program}
+                              id={unit.unitId}
+                              number={unit.unitNumber}
+                              close={close}
+                            />
+                          ))
+                        }
+                      >
+                        Take off<span className="hidden"> {unit.unitNumber}</span>
+                      </button>
+                    )}
+                  </div>
                 </li>
               );
             })}
@@ -173,10 +187,38 @@ function Detail({ program }: { program: Program }) {
   );
 }
 
+const NO_START = { startedOn: "", odometer: "", engineHours: "" };
+type Start = typeof NO_START;
+
+/** When a truck's services were last done, before anything here was recorded. */
+function StartBoxes(props: { start: Start; required?: boolean; set: (change: Partial<Start>) => void }) {
+  const { start, required = false, set } = props;
+  return (
+    <>
+      <p className="muted">
+        Say when its services were last done, and the readings then, so the next ones come due on time. Each
+        is counted from there until you record it done.
+      </p>
+      <div className="pair">
+        <label className="field">
+          {required ? "Last done on" : "Last done on, empty for today"}
+          <input
+            type="date"
+            required={required}
+            value={start.startedOn}
+            onChange={(e) => set({ startedOn: e.target.value })}
+          />
+        </label>
+        <Readings readings={start} set={set} />
+      </div>
+    </>
+  );
+}
+
 function AddUnit({ program, close }: { program: Program; close: () => void }) {
   const { client } = useInstall().session;
   const [picked, setPicked] = useState<Choice>();
-  const [form, setForm] = useState({ startedOn: "", startOdometer: "", startEngineHours: "" });
+  const [start, setStart] = useState(NO_START);
   const save = useMaintenanceSave((body: Body<"maintenance.programs.units.add">, idempotencyKey) =>
     client.maintenance.programs.units.add(program.id, body, { idempotencyKey }),
   );
@@ -195,9 +237,9 @@ function AddUnit({ program, close }: { program: Program; close: () => void }) {
             units: [
               {
                 unitId: holderOf(picked).id,
-                ...(form.startedOn ? { startedOn: form.startedOn } : {}),
-                ...(form.startOdometer ? { startOdometer: Number(form.startOdometer) } : {}),
-                ...(form.startEngineHours ? { startEngineHours: Number(form.startEngineHours) } : {}),
+                ...(start.startedOn ? { startedOn: start.startedOn } : {}),
+                ...(start.odometer ? { startOdometer: Number(start.odometer) } : {}),
+                ...(start.engineHours ? { startEngineHours: Number(start.engineHours) } : {}),
               },
             ],
           },
@@ -212,43 +254,51 @@ function AddUnit({ program, close }: { program: Program; close: () => void }) {
         value={picked}
         onChange={setPicked}
       />
-      <p className="muted">
-        Say when its services were last done, so the next ones come due on time. Each is counted from there
-        until you record it done.
-      </p>
-      <div className="pair">
-        <label className="field">
-          Last done on, empty for today
-          <input
-            type="date"
-            value={form.startedOn}
-            onChange={(e) => setForm({ ...form, startedOn: e.target.value })}
-          />
-        </label>
-        {truck && (
-          <label className="field">
-            Odometer then, miles
-            <input
-              type="number"
-              min={0}
-              max={9_999_999}
-              value={form.startOdometer}
-              onChange={(e) => setForm({ ...form, startOdometer: e.target.value })}
-            />
-          </label>
-        )}
-        <label className="field">
-          Engine hours then
-          <input
-            type="number"
-            min={0}
-            max={999_999}
-            step={0.1}
-            value={form.startEngineHours}
-            onChange={(e) => setForm({ ...form, startEngineHours: e.target.value })}
-          />
-        </label>
-      </div>
+      <StartBoxes start={start} set={(change) => setStart((now) => ({ ...now, ...change }))} />
+    </Sheet>
+  );
+}
+
+type Counted = Program["units"][number];
+const startOf = (unit: Counted): Start => ({
+  startedOn: unit.startedOn,
+  odometer: unit.startOdometer?.toString() ?? "",
+  engineHours: unit.startEngineHours?.toString() ?? "",
+});
+
+/** Corrects where a truck's services are counted from. */
+function ChangeStart({ program, unit, close }: { program: Program; unit: Counted; close: () => void }) {
+  const { client } = useInstall().session;
+  const [was] = useState(() => startOf(unit));
+  const [start, setStart] = useState(was);
+  const [guard] = useState(() => openedOn("service plan"));
+  const save = useMaintenanceSave(async (body: Body<"maintenance.programs.units.update">, idempotencyKey) => {
+    await guard(idempotencyKey, async () => {
+      const { units } = await client.maintenance.programs.get(program.id);
+      const now = units.find(({ unitId }) => unitId === unit.unitId);
+      return !now || JSON.stringify(startOf(now)) !== JSON.stringify(was);
+    });
+    return client.maintenance.programs.units.update(program.id, unit.unitId, body, { idempotencyKey });
+  });
+  const reading = (typed: string) => (typed ? Number(typed) : null);
+  return (
+    <Sheet
+      title={`Where ${unit.unitNumber} is counted from`}
+      submit="Save"
+      busy={save.isPending}
+      problem={save.error?.message}
+      close={close}
+      onSubmit={() => {
+        const body = {
+          ...(start.startedOn !== was.startedOn ? { startedOn: start.startedOn } : {}),
+          ...(start.odometer !== was.odometer ? { startOdometer: reading(start.odometer) } : {}),
+          ...(start.engineHours !== was.engineHours ? { startEngineHours: reading(start.engineHours) } : {}),
+        };
+        if (!Object.keys(body).length) return close();
+        save.mutate(body, { onSuccess: close });
+      }}
+    >
+      <StartBoxes start={start} required set={(change) => setStart((now) => ({ ...now, ...change }))} />
     </Sheet>
   );
 }
@@ -331,6 +381,9 @@ export function programPatch(form: ProgramDraft, was: ProgramDraft): Body<"maint
   };
 }
 
+// As far as the server goes.
+const MOST = { everyDays: 3650, everyMiles: 1_000_000, everyEngineHours: 100_000 };
+
 export function ProgramForm({ editing = false }: { editing?: boolean }) {
   return editing ? <Edit /> : <Form />;
 }
@@ -375,6 +428,7 @@ function Form({ program: given }: { program?: Program }) {
     }));
   const bare = form.services.some((s) => !s.everyMiles && !s.everyEngineHours && !s.everyDays);
   const [asked, setAsked] = useState(false);
+  const another = useRef<HTMLButtonElement>(null);
   const back = program ? `/maintenance/programs/${program.id}` : "/maintenance/programs";
   const send = (e: FormEvent) => {
     e.preventDefault();
@@ -401,7 +455,7 @@ function Form({ program: given }: { program?: Program }) {
       <input
         type="number"
         min={1}
-        max={name === "everyDays" ? 3650 : 1_000_000}
+        max={MOST[name]}
         value={service[name]}
         onChange={(e) => change(service.key, { [name]: e.target.value })}
       />
@@ -417,7 +471,7 @@ function Form({ program: given }: { program?: Program }) {
             Name
             <input
               required
-              maxLength={200}
+              maxLength={100}
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
             />
@@ -441,7 +495,7 @@ function Form({ program: given }: { program?: Program }) {
             Notes
             <textarea
               rows={2}
-              maxLength={2000}
+              maxLength={10_000}
               value={form.notes}
               onChange={(e) => setForm({ ...form, notes: e.target.value })}
             />
@@ -455,7 +509,7 @@ function Form({ program: given }: { program?: Program }) {
                 What is to be done
                 <input
                   required
-                  maxLength={200}
+                  maxLength={100}
                   value={service.name}
                   onChange={(e) => change(service.key, { name: e.target.value })}
                 />
@@ -483,9 +537,11 @@ function Form({ program: given }: { program?: Program }) {
               <button
                 type="button"
                 className="button quiet"
-                onClick={() =>
-                  setForm({ ...form, services: form.services.filter(({ key }) => key !== service.key) })
-                }
+                onClick={() => {
+                  setForm({ ...form, services: form.services.filter(({ key }) => key !== service.key) });
+                  // The button that had the keyboard goes with the service.
+                  another.current?.focus();
+                }}
               >
                 Remove service {i + 1}
               </button>
@@ -495,6 +551,7 @@ function Form({ program: given }: { program?: Program }) {
         <p>
           <button
             type="button"
+            ref={another}
             className="button quiet"
             onClick={() => setForm({ ...form, services: [...form.services, newService()] })}
           >

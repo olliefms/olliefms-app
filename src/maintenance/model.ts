@@ -70,9 +70,10 @@ export function howFar(
     const near = left === 0 ? "today" : left < 0 ? `${days(-left)} ago` : `in ${days(left)}`;
     parts.push(`${dayFull(due.dueOn, today)}, ${near}`);
   }
+  // As far as is known: the server doesn't say how old the reading is.
   const counted = (left: number | null | undefined, say: (count: number) => string) => {
     if (left === null || left === undefined) return;
-    parts.push(left < 0 ? `${say(-left)} ago` : `in ${say(left)}`);
+    parts.push(`${left < 0 ? `${say(-left)} ago` : `in ${say(left)}`} by the last reading`);
   };
   counted(due.milesLeft, miles);
   counted(due.engineHoursLeft, hours);
@@ -98,9 +99,29 @@ const DUE_STATE: Record<Due["state"], { title: string; tone: Tone }> = {
   due_soon: { title: "Due soon", tone: "watch" },
   ok: { title: "Not due yet", tone: "quiet" },
 };
+/** Which reading is missing: the one of the last time, or any since. */
+function needs({ intervals, milesLeft, lastDone }: Due): string {
+  const byMiles = !!intervals.everyMiles && milesLeft === null;
+  const last = byMiles ? lastDone.odometer : lastDone.engineHours;
+  const what = byMiles ? "odometer" : "engine hours";
+  return last === null ? `Not counted: no ${what} for the last time` : `Needs an ${what} reading`;
+}
+
+/** What is lost by recording a service without the reading it is counted by. Empty: nothing. */
+export function unread(
+  intervals: Pick<Due["intervals"], "everyMiles" | "everyEngineHours">,
+  done: { odometer: string; engineHours: string },
+): string {
+  if (intervals.everyMiles && !done.odometer)
+    return "This service is counted in miles. Without the odometer reading, the next one can't come due by miles.";
+  if (intervals.everyEngineHours && !done.engineHours)
+    return "This service is counted in engine hours. Without their reading, the next one can't come due by them.";
+  return "";
+}
+
 export function dueSays(due: Due): { title: string; tone: Tone } {
   if (due.openMaintenanceId) return { title: `${DUE_STATE[due.state].title}, planned`, tone: "watch" };
-  if (due.needsReading && due.state === "ok") return { title: "Needs an odometer reading", tone: "watch" };
+  if (due.needsReading && due.state === "ok") return { title: needs(due), tone: "watch" };
   return DUE_STATE[due.state];
 }
 
@@ -161,7 +182,7 @@ export function guessedDay(due: Due, today: string): string | undefined {
   return ahead > 3650 ? undefined : addDays(today, Math.max(0, ahead));
 }
 
-export type EntryKind = "overdue" | "booked" | "due" | "guess";
+export type EntryKind = "overdue" | "working" | "booked" | "due" | "guess";
 export interface Entry {
   key: string;
   kind: EntryKind;
@@ -171,6 +192,7 @@ export interface Entry {
 }
 export const ENTRY: Record<EntryKind, string> = {
   overdue: "Overdue",
+  working: "Being worked on",
   booked: "Booked",
   due: "Due by date",
   guess: "Due by miles, estimated",
@@ -196,9 +218,11 @@ export function calendar(
   for (const job of jobs) {
     if (!isOpenJob(job) || !job.scheduledFor) continue;
     planned.add(job.id);
-    put(job.scheduledFor, {
+    // Work that has started isn't late for its day: it is going on today.
+    const working = job.status === "in_progress";
+    put(working ? today : job.scheduledFor, {
       key: job.id,
-      kind: "booked",
+      kind: working ? "working" : "booked",
       unit: unitOf(job),
       what: job.description,
       to: `/maintenance/jobs/${job.id}`,
@@ -236,6 +260,16 @@ export function calendar(
       });
   return on;
 }
+
+/** The services that have no place on a calendar, for want of a day or of anything to guess it by. */
+export const undated = (due: Due[], today: string): Due[] =>
+  due.filter(
+    (service) =>
+      service.state !== "overdue" &&
+      !service.openMaintenanceId &&
+      !service.dueOn &&
+      !guessedDay(service, today),
+  );
 
 /** The Sunday a week starts on. */
 export const sunday = (day: string): string => addDays(day, -new Date(`${day}T12:00:00Z`).getUTCDay());

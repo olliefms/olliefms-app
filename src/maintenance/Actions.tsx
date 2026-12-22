@@ -16,16 +16,19 @@ import {
   CATEGORIES,
   type Category,
   type Defect,
+  isOpenJob,
   type Job,
   type Unit,
   unitBody,
   unitName,
   unitOf,
   unitPath,
+  unread,
 } from "./model.js";
-import { useDefects, useJob, useMaintenanceSave } from "./queries.js";
+import { useDefects, useIntervals, useJob, useMaintenanceSave } from "./queries.js";
 
 const text = (typed: string) => typed.trim() || null;
+const reading = (typed: string) => (typed ? Number(typed) : null);
 
 /** The readings and the day of finished work. */
 interface Done {
@@ -42,13 +45,58 @@ const doneBody = (done: Done, annual: boolean): Body<"maintenance.complete"> => 
   ...(annual && done.nextInspectionDueOn ? { nextInspectionDueOn: done.nextInspectionDueOn } : {}),
 });
 
-function DoneBoxes(props: {
-  done: Done;
-  truck: boolean;
-  annual: boolean;
-  set: (change: Partial<Done>) => void;
+/** What the odometer and the engine's clock said. A trailer can have a hub odometer. */
+export function Readings(props: {
+  readings: Pick<Done, "odometer" | "engineHours">;
+  set: (change: Partial<Pick<Done, "odometer" | "engineHours">>) => void;
 }) {
-  const { done, truck, annual, set } = props;
+  const { readings, set } = props;
+  return (
+    <>
+      <label className="field">
+        Odometer, miles
+        <input
+          type="number"
+          min={0}
+          max={9_999_999}
+          value={readings.odometer}
+          onChange={(e) => set({ odometer: e.target.value })}
+        />
+      </label>
+      <label className="field">
+        Engine hours
+        <input
+          type="number"
+          min={0}
+          max={999_999}
+          step={0.1}
+          value={readings.engineHours}
+          onChange={(e) => set({ engineHours: e.target.value })}
+        />
+      </label>
+    </>
+  );
+}
+
+/** Warns once that a service can't be counted on without its reading, and then lets it be. */
+function useUnread(intervals: Parameters<typeof unread>[0] | undefined, done: Done) {
+  const [warned, setWarned] = useState("");
+  const missing = intervals ? unread(intervals, done) : "";
+  const told = !!missing && warned === missing;
+  return {
+    told,
+    problem: told ? `${missing} Add it, or record the work without it.` : undefined,
+    /** Whether to stop and say so first. */
+    stop: () => {
+      if (!missing || told) return false;
+      setWarned(missing);
+      return true;
+    },
+  };
+}
+
+function DoneBoxes(props: { done: Done; annual: boolean; set: (change: Partial<Done>) => void }) {
+  const { done, annual, set } = props;
   return (
     <div className="pair">
       <label className="field">
@@ -60,29 +108,7 @@ function DoneBoxes(props: {
           onChange={(e) => set({ completedOn: e.target.value })}
         />
       </label>
-      {truck && (
-        <label className="field">
-          Odometer, miles
-          <input
-            type="number"
-            min={0}
-            max={9_999_999}
-            value={done.odometer}
-            onChange={(e) => set({ odometer: e.target.value })}
-          />
-        </label>
-      )}
-      <label className="field">
-        Engine hours
-        <input
-          type="number"
-          min={0}
-          max={999_999}
-          step={0.1}
-          value={done.engineHours}
-          onChange={(e) => set({ engineHours: e.target.value })}
-        />
-      </label>
+      <Readings readings={done} set={set} />
       {annual && (
         <label className="field">
           Next inspection due, empty for a year on
@@ -97,6 +123,9 @@ function DoneBoxes(props: {
   );
 }
 
+const heldAlready = (unit: string) =>
+  `${unit} was out of service already, so this job doesn't keep it there: it goes back once that reason is gone.`;
+
 /** What a new job starts from: the service it does, or the defects it repairs. */
 export interface Start {
   unit?: Unit;
@@ -104,6 +133,7 @@ export interface Start {
   defects?: string[];
   category?: Category;
   description?: string;
+  notes?: string;
   done?: boolean;
 }
 
@@ -113,7 +143,9 @@ const jobDraft = (job: Job | undefined, start: Start) => ({
   scheduledFor: job?.scheduledFor ?? "",
   vendor: job?.vendor ?? "",
   workOrderRef: job?.workOrderRef ?? "",
-  notes: job?.notes ?? "",
+  notes: job?.notes ?? start.notes ?? "",
+  odometer: job?.odometer?.toString() ?? "",
+  engineHours: job?.engineHours?.toString() ?? "",
   outOfService: job?.outOfService ?? false,
   annualInspection: job?.annualInspection ?? false,
   defectIds: job?.defectIds ?? start.defects ?? [],
@@ -129,6 +161,8 @@ export function jobPatch(form: JobDraft, was: JobDraft): Body<"maintenance.updat
   if (form.vendor.trim() !== was.vendor) body.vendor = text(form.vendor);
   if (form.workOrderRef.trim() !== was.workOrderRef) body.workOrderRef = text(form.workOrderRef);
   if (form.notes.trim() !== was.notes) body.notes = text(form.notes);
+  if (form.odometer !== was.odometer) body.odometer = reading(form.odometer);
+  if (form.engineHours !== was.engineHours) body.engineHours = reading(form.engineHours);
   if (form.outOfService !== was.outOfService) body.outOfService = form.outOfService;
   const annual = form.annualInspection && form.category === "inspection";
   if (annual !== was.annualInspection) body.annualInspection = annual;
@@ -160,6 +194,7 @@ function JobForm({ job: given, start = {}, close }: { job?: Job; start?: Start; 
         : undefined));
   const over = job?.status === "completed" || job?.status === "cancelled";
   const annual = form.annualInspection && form.category === "inspection";
+  const reads = useUnread(useIntervals(unit?.id, isDone ? start.service?.id : undefined), done);
   type Asked = { body: Body<"maintenance.create"> | Body<"maintenance.update">; names: string[] };
   const save = useMaintenanceSave(async ({ body }: Asked, idempotencyKey) => {
     if (job) {
@@ -178,9 +213,17 @@ function JobForm({ job: given, start = {}, close }: { job?: Job; start?: Start; 
     if (job) {
       const body = jobPatch(form, was);
       if (!Object.keys(body).length) return close();
-      return save.mutate({ body, names: [] }, { onSuccess: close });
+      return save.mutate(
+        { body, names: [] },
+        {
+          onSuccess: ({ job: saved }) => {
+            if (body.outOfService && !saved.outOfService) say(heldAlready(unitName(unitOf(saved))), true);
+            close();
+          },
+        },
+      );
     }
-    if (!unit) return;
+    if (!unit || (isDone && reads.stop())) return;
     const { outOfService, defectIds, category, description, ...rest } = form;
     save.mutate(
       {
@@ -202,9 +245,10 @@ function JobForm({ job: given, start = {}, close }: { job?: Job; start?: Start; 
       },
       {
         onSuccess: ({ job: made, wrong }) => {
+          const held = !isDone && outOfService && !made.outOfService;
           say(
-            `${form.description.trim()} for ${unitName(unit)} is ${isDone ? "recorded as done" : "added"}.${wrong}`,
-            !!wrong,
+            `${form.description.trim()} for ${unitName(unit)} is ${isDone ? "recorded as done" : "added"}.${held ? ` ${heldAlready(unitName(unit))}` : ""}${wrong}`,
+            held || !!wrong,
           );
           close();
           if (wrong) go(`/maintenance/jobs/${made.id}`);
@@ -215,9 +259,9 @@ function JobForm({ job: given, start = {}, close }: { job?: Job; start?: Start; 
   return (
     <Sheet
       title={job ? `Change ${job.description}` : unit ? `Work on ${unitName(unit)}` : "Add work"}
-      submit={job ? "Save" : isDone ? "Record it" : "Add it"}
+      submit={job ? "Save" : !isDone ? "Add it" : reads.told ? "Record it without" : "Record it"}
       busy={save.isPending}
-      problem={save.error?.message}
+      problem={save.error?.message ?? reads.problem}
       close={close}
       onSubmit={send}
     >
@@ -274,12 +318,7 @@ function JobForm({ job: given, start = {}, close }: { job?: Job; start?: Start; 
         </label>
       )}
       {isDone ? (
-        <DoneBoxes
-          done={done}
-          truck={unit?.kind !== "trailer"}
-          annual={annual}
-          set={(change) => setDone((now) => ({ ...now, ...change }))}
-        />
+        <DoneBoxes done={done} annual={annual} set={(change) => setDone((now) => ({ ...now, ...change }))} />
       ) : (
         !over && (
           <>
@@ -301,6 +340,11 @@ function JobForm({ job: given, start = {}, close }: { job?: Job; start?: Start; 
             </label>
           </>
         )
+      )}
+      {job?.status === "completed" && (
+        <div className="pair">
+          <Readings readings={form} set={set} />
+        </div>
       )}
       <div className="pair">
         <label className="field">
@@ -376,8 +420,12 @@ function Complete({ job, close }: { job: Job; close: () => void }) {
   const may = useCan();
   const [done, setDone] = useState(NOT_DONE);
   const [files, setFiles] = useState<File[]>([]);
+  const [guard] = useState(() => openedOn("job"));
+  const reads = useUnread(useIntervals(unitOf(job).id, job.serviceId), done);
   const save = useMaintenanceSave(
     async ({ body }: { body: Body<"maintenance.complete">; names: string[] }, idempotencyKey) => {
+      // The server leaves finished work as it is and says nothing of it.
+      await guard(idempotencyKey, async () => !isOpenJob(await client.maintenance.get(job.id)));
       await client.maintenance.complete(job.id, body, { idempotencyKey });
       return fileScan(
         client,
@@ -393,11 +441,12 @@ function Complete({ job, close }: { job: Job; close: () => void }) {
   return (
     <Sheet
       title={`${job.description} is done`}
-      submit="Record it"
+      submit={reads.told ? "Record it without" : "Record it"}
       busy={save.isPending}
-      problem={save.error?.message}
+      problem={save.error?.message ?? reads.problem}
       close={close}
       onSubmit={() =>
+        !reads.stop() &&
         save.mutate(
           { body: doneBody(done, job.annualInspection), names: fileNames(files) },
           {
@@ -416,7 +465,6 @@ function Complete({ job, close }: { job: Job; close: () => void }) {
       </p>
       <DoneBoxes
         done={done}
-        truck={!!job.truckId}
         annual={job.annualInspection}
         set={(change) => setDone((now) => ({ ...now, ...change }))}
       />
@@ -442,11 +490,19 @@ function Why(props: {
   label: string;
   dismiss?: string;
   children?: React.ReactNode;
+  /** What it is about, and whether somebody else has seen to it since this was opened. */
+  of: string;
+  over: () => Promise<boolean>;
+  oneLine?: boolean;
   save: (why: string, idempotencyKey: string) => Promise<unknown>;
   close: () => void;
 }) {
   const [why, setWhy] = useState("");
-  const save = useMaintenanceSave(props.save);
+  const [guard] = useState(() => openedOn(props.of));
+  const save = useMaintenanceSave(async (asked: string, idempotencyKey) => {
+    await guard(idempotencyKey, props.over);
+    return props.save(asked, idempotencyKey);
+  });
   return (
     <Sheet
       title={props.title}
@@ -458,10 +514,17 @@ function Why(props: {
       onSubmit={() => save.mutate(why.trim(), { onSuccess: props.close })}
     >
       {props.children}
-      <label className="field">
-        {props.label}
-        <textarea rows={3} required maxLength={500} value={why} onChange={(e) => setWhy(e.target.value)} />
-      </label>
+      {props.oneLine ? (
+        <label className="field">
+          {props.label}
+          <input required maxLength={500} value={why} onChange={(e) => setWhy(e.target.value)} />
+        </label>
+      ) : (
+        <label className="field">
+          {props.label}
+          <textarea rows={3} required maxLength={500} value={why} onChange={(e) => setWhy(e.target.value)} />
+        </label>
+      )}
     </Sheet>
   );
 }
@@ -594,6 +657,9 @@ export function JobActions({ job }: { job: Job }) {
                   submit="Cancel the job"
                   dismiss="Keep it"
                   label="Why?"
+                  oneLine
+                  of="job"
+                  over={async () => !isOpenJob(await client.maintenance.get(job.id))}
                   save={(reason, idempotencyKey) =>
                     client.maintenance.cancel(job.id, { reason }, { idempotencyKey })
                   }
@@ -638,12 +704,18 @@ function EditJob({ id, close }: { id: string; close: () => void }) {
   );
 }
 
-const repair = (defect: Pick<Defect, "id" | "category" | "description">, unit: Unit): Start => ({
-  unit,
-  defects: [defect.id],
-  category: defect.category,
-  description: defect.description,
-});
+const LINE = 500;
+/** A job for a defect. A job is named in one line, so a longer report goes whole into its notes. */
+export function repair(defect: Pick<Defect, "id" | "category" | "description">, unit: Unit): Start {
+  const line = defect.description.replace(/\s+/g, " ").trim();
+  return {
+    unit,
+    defects: [defect.id],
+    category: defect.category,
+    description: line.length > LINE ? `${line.slice(0, LINE - 1).trimEnd()}…` : line,
+    ...(line.length > LINE ? { notes: defect.description } : {}),
+  };
+}
 
 function CloseDefect({ id, name }: { id: string; name: string }) {
   const { client } = useInstall().session;
@@ -662,6 +734,8 @@ function CloseDefect({ id, name }: { id: string; name: string }) {
             title={`No repair for ${name}`}
             submit="Close the defect"
             label="Why does it need no repair?"
+            of="defect"
+            over={async () => (await client.maintenance.defects.get(id)).status !== "open"}
             save={(note, idempotencyKey) =>
               client.maintenance.defects.close(id, { note }, { idempotencyKey })
             }

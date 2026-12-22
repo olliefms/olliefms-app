@@ -317,7 +317,11 @@ function HolderPage({ kind }: { kind: HolderKind }) {
   const may = useCan();
   const holdings = useHoldings();
   const papers = papersOf(holdings.found, today).filter(({ holder }) => holder.id === id);
-  const name = papers[0]?.holder.name ?? (kind === "company" ? "The company" : "");
+  // Someone who left, or a truck that was sold: nothing of theirs runs out, and it is still on record.
+  const past = papers.length
+    ? []
+    : (holdings.found.records ?? []).filter(({ holder }) => kind !== "company" && holder.id === id);
+  const name = papers[0]?.holder.name ?? past[0]?.holder.label ?? (kind === "company" ? "The company" : "");
   useTitle(name || "Compliance");
   if (!holdings.pending && !holdings.failed.length && !name) return <NotFound />;
   const about =
@@ -331,7 +335,7 @@ function HolderPage({ kind }: { kind: HolderKind }) {
       </p>
       <header className="top">
         <h1>{name || "Compliance"}</h1>
-        {name && may("compliance.records.create") && (
+        {name && !past.length && may("compliance.records.create") && (
           <Link className="button" to={`/compliance/new${about}`}>
             Add a record
           </Link>
@@ -342,6 +346,20 @@ function HolderPage({ kind }: { kind: HolderKind }) {
         <p className="muted" role="status">
           Reading records…
         </p>
+      ) : past.length ? (
+        <section className="card list">
+          <h2>Papers</h2>
+          <p className="muted">
+            {name} {kind === "driver" ? "has left" : "is archived"}, so nobody is reminded of these.
+          </p>
+          <ul>
+            {past.map((record) => (
+              <li key={record.id}>
+                <Link to={`/compliance/records/${record.id}`}>{record.label}</Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : (
         <PaperRows
           title="Papers"

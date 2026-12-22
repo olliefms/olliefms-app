@@ -255,11 +255,16 @@ export function UnitPage({ kind }: { kind: UnitKind }) {
             </p>
           )}
         </div>
-        <div className="actions">
-          <AddWork start={{ unit }} label="Add work" />
-          <ReportDefect unit={unit} />
-        </div>
+        {!asset.data?.archived && (
+          <div className="actions">
+            <AddWork start={{ unit }} label="Add work" />
+            <ReportDefect unit={unit} />
+          </div>
+        )}
       </header>
+      {asset.data?.archived && (
+        <p className="old">{name} is archived, so no work or defect can be added to it.</p>
+      )}
       {asset.data?.outOfService && (
         <p className="old">
           Out of service{asset.data.outOfServiceAt && ` since ${when(asset.data.outOfServiceAt)}`}.{" "}

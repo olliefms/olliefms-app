@@ -3,6 +3,7 @@ import { useQueries } from "@tanstack/react-query";
 import { useState } from "react";
 import { useInstall } from "../app.js";
 import { paper } from "../loads/model.js";
+import { refused } from "../save.js";
 import { when } from "../time.js";
 import { useCan } from "../trips/queries.js";
 
@@ -71,23 +72,30 @@ export function DocumentList(props: {
   );
 }
 
-/** The papers a record names one by one. */
-export function NamedDocuments({ ids }: { ids: string[] }) {
+/** Papers read one by one, those archived since left out. */
+export function useNamed(ids: string[]) {
   const { client } = useInstall().session;
   const allowed = useCan()("documents.get");
-  const { documents, pending, error } = useQueries({
+  const read = useQueries({
     queries: ids.map((id) => ({
       queryKey: ["documents", "one", id],
       enabled: allowed,
       queryFn: () => client.documents.get(id),
     })),
     combine: (results) => ({
-      documents: results.flatMap(({ data }) => (data ? [{ document: data }] : [])),
+      documents: results.flatMap(({ data }) => (data && !data.archivedAt ? [data] : [])),
       pending: results.some((r) => r.isPending),
       error: results.find((r) => r.error && !r.data)?.error,
     }),
   });
-  return allowed ? <DocumentList documents={documents} pending={pending} error={error} /> : null;
+  return { ...read, allowed };
+}
+/** The papers a record names one by one. */
+export function NamedDocuments({ ids }: { ids: string[] }) {
+  const { documents, pending, error, allowed } = useNamed(ids);
+  return allowed ? (
+    <DocumentList documents={documents.map((document) => ({ document }))} pending={pending} error={error} />
+  ) : null;
 }
 
 /** Chooses a paper's pages: one PDF, or pictures. */
@@ -121,6 +129,8 @@ export async function fileScan(client: OllieClient, metadata: Metadata, pages: F
     await client.documents.create({ metadata, pages }, { idempotencyKey: `${key}-scan` });
     return "";
   } catch (e) {
+    if (e instanceof Error && !refused(e))
+      return " The connection failed while its document was sent, so look whether it is there before you add it again.";
     return ` Its document wasn't filed, so add it again. ${e instanceof Error ? e.message : ""}`;
   }
 }

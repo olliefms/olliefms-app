@@ -119,7 +119,15 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
     if (/^(invoice|payment|receivable)/.test(kind))
       for (const key of ["invoices", "payments", "receivables", "customers"])
         queries.invalidateQueries({ queryKey: [key] });
-    if (kind === "document") queries.invalidateQueries({ queryKey: ["documents"] });
+    // A job and a record name their papers one by one, and nothing else says that one was added.
+    if (kind === "document")
+      for (const key of [
+        ["documents"],
+        ["maintenance", "one"],
+        ["maintenance", "defects"],
+        ["compliance", "one"],
+      ])
+        queries.invalidateQueries({ queryKey: key });
     if (kind === "customer") queries.invalidateQueries({ queryKey: ["customers"] });
     if (kind === "driver")
       for (const key of [entity, "all", "date"]) queries.invalidateQueries({ queryKey: ["drivers", key] });

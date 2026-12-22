@@ -7,7 +7,7 @@ import type { Item } from "../attention/attention.js";
 import { openedOn } from "../save.js";
 import { dayFull, dayOf } from "../time.js";
 import { useCan } from "../trips/queries.js";
-import { fileNames, fileScan, ScanBox } from "../ui/Documents.js";
+import { fileNames, fileScan, ScanBox, useNamed } from "../ui/Documents.js";
 import { type Choice, Pick } from "../ui/Pick.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
@@ -88,7 +88,7 @@ function DateForm(props: { holder: Holder; field: Field; was: string | null; clo
           {
             onSuccess: (wrong) => {
               say(
-                `${holder.name}'s ${what.toLowerCase()} ${inspection ? "is due" : "runs out"} ${dayFull(on, today)}.${wrong}`,
+                `${holder.name}'s ${what.toLowerCase()} ${inspection ? (on < today ? "was due" : "is due") : on < today ? "ran out" : "runs out"} ${dayFull(on, today)}.${wrong}`,
                 !!wrong,
               );
               close();
@@ -107,17 +107,30 @@ function DateForm(props: { holder: Holder; field: Field; was: string | null; clo
       </p>
       <label className="field">
         {inspection ? "Next one is due" : "New one runs out"}
-        <input
-          type="date"
-          required
-          min={today}
-          max="2099-12-31"
-          value={on}
-          onChange={(e) => setOn(e.target.value)}
-        />
+        <input type="date" required max="2099-12-31" value={on} onChange={(e) => setOn(e.target.value)} />
       </label>
       {may("documents.create") && <ScanBox label="A scan of it, if you have one" onChange={setFiles} />}
     </Sheet>
+  );
+}
+
+/** The papers of a policy. Only a certificate can be sent to whoever asks for one. */
+export type PolicyPaper = "certificate_of_insurance" | "insurance";
+export function PolicyPapers({
+  type,
+  onChange,
+}: {
+  type: PolicyPaper;
+  onChange: (type: PolicyPaper) => void;
+}) {
+  return (
+    <label className="field">
+      What is it?
+      <select value={type} onChange={(e) => onChange(e.target.value as PolicyPaper)}>
+        <option value="certificate_of_insurance">Certificate of insurance</option>
+        <option value="insurance">The policy, or another paper of it</option>
+      </select>
+    </label>
   );
 }
 
@@ -140,10 +153,11 @@ function Renew({ record: given, close }: { record: ComplianceRecord; close: () =
   });
   const set = (change: Partial<typeof form>) => setForm((was) => ({ ...was, ...change }));
   const [files, setFiles] = useState<File[]>([]);
+  const [paper, setPaper] = useState<PolicyPaper>("certificate_of_insurance");
   const save = useComplianceSave(
     async ({ body }: { body: Body<"compliance.records.renew">; names: string[] }, idempotencyKey) => {
       const next = await client.compliance.records.renew(record.id, body, { idempotencyKey });
-      const type = record.kind === "insurance" ? "insurance" : "permit";
+      const type = insured ? paper : "permit";
       const links = [{ kind: "complianceRecord" as const, id: next.id }];
       const wrong = await fileScan(client, { type, links }, files, idempotencyKey);
       return { next, wrong };
@@ -159,7 +173,7 @@ function Renew({ record: given, close }: { record: ComplianceRecord; close: () =
       onSubmit={() =>
         save.mutate(
           {
-            names: fileNames(files),
+            names: [paper, ...fileNames(files)],
             body: {
               number: form.number.trim() || null,
               issuer: form.issuer.trim() || null,
@@ -224,6 +238,7 @@ function Renew({ record: given, close }: { record: ComplianceRecord; close: () =
       {may("documents.create") && (
         <ScanBox label="A scan of the new one, if you have it" onChange={setFiles} />
       )}
+      {insured && files.length > 0 && <PolicyPapers type={paper} onChange={setPaper} />}
     </Sheet>
   );
 }
@@ -232,14 +247,14 @@ function RenewById({ id, close }: { id: string; close: () => void }) {
   const fresh = query.isFetchedAfterMount ? query : { ...query, data: undefined };
   return (
     <ReadingSheet query={fresh} what="Record" close={close}>
-      {query.data &&
-        (query.data.renewedById ? (
-          <Renewed id={query.data.renewedById} close={close} />
-        ) : (
-          <Renew record={query.data} close={close} />
-        ))}
+      {query.data && <RenewOnce record={query.data} close={close} />}
     </ReadingSheet>
   );
+}
+/** Goes by the record as it was opened: once this form has renewed it, it reads as renewed too. */
+function RenewOnce({ record, close }: { record: ComplianceRecord; close: () => void }) {
+  const [next] = useState(record.renewedById);
+  return next ? <Renewed id={next} close={close} /> : <Renew record={record} close={close} />;
 }
 function Renewed({ id, close }: { id: string; close: () => void }) {
   const go = useNavigate();
@@ -354,9 +369,8 @@ function Archive({ record, close }: { record: ComplianceRecord; close: () => voi
 function AddScan({ record, close }: { record: ComplianceRecord; close: () => void }) {
   const { client } = useInstall().session;
   const insurance = record.kind === "insurance";
-  const [type, setType] = useState<"insurance" | "certificate_of_insurance" | "permit">(
-    insurance ? "certificate_of_insurance" : "permit",
-  );
+  const [paper, setPaper] = useState<PolicyPaper>("certificate_of_insurance");
+  const type = insurance ? paper : "permit";
   const [files, setFiles] = useState<File[]>([]);
   const save = useComplianceSave((_: string, idempotencyKey) =>
     client.documents.create(
@@ -373,15 +387,7 @@ function AddScan({ record, close }: { record: ComplianceRecord; close: () => voi
       close={close}
       onSubmit={() => save.mutate([type, ...fileNames(files)].join("\n"), { onSuccess: close })}
     >
-      {insurance && (
-        <label className="field">
-          What is it?
-          <select value={type} onChange={(e) => setType(e.target.value as typeof type)}>
-            <option value="certificate_of_insurance">Certificate of insurance</option>
-            <option value="insurance">The policy, or another paper of it</option>
-          </select>
-        </label>
-      )}
+      {insurance && <PolicyPapers type={paper} onChange={setPaper} />}
       <ScanBox label="PDF, or pictures of its pages in order" required onChange={setFiles} />
     </Sheet>
   );
@@ -463,11 +469,13 @@ function AskAgent({ record, close }: { record: ComplianceRecord; close: () => vo
   const { client } = useInstall().session;
   const may = useCan()("customers.list");
   const [customer, setCustomer] = useState<Choice>();
-  const [form, setForm] = useState({ holderName: "", holderAddress: "", message: "", additional: false });
+  const [form, setForm] = useState({ holderName: "", holderAddress: "", message: "", additional: "" });
   const save = useComplianceSave((body: Body<"compliance.certificates.request">, idempotencyKey) =>
     client.compliance.certificates.request(record.id, body, { idempotencyKey }),
   );
   const named = !customer;
+  // Somebody who isn't a customer has no requirements on record to go by.
+  const additional = named && !form.additional ? "no" : form.additional;
   return (
     <Sheet
       title="Ask the agent for a certificate"
@@ -484,12 +492,14 @@ function AskAgent({ record, close }: { record: ComplianceRecord; close: () => vo
                   holderName: form.holderName.trim(),
                   ...(form.holderAddress.trim() ? { holderAddress: form.holderAddress.trim() } : {}),
                 }),
-            ...(form.additional ? { additionalInsured: true } : {}),
+            ...(additional ? { additionalInsured: additional === "yes" } : {}),
             ...(form.message.trim() ? { message: form.message.trim() } : {}),
           },
           {
-            onSuccess: ({ to, holderName }) => {
-              say(`${to} is asked for a certificate naming ${holderName}.`);
+            onSuccess: ({ to, holderName, additionalInsured }) => {
+              say(
+                `${to} is asked for a certificate naming ${holderName}${additionalInsured ? " as additional insured" : ""}.`,
+              );
               close();
             },
           },
@@ -528,13 +538,13 @@ function AskAgent({ record, close }: { record: ComplianceRecord; close: () => vo
           </label>
         </>
       )}
-      <label>
-        <input
-          type="checkbox"
-          checked={form.additional}
-          onChange={(e) => setForm({ ...form, additional: e.target.checked })}
-        />
-        Name them as additional insured
+      <label className="field">
+        Name them as additional insured?
+        <select value={additional} onChange={(e) => setForm({ ...form, additional: e.target.value })}>
+          {customer && <option value="">If their requirements on record ask for it</option>}
+          <option value="yes">Yes</option>
+          <option value="no">No</option>
+        </select>
       </label>
       <label className="field">
         A message with it
@@ -557,6 +567,11 @@ export function RecordActions({ record }: { record: ComplianceRecord }) {
   const restore = useComplianceSave((archived: boolean, idempotencyKey) =>
     client.compliance.records.update(record.id, { archived }, { idempotencyKey }),
   );
+  // The server sends the newest certificate on file, and only while the policy is in force.
+  const { documents } = useNamed(record.insurance ? record.documentIds : []);
+  const sends =
+    (record.status === "active" || record.status === "expiring") &&
+    documents.some(({ type }) => type === "certificate_of_insurance");
   const holder: Holder = {
     kind: record.holder.kind,
     id: record.holder.id ?? "company",
@@ -598,7 +613,7 @@ export function RecordActions({ record }: { record: ComplianceRecord }) {
         button("Add a document", (close) => <AddScan record={record} close={close} />)}
       {record.insurance &&
         may("compliance.certificates.send") &&
-        record.documentIds.length > 0 &&
+        sends &&
         button("Send the certificate", (close) => <SendCertificate record={record} close={close} />)}
       {record.insurance?.agentEmail &&
         may("compliance.certificates.request") &&
@@ -684,12 +699,19 @@ export function AddToPolicy({ record, close }: { record: ComplianceRecord; close
   );
 }
 
-export function TakeOffPolicy(props: { record: string; entry: string; name: string; close: () => void }) {
+export function TakeOffPolicy(props: {
+  record: string;
+  entry: { id: string; addedOn: string };
+  name: string;
+  close: () => void;
+}) {
   const { record, entry, name, close } = props;
+  // One that isn't covered yet can come off no sooner than it goes on.
+  const later = entry.addedOn > dayOf(Date.now()) ? entry.addedOn : "";
   const { client } = useInstall().session;
-  const [removedOn, setRemovedOn] = useState("");
+  const [removedOn, setRemovedOn] = useState(later);
   const save = useComplianceSave((body: Body<"compliance.schedule.remove">, idempotencyKey) =>
-    client.compliance.schedule.remove(record, entry, body, { idempotencyKey }),
+    client.compliance.schedule.remove(record, entry.id, body, { idempotencyKey }),
   );
   return (
     <Sheet
@@ -703,8 +725,14 @@ export function TakeOffPolicy(props: { record: string; entry: string; name: stri
     >
       <p className="muted">This changes only your own record. Tell the insurer too.</p>
       <label className="field">
-        Off it from, empty for today
-        <input type="date" value={removedOn} onChange={(e) => setRemovedOn(e.target.value)} />
+        Off it from{!later && ", empty for today"}
+        <input
+          type="date"
+          required={!!later}
+          min={entry.addedOn}
+          value={removedOn}
+          onChange={(e) => setRemovedOn(e.target.value)}
+        />
       </label>
     </Sheet>
   );

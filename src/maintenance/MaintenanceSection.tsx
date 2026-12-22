@@ -21,6 +21,7 @@ import {
   type Job,
   maintenanceWords,
   sunday,
+  undated,
   unitName,
   unitOfDue,
   unitPath,
@@ -145,6 +146,8 @@ function OffTheRoad() {
   const trailers = useTrailers();
   const may = useCan();
   if (!may("trucks.list")) return null;
+  // Neither list says anything of the other, so both are read before anything is claimed.
+  const both = trucks.data === undefined ? trucks : trailers;
   const off = [
     ...(trucks.data ?? []).map((truck) => ({ ...truck, kind: "truck" as const })),
     ...(trailers.data ?? []).map((trailer) => ({ ...trailer, kind: "trailer" as const })),
@@ -152,7 +155,7 @@ function OffTheRoad() {
   return (
     <section className="card list">
       <h2>Out of service{off.length > 0 && ` (${off.length})`}</h2>
-      <Reading query={trucks} what="Trucks">
+      <Reading query={both} what={both === trucks ? "Trucks" : "Trailers"}>
         {!off.length && <p className="muted">Every truck and trailer can be dispatched.</p>}
         <ul>
           {off.map((unit) => (
@@ -197,15 +200,22 @@ function Spent({ today }: { today: string }) {
 }
 
 const WEEKS = 5;
-const TONE: Record<EntryKind, string> = { overdue: "bad", booked: "good", due: "watch", guess: "watch" };
+const TONE: Record<EntryKind, string> = {
+  overdue: "bad",
+  working: "good",
+  booked: "good",
+  due: "watch",
+  guess: "watch",
+};
 
 /** The weeks ahead: work booked, and what falls due. On a phone, only the days with something. */
 function Calendar({ jobs, today }: { jobs: Job[]; today: string }) {
   const due = useDue();
   const inspected = useInspected();
   const first = sunday(today);
-  const entries = calendar(jobs, due.data ?? [], inspected, today);
+  const entries = calendar(jobs, due.data ?? [], inspected.units, today);
   const all = Array.from({ length: WEEKS * 7 }, (_, i) => addDays(first, i));
+  const without = undated(due.data ?? [], today).length;
   const any = all.some((day) => entries.has(day));
   return (
     <section className="card list">
@@ -219,7 +229,18 @@ function Calendar({ jobs, today }: { jobs: Job[]; today: string }) {
             </li>
           ))}
         </ul>
-        {!any && <p className="muted">Nothing is booked or falls due.</p>}
+        {!any && <p className="muted">Nothing is booked, and nothing is known to fall due.</p>}
+        {inspected.failed && (
+          <p className="problem" role="alert">
+            Some annual inspections are missing here: the trucks or trailers can't be read.
+          </p>
+        )}
+        {without > 0 && (
+          <p className="muted">
+            {without === 1 ? "1 service has" : `${without} services have`} no day to show here, only miles or
+            engine hours. <Link to="/maintenance/units">See them by truck</Link>
+          </p>
+        )}
         <div className="weekdays muted" aria-hidden="true">
           {all.slice(0, 7).map((day) => (
             <span key={day}>{dayName(day).slice(0, 3)}</span>

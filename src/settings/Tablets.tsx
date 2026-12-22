@@ -8,6 +8,7 @@ import { when } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { useBoxes } from "../ui/boxes.js";
+import { Once } from "../ui/Once.js";
 import { type Choice, Pick } from "../ui/Pick.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
@@ -16,7 +17,6 @@ import { Opens, useSheets } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
 import { findHolders, holderOf } from "../ui/units.js";
 import type { Device } from "./model.js";
-import { Once } from "./Once.js";
 import { READS, useDevices, useSettingsSave } from "./queries.js";
 
 const STATUS = { active: "", disabled: "Turned off", revoked: "Retired" };

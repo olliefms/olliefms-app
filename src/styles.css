@@ -1598,3 +1598,25 @@ li > .ticks + .actions,
   font-size: 0.9rem;
   font-weight: 600;
 }
+
+/* An address, an id or another long word without spaces. */
+.address {
+  overflow-wrap: anywhere;
+}
+.tick {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+}
+.about {
+  display: block;
+  font-weight: 400;
+}
+.sent li {
+  padding-block: 0.6rem;
+}
+.sent .top {
+  margin: 0;
+}

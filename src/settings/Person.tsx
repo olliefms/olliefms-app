@@ -5,6 +5,7 @@ import { NotFound, useInstall, useMe, useTitle } from "../app.js";
 import { openedOn } from "../save.js";
 import { when } from "../time.js";
 import { useCan, useHolds } from "../trips/queries.js";
+import { Once } from "../ui/Once.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
@@ -21,7 +22,6 @@ import {
   sameList,
   ticked,
 } from "./model.js";
-import { Once } from "./Once.js";
 import { givingSays, RoleBoxes } from "./People.js";
 import { READS, useAccount, usePasskeys, usePeople, useSettingsSave } from "./queries.js";
 

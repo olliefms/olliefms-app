@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useDialog } from "../ui/Sheet.js";
+import { useDialog } from "./Sheet.js";
 
 /** Something the server tells once and never again, such as a link or a secret, to be copied before it goes. */
 export function Once(props: {

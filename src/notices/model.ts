@@ -94,10 +94,13 @@ export function kindsOf(choices: Choice[]): [group: string, kinds: Kind[]][] {
   ]);
   const rest = choices
     .filter(({ type }) => !KNOWN.includes(type))
-    .map((choice) => ({ type: choice.type, label: OTHER[choice.type] ?? inWords(choice.type), choice }));
+    .map((choice) => ({ type: choice.type, label: kindSays(choice.type), choice }));
   return [...groups, ["Other", rest] as [string, Kind[]]].filter(([, kinds]) => kinds.length);
 }
 const inWords = (type: string) => {
   const words = type.replace(/[._]+/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
+/** A type in the words the choices use for it. */
+export const kindSays = (type: string): string =>
+  TYPES.map(([, types]) => types[type]).find(Boolean) ?? OTHER[type] ?? inWords(type);

@@ -163,6 +163,22 @@ on an iPhone or iPad it has to be on the Home Screen. Signing out turns it off o
 
 If you serve `dist/` yourself, serve `push.js` and `sw.js` from the top of the app's address, without caching.
 
+## Connecting other software
+
+An owner finds these under Settings:
+
+- **Connected programs.** Software that works by itself gets a client id and a secret, and only the access ticked for
+  it. An app that people sign in to gets its own entry too. Turning one off shuts it out without touching anybody's
+  account. With an outside identity provider, programs are added there instead.
+- **Modules.** Whoever runs the server installs them, with `OLLIE_MODULES` and `MODULES_SECRET_KEY` on the server:
+  [Modules](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/modules.md). An owner then turns
+  them on, sets them up and connects them. The other side sends the browser back to the server first and the server
+  sends it on to the app, so the app's address has to be in the server's `CORS_ORIGINS`, as in step 1.
+
+Each person can have their own notifications sent to another program, under Notifications, Choices and Webhooks. The
+server refuses addresses inside your own network unless you list them in `WEBHOOK_ALLOWED_CIDRS`, and `WEBHOOKS=off`
+turns webhooks off for everybody. An owner sees everybody's webhooks under Connected programs, and can turn one off.
+
 ## Updating
 
 Update the server first, then build and start the new version of the app. People with the app open are offered a reload;

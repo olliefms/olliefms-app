@@ -1,8 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import { Link } from "react-router";
 import { useInstall, useMe, useOnline } from "../app.js";
 import { useSave } from "../save.js";
 import { when } from "../time.js";
+import { useCan } from "../trips/queries.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { type Choice, kindsOf } from "./model.js";
@@ -10,6 +12,7 @@ import { deviceName, type PushState, pushKey, pushState, turnOff, turnOn } from 
 
 export function Choices() {
   const { client } = useInstall().session;
+  const may = useCan();
   const query = useQuery({
     queryKey: ["notices", "choices"],
     refetchOnMount: "always",
@@ -22,6 +25,15 @@ export function Choices() {
       <Reading query={fresh} what="What you hear about">
         {fresh.data && <ChoicesForm was={fresh.data} />}
       </Reading>
+      {may("webhooks.list") && (
+        <section className="card">
+          <h2>In another program</h2>
+          <p>
+            <Link to="/notifications/webhooks">Webhooks</Link> send what you hear about to a chat channel or
+            to software of your own.
+          </p>
+        </section>
+      )}
     </>
   );
 }

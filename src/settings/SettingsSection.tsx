@@ -6,9 +6,20 @@ import { useTerminals } from "../fleet/queries.js";
 import { useCan } from "../trips/queries.js";
 import { Company } from "./Company.js";
 import { Email } from "./Email.js";
+import { ModulePage, Modules } from "./Modules.js";
 import { People } from "./People.js";
 import { Person } from "./Person.js";
-import { useAccounts, useCompany, useDevices, useEmail, useMessages, useRules } from "./queries.js";
+import { ProgramPage, Programs } from "./Programs.js";
+import {
+  useAccounts,
+  useCompany,
+  useDevices,
+  useEmail,
+  useMessages,
+  useModules,
+  usePrograms,
+  useRules,
+} from "./queries.js";
 import { Rules } from "./Rules.js";
 import { Tablets } from "./Tablets.js";
 import { Terminals } from "./Terminals.js";
@@ -21,6 +32,10 @@ const PAGES: { path: string; needs: OperationId[]; page: ReactNode }[] = [
   { path: "tablets", needs: ["devices.enrol", "devices.list"], page: <Tablets /> },
   { path: "rules", needs: ["settings.fleet.update"], page: <Rules /> },
   { path: "email", needs: ["email.settings"], page: <Email /> },
+  { path: "programs", needs: ["idp.clients.list"], page: <Programs /> },
+  { path: "programs/:id", needs: ["idp.clients.list"], page: <ProgramPage /> },
+  { path: "modules", needs: ["modules.list"], page: <Modules /> },
+  { path: "modules/:name", needs: ["modules.list"], page: <ModulePage /> },
 ];
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -56,6 +71,8 @@ function All() {
           {may("devices.enrol") && may("devices.list") && <TabletsRow />}
           {may("settings.fleet.update") && <RulesRow />}
           {may("email.settings") && <EmailRow />}
+          {may("idp.clients.list") && <ProgramsRow />}
+          {may("modules.list") && <ModulesRow />}
         </ul>
       </section>
       <p className="muted">
@@ -141,6 +158,32 @@ function EmailRow() {
             ? `${some}${failed?.nextCursor ? " or more" : ""} failed lately`
             : undefined
       }
+    />
+  );
+}
+
+function ProgramsRow() {
+  const programs = usePrograms().data?.filter(({ status }) => status === "enabled");
+  return (
+    <Row
+      to="programs"
+      title="Connected programs"
+      about="Other software that works with your records"
+      now={programs && count(programs.length, "program")}
+    />
+  );
+}
+function ModulesRow() {
+  const modules = useModules().data;
+  const on = modules?.filter(({ enabled }) => enabled);
+  const wrong = on?.filter(({ events, connection }) => events?.error || connection?.status === "error");
+  return (
+    <Row
+      to="modules"
+      title="Modules"
+      about="Additions to your server, such as a link to other accounting software"
+      now={modules && (modules.length ? `${on?.length} of ${modules.length} on` : "None installed")}
+      wrong={wrong?.length ? `${count(wrong.length, "module")} stopped` : undefined}
     />
   );
 }

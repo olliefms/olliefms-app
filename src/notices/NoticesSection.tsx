@@ -3,11 +3,13 @@ import { type ReactNode, useEffect } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useNavigate, useSearchParams } from "react-router";
 import { NotFound, useInstall, useMe, useOnline, useTitle } from "../app.js";
 import { clock, dayFull, dayOf, here } from "../time.js";
+import { useCan } from "../trips/queries.js";
 import { Icon } from "../ui/Icon.js";
 import { Reading } from "../ui/Reading.js";
 import { Choices } from "./Choices.js";
 import { type Notice, pageOf } from "./model.js";
 import { useMarkRead, useUnread } from "./queries.js";
+import { WebhookPage, Webhooks } from "./Webhooks.js";
 
 const VIEWS = { unread: "Unread", all: "All", choices: "Choices" };
 
@@ -145,35 +147,44 @@ function Row({ notice }: { notice: Notice }) {
   );
 }
 
-export const NoticesSection = () => (
-  <Routes>
-    <Route
-      index
-      element={
-        <Views view="unread">
-          <List unread />
-        </Views>
-      }
-    />
-    <Route
-      path="all"
-      element={
-        <Views view="all">
-          <List unread={false} />
-        </Views>
-      }
-    />
-    <Route
-      path="choices"
-      element={
-        <Views view="choices">
-          <Choices />
-        </Views>
-      }
-    />
-    <Route path="*" element={<NotFound />} />
-  </Routes>
-);
+export function NoticesSection() {
+  const may = useCan();
+  return (
+    <Routes>
+      {may("webhooks.list") && (
+        <>
+          <Route path="webhooks" element={<Webhooks />} />
+          <Route path="webhooks/:id" element={<WebhookPage />} />
+        </>
+      )}
+      <Route
+        index
+        element={
+          <Views view="unread">
+            <List unread />
+          </Views>
+        }
+      />
+      <Route
+        path="all"
+        element={
+          <Views view="all">
+            <List unread={false} />
+          </Views>
+        }
+      />
+      <Route
+        path="choices"
+        element={
+          <Views view="choices">
+            <Choices />
+          </Views>
+        }
+      />
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+  );
+}
 
 /** Where a pressed notification lands (public/push.js): it counts as read, and its page opens. */
 export function OpenNotice() {

@@ -76,3 +76,12 @@ export const ago = (iso: string, now = Date.now()): string => {
 /** The value of a datetime-local box for a moment, on a zone's clock. */
 export const boxValue = (at: number, timeZone: string): string =>
   `${dayOf(at, timeZone)}T${part(new Date(at), { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`;
+
+/** The moment a zone's clock shows a day and a time, such as "2026-12-22" and "09:30". */
+export function momentOf(day: string, time: string, timeZone: string): number {
+  const shown = Date.parse(`${day}T${time}Z`);
+  let at = shown;
+  // Twice, because the first guess can fall on the other side of a clock change.
+  for (let i = 0; i < 2; i += 1) at += shown - Date.parse(`${boxValue(at, timeZone)}Z`);
+  return at;
+}

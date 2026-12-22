@@ -149,20 +149,85 @@ test("a decision isn't made on what somebody changed meanwhile, nor twice when i
 
   await press(page, "Review");
   await expect(sheet(page)).toContainText("is paid back $860.40");
-  let sent = 0;
+  // Every answer is lost, however often it is asked again before it gives up.
   await page.route("**/review", async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
-    sent += 1;
-    if (sent === 1) {
-      await route.fetch();
-      return route.abort();
-    }
-    return route.continue();
+    if (route.request().method() === "POST") await route.fetch();
+    return route.abort();
   });
   await press(page, "Approve it");
-  await said(page, "Repair, $860.40: approved.");
+  await expect(sheet(page).getByRole("alert")).toBeVisible({ timeout: 25_000 });
+  const once = (await now(id)).review.reviewedAt;
   await page.unrouteAll({ behavior: "wait" });
-  expect(await now(id)).toMatchObject({ status: "approved", approvedAmount: 860.4 });
+  await press(page, "Approve it");
+  await said(page, "Repair, $860.40: approved.");
+  expect(await now(id)).toMatchObject({
+    status: "approved",
+    approvedAmount: 860.4,
+    review: { reviewedAt: once },
+  });
+});
+
+test("somebody else's decision isn't taken for one's own", async ({ page }) => {
+  const { driver } = await equipment();
+  const receipt = await filed({ type: "receipt" });
+  const { id } = await spent({ driverId: driver.id, documentIds: [receipt.id] });
+  await signIn(page, await someone("fleet_manager"), `/expenses/${id}`);
+  await press(page, "Review");
+  await expect(sheet(page)).toContainText("is paid back $86.40");
+  await meanwhile("POST", `expenses/${id}/review`, { decision: "approve", chargeTo: "driver" });
+  await press(page, "Approve it");
+  await expect(sheet(page).getByRole("alert")).toContainText("Nothing is saved");
+  await press(page, "Not yet");
+  await meanwhile("POST", `expenses/${id}/review`, { decision: "approve", chargeTo: "fleet" });
+  await press(page, "Review again");
+  await sheet(page).getByLabel("Reject it").check();
+  await expect(sheet(page)).toContainText("is no longer paid back $86.40");
+});
+
+test("a rejected expense isn't sent again by a receipt or a note alone, and says so", async ({ page }) => {
+  const { driver, username } = await atTheWheel();
+  const { id } = await spent({ driverId: driver.id });
+  await meanwhile("POST", `expenses/${id}/review`, { decision: "reject", note: "Where is the receipt?" });
+  await signIn(page, username, `/expenses/${id}`);
+  await press(page, "Add a receipt");
+  await sheet(page)
+    .getByLabel(/^One PDF/)
+    .setInputFiles(PAPER);
+  await press(page, "Add it");
+  await said(page, "it is still rejected");
+  await press(page, "Change and send again");
+  await press(page, "Send it again");
+  await expect(sheet(page).getByRole("alert")).toContainText("Nothing is changed, so it isn't sent.");
+  await sheet(page).getByLabel("Notes").fill("It is there now");
+  await press(page, "Send it again");
+  await said(page, "it is still rejected");
+  expect(await now(id)).toMatchObject({ status: "rejected", notes: "It is there now" });
+});
+
+test("who can't delete an expense entered twice can void it", async ({ page }) => {
+  const { driver } = await equipment();
+  const { id } = await spent({ driverId: driver.id });
+  await signIn(page, await someone("dispatcher"), `/expenses/${id}`);
+  await heading(page, "Repair, $86.40");
+  await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(0);
+  await press(page, "Void");
+  await sheet(page).getByLabel("Why", { exact: true }).fill("Entered twice");
+  await press(page, "Void it");
+  await said(page, "It is voided.");
+  expect((await now(id)).status).toBe("voided");
+});
+
+test("who bills and also drives changes only their own", async ({ page }) => {
+  const [{ driver }, other] = [await equipment(), await equipment()];
+  const [mine, theirs] = [await spent({ driverId: driver.id }), await spent({ driverId: other.driver.id })];
+  const both = await someone(["expenses:read"], async (principalId) => {
+    await meanwhile("PATCH", `drivers/${driver.id}`, { principalId });
+  });
+  await signIn(page, both, `/expenses/${mine.id}`);
+  await expect(page.getByRole("button", { name: "Change" })).toBeVisible();
+  await page.goto(`/expenses/${theirs.id}`);
+  await heading(page, "Repair, $86.40");
+  await expect(page.getByRole("button", { name: /Change|receipt|Delete/ })).toHaveCount(0);
 });
 
 test("a driver adds an expense, and sends it again after it was rejected", async ({ page }) => {
@@ -234,9 +299,30 @@ test("who bills reads expenses, and decides on none", async ({ page }) => {
   const { id } = await spent({ vendor: "Dock 9" });
   await signIn(page, await someone("billing"), "/expenses/totals");
   await expect(page.getByRole("columnheader", { name: "What for" })).toBeVisible();
+  // They aren't told what trucks are called, so can't add up by them.
+  await expect(page.getByLabel("Added up by").getByRole("option")).toHaveText(["What for", "Driver"]);
   await page.goto(`/expenses/${id}`);
   await heading(page, "Repair, $86.40");
   await expect(page.getByRole("button", { name: /Record|Review|Change|Void|Delete|receipt/ })).toHaveCount(0);
+});
+
+test("approving as it is entered says what that does to the driver's pay", async ({ page }) => {
+  const { driver } = await equipment({ driver: { classification: "owner_operator" } });
+  await signIn(page, await someone("fleet_manager"), "/expenses");
+  await press(page, "Record an expense");
+  await sheet(page).getByLabel("What for").selectOption("parts");
+  await sheet(page).getByLabel("Amount, $").fill("75");
+  await sheet(page).getByRole("combobox", { name: "Driver" }).fill(driver.name);
+  await page.getByRole("option", { name: driver.name }).click();
+  await sheet(page).getByLabel("Receipt").setInputFiles(PAPER);
+  await sheet(page)
+    .getByLabel(/^Approve it now/)
+    .check();
+  await sheet(page).getByLabel("Who carries the cost").selectOption("driver");
+  await expect(sheet(page)).toContainText(`$75.00 is taken off ${driver.name}'s next statement.`);
+  await press(page, "Record it");
+  await told(page, `and approved. $75.00 is taken off ${driver.name}'s next statement.`);
+  await expect(card(page, "Documents")).toContainText("Receipt");
 });
 
 test("what a job cost is recorded from the job", async ({ page }) => {

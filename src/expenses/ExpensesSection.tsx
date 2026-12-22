@@ -2,8 +2,8 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, NavLink, Route, Routes } from "react-router";
 import { NotFound, useInstall, useMe, useTitle } from "../app.js";
 import { money } from "../loads/model.js";
-import { addDays, dayFull, dayOf } from "../time.js";
-import { useCan, useEvery, useNow } from "../trips/queries.js";
+import { addDays, dayFull } from "../time.js";
+import { useCan, useEvery } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Reading } from "../ui/Reading.js";
@@ -11,7 +11,7 @@ import { Opens } from "../ui/Sheets.js";
 import { ChangeById, ExpenseForm, ReviewById } from "./Actions.js";
 import { ExpensePage } from "./ExpensePage.js";
 import { CATEGORIES, type Category, type Expense, lookalikes, STATUS } from "./model.js";
-import { useExpenses, useNames, useOwnOnly } from "./queries.js";
+import { useExpenses, useFleetClock, useNames, useOwnOnly, useWrites } from "./queries.js";
 import { ExpenseRows, whose } from "./Rows.js";
 
 const VIEWS = { today: "Today", all: "All expenses", totals: "Totals" };
@@ -19,7 +19,7 @@ const LATELY = 30;
 const Some = () => <p className="old">There are more than this page can show. These are the newest.</p>;
 
 function Views({ view }: { view: keyof typeof VIEWS }) {
-  const may = useCan();
+  const writes = useWrites();
   useTitle(view === "today" ? "Expenses" : VIEWS[view]);
   return (
     <>
@@ -33,7 +33,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
             <NavLink to="/expenses/all">{VIEWS.all}</NavLink>
             <NavLink to="/expenses/totals">{VIEWS.totals}</NavLink>
           </nav>
-          {may("expenses.create") && (
+          {writes && (
             <Opens main sheet={(close) => <ExpenseForm close={close} />}>
               Record an expense
             </Opens>
@@ -47,7 +47,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
 
 function Today() {
   const may = useCan();
-  const today = dayOf(useNow());
+  const { today } = useFleetClock();
   const names = useNames();
   const waiting = useExpenses({ status: "submitted" });
   const open = waiting.data?.expenses ?? [];
@@ -55,7 +55,8 @@ function Today() {
   const [from = today] = [addDays(today, -LATELY), ...open.map((e) => addDays(e.incurredOn, -1))].sort();
   const lately = useExpenses({ from }, !!waiting.data);
   const recent = lately.data?.expenses ?? [];
-  const rejected = recent.filter(({ status }) => status === "rejected");
+  const rejected = useExpenses({ status: "rejected" });
+  const sentBack = [...(rejected.data?.expenses ?? [])].reverse();
   const review = may("expenses.review");
   return (
     <div className="today">
@@ -65,11 +66,16 @@ function Today() {
             {!waiting.data
               ? "To review"
               : open.length
-                ? `${open.length} expense${open.length === 1 ? "" : "s"} ${review ? "to review" : "waiting for review"}`
+                ? `${waiting.data.more ? "More than " : ""}${open.length} expense${open.length === 1 ? "" : "s"} ${review ? "to review" : "waiting for review"}`
                 : "No expense waits for review"}
           </h2>
           <Reading query={waiting} what="Expenses">
             {waiting.data?.more && <Some />}
+            {(lately.data?.more || lately.error) && (
+              <p className="old">
+                Not every expense could be compared, so one entered twice may not be marked.
+              </p>
+            )}
             <ul>
               {open.map((expense) => (
                 <Waiting
@@ -85,10 +91,11 @@ function Today() {
         </section>
       </div>
       <div>
-        <Reading query={lately} what="Recent expenses">
+        <Reading query={rejected} what="Rejected expenses">
+          {rejected.data?.more && <Some />}
           <ExpenseRows
             title="Rejected, and not sent again"
-            expenses={rejected}
+            expenses={sentBack}
             today={today}
             names={names}
             note={({ review: said }) => said?.note && <p className="muted">{said.note}</p>}
@@ -211,12 +218,16 @@ function useDays(first: string, today: string) {
 }
 
 function Totals() {
-  const today = dayOf(useNow());
+  const { today } = useFleetClock();
   const { params, set } = useAsked();
   const names = useNames();
   const { from, to, boxes } = useDays(`${today.slice(0, 7)}-01`, today);
-  const asked = params.get("by") ?? "";
-  const by = asked in BY ? (asked as By) : "category";
+  const may = useCan();
+  // Trucks and trailers can't be told apart by somebody who isn't told what they are called.
+  const kinds = (Object.keys(BY) as By[]).filter(
+    (kind) => (kind !== "truck" && kind !== "trailer") || may(`${kind}s.list`),
+  );
+  const by = kinds.find((kind) => kind === params.get("by")) ?? "category";
   const totals = useTotals(from, to, by);
   // What was asked for a moment ago stays until the new answer comes, and is named as what it is.
   const shown = totals.data?.groupBy as By | undefined;
@@ -234,9 +245,9 @@ function Totals() {
         <label className="field">
           Added up by
           <select value={by} onChange={(e) => set("by", e.target.value)}>
-            {Object.entries(BY).map(([value, words]) => (
-              <option key={value} value={value}>
-                {words}
+            {kinds.map((kind) => (
+              <option key={kind} value={kind}>
+                {BY[kind]}
               </option>
             ))}
           </select>
@@ -295,7 +306,10 @@ function Totals() {
             ) : (
               <p className="muted">Nothing was reviewed for those days.</p>
             )}
-            <p className="muted">What still waits for review isn't counted. A cost the driver carries is.</p>
+            <p className="muted">
+              What still waits for review isn't counted. A cost the driver carries is.
+              {pay && " What was refused with no driver named counts as charged, though nobody is."}
+            </p>
           </section>
         )}
       </Reading>
@@ -304,7 +318,7 @@ function Totals() {
 }
 
 function All() {
-  const today = dayOf(useNow());
+  const { today } = useFleetClock();
   const { params, q, set, box } = useAsked();
   const names = useNames();
   const { from, to, boxes } = useDays(addDays(today, -LATELY), today);
@@ -388,8 +402,8 @@ function All() {
 /** What a driver sees: their own, the ones they have to do something about first. */
 function Mine() {
   const { driverProfileId } = useMe();
-  const may = useCan();
-  const today = dayOf(useNow());
+  const writes = useWrites();
+  const { today } = useFleetClock();
   useTitle("Your expenses");
   const query = useExpenses({});
   const names = useNames();
@@ -410,7 +424,7 @@ function Mine() {
     <>
       <header className="top">
         <h1>Your expenses</h1>
-        {may("expenses.create") && (
+        {writes && (
           <Opens main sheet={(close) => <ExpenseForm close={close} />}>
             Add an expense
           </Opens>
@@ -426,7 +440,7 @@ function Mine() {
           note={(expense) => (
             <>
               {expense.review?.note && <p className="muted">{expense.review.note}</p>}
-              {may("expenses.update") && (
+              {writes && (
                 <div className="actions">
                   <Opens
                     about={` ${CATEGORIES[expense.category]}, ${money(expense.amount)}`}

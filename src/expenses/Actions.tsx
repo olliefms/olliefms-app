@@ -3,13 +3,13 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useInstall, useMe } from "../app.js";
 import { money } from "../loads/model.js";
-import { dayFull, dayOf } from "../time.js";
+import { addDays, dayFull, here } from "../time.js";
 import { useCan, useHolds } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
 import { fileNames, fileScan, NamedDocuments, ScanBox, useNamed } from "../ui/Documents.js";
 import { type Choice, Pick } from "../ui/Pick.js";
 import { say } from "../ui/Said.js";
-import { ReadingSheet, Sheet } from "../ui/Sheet.js";
+import { ReadingSheet, Sheet, Zoned } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
 import { findHolders, holderOf } from "../ui/units.js";
@@ -27,6 +27,7 @@ import {
   nameSays,
   PAID,
   payChange,
+  payNow,
   payWords,
   type Review,
   receiptType,
@@ -34,7 +35,17 @@ import {
   touched,
   UNITS,
 } from "./model.js";
-import { READS, useExpense, useExpenseSave, useExpenses, useNames, useOwnOnly } from "./queries.js";
+import {
+  READS,
+  useExpense,
+  useExpenseSave,
+  useExpenses,
+  useFleetClock,
+  useNamedWork,
+  useNames,
+  useOwnOnly,
+  useWrites,
+} from "./queries.js";
 
 const MOST = 1_000_000;
 const CHANGED =
@@ -80,7 +91,8 @@ function ReviewSheet({ expense: given, close }: { expense: Expense; close: () =>
   // What is decided on is what is shown here, whatever has been changed since.
   const [expense] = useState(given);
   const names = useNames();
-  const today = dayOf(Date.now());
+  const { today } = useFleetClock();
+  const me = useMe();
   const near = useNear(expense);
   const receipts = useNamed(expense.documentIds);
   const [decision, setDecision] = useState<keyof typeof DECIDES>(
@@ -103,13 +115,16 @@ function ReviewSheet({ expense: given, close }: { expense: Expense; close: () =>
   const none =
     !expense.documentIds.length || (receipts.allowed && !receipts.pending && !receipts.documents.length);
   const waives = (none && !receipts.error && change !== 0) || asks;
+  const [sent] = useState({ key: "" });
   const save = useExpenseSave(async (review: Review, idempotencyKey) => {
     // Looked at on every try: a lost answer doesn't say whether it was decided, or what was changed since.
     const current = await client.expenses.get(expense.id);
     if (!sameToDecide(current, expense)) {
-      if (isDecided(current, review)) return current;
+      // Only what this sheet asked for already can be its own decision, and not somebody else's.
+      if (sent.key === idempotencyKey && isDecided(current, review, expense, me.id)) return current;
       throw new Error(CHANGED);
     }
+    sent.key = idempotencyKey;
     return client.expenses.review(expense.id, review, { idempotencyKey });
   });
   return (
@@ -169,7 +184,7 @@ function ReviewSheet({ expense: given, close }: { expense: Expense; close: () =>
           {near
             .map((other) => `${nameSays(other)}, ${dayFull(other.incurredOn, today)}, ${other.status}`)
             .join("; ")}
-          . Check that it isn't entered twice.
+          . If it is entered twice, void or delete one of them: rejecting it can charge the driver.
         </p>
       )}
       <NamedDocuments ids={expense.documentIds} />
@@ -188,7 +203,10 @@ function ReviewSheet({ expense: given, close }: { expense: Expense; close: () =>
         ))}
       </fieldset>
       {decision === "part" &&
-        boxes.dollars("amount", "Approved amount, $", { required: true, most: expense.amount - 0.01 })}
+        boxes.dollars("amount", "Approved amount, $", {
+          required: true,
+          most: Math.round(expense.amount * 100 - 1) / 100,
+        })}
       {boxes.line("note", decision === "all" ? "Note" : "Why, as whoever entered it reads it", {
         required: decision !== "all",
         most: 1000,
@@ -202,11 +220,14 @@ function ReviewSheet({ expense: given, close }: { expense: Expense; close: () =>
           </label>
         </div>
       )}
-      {(decision !== "part" || typed("amount")) && <p>{payWords(change, driver)}</p>}
+      {(decision !== "part" || typed("amount")) && <p>{payWords(change, driver, payNow(expense))}</p>}
       {waives && (
         <>
-          <p className="old">
-            No receipt is on file. What changes a driver's pay needs one, or a reason why there is none.
+          <p className="old" role={asks ? "alert" : undefined}>
+            No receipt is on file.{" "}
+            {driver
+              ? "What changes a driver's pay needs one, or a reason why there is none."
+              : "A cost the company paid and doesn't approve needs one, or a reason why there is none."}
           </p>
           <Waive value={now.waive ?? ""} set={(reason) => set("waive", reason)} />
         </>
@@ -222,9 +243,7 @@ export function useNear(expense: Expense): Expense[] {
   return lookalikes(expense, data?.expenses ?? []);
 }
 const around = ({ incurredOn }: Expense) => {
-  const at = (by: number) =>
-    new Date(Date.parse(`${incurredOn}T12:00:00Z`) + by * 86_400_000).toISOString().slice(0, 10);
-  return { from: at(-1), to: at(1) };
+  return { from: addDays(incurredOn, -1), to: addDays(incurredOn, 1) };
 };
 
 /** Reviews an expense as it is now, and not as a list last read it. */
@@ -252,6 +271,18 @@ type Linked = "driverId" | "truckId" | "trailerId" | "tripId" | "loadId";
 
 /** Records an expense, or changes one. A driver records only their own, without what the office decides. */
 export function ExpenseForm(props: { expense?: Expense; start?: Start; close: () => void }) {
+  const { terminals } = useFleetClock();
+  // A day and a time mean nothing until it is known whose clock they are on.
+  return terminals.isLoading ? (
+    <ReadingSheet query={terminals} what="Expense" close={props.close}>
+      {null}
+    </ReadingSheet>
+  ) : (
+    <Form {...props} />
+  );
+}
+
+function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
   const { start, close } = props;
   const { client } = useInstall().session;
   const [expense] = useState(props.expense);
@@ -259,8 +290,10 @@ export function ExpenseForm(props: { expense?: Expense; start?: Start; close: ()
   const own = !useHolds()("expenses:write");
   const go = useNavigate();
   const names = useNames();
-  const today = dayOf(Date.now());
-  const [was] = useState<Draft | undefined>(() => expense && draftOf(expense));
+  const clock = useFleetClock();
+  const [{ zone, today }] = useState(clock);
+  const work = useNamedWork(expense ?? {});
+  const [was] = useState<Draft | undefined>(() => expense && draftOf(expense, zone));
   const boxes = useBoxes(
     was ?? { paidBy: own ? "driver" : "company", incurredOn: today, unit: "gal", ...start?.draft },
   );
@@ -279,9 +312,12 @@ export function ExpenseForm(props: { expense?: Expense; start?: Start; close: ()
     const draft = { ...now };
     // A unit alone says nothing.
     if (!typed("quantity")) draft.unit = "";
-    if (!typed("loadId")) draft.billable = "";
+    if (!typed("loadId") && (!was || was.loadId)) draft.billable = "";
     if (leaves) draft.truckId = draft.trailerId = "";
-    return bodyOf(draft, was, !own);
+    const body = bodyOf(draft, was, !own, zone);
+    // Whoever isn't told the fleet's clock can be a day off it: left as it was, today is the server's.
+    if (!was && !clock.known && !boxes.changed("incurredOn")) delete body.incurredOn;
+    return body;
   };
   const save = useExpenseSave(
     async (
@@ -310,6 +346,27 @@ export function ExpenseForm(props: { expense?: Expense; start?: Start; close: ()
       return { saved, warning };
     },
   );
+  const worked: Record<string, string | null | undefined> = {
+    [expense?.tripId ?? "-"]: work.trip?.tripNumber,
+    [expense?.loadId ?? "-"]: work.load?.loadNumber,
+  };
+  // Approved as it is entered, it says first what that does to the driver's pay.
+  const driver = typed("driverId") && approve ? (names.get(typed("driverId")) ?? "The driver") : undefined;
+  const effect =
+    driver && typed("amount") && now.chargeTo
+      ? payWords(
+          payChange(
+            {
+              amount: Number(typed("amount")),
+              paidBy: now.paidBy as Expense["paidBy"],
+              chargeTo: now.chargeTo as Expense["chargeTo"],
+            },
+            Number(typed("amount")),
+          ),
+          driver,
+        )
+      : "";
+  const [unsent, setUnsent] = useState("");
   const pick = (
     name: Linked,
     label: string,
@@ -323,7 +380,7 @@ export function ExpenseForm(props: { expense?: Expense; start?: Start; close: ()
         of={`expense-${name}`}
         optional
         find={find}
-        value={id ? { id, label: names1[id] ?? names.get(id) ?? "The one it has" } : undefined}
+        value={id ? { id, label: names1[id] ?? names.get(id) ?? worked[id] ?? "The one it has" } : undefined}
         onChange={(choice) => {
           set(name, choice?.id ?? "");
           if (choice) {
@@ -345,11 +402,19 @@ export function ExpenseForm(props: { expense?: Expense; start?: Start; close: ()
       title={expense ? `Change ${nameSays(expense)}` : own ? "Add an expense" : "Record an expense"}
       submit={expense ? (expense.status === "rejected" ? "Send it again" : "Save it") : "Record it"}
       busy={save.isPending}
-      problem={lacksReceipt(save.error) ? undefined : save.error?.message}
+      problem={lacksReceipt(save.error) ? undefined : (save.error?.message ?? (unsent || undefined))}
       close={close}
       onSubmit={() => {
         const changes = body();
-        if (expense && !Object.keys(changes).length) return close();
+        setUnsent("");
+        if (expense && !Object.keys(changes).length) {
+          // The server sends it for review again only when something but its notes and receipts changes.
+          if (expense.status === "rejected")
+            return setUnsent(
+              "Nothing is changed, so it isn't sent. If only a receipt was missing, add it and ask whoever reviews expenses to look at this one again.",
+            );
+          return close();
+        }
         save.mutate(
           {
             category: now.category ?? "",
@@ -364,14 +429,19 @@ export function ExpenseForm(props: { expense?: Expense; start?: Start; close: ()
           },
           {
             onSuccess: ({ saved, warning }) => {
-              say(
-                expense
-                  ? expense.status !== "submitted" && saved.status === "submitted"
-                    ? "It is saved, and waits for review again."
-                    : "It is saved."
-                  : `${nameSays(saved)} is recorded${saved.status === "submitted" ? " and waits for review" : " and approved"}.${warning}`,
-                !!warning,
-              );
+              const again = expense && expense.status !== "submitted" && saved.status === "submitted";
+              if (expense?.status === "rejected" && !again)
+                say(
+                  "The notes are saved, but it isn't sent: it is still rejected. Ask whoever reviews expenses to look at it again.",
+                  true,
+                );
+              else
+                say(
+                  expense
+                    ? `It is saved${again ? ", and waits for review again" : ""}.`
+                    : `${nameSays(saved)} is recorded${saved.status === "submitted" ? " and waits for review" : " and approved"}.${effect && ` ${effect}`}${warning}`,
+                  !!warning,
+                );
               close();
               if (!expense && !start) go(`/expenses/${saved.id}`);
             },
@@ -398,9 +468,9 @@ export function ExpenseForm(props: { expense?: Expense; start?: Start; close: ()
         {boxes.dollars("amount", "Amount, $", { required: true, most: MOST })}
       </div>
       <div className="pair">
-        {boxes.day("incurredOn", "Day", { required: true, max: today })}
+        {boxes.day("incurredOn", "Day", { required: true, max: clock.known ? today : "" })}
         <label className="field">
-          Time, if known
+          {zone === here ? "Time, if known" : <Zoned words="Time, if known" zone={zone} />}
           <input type="time" value={now.time ?? ""} onChange={(e) => set("time", e.target.value)} />
         </label>
       </div>
@@ -415,6 +485,16 @@ export function ExpenseForm(props: { expense?: Expense; start?: Start; close: ()
       {fuel && (
         <>
           <div className="pair">
+            <Figure label="Quantity" step="0.001" value={now.quantity} set={(v) => set("quantity", v)} />
+            {boxes.choice("unit", "Measured in", UNITS, now.quantity ? "Choose one" : undefined)}
+          </div>
+          <div className="pair">
+            <Figure
+              label="Price for each, $"
+              step="0.0001"
+              value={now.unitPrice}
+              set={(v) => set("unitPrice", v)}
+            />
             <label className="field">
               Fuel
               <select value={now.fuelType ?? ""} onChange={(e) => set("fuelType", e.target.value)}>
@@ -426,20 +506,6 @@ export function ExpenseForm(props: { expense?: Expense; start?: Start; close: ()
                 ))}
               </select>
             </label>
-            {boxes.line("jurisdiction", "State or province", { most: 2 })}
-          </div>
-          <div className="pair">
-            <Figure label="Quantity" step="0.001" value={now.quantity} set={(v) => set("quantity", v)} />
-            {boxes.choice("unit", "Measured in", UNITS, now.quantity ? "Choose one" : undefined)}
-          </div>
-          <div className="pair">
-            <Figure
-              label="Price for each, $"
-              step="0.0001"
-              value={now.unitPrice}
-              set={(v) => set("unitPrice", v)}
-            />
-            <Figure label="Odometer" step="1" value={now.odometer} set={(v) => set("odometer", v)} />
           </div>
           {gap !== undefined && (
             <p className="old">
@@ -448,6 +514,23 @@ export function ExpenseForm(props: { expense?: Expense; start?: Start; close: ()
             </p>
           )}
         </>
+      )}
+      <div className="pair">
+        <label className="field">
+          State or province
+          <input
+            maxLength={2}
+            pattern="[A-Za-z]{2}"
+            title="Two letters, such as TN"
+            placeholder="TN"
+            value={now.jurisdiction ?? ""}
+            onChange={(e) => set("jurisdiction", e.target.value)}
+          />
+        </label>
+        <Figure label="Odometer" step="1" value={now.odometer} set={(v) => set("odometer", v)} />
+      </div>
+      {!own && (expense?.maintenanceId || start?.maintenanceId) && (
+        <p className="muted">It pays for a job, so it stays on that job's truck or trailer.</p>
       )}
       {!own && (
         <>
@@ -486,7 +569,10 @@ export function ExpenseForm(props: { expense?: Expense; start?: Start; close: ()
             {boxes.choice(
               "chargeTo",
               "Who carries the cost",
-              expense ? CARRIES : { "": "Whoever usually does", ...CARRIES },
+              expense || (approve && typed("driverId"))
+                ? CARRIES
+                : { "": "Whoever usually does", ...CARRIES },
+              !expense && approve && typed("driverId") ? "Choose one" : undefined,
             )}
           </div>
           {!expense && (
@@ -535,6 +621,11 @@ export function ExpenseForm(props: { expense?: Expense; start?: Start; close: ()
             Approve it now, all of it
           </label>
         </div>
+      )}
+      {approve && typed("driverId") && (
+        <p>
+          {effect || "Fill in the amount and who carries the cost to see what this does to the driver's pay."}
+        </p>
       )}
       {approve && asks && (
         <>
@@ -591,7 +682,12 @@ function AddReceipt({ expense, close }: { expense: Expense; close: () => void })
       onSubmit={() =>
         save.mutate(fileNames(files), {
           onSuccess: () => {
-            say("The receipt is on file.");
+            if (expense.status === "rejected")
+              say(
+                "The receipt is on file, but it is still rejected. Change what was wrong, or ask whoever reviews expenses to look at it again.",
+                true,
+              );
+            else say("The receipt is on file.");
             close();
           },
         })
@@ -640,9 +736,10 @@ export function ExpenseActions({ expense }: { expense: Expense }) {
   const go = useNavigate();
   const own = useOwnOnly();
   const { id, status, submittedBy } = expense;
-  if (status === "voided") return null;
   const review = may("expenses.review");
-  const writes = may("expenses.update");
+  const writes = useWrites(expense);
+  const deletes = status === "submitted" && (holds("expenses:delete") || (writes && submittedBy === me.id));
+  if (status === "voided") return null;
   return (
     <div className="actions">
       {review && (
@@ -658,7 +755,7 @@ export function ExpenseActions({ expense }: { expense: Expense }) {
       {writes && may("documents.create") && (
         <Opens sheet={(close) => <AddReceipt expense={expense} close={close} />}>Add a receipt</Opens>
       )}
-      {status === "submitted" && (holds("expenses:delete") || (writes && submittedBy === me.id)) && (
+      {deletes && (
         <Opens
           sheet={(close) => (
             <Sure
@@ -668,7 +765,12 @@ export function ExpenseActions({ expense }: { expense: Expense }) {
               words="It goes for good. Its receipts stay on file as documents."
               done="It is deleted."
               reads={READS}
-              change={() => client.expenses.delete(id)}
+              change={() =>
+                client.expenses.delete(id).catch((e: unknown) => {
+                  // Gone already: a first try whose answer was lost.
+                  if (!(e instanceof OllieApiError && e.status === 404)) throw e;
+                })
+              }
               after={() => go("/expenses")}
               close={close}
             />
@@ -677,7 +779,7 @@ export function ExpenseActions({ expense }: { expense: Expense }) {
           Delete
         </Opens>
       )}
-      {review && status !== "submitted" && (
+      {review && !deletes && (
         <Opens sheet={(close) => <VoidSheet expense={expense} close={close} />}>Void</Opens>
       )}
     </div>

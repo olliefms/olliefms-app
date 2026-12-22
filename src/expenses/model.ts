@@ -1,6 +1,6 @@
 import type { Body, Result } from "@olliefms/sdk";
 import { type DocumentType, money } from "../loads/model.js";
-import { daysBetween } from "../time.js";
+import { boxValue, daysBetween, momentOf } from "../time.js";
 import type { Tone } from "../trips/model.js";
 
 export type Expense = Result<"expenses.get">;
@@ -68,14 +68,32 @@ export function payChange({ paidBy, chargeTo, amount }: Judged, approved: number
   return (chargeTo === "driver" ? -total : allowed - total) / 100 || 0;
 }
 
-/** That in words, for whoever decides. */
-export function payWords(change: number, driver: string | undefined): string {
-  if (!change) return driver ? `${driver}'s pay doesn't change.` : "Nobody's pay changes.";
+/** That in words, for whoever decides. `before` is what an earlier decision did already. */
+export function payWords(change: number, driver: string | undefined, before = 0): string {
   if (!driver) return "No driver is named, so nobody's pay changes.";
+  if (!change)
+    return before > 0
+      ? `${driver} is no longer paid back ${money(before)}.`
+      : before < 0
+        ? `${money(-before)} is no longer taken off ${driver}'s pay.`
+        : `${driver}'s pay doesn't change.`;
+  const was = !before
+    ? ""
+    : before === change
+      ? ", as before"
+      : before > 0
+        ? `, not paid back ${money(before)} as before`
+        : `, not charged ${money(-before)} as before`;
   return change > 0
-    ? `${driver} is paid back ${money(change)} on their next statement.`
-    : `${money(-change)} is taken off ${driver}'s next statement.`;
+    ? `${driver} is paid back ${money(change)} on their next statement${was}.`
+    : `${money(-change)} is taken off ${driver}'s next statement${was}.`;
 }
+
+/** What the decision an expense has now does to the driver's pay. */
+export const payNow = (expense: Expense): number =>
+  expense.status === "approved" || expense.status === "rejected"
+    ? payChange(expense, expense.approvedAmount)
+    : 0;
 
 export function expenseSays(expense: Expense): { title: string; tone: Tone } {
   const { status, disposition, approvedAmount } = expense;
@@ -128,27 +146,29 @@ const LINKS = ["driverId", "truckId", "trailerId", "tripId", "loadId"] as const;
 const OFFICE = ["driverId", "loadId", "chargeTo", "billable"];
 const FUEL = ["fuelType", "quantity", "unit", "unitPrice"];
 
-const pad = (n: number) => String(n).padStart(2, "0");
-const timeOf = (iso: string) => {
-  const at = new Date(iso);
-  return `${pad(at.getHours())}:${pad(at.getMinutes())}`;
-};
-
-export const draftOf = (expense: Expense): Draft => ({
+export const draftOf = (expense: Expense, zone: string): Draft => ({
   category: expense.category,
   amount: String(expense.amount),
   paidBy: expense.paidBy,
   chargeTo: expense.chargeTo,
   billable: expense.billable ? "yes" : "",
   incurredOn: expense.incurredOn,
-  time: expense.incurredAt ? timeOf(expense.incurredAt) : "",
+  time: expense.incurredAt ? boxValue(Date.parse(expense.incurredAt), zone).slice(11) : "",
   ...Object.fromEntries(
     [...TEXTS, ...NUMBERS, ...LINKS].map((name) => [name, String(expense[name] ?? "")] as const),
   ),
 });
 
-/** What a form holds, as the server takes it: everything filled in, or against `was` only what changed. */
-export function bodyOf(now: Draft, was: Draft | undefined, office: boolean): Record<string, unknown> {
+/**
+ * What a form holds, as the server takes it: everything filled in, or against `was` only what changed.
+ * The time of day is read on the fleet's clock, as the server reads the day.
+ */
+export function bodyOf(
+  now: Draft,
+  was: Draft | undefined,
+  office: boolean,
+  zone: string,
+): Record<string, unknown> {
   const said = (name: string) => (now[name] ?? "").trim();
   // Fuel's own details go when it turns out not to be fuel.
   const held = (name: string) => (FUEL.includes(name) && said("category") !== "fuel" ? "" : said(name));
@@ -162,7 +182,11 @@ export function bodyOf(now: Draft, was: Draft | undefined, office: boolean): Rec
   for (const name of NUMBERS) if (changed(name)) body[name] = held(name) ? Number(held(name)) : null;
   if (changed("billable") && (was || said("billable"))) body.billable = !!said("billable");
   if (changed("time") || (was && changed("incurredOn") && said("time")))
-    body.incurredAt = said("time") ? new Date(`${said("incurredOn")}T${said("time")}`).toISOString() : null;
+    body.incurredAt = said("time")
+      ? new Date(momentOf(said("incurredOn"), said("time"), zone)).toISOString()
+      : null;
+  // As the server keeps it, so that what comes back can be told from what others wrote.
+  if (typeof body.jurisdiction === "string") body.jurisdiction = body.jurisdiction.toUpperCase();
   if (!office) for (const name of OFFICE) delete body[name];
   return body;
 }
@@ -180,15 +204,21 @@ export const sameToDecide = (a: Expense, b: Expense): boolean =>
   a.status === b.status &&
   a.review?.reviewedAt === b.review?.reviewedAt &&
   [...a.documentIds].sort().join() === [...b.documentIds].sort().join() &&
-  !touched({ ...draftOf(a), incurredAt: "", time: "" }, a, b);
+  !touched({ ...draftOf(a, "UTC"), incurredAt: "" }, a, b);
 
-/** Whether a decision that was asked for is how an expense stands. */
-export const isDecided = (expense: Expense, asked: Review): boolean =>
-  (asked.chargeTo ?? expense.chargeTo) === expense.chargeTo &&
+/** Whether an expense stands as this person's decision on what they were shown would leave it. */
+export const isDecided = (expense: Expense, asked: Review, shown: Expense, by: string): boolean =>
+  expense.review?.reviewedBy === by &&
+  expense.amount === shown.amount &&
+  expense.paidBy === shown.paidBy &&
+  expense.driverId === shown.driverId &&
+  expense.chargeTo === (asked.chargeTo ?? shown.chargeTo) &&
+  expense.billable === (asked.billable ?? shown.billable) &&
+  expense.review.note === (asked.note ?? null) &&
   (asked.decision === "reject"
     ? expense.status === "rejected"
     : expense.status === "approved" &&
-      cents(expense.approvedAmount ?? 0) === cents(asked.approvedAmount ?? expense.amount));
+      cents(expense.approvedAmount ?? 0) === cents(asked.approvedAmount ?? shown.amount));
 
 /** An expense in a few words: what for and how much. */
 export const nameSays = ({ category, amount }: Expense): string =>

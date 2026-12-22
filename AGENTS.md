@@ -23,6 +23,9 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
   trip is paid is shown here and never on the trip. `lacks` says what a trip's pay still needs.
 - `src/expenses/`: what the company and its drivers spend, its review, and totals. `payChange` says what a review
   does to a driver's pay, before it is made. `lookalikes` points out an expense that may be entered twice.
+  Days and times are on the fleet's clock (`useFleetClock`). A rejected expense goes back for review only when
+  something besides its notes and receipts changes. Reviewers are told the effect on pay even without `pay:read`,
+  because it is what they decide.
 - `src/maintenance/`: jobs, defects, service plans, and the calendar. The server says what is due. The day a
   service counted in miles falls due is this app's guess, always drawn dashed and called estimated.
 - `src/compliance/`: permits, policies, filings, and the dates kept on drivers, trucks and trailers. `papersOf`

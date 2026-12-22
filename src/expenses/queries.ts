@@ -2,10 +2,11 @@ import { type Query, reach } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useInstall, useMe } from "../app.js";
+import { useTerminals } from "../fleet/queries.js";
 import { usePayees } from "../pay/queries.js";
 import { useSaveAbout } from "../save.js";
-import { MINUTE } from "../time.js";
-import { useCan, useEvery } from "../trips/queries.js";
+import { dayOf, here, MINUTE } from "../time.js";
+import { useCan, useEvery, useHolds, useNow } from "../trips/queries.js";
 import type { Expense } from "./model.js";
 
 /** More than this and the page says that it shows only some. */
@@ -88,3 +89,39 @@ export function useNames(): Map<string, string> {
 export const READS = ["expenses", "settlements", "maintenance", "loads", "documents"];
 export const useExpenseSave = <T, R>(change: (input: T, idempotencyKey: string) => Promise<R>) =>
   useSaveAbout(READS, change);
+
+/**
+ * The clock the fleet's days go by: its default terminal's, as the server has it. Somebody who isn't
+ * told of terminals, such as a driver, goes by their own.
+ */
+export function useFleetClock() {
+  const terminals = useTerminals();
+  const home = terminals.data?.find(({ isDefault }) => isDefault);
+  const zone = terminals.data ? (home?.timezone ?? "UTC") : here;
+  return { zone, known: !!terminals.data, terminals, today: dayOf(useNow(), zone) };
+}
+
+/** Whether this person may record an expense, or change this one. A driver's own reach only their own. */
+export function useWrites(expense?: Expense): boolean {
+  const { driverProfileId } = useMe();
+  const may = useCan();
+  if (useHolds()("expenses:write")) return true;
+  return may("expenses.create") && !!driverProfileId && (!expense || expense.driverId === driverProfileId);
+}
+
+/** The trip and the load an expense names, as far as this person may read them. */
+export function useNamedWork({ tripId, loadId }: { tripId?: string | null; loadId?: string | null }) {
+  const { client } = useInstall().session;
+  const may = useCan();
+  const trip = useQuery({
+    queryKey: ["trips", "one", tripId ?? ""],
+    enabled: !!tripId && may("trips.get"),
+    queryFn: () => client.trips.get(tripId ?? ""),
+  }).data;
+  const load = useQuery({
+    queryKey: ["loads", "one", loadId ?? ""],
+    enabled: !!loadId && may("loads.get"),
+    queryFn: () => client.loads.get(loadId ?? ""),
+  }).data;
+  return { trip, load };
+}

@@ -129,6 +129,7 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
         ["maintenance", "defects"],
         ["compliance", "one"],
         ["expenses", "one"],
+        ["expenses", "list"],
       ])
         again(key);
     if (kind === "customer") again(["customers"]);

@@ -1,0 +1,190 @@
+import { describe, expect, it } from "vitest";
+import type { Item } from "../src/attention/attention.js";
+import { jobPatch } from "../src/maintenance/Actions.js";
+import {
+  calendar,
+  type Due,
+  dueSays,
+  every,
+  guessedDay,
+  howFar,
+  type Job,
+  jobSays,
+  maintenanceWords,
+  sunday,
+} from "../src/maintenance/model.js";
+
+const TODAY = "2026-12-22";
+const due = (more: Partial<Due>) =>
+  ({
+    unitKind: "truck",
+    unitId: "t1",
+    unitNumber: "118",
+    serviceId: "s1",
+    serviceName: "Oil change",
+    lastDone: { on: "2026-11-22", odometer: 100_000, engineHours: null, maintenanceId: null },
+    dueOn: null,
+    dueAtMiles: null,
+    milesLeft: null,
+    engineHoursLeft: null,
+    needsReading: false,
+    state: "ok",
+    openMaintenanceId: null,
+    ...more,
+  }) as Due;
+const job = (more: Partial<Job>) =>
+  ({
+    id: "j1",
+    truckId: "t1",
+    trailerId: null,
+    unitNumber: "118",
+    description: "Oil",
+    status: "open",
+    scheduledFor: null,
+    annualInspection: false,
+    ...more,
+  }) as Job;
+
+describe("when a service is due", () => {
+  it("says how far off it is by each way it is counted", () => {
+    expect(howFar({ dueOn: "2026-12-19", milesLeft: -1200 }, TODAY)).toEqual([
+      "Sat, Dec 19, 3 days ago",
+      "1,200 mi ago",
+    ]);
+    expect(howFar({ dueOn: TODAY, milesLeft: null, engineHoursLeft: 40 }, TODAY)).toEqual([
+      "Tue, Dec 22, today",
+      "in 40 engine hours",
+    ]);
+  });
+  it("says how often, and that whichever comes first counts", () => {
+    expect(every({ everyMiles: 25_000, everyDays: 90 })).toBe(
+      "Every 25,000 mi or 90 days, whichever is first",
+    );
+    expect(every({ everyDays: 1 })).toBe("Every 1 day");
+  });
+  it("guesses the day from the miles run since it was last done", () => {
+    // 3,000 miles in 30 days, and 420 to go.
+    expect(guessedDay(due({ dueAtMiles: 103_420, milesLeft: 420 }), TODAY)).toBe("2026-12-27");
+    // Never driven, done yesterday, or never read: nothing to go by.
+    expect(guessedDay(due({ dueAtMiles: 100_420, milesLeft: 420 }), TODAY)).toBeUndefined();
+    const last = (on: string, odometer: number | null) => ({
+      lastDone: { on, odometer, engineHours: null, maintenanceId: null },
+    });
+    expect(
+      guessedDay(due({ dueAtMiles: 103_420, milesLeft: 420, ...last("2026-12-21", 100_000) }), TODAY),
+    ).toBeUndefined();
+    expect(
+      guessedDay(due({ dueAtMiles: 103_420, milesLeft: 420, ...last("2026-11-22", null) }), TODAY),
+    ).toBeUndefined();
+  });
+  it("says when work on it is planned, and when a reading is missing", () => {
+    expect(dueSays(due({ state: "overdue", openMaintenanceId: "j1" })).title).toBe("Overdue, planned");
+    expect(dueSays(due({ needsReading: true })).title).toBe("Needs an odometer reading");
+  });
+});
+
+describe("the calendar", () => {
+  const kinds = (map: ReturnType<typeof calendar>, day: string) =>
+    (map.get(day) ?? []).map(({ kind, what }) => `${kind} ${what}`);
+  it("puts bookings, dates and guesses on their days, and what is late on today", () => {
+    const map = calendar(
+      [
+        job({ scheduledFor: "2026-12-28", description: "Tires" }),
+        job({ id: "j2", scheduledFor: "2026-12-20", description: "Wipers" }),
+        job({ id: "j3", scheduledFor: "2026-12-28", status: "completed", description: "Done" }),
+      ],
+      [
+        due({ dueAtMiles: 103_420, milesLeft: 420 }),
+        due({ serviceId: "s2", serviceName: "Brakes", state: "overdue", dueOn: "2026-12-19" }),
+        due({ serviceId: "s3", serviceName: "Grease", dueOn: "2027-01-04" }),
+      ],
+      [{ kind: "trailer", id: "x", number: "5302", inspectionDueOn: "2027-01-19" }],
+      TODAY,
+    );
+    expect(kinds(map, "2026-12-28")).toEqual(["booked Tires"]);
+    expect(kinds(map, TODAY)).toEqual(["overdue Wipers", "overdue Brakes"]);
+    expect(kinds(map, "2026-12-27")).toEqual(["guess Oil change"]);
+    expect(kinds(map, "2027-01-04")).toEqual(["due Grease"]);
+    expect(kinds(map, "2027-01-19")).toEqual(["due Annual inspection"]);
+  });
+  it("shows a service once, where its work is booked", () => {
+    const booked = job({ scheduledFor: "2026-12-29", description: "Oil change" });
+    const map = calendar([booked], [due({ dueOn: "2026-12-30", openMaintenanceId: "j1" })], [], TODAY);
+    expect([...map.keys()]).toEqual(["2026-12-29"]);
+    // Planned with no day yet, it still stands on the day it falls due.
+    const open = calendar([job({})], [due({ dueOn: "2026-12-30", openMaintenanceId: "j1" })], [], TODAY);
+    expect(kinds(open, "2026-12-30")).toEqual(["due Oil change"]);
+  });
+  it("starts its weeks on Sunday", () => {
+    expect(sunday(TODAY)).toBe("2026-12-20");
+    expect(sunday("2026-12-20")).toBe("2026-12-20");
+  });
+});
+
+describe("words", () => {
+  const item = (kind: Item["kind"], facts: object, more: object = {}) =>
+    ({
+      kind,
+      subject: { type: "truck", id: "t", label: "109" },
+      related: [],
+      facts,
+      ...more,
+    }) as unknown as Item;
+  it("says what needs somebody", () => {
+    expect(
+      maintenanceWords(
+        item("maintenance_overdue", { serviceName: "Brake check", dueOn: "2026-12-19", maintenanceId: "j" }),
+        TODAY,
+      ),
+    ).toEqual({
+      title: "Truck 109 is overdue: Brake check",
+      tone: "bad",
+      more: "Due Sat, Dec 19, 3 days ago. A job for it is open.",
+    });
+    const on = { related: [{ type: "trailer", id: "x", label: "5318" }] };
+    expect(
+      maintenanceWords(
+        item(
+          "defect_open",
+          { description: "Marker light out", unsafe: false },
+          { ...on, subject: { label: "5318" } },
+        ),
+        TODAY,
+      ),
+    ).toEqual({ title: "Trailer 5318 has a defect", tone: "watch", more: "Marker light out" });
+  });
+  it("says how a job stands", () => {
+    expect(jobSays(job({ scheduledFor: "2026-12-20" }), TODAY).title).toBe("Was booked for Sun, Dec 20");
+    expect(jobSays(job({}), TODAY).title).toBe("Not booked yet");
+    expect(jobSays(job({ status: "completed", completed: { on: TODAY, by: "" } }), TODAY).title).toBe(
+      "Done Tue, Dec 22",
+    );
+  });
+});
+
+describe("a change to a job", () => {
+  const was = {
+    category: "inspection" as const,
+    description: "Annual",
+    scheduledFor: "2026-12-30",
+    vendor: "Lone Star",
+    workOrderRef: "",
+    notes: "",
+    outOfService: false,
+    annualInspection: true,
+    defectIds: ["a", "b"],
+  };
+  it("sends only what was changed", () => {
+    expect(jobPatch({ ...was, defectIds: ["b", "a"], vendor: " Lone Star " }, was)).toEqual({});
+    expect(jobPatch({ ...was, scheduledFor: "", vendor: "" }, was)).toEqual({
+      scheduledFor: null,
+      vendor: null,
+    });
+  });
+  it("doesn't leave an oil change marked as the annual inspection", () => {
+    expect(jobPatch({ ...was, category: "oil_change" }, was)).toEqual({
+      category: "oil_change",
+      annualInspection: false,
+    });
+  });
+});

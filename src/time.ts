@@ -41,6 +41,15 @@ export const midnight = (day: string): number => new Date(`${day}T00:00`).getTim
 export const dayName = (day: string): string =>
   part(new Date(`${day}T12:00:00Z`), { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
 
+/** A day, with its year unless that is this one. */
+export const dayFull = (day: string, today: string): string =>
+  day.slice(0, 4) === today.slice(0, 4) ? dayName(day) : `${dayName(day)} ${day.slice(0, 4)}`;
+
+/** Whole days from one day to another, both YYYY-MM-DD. */
+export const daysBetween = (from: string, to: string): number =>
+  Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / DAY);
+export const days = (count: number): string => `${count} day${count === 1 ? "" : "s"}`;
+
 /** The time, with its day unless that is today, and the year unless it is this one. */
 export function when(iso: string | number, timeZone = here, now = Date.now()): string {
   const day = dayOf(iso, timeZone);

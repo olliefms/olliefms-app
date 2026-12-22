@@ -121,8 +121,15 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
         queries.invalidateQueries({ queryKey: [key] });
     if (kind === "document") queries.invalidateQueries({ queryKey: ["documents"] });
     if (kind === "customer") queries.invalidateQueries({ queryKey: ["customers"] });
-    if (kind === "driver") queries.invalidateQueries({ queryKey: ["drivers", entity] });
+    if (kind === "driver")
+      for (const key of [entity, "all", "date"]) queries.invalidateQueries({ queryKey: ["drivers", key] });
+    if (kind.startsWith("compliance")) queries.invalidateQueries({ queryKey: ["compliance"] });
     if (kind === "truck") queries.invalidateQueries({ queryKey: ["trucks"] });
+    if (kind === "trailer") queries.invalidateQueries({ queryKey: ["trailers"] });
+    if (kind.startsWith("maintenance"))
+      for (const key of ["maintenance", "trucks", "trailers"]) queries.invalidateQueries({ queryKey: [key] });
+    // An expense can name a job, and what jobs cost is worked out from those.
+    if (kind === "expense") queries.invalidateQueries({ queryKey: ["maintenance"] });
   }
   return readTrips(queries, client, trips);
 }

@@ -5,14 +5,14 @@ import { Link, Navigate, NavLink, Route, Routes, useSearchParams } from "react-r
 import { NotFound, useInstall, useTitle } from "../app.js";
 import { useAttention } from "../attention/attention.js";
 import { money } from "../loads/model.js";
-import { addDays, dayOf, MINUTE } from "../time.js";
+import { addDays, dayFull, dayOf, MINUTE } from "../time.js";
 import { useCan, useNow } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Reading } from "../ui/Reading.js";
 import { ItemActions } from "./Actions.js";
 import { InvoicePage } from "./InvoicePage.js";
-import { billingWords, dayFull, type Invoice, STATUS } from "./model.js";
+import { billingWords, type Invoice, STATUS } from "./model.js";
 import { PaymentForm } from "./PaymentForm.js";
 import { PaymentPage, UseCredit } from "./PaymentPage.js";
 import { useNeverSent, useOwed, usePayments } from "./queries.js";

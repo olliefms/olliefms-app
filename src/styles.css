@@ -98,7 +98,8 @@ main:focus {
 .card > :last-child {
   margin-bottom: 0;
 }
-fieldset label {
+fieldset label,
+label:has(> input[type="checkbox"]) {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -372,7 +373,8 @@ img.brand {
     font-weight: 600;
     text-decoration: none;
   }
-  .bar a {
+  .bar a,
+  .bar button {
     position: relative;
   }
   .bar .count {
@@ -647,9 +649,11 @@ th {
   padding: 0;
   border: 0;
 }
-.legend i {
+.legend i:not(.on) {
   --tone: var(--success);
   --tone-soft: var(--success-soft);
+}
+.legend i {
   position: static;
   width: 18px;
   height: 14px;
@@ -1070,6 +1074,9 @@ button.pin {
   grid-template-columns: minmax(0, 2.4fr) minmax(0, 2fr) minmax(0, 1fr) 110px;
   gap: 2px 16px;
 }
+.load.acts {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) auto;
+}
 .load > span > * {
   display: block;
 }
@@ -1201,4 +1208,175 @@ input[type="checkbox"] {
 .pays {
   padding-top: 12px;
   border-top: 1px solid var(--border);
+}
+
+@media (max-width: 760px) {
+  .load.acts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .load.acts > :nth-child(n) {
+    grid-column: 1;
+    grid-row: auto;
+    text-align: left;
+  }
+}
+
+/* Maintenance */
+.weekdays,
+.calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.weekdays {
+  margin-top: 12px;
+  font-size: 0.85rem;
+}
+.calendar {
+  margin: 4px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  list-style: none;
+}
+.calendar > li {
+  min-height: 84px;
+  padding: 4px;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.calendar time {
+  display: block;
+  margin: 0 2px 4px;
+  font-size: 0.85rem;
+}
+.calendar .past {
+  background: var(--background);
+}
+.calendar .past time {
+  color: var(--text-muted);
+}
+.calendar .is-today {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.calendar .is-today time {
+  font-weight: 700;
+}
+.calendar .long,
+.on .how {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.on {
+  display: block;
+  margin-top: 4px;
+  padding: 3px 6px;
+  border: 1px solid var(--tone);
+  border-radius: 5px;
+  background: var(--tone-soft);
+  color: var(--text);
+  font-size: 0.82rem;
+  line-height: 1.3;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.on:hover strong {
+  text-decoration: underline;
+}
+.on.is-overdue {
+  border-left-width: 5px;
+}
+.on.is-booked {
+  border-style: double;
+  border-width: 3px;
+}
+.on.is-guess {
+  border-style: dashed;
+  background: var(--surface);
+}
+.legend .on {
+  margin: 0;
+  padding: 0;
+}
+@media (max-width: 760px) {
+  .weekdays,
+  .calendar .none,
+  .calendar .short {
+    display: none;
+  }
+  .calendar {
+    grid-template-columns: minmax(0, 1fr);
+    border-left: 0;
+  }
+  .calendar > li {
+    min-height: 0;
+    padding: 10px 6px;
+    border-right: 0;
+  }
+  .calendar .long,
+  .on .how {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+  .on {
+    padding: 8px 10px;
+    font-size: 0.93rem;
+  }
+  .on .how {
+    display: block;
+    color: var(--text-muted);
+  }
+}
+
+/* Compliance */
+.year {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.year a {
+  display: grid;
+  grid-template-rows: 1.4em 90px auto;
+  color: var(--text);
+  font-size: 0.85rem;
+  text-align: center;
+  text-decoration: none;
+}
+.year svg {
+  width: 100%;
+  height: 90px;
+  border-bottom: 1px solid var(--control);
+  fill: var(--accent);
+}
+.year a:hover span,
+.year a[aria-current] span {
+  text-decoration: underline;
+}
+.year a[aria-current] {
+  border-radius: 6px;
+  background: var(--accent-soft);
+  font-weight: 700;
+}
+.year .count-of {
+  font-weight: 700;
+}
+@media (max-width: 760px) {
+  .year {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .year a {
+    grid-template-rows: 1.4em 50px auto;
+  }
+  .year svg {
+    height: 50px;
+  }
 }

@@ -19,8 +19,9 @@ export function Pick(props: {
   value: Choice | undefined;
   onChange: (choice: Choice | undefined) => void;
   disabled?: boolean;
+  optional?: boolean;
 }) {
-  const { label, of, find, value, onChange, disabled } = props;
+  const { label, of, find, value, onChange, disabled, optional = false } = props;
   const id = useId();
   const [typed, setTyped] = useState(value?.label ?? "");
   const [open, setOpen] = useState(false);
@@ -72,7 +73,7 @@ export function Pick(props: {
         aria-autocomplete="list"
         aria-activedescendant={shown && data[at] ? `${id}-${at}` : undefined}
         disabled={disabled}
-        required
+        required={!optional}
         ref={(box) => box?.setCustomValidity(value || !typed ? "" : "Choose one from the list")}
         value={typed}
         onFocus={() => setOpen(!value)}

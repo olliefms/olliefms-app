@@ -180,7 +180,10 @@ function Sums({ figures, due, today }: { figures: Figures; due: string; today: s
       <dl className="facts">
         <div>
           <dt>Trucks</dt>
-          <dd>{trucks.length}</dd>
+          <dd>
+            {trucks.length}
+            {trucks.length > 0 && `: ${trucks.map(({ unitNumber }) => unitNumber).join(", ")}`}
+          </dd>
         </div>
         <div>
           <dt>Miles</dt>

@@ -13,9 +13,17 @@ export type Role = "owner" | "fleet_manager" | "dispatcher" | "billing" | "safet
 export const ROLES: Record<Role, { label: string; gives: string }> = {
   owner: { label: "Owner", gives: "Everything, the company's own settings and who is an owner among it" },
   fleet_manager: { label: "Fleet manager", gives: "Everything but the company's own settings" },
-  dispatcher: { label: "Dispatcher", gives: "Loads, trips, the map, customers, hours and expenses" },
-  billing: { label: "Billing", gives: "Invoices, payments, driver pay, fuel tax and the books" },
-  safety: { label: "Safety", gives: "Drivers, equipment, maintenance, compliance and fuel tax" },
+  dispatcher: {
+    label: "Dispatcher",
+    gives:
+      "Loads and what they are charged, invoices, trips, customers, expenses, and drivers and equipment, birth dates and licence numbers among it",
+  },
+  billing: { label: "Billing", gives: "Loads, invoices, payments, driver pay, fuel tax and the books" },
+  safety: {
+    label: "Safety",
+    gives:
+      "Drivers, birth dates and licence numbers among it, equipment, maintenance, permits, hours and fuel tax",
+  },
   driver: { label: "Driver", gives: "Their own trips, hours, papers, expenses and pay, and nobody else's" },
 };
 export const roleName = (role: string): string => ROLES[role as Role]?.label ?? role;
@@ -45,20 +53,25 @@ const AREAS: [name: string, label: string, more?: Record<string, string>][] = [
   ["accounting", "The books"],
   ["terminals", "Terminals"],
   ["devices", "Truck tablets"],
+  ["events", "The history of changes"],
   ["users", "People and their access"],
   ["system", "The company's own settings", { admin: "change" }],
 ];
 const VERBS: Record<string, string> = { read: "see", write: "change", delete: "delete" };
 /** Everybody who signs in has these, for themselves. */
-const EVERYBODYS = ["me", "notifications", "webhooks", "events"];
+const EVERYBODYS = ["me", "notifications", "webhooks"];
 
+export interface Access {
+  scope: string;
+  verb: string;
+  /** Only for what is about the person's own trips, truck or pay. */
+  own: boolean;
+}
 export interface Area {
   key: string;
   label: string;
   /** The scopes, as the server spells them, with what each lets somebody do. */
-  can: { scope: string; verb: string }[];
-  /** Only what is about the person's own trips, truck or pay. */
-  own: boolean;
+  can: Access[];
 }
 
 /** A list of scopes in plain words, one line for each kind of record. */
@@ -71,22 +84,32 @@ export function areasOf(scopes: readonly string[], prefix: string): Area[] {
     const words = known?.[2]?.[verb] ?? VERBS[verb];
     // A module adds scopes of its own, which only it can name.
     const [key, label] = known && words ? [name, known[1]] : [scope, scope.replace(prefix, "")];
-    const area = areas.get(key) ?? { key, label, can: [], own: true };
-    if (!self) {
-      area.can.push({ scope, verb: words ?? "allowed" });
-      area.own = false;
-    }
+    const area = areas.get(key) ?? { key, label, can: [] };
+    area.can.push({ scope, verb: words ?? "allowed", own: !!self });
     areas.set(key, area);
   }
   const order = AREAS.map(([key]) => key);
   const at = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length);
   return [...areas.values()].sort((a, b) => at(a.key) - at(b.key));
 }
-export const areaSays = (area: Area): string => {
-  if (area.own) return "only their own";
-  const words = area.can.map(({ verb }) => verb).join(", ");
-  return `${words[0]?.toUpperCase()}${words.slice(1)}`;
-};
+/** "See, change", with what somebody may do only to their own records after it. */
+export function areaSays({ can }: Area): string {
+  const all = can.filter(({ own }) => !own).map(({ verb }) => verb);
+  const own = can.filter((access) => access.own && !all.includes(access.verb)).map(({ verb }) => verb);
+  const words = all.join(", ");
+  if (!own.length) return capital(words);
+  return capital(words ? `${words}, and ${own.join(", ")} their own` : `${own.join(", ")}, only their own`);
+}
+export const capital = (words: string): string => `${words[0]?.toUpperCase() ?? ""}${words.slice(1)}`;
+
+/** What stays given when a tick is set or taken away: nobody can change what they can't see. */
+export function ticked(extra: string[], area: Area, { scope, own }: Access, on: boolean): string[] {
+  const alike = area.can.filter((access) => access.own === own);
+  const see = alike.find(({ verb }) => verb === "see")?.scope;
+  if (on) return [...new Set([...extra, scope, ...(see ? [see] : [])])];
+  const gone = scope === see ? alike.map((access) => access.scope) : [scope];
+  return extra.filter((other) => !gone.includes(other));
+}
 
 /** Whether somebody holds all of these. A scope for every record covers the one for the person's own. */
 export const covers = (mine: readonly string[], theirs: readonly string[]): boolean =>

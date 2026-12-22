@@ -1,7 +1,9 @@
+import { OllieApiError } from "@olliefms/sdk";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useInstall, useTitle } from "../app.js";
 import { useNames } from "../expenses/queries.js";
+import { refused } from "../save.js";
 import { when } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
@@ -32,7 +34,7 @@ export function Tablets() {
   const { params, set } = useAsked();
   const all = params.get("retired") === "true";
   useTitle("Truck tablets");
-  const name = (device: Device) => names.get(device.truckId) ?? "A truck that is gone";
+  const name = (device: Device) => names.get(device.truckId) ?? "Truck not shown";
   const rows = (query.data ?? [])
     .filter(({ status }) => all || status !== "revoked")
     .sort((a, b) => name(a).localeCompare(name(b), "en", { numeric: true }));
@@ -75,9 +77,7 @@ export function Tablets() {
                   {device.lastUnlockAt ? `Last unlocked ${when(device.lastUnlockAt)}` : "Not set up yet"}
                 </span>
                 <span className="late">{STATUS[device.status]}</span>
-                {device.status !== "revoked" && may("devices.revoke") && (
-                  <Acts device={device} on={name(device)} />
-                )}
+                {device.status !== "revoked" && may("devices.revoke") && <Acts device={device} />}
               </li>
             ))}
           </ul>
@@ -92,7 +92,7 @@ export function Tablets() {
   );
 }
 
-function Acts({ device, on }: { device: Device; on: string }) {
+function Acts({ device }: { device: Device }) {
   const { client } = useInstall().session;
   return (
     <span className="actions">
@@ -106,7 +106,7 @@ function Acts({ device, on }: { device: Device; on: string }) {
             title={`Retire ${device.name}?`}
             submit="Retire it"
             dismiss="Keep it"
-            words={`It stops working at once, for good. Do this when it is lost, broken or leaves ${on}. To use it again, add it anew.`}
+            words={`It stops working at once, for good. Do this when it is lost, broken or leaves the truck. To use it again, add it anew.`}
             done={`${device.name} is retired.`}
             change={(idempotencyKey) => client.devices.revoke(device.id, { idempotencyKey })}
             reads={READS}
@@ -133,9 +133,13 @@ function AddTablet({ close }: { close: () => void }) {
       submit="Add it"
       busy={save.isPending}
       problem={
-        save.error
-          ? `${save.error.message} Look at the list before you try again: if the tablet is there, make a new secret for it.`
-          : undefined
+        save.error && refused(save.error)
+          ? save.error instanceof OllieApiError && save.error.code === "insufficient_scope"
+            ? "A tablet can do what its driver does, and you can only add one if you can do all of that too. Ask an owner or a fleet manager."
+            : save.error.message
+          : save.error
+            ? `${save.error.message} Look at the list before you try again: if the tablet is there, make a new secret for it.`
+            : undefined
       }
       close={close}
       onSubmit={() =>
@@ -166,7 +170,7 @@ function AddTablet({ close }: { close: () => void }) {
         value={truck}
         onChange={setTruck}
       />
-      {boxes.line("name", "What to call it, such as Cab tablet", { required: true })}
+      {boxes.line("name", "What to call it, such as Cab tablet", { required: true, most: 80 })}
     </Sheet>
   );
 }

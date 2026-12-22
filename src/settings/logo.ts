@@ -9,14 +9,16 @@ export function fitting(width: number, height: number, side = SIDE) {
   return { width: Math.max(1, Math.round(width * by)), height: Math.max(1, Math.round(height * by)) };
 }
 
-/** The picture itself where the server takes it, else one drawn smaller. */
+/** The picture itself where it serves everywhere, else a PNG of it, drawn smaller if it has to be. */
 export async function smaller(picture: File): Promise<Blob> {
   if (!TAKEN.includes(picture.type)) throw new Error("A logo has to be a PNG, JPEG or WebP picture.");
   const drawn = await createImageBitmap(picture).catch(() => {
     throw new Error("This picture can't be opened. Try another one.");
   });
   const { width, height } = drawn;
-  if (width <= SIDE && height <= SIDE && picture.size <= BYTES) return picture;
+  // Invoices are PDFs, which hold no WebP.
+  if (width <= SIDE && height <= SIDE && picture.size <= BYTES && picture.type !== "image/webp")
+    return picture;
   for (const side of [SIDE, 640, 400]) {
     const size = fitting(width, height, side);
     const canvas = Object.assign(document.createElement("canvas"), size);

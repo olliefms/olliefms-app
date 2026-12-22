@@ -60,7 +60,9 @@ test("roles, more access, and an account turned off and on", async ({ page }) =>
   await expect(line("Customers' payments")).toContainText("See, change");
   await press(page, "Give more access");
   const drivers = sheet(page).getByRole("group", { name: "Drivers", exact: true });
-  await drivers.getByRole("checkbox", { name: "See" }).check();
+  await drivers.getByRole("checkbox", { name: "Change" }).check();
+  await expect(drivers.getByRole("checkbox", { name: "See" })).toBeChecked();
+  await drivers.getByRole("checkbox", { name: "Change" }).uncheck();
   // What comes with the role can't be taken away here.
   await expect(
     sheet(page).getByRole("group", { name: "Loads", exact: true }).getByRole("checkbox", { name: "See" }),
@@ -118,6 +120,27 @@ test("a fleet manager can't touch an owner, nor make one, nor see the company's 
   await press(page, "Add somebody");
   await expect(sheet(page).getByRole("checkbox", { name: /^Fleet manager/ })).toBeVisible();
   await expect(sheet(page).getByRole("checkbox", { name: /^Owner/ })).toHaveCount(0);
+});
+
+test("somebody who may change access can't give what they lack, and is told why", async ({ page }) => {
+  const { id } = await accountOf(await someone("driver"));
+  await signIn(page, await someone(["users:read", "users:write"]), `/settings/people/${id}`);
+  await press(page, "Change roles");
+  await sheet(page)
+    .getByRole("checkbox", { name: /^Billing/ })
+    .check();
+  await send(page, "Save");
+  await expect(sheet(page).getByRole("alert")).toContainText("access that you don't have yourself");
+});
+
+test("someone who gives up their own role is warned", async ({ page }) => {
+  const username = await someone("owner");
+  await signIn(page, username, `/settings/people/${(await accountOf(username)).id}`);
+  await press(page, "Change roles");
+  await sheet(page)
+    .getByRole("checkbox", { name: /^Owner/ })
+    .uncheck();
+  await expect(sheet(page).getByText("taking this away from yourself")).toBeVisible();
 });
 
 test("nobody turns off their own account", async ({ page }) => {
@@ -256,6 +279,18 @@ test("a big logo is made smaller, and the company's name is saved", async ({ pag
   await send(page, "Save");
   await said(page, "Your company's details are saved.");
   await expect(page.getByText("office@example.com")).toBeVisible();
+  // Invoices are PDFs, which can't show a WebP.
+  const webp = await page.evaluate(() => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 300, height: 100 });
+    canvas.getContext("2d")?.fillRect(0, 0, 300, 100);
+    return canvas.toDataURL("image/webp").split(",")[1] ?? "";
+  });
+  const kept = page.waitForRequest((asked) => asked.method() === "PUT" && asked.url().endsWith("/logo"));
+  await page
+    .getByLabel("A picture of your logo")
+    .setInputFiles({ name: "logo.webp", mimeType: "image/webp", buffer: Buffer.from(webp, "base64") });
+  expect((await kept).headers()["content-type"]).toContain("image/png");
+  await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(300);
   await press(page, "Remove");
   await send(page, "Remove it");
   await said(page, "Your logo is removed.");
@@ -268,13 +303,13 @@ test("email: what is wrong is said, and a kept password never goes to another se
   const cors = { "access-control-allow-origin": "http://localhost:4173" };
   await signIn(page, await someone("owner"), "/settings");
   await expect(row(page, "How invoices, statements")).toContainText("Not set up");
+  const settings = await meanwhile("GET", "system/email");
   await page.route(
     (url) => url.pathname === "/v1/system/email",
     async (route) => {
-      const answer = await route.fetch();
-      const body = await answer.json();
+      const body = settings;
       const sendsAs = { ...body.sendsAs, address: own ? "bills@example.com" : null };
-      await route.fulfill({ response: answer, json: { ...body, available: !!own, own, sendsAs } });
+      await route.fulfill({ headers: cors, json: { ...body, available: !!own, own, sendsAs } });
     },
   );
   await page.route(
@@ -323,6 +358,29 @@ test("email: what is wrong is said, and a kept password never goes to another se
   await expect.poll(() => sent.length).toBe(2);
   expect(sent[1]).toMatchObject({ port: 465, tls: "implicit" });
   expect((sent[1] as { password?: string }).password).toBeUndefined();
+
+  // Somebody else moves to another service while the form is open: its password must not come here.
+  await press(page, "Change your mail server");
+  await sheet(page).getByLabel("Send from the address").fill("office@example.com");
+  own = { ...(own ?? {}), host: "smtp.other.example", updatedAt: new Date(Date.now() + 1000).toISOString() };
+  await send(page, "Save");
+  await expect(sheet(page).getByRole("alert")).toContainText("Somebody else changed");
+  expect(sent.length).toBe(2);
+});
+
+test("with an outside identity provider, the account page says where to go", async ({ page }) => {
+  await page.route(
+    (url) => url.pathname === "/v1/me",
+    async (route) => {
+      const answer = await route.fetch();
+      const body = { ...(await answer.json()), issuer: "https://login.example.com/tenant" };
+      await route.fulfill({ response: answer, json: body });
+    },
+  );
+  await signIn(page, await someone("dispatcher"), "/account");
+  await expect(page.getByText("login.example.com")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Change your name|Sign out everywhere/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
 });
 
 test("a name is changed, and one signs out everywhere", async ({ page, browser }) => {

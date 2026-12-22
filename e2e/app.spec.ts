@@ -33,7 +33,7 @@ test("signs in, comes back to the page asked for, reopens there, and signs out",
   await page.goto("/");
   await heading(page, "Billing");
   await page.goto("/account");
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await heading(page, "Sign in to OllieFMS");
   expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
   // The server's own session ended too: signing in asks for the password again.
@@ -80,7 +80,7 @@ test("a tab follows another tab that signs out", async ({ page, context }) => {
   await other.goto("/loads");
   await heading(other, "Loads");
   await page.goto("/account");
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await heading(other, "Sign in to OllieFMS");
 });
 
@@ -213,7 +213,7 @@ test("stays signed in when signing out can't reach the server, until told otherw
   await signIn(page, await someone(), "/account");
   await heading(page, "Your account");
   await page.route(`${SERVER}/**`, (route) => route.abort());
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page.getByText("you're still signed in")).toBeVisible();
   await page.getByRole("button", { name: "this device only" }).click();
   await heading(page, "Sign in to OllieFMS");

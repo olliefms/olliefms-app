@@ -25,7 +25,7 @@ export async function someone(
       ...(typeof role === "string"
         ? { roles: [role] }
         : { roles: ["driver"], extraScopes: role.map((scope) => `olliefms:${scope}`) }),
-      allowPrivileged: role === "owner",
+      allowPrivileged: role === "owner" || role.includes("users:write"),
     }),
   });
   const said = await made.text();

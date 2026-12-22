@@ -533,9 +533,10 @@ function UsualPapers({ close }: { close: () => void }) {
     refetchOnMount: "always",
     queryFn: () => client.settings.requiredDocuments.get(),
   });
+  const fresh = query.isFetchedAfterMount ? query : { ...query, data: undefined };
   return (
-    <ReadingSheet query={query} what="Usual papers" close={close}>
-      {query.data && query.isFetchedAfterMount && <UsualPapersForm was={query.data} close={close} />}
+    <ReadingSheet query={fresh} what="Usual papers" close={close}>
+      {fresh.data && <UsualPapersForm was={fresh.data} close={close} />}
     </ReadingSheet>
   );
 }

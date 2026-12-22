@@ -1,4 +1,4 @@
-import type { Body } from "@olliefms/sdk";
+import { type Body, OllieApiError } from "@olliefms/sdk";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useInstall, useMe, useTitle } from "../app.js";
@@ -38,7 +38,7 @@ export function People() {
           <Accounts accounts={accounts.data} seen={people.data} />
         ) : (
           <Reading query={people} what="People">
-            <Outside people={people.data ?? []} />
+            <Outside people={(people.data ?? []).filter(({ orphaned }) => !orphaned)} />
           </Reading>
         )}
       </Reading>
@@ -177,6 +177,12 @@ function Outside({ people }: { people: Principal[] }) {
   );
 }
 
+/** Why somebody couldn't be given access, when that is because the giver lacks it. */
+export const givingSays = (e: Error | null): string | undefined =>
+  e instanceof OllieApiError && e.code === "insufficient_scope"
+    ? "This gives access that you don't have yourself, so somebody who has it needs to do this, such as an owner."
+    : e?.message;
+
 /** The roles to tick, with what each gives. Only an owner makes another one. */
 export function RoleBoxes({ roles, set }: { roles: string[]; set: (roles: string[]) => void }) {
   const owner = useHolds()("system:admin");
@@ -200,6 +206,7 @@ export function RoleBoxes({ roles, set }: { roles: string[]; set: (roles: string
             </span>
           </label>
         ))}
+      <p className="muted">You can only give what you can do yourself.</p>
     </fieldset>
   );
 }
@@ -219,7 +226,7 @@ function AddPerson({ close }: { close: () => void }) {
       title="Add somebody"
       submit="Add them"
       busy={save.isPending}
-      problem={none ? "Tick at least one thing they do here." : save.error?.message}
+      problem={none ? "Tick at least one thing they do here." : givingSays(save.error)}
       close={close}
       onSubmit={() => {
         setNone(!roles.length);

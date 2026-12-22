@@ -35,7 +35,7 @@ const figures = (more: Partial<Figures> = {}): Figures => ({
   to: "2026-09-30",
   dueOn: "2026-10-31",
   baseJurisdiction: "TN",
-  trucks: ["t"],
+  trucks: [{ truckId: "t", unitNumber: "7" }],
   fuel: [],
   lines: [],
   totalMiles: 0,

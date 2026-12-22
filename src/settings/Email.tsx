@@ -2,12 +2,13 @@ import type { Body, Result } from "@olliefms/sdk";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useInstall, useTitle } from "../app.js";
+import { openedOn } from "../save.js";
 import { when } from "../time.js";
 import { useAsked } from "../ui/asked.js";
 import { useBoxes } from "../ui/boxes.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
-import { Sheet } from "../ui/Sheet.js";
+import { ReadingSheet, Sheet } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
 import { type MessageStatus, READS, useEmail, useMessages, useRefusals, useSettingsSave } from "./queries.js";
@@ -73,7 +74,7 @@ function Sending({ settings }: { settings: Settings }) {
       <div className="actions">
         {available && <Opens sheet={(close) => <TestForm close={close} />}>Send a test</Opens>}
         {tenantSmtpAllowed && (
-          <Opens sheet={(close) => <OwnServer own={own} close={close} />}>
+          <Opens sheet={(close) => <OwnServer close={close} />}>
             {own ? "Change your mail server" : "Use your own mail server"}
           </Opens>
         )}
@@ -140,9 +141,20 @@ const PORTS = {
   "25": "25",
 };
 
-function OwnServer({ own, close }: { own: Settings["own"]; close: () => void }) {
+function OwnServer({ close }: { close: () => void }) {
+  const query = useEmail(true);
+  const fresh = query.isFetchedAfterMount ? query : { ...query, data: undefined };
+  return (
+    <ReadingSheet query={fresh} what="Your own mail server" close={close}>
+      {fresh.data && <OwnServerForm own={fresh.data.own} close={close} />}
+    </ReadingSheet>
+  );
+}
+
+function OwnServerForm({ own, close }: { own: Settings["own"]; close: () => void }) {
   const { client } = useInstall().session;
   const [was] = useState(own);
+  const [guard] = useState(() => openedOn("mail server"));
   const [password, setPassword] = useState("");
   const boxes = useBoxes({
     host: was?.host ?? "",
@@ -153,7 +165,11 @@ function OwnServer({ own, close }: { own: Settings["own"]; close: () => void }) 
   const { typed, changed } = boxes;
   // The password kept for one server or sign-in is never sent to another.
   const keeps = !!was?.hasPassword && !changed("host") && !changed("user");
-  const save = useSettingsSave((body: Body<"email.smtpSet">) => client.email.smtpSet(body));
+  const save = useSettingsSave(async (body: Body<"email.smtpSet">, attempt) => {
+    // A kept password belongs to the server it was typed for, which somebody else may have changed.
+    await guard(attempt, async () => (await client.email.settings()).own?.updatedAt !== was?.updatedAt);
+    return client.email.smtpSet(body);
+  });
   return (
     <Sheet
       title="Your own mail server"
@@ -166,7 +182,7 @@ function OwnServer({ own, close }: { own: Settings["own"]; close: () => void }) 
           {
             host: typed("host"),
             port: Number(typed("port")) as Body<"email.smtpSet">["port"],
-            tls: typed("port") === "465" ? "implicit" : "starttls",
+            tls: was && !changed("port") ? was.tls : typed("port") === "465" ? "implicit" : "starttls",
             user: typed("user") || null,
             fromAddress: typed("fromAddress"),
             ...(!typed("user") ? { password: null } : password ? { password } : {}),
@@ -193,7 +209,7 @@ function OwnServer({ own, close }: { own: Settings["own"]; close: () => void }) 
           User name, if it asks for one
           <input
             autoComplete="off"
-            maxLength={320}
+            maxLength={254}
             value={boxes.now.user ?? ""}
             onChange={(e) => boxes.set("user", e.target.value)}
           />
@@ -203,7 +219,7 @@ function OwnServer({ own, close }: { own: Settings["own"]; close: () => void }) 
           <input
             type="password"
             autoComplete="new-password"
-            maxLength={1024}
+            maxLength={1000}
             disabled={!typed("user")}
             required={!!typed("user") && !keeps}
             placeholder={keeps ? "Leave empty to keep it" : ""}
@@ -230,7 +246,7 @@ const STATUS: Record<MessageStatus, string> = {
   queued: "On its way",
   sent: "Sent",
   failed: "Failed",
-  suppressed: "Not sent, the address refuses email",
+  suppressed: "Not sent, the address is on the list below",
   cancelled: "Cancelled",
 };
 

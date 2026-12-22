@@ -21,6 +21,9 @@ export function Account({ me }: { me: Me }) {
   const { session, theme } = useInstall();
   useTitle("Your account");
   const may = useCan();
+  // The server's own sign-in is always at /idp, on whatever host. Elsewhere somebody else keeps the name and
+  // the other sign-ins.
+  const here = !!me.issuer && new URL(me.issuer).pathname === "/idp";
   const [look, setLook] = useState(appearance);
   const [busy, setBusy] = useState(false);
   const [unreached, setUnreached] = useState(false);
@@ -46,14 +49,20 @@ export function Account({ me }: { me: Me }) {
             {ONLY_HERE}
           </p>
         )}
+        {!here && me.issuer && (
+          <p className="muted">
+            Your name, and signing out of a device you lost, are looked after where you sign in:{" "}
+            {new URL(me.issuer).host}.
+          </p>
+        )}
         <div className="actions">
           <button type="button" className="button" disabled={busy} onClick={leave}>
             {busy ? "Signing out…" : "Sign out"}
           </button>
-          {may("me.update") && (
+          {here && may("me.update") && (
             <Opens sheet={(close) => <NameForm me={me} close={close} />}>Change your name</Opens>
           )}
-          {may("me.signOutEverywhere") && (
+          {here && may("me.signOutEverywhere") && (
             <Opens
               sheet={(close) => (
                 <Sure

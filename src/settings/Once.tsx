@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useState } from "react";
+import { useDialog } from "../ui/Sheet.js";
 
 /** Something the server tells once and never again, such as a link or a secret, to be copied before it goes. */
 export function Once(props: {
@@ -8,12 +9,8 @@ export function Once(props: {
   close: () => void;
 }) {
   const { title, items, words, close } = props;
-  const dialog = useRef<HTMLDialogElement>(null);
-  const id = useId();
+  const { dialog, title: id } = useDialog();
   const [copied, setCopied] = useState("");
-  useEffect(() => {
-    if (!dialog.current?.open) dialog.current?.showModal();
-  }, []);
   const copy = async (label: string, value: string) => {
     try {
       await navigator.clipboard.writeText(value);

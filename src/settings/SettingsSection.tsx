@@ -13,14 +13,14 @@ import { Rules } from "./Rules.js";
 import { Tablets } from "./Tablets.js";
 import { Terminals } from "./Terminals.js";
 
-const PAGES: { path: string; needs: OperationId; page: ReactNode }[] = [
-  { path: "company", needs: "brand.update", page: <Company /> },
-  { path: "people", needs: "idp.users.list", page: <People /> },
-  { path: "people/:id", needs: "idp.users.list", page: <Person /> },
-  { path: "terminals", needs: "terminals.update", page: <Terminals /> },
-  { path: "tablets", needs: "devices.enrol", page: <Tablets /> },
-  { path: "rules", needs: "settings.fleet.update", page: <Rules /> },
-  { path: "email", needs: "email.settings", page: <Email /> },
+const PAGES: { path: string; needs: OperationId[]; page: ReactNode }[] = [
+  { path: "company", needs: ["brand.update", "brand.get"], page: <Company /> },
+  { path: "people", needs: ["idp.users.list"], page: <People /> },
+  { path: "people/:id", needs: ["idp.users.list"], page: <Person /> },
+  { path: "terminals", needs: ["terminals.update", "terminals.list"], page: <Terminals /> },
+  { path: "tablets", needs: ["devices.enrol", "devices.list"], page: <Tablets /> },
+  { path: "rules", needs: ["settings.fleet.update"], page: <Rules /> },
+  { path: "email", needs: ["email.settings"], page: <Email /> },
 ];
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -52,8 +52,8 @@ function All() {
         <ul>
           {may("brand.update") && <CompanyRow />}
           {may("idp.users.list") && <PeopleRow />}
-          {may("terminals.update") && <TerminalsRow />}
-          {may("devices.enrol") && <TabletsRow />}
+          {may("terminals.update") && may("terminals.list") && <TerminalsRow />}
+          {may("devices.enrol") && may("devices.list") && <TabletsRow />}
           {may("settings.fleet.update") && <RulesRow />}
           {may("email.settings") && <EmailRow />}
         </ul>
@@ -150,7 +150,7 @@ export function SettingsSection() {
   return (
     <Routes>
       <Route index element={<All />} />
-      {PAGES.filter(({ needs }) => may(needs)).map(({ path, page }) => (
+      {PAGES.filter(({ needs }) => needs.every(may)).map(({ path, page }) => (
         <Route key={path} path={path} element={page} />
       ))}
       <Route path="*" element={<NotFound />} />

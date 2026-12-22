@@ -10,9 +10,19 @@ import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
 import { Opens, useSheets } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
-import { type Account, areaSays, areasOf, covers, type Role, roleName, sameList } from "./model.js";
+import {
+  type Account,
+  areaSays,
+  areasOf,
+  capital,
+  covers,
+  type Role,
+  roleName,
+  sameList,
+  ticked,
+} from "./model.js";
 import { Once } from "./Once.js";
-import { RoleBoxes } from "./People.js";
+import { givingSays, RoleBoxes } from "./People.js";
 import { READS, useAccount, usePasskeys, usePeople, useSettingsSave } from "./queries.js";
 
 export function Person() {
@@ -117,14 +127,6 @@ function Detail({ account }: { account: Account }) {
                 </div>
               )}
               <div>
-                <dt>Signed in now</dt>
-                <dd>
-                  {account.sessions
-                    ? `On ${account.sessions === 1 ? "one device" : `${account.sessions} devices`}`
-                    : "No"}
-                </dd>
-              </div>
-              <div>
                 <dt>Password</dt>
                 <dd>{account.hasPassword ? "Chosen" : "None yet"}</dd>
               </div>
@@ -195,7 +197,7 @@ function Passkeys({ account, change }: { account: Account; change: boolean }) {
                         title={`Remove the passkey ${name}?`}
                         submit="Remove it"
                         dismiss="Keep it"
-                        words="Nobody can sign in with it any more. Do this when the device it is on is lost or passed on."
+                        words="Nobody can sign in with it any more. A device that is signed in now stays signed in. If it is lost, turn the account off and on again too, which signs them out everywhere."
                         done="The passkey is removed."
                         change={() => client.users.deleteCredential(account.id, id)}
                         reads={READS}
@@ -219,6 +221,7 @@ function Passkeys({ account, change }: { account: Account; change: boolean }) {
 
 function RolesForm({ account, close }: { account: Account; close: () => void }) {
   const { client } = useInstall().session;
+  const mine = useMe().id === account.principalId;
   const [was] = useState(account.roles);
   const [roles, setRoles] = useState(was);
   const [none, setNone] = useState(false);
@@ -233,7 +236,7 @@ function RolesForm({ account, close }: { account: Account; close: () => void }) 
       submit="Save"
       busy={save.isPending}
       problem={
-        none ? "Tick at least one. To keep somebody out, turn their account off." : save.error?.message
+        none ? "Tick at least one. To keep somebody out, turn their account off." : givingSays(save.error)
       }
       close={close}
       onSubmit={() => {
@@ -252,6 +255,11 @@ function RolesForm({ account, close }: { account: Account; close: () => void }) 
       }}
     >
       <RoleBoxes roles={roles} set={setRoles} />
+      {mine && was.some((role) => !roles.includes(role)) && (
+        <p className="old" role="status">
+          You are taking this away from yourself, and may not be able to give it back.
+        </p>
+      )}
     </Sheet>
   );
 }
@@ -264,10 +272,13 @@ function ExtraForm({ account, close }: { account: Account; close: () => void }) 
   const [extra, setExtra] = useState(was);
   const [guard] = useState(() => openedOn("account"));
   const byRole = account.scopes.filter((scope) => !was.includes(scope));
+  const people = `${me.scopePrefix}users:write`;
   const owners = `${me.scopePrefix}system:admin`;
   // Being the company's administrator comes with the role of owner alone.
   const areas = areasOf(
-    [...new Set([...me.scopes, ...was])].filter((scope) => scope !== owners),
+    [...new Set([...me.scopes.filter((scope) => !scope.endsWith(":self")), ...was])].filter(
+      (scope) => scope !== owners,
+    ),
     me.scopePrefix,
   );
   const save = useSettingsSave(async (scopes: string[], idempotencyKey) => {
@@ -277,7 +288,7 @@ function ExtraForm({ account, close }: { account: Account; close: () => void }) 
     );
     return client.idp.users.setScopes(
       account.id,
-      { scopes, ...(scopes.includes(`${me.scopePrefix}users:write`) ? { allowPrivileged: true } : {}) },
+      { scopes, ...(scopes.includes(people) ? { allowPrivileged: true } : {}) },
       { idempotencyKey },
     );
   });
@@ -286,7 +297,7 @@ function ExtraForm({ account, close }: { account: Account; close: () => void }) 
       title={`More access for ${account.displayName}`}
       submit="Save"
       busy={save.isPending}
-      problem={save.error?.message}
+      problem={givingSays(save.error)}
       close={close}
       onSubmit={() => {
         if (sameList(extra, was)) return close();
@@ -299,27 +310,38 @@ function ExtraForm({ account, close }: { account: Account; close: () => void }) 
       }}
     >
       <p className="muted">What is ticked and can't be changed comes with a role.</p>
-      {areas
-        .filter(({ can }) => can.length)
-        .map(({ key, label, can }) => (
-          <fieldset key={key} className="access">
-            <legend>{label}</legend>
-            {can.map(({ scope, verb }) => (
+      {areas.map((area) => (
+        <fieldset key={area.key} className="access">
+          <legend>{area.label}</legend>
+          {area.can.map((access) => {
+            const { scope, verb, own } = access;
+            return (
               <label key={scope}>
                 <input
                   type="checkbox"
                   disabled={byRole.includes(scope)}
                   checked={byRole.includes(scope) || extra.includes(scope)}
                   onChange={(e) =>
-                    setExtra(e.target.checked ? [...extra, scope] : extra.filter((other) => other !== scope))
+                    setExtra(
+                      ticked(extra, area, access, e.target.checked).filter(
+                        (given) => !byRole.includes(given),
+                      ),
+                    )
                   }
                 />
-                {verb[0]?.toUpperCase()}
-                {verb.slice(1)}
+                {capital(verb)}
+                {own && " their own"}
               </label>
-            ))}
-          </fieldset>
-        ))}
+            );
+          })}
+          {area.can.some(({ scope }) => scope === people) && (
+            <p className="muted">
+              With change they can make a sign-in link for anybody who can do no more than they can, and so
+              get into that account.
+            </p>
+          )}
+        </fieldset>
+      ))}
     </Sheet>
   );
 }

@@ -78,7 +78,7 @@ function NamesForm({ brand, close }: { brand: Brand; close: () => void }) {
         });
       }}
     >
-      {boxes.line("displayName", "Name your customers know you by")}
+      {boxes.line("displayName", "Name your customers know you by", { most: 120 })}
       <p className="muted">Left empty, it is the name your company has on the server.</p>
       <label className="field">
         Send replies to

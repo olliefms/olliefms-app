@@ -100,12 +100,13 @@ export function useRules(fresh = false) {
   });
 }
 
-export function useEmail() {
+export function useEmail(fresh = false) {
   const { client } = useInstall().session;
   const allowed = useCan()("email.settings");
   return useQuery({
     queryKey: ["settings", "email"],
     enabled: allowed,
+    refetchOnMount: fresh ? "always" : true,
     queryFn: () => client.email.settings(),
   });
 }

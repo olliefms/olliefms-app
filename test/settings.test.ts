@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { fitting } from "../src/settings/logo.js";
-import { areaSays, areasOf, covers, rulesOf, type Setting, valueSays } from "../src/settings/model.js";
+import {
+  areaSays,
+  areasOf,
+  covers,
+  rulesOf,
+  type Setting,
+  ticked,
+  valueSays,
+} from "../src/settings/model.js";
 
 const PREFIX = "olliefms:";
 const scopes = (...names: string[]) => names.map((name) => PREFIX + name);
@@ -13,7 +21,7 @@ describe("access in plain words", () => {
     );
     expect(areas.map((area) => [area.label, areaSays(area)])).toEqual([
       ["Loads", "See, change, cancel"],
-      ["Trips", "only their own"],
+      ["Trips", "See, only their own"],
     ]);
   });
   it("still shows a scope it has no words for", () => {
@@ -23,6 +31,18 @@ describe("access in plain words", () => {
       ["parking:reserve", "Allowed"],
       ["loads:audit", "Allowed"],
     ]);
+  });
+  it("tells what is for one's own records from what is for all", () => {
+    const [trips] = areasOf(scopes("trips:read", "trips:read:self", "trips:write:self"), PREFIX);
+    expect(trips && areaSays(trips)).toBe("See, and change their own");
+  });
+  it("never gives changing without seeing", () => {
+    const [see, change] = scopes("loads:read", "loads:write");
+    const [area] = areasOf([see ?? "", change ?? ""], PREFIX);
+    if (!area?.can[0] || !area.can[1]) throw new Error("no loads");
+    expect(ticked([], area, area.can[1], true).sort()).toEqual([see, change]);
+    expect(ticked([see ?? "", change ?? "", "other"], area, area.can[0], false)).toEqual(["other"]);
+    expect(ticked([see ?? "", change ?? ""], area, area.can[1], false)).toEqual([see]);
   });
   it("covers a scope for one's own records with the one for all", () => {
     expect(covers(scopes("trips:read"), scopes("trips:read:self", "trips:read"))).toBe(true);

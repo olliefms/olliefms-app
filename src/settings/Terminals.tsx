@@ -1,4 +1,5 @@
 import type { Body } from "@olliefms/sdk";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useInstall, useTitle } from "../app.js";
@@ -146,7 +147,13 @@ function TerminalForm(props: { terminal?: Terminal; place?: string; first?: bool
   });
   const { typed, changed } = boxes;
   // A place that has a time zone gives it to the terminal.
-  const given = place?.zone ?? undefined;
+  const allowed = useCan()("facilities.get");
+  const at = useQuery({
+    queryKey: ["facilities", place?.id],
+    enabled: allowed && !!place && place.zone === undefined,
+    queryFn: () => client.facilities.get(place?.id ?? ""),
+  });
+  const given = place?.zone ?? (place && at.data?.id === place.id ? at.data.timezone : null) ?? undefined;
   const zones = Object.fromEntries(ZONES) as Record<string, string>;
   if (was && !zones[was.timezone]) zones[was.timezone] = zoneName(was.timezone);
   const save = useSettingsSave((body: Body<"terminals.update">, idempotencyKey) =>
@@ -199,7 +206,15 @@ function TerminalForm(props: { terminal?: Terminal; place?: string; first?: bool
           Make it the main one
         </label>
       )}
-      {boxes.line("notes", "Notes", { most: 2000 })}
+      <label className="field">
+        Notes
+        <textarea
+          rows={3}
+          maxLength={10_000}
+          value={boxes.now.notes ?? ""}
+          onChange={(e) => boxes.set("notes", e.target.value)}
+        />
+      </label>
     </Sheet>
   );
 }

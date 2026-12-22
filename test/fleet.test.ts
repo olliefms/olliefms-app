@@ -1,0 +1,209 @@
+import { describe, expect, it } from "vitest";
+import {
+  begun,
+  boxesOf,
+  changes,
+  type Driver,
+  draftOf,
+  idle,
+  type Trailer,
+  type Truck,
+} from "../src/fleet/model.js";
+import { milesToTake } from "../src/trips/Miles.js";
+import type { Trip } from "../src/trips/model.js";
+import {
+  type Crew,
+  crewChanges,
+  present,
+  stopDrafts,
+  type TripStopDraft,
+  tripClashes,
+  tripStopEntries,
+  withTruck,
+} from "../src/trips/TripForm.js";
+
+const boxes = boxesOf("driver");
+const driver = {
+  id: "d",
+  name: "Ana Ruiz",
+  phone: "555-0100",
+  cdlEndorsements: ["H", "N"],
+  hasPet: false,
+  emergencyContact: { name: "Leo", phone: "555-0111", relationship: null },
+  mailingAddress: null,
+} as unknown as Driver;
+
+describe("a form's changes", () => {
+  const was = draftOf(boxes, driver);
+  it("are nothing when nothing changed", () => {
+    expect(changes(boxes, was, was)).toEqual({});
+    // The country a form starts on is no change by itself.
+    expect(changes(boxes, { ...was, "mailingAddress.country": "US" }, was)).toEqual({});
+  });
+  it("are only the boxes that changed, as the server takes them", () => {
+    expect(changes(boxes, { ...was, phone: " ", hasPet: "yes", cdlEndorsements: "" }, was)).toEqual({
+      phone: null,
+      hasPet: true,
+      cdlEndorsements: [],
+    });
+  });
+  it("send a part that is saved whole, whole", () => {
+    expect(changes(boxes, { ...was, "emergencyContact.phone": "555-0112" }, was)).toEqual({
+      emergencyContact: { name: "Leo", phone: "555-0112", relationship: null },
+    });
+    const none = { ...was, "emergencyContact.name": "", "emergencyContact.phone": "" };
+    expect(changes(boxes, none, was)).toEqual({ emergencyContact: null });
+    expect(begun(none, "emergencyContact")).toBe(false);
+  });
+});
+
+it("the first page finds who sits idle and what stands empty", () => {
+  const truck = (id: string, more: object) =>
+    ({ id, unitNumber: id, driverIds: [], trailerIds: [], outOfService: false, ...more }) as unknown as Truck;
+  const person = (id: string, more: object) =>
+    ({ id, name: id, truckId: null, archived: false, terminatedOn: null, ...more }) as unknown as Driver;
+  const trailer = (id: string, more: object) =>
+    ({
+      id,
+      unitNumber: id,
+      truckId: null,
+      outOfService: false,
+      needsReview: false,
+      ...more,
+    }) as unknown as Trailer;
+  const found = idle(
+    [truck("empty", {}), truck("crewed", { driverIds: ["b"] }), truck("broken", { outOfService: true })],
+    [trailer("dropped", {}), trailer("hooked", { truckId: "crewed" }), trailer("new", { needsReview: true })],
+    [person("a", {}), person("b", { truckId: "crewed" }), person("gone", { terminatedOn: "2026-12-01" })],
+    "2026-12-22",
+  );
+  expect(found.empty.map(({ id }) => id)).toEqual(["empty"]);
+  expect(found.walking.map(({ id }) => id)).toEqual(["a"]);
+  expect(found.off.map(({ unit }) => unit.id)).toEqual(["broken"]);
+  expect(found.dropped.map(({ id }) => id)).toEqual(["dropped", "new"]);
+  expect(found.unchecked.map(({ id }) => id)).toEqual(["new"]);
+});
+
+const stop = (id: string, more: object = {}) => ({
+  id,
+  type: "fuel",
+  name: "Truck stop",
+  label: null,
+  facility: { id: `f-${id}`, name: "Truck stop", city: "Texarkana", state: "AR" },
+  timezone: "America/Chicago",
+  appointmentStart: "2026-12-22T09:00:00-06:00",
+  appointmentEnd: null,
+  load: null,
+  notes: null,
+  actualArrival: null,
+  ...more,
+});
+const trip = (stops: object[], more: object = {}) =>
+  ({
+    truck: null,
+    drivers: [],
+    trailers: [],
+    tripNumber: "TR-1",
+    previousTripId: null,
+    loadedMiles: null,
+    deadheadMiles: null,
+    notes: null,
+    stops,
+    ...more,
+  }) as unknown as Trip;
+
+describe("a trip's stops", () => {
+  const mine = trip([
+    stop("p", {
+      type: "pickup",
+      load: { id: "l", loadNumber: "LD-1" },
+      actualArrival: "2026-12-22T08:00:00-06:00",
+    }),
+    stop("f"),
+  ]);
+  const was = stopDrafts(mine);
+  const [pickup, fuel] = was as [TripStopDraft, TripStopDraft];
+  it("aren't sent when they are as they were", () => expect(tripStopEntries([...was], was)).toBeUndefined());
+  it("are sent whole when one is new, moved or gone", () => {
+    expect(tripStopEntries([pickup], was)).toEqual([{ id: "p" }]);
+    expect(tripStopEntries([fuel, pickup], was)).toEqual([{ id: "f" }, { id: "p" }]);
+    const planned = {
+      ...fuel,
+      key: "n",
+      load: { stopId: "ls", number: "LD-2", says: "" },
+      start: "",
+      end: "",
+    };
+    const { id: _, ...fresh } = planned;
+    expect(tripStopEntries([...was, fresh], was)?.[2]).toEqual({ loadStopId: "ls" });
+  });
+  it("say a time again when the place changed, as it is on that place's clock", () => {
+    const place = { id: "x", label: "Elsewhere" };
+    expect(tripStopEntries([pickup, { ...fuel, place }], was)?.[1]).toEqual({
+      id: "f",
+      facilityId: "x",
+      appointmentStart: "2026-12-22T09:00",
+      appointmentEnd: null,
+    });
+  });
+  it("lose the name for a spot when they move from it", () => {
+    const named = stopDrafts(trip([stop("f", { label: "Pump 4" })]));
+    const [pump] = named as [TripStopDraft];
+    const place = { id: "x", label: "Elsewhere" };
+    expect(tripStopEntries([{ ...pump, place }], named)?.[0]).toMatchObject({ facilityId: "x", label: null });
+  });
+  it("clear both times with the first", () =>
+    expect(tripStopEntries([pickup, { ...fuel, start: "", end: "2026-12-22T10:00" }], was)?.[1]).toEqual({
+      id: "f",
+      appointmentStart: null,
+      appointmentEnd: null,
+    }));
+  it("keep what was reached in its place", () => expect(was.map(({ past }) => past)).toEqual([true, false]));
+  it("clash only with another change to the plan, not with the truck's progress", () => {
+    const further = trip([stop("p", { type: "pickup", eta: "2026-12-22T09:30:00-06:00" }), stop("f")]);
+    expect(tripClashes({ stops: [] }, further, mine)).toBe(false);
+    expect(tripClashes({ stops: [] }, trip([stop("p", { type: "pickup" })]), mine)).toBe(true);
+    expect(tripClashes({ driverId: "a" }, trip([], { drivers: [{ id: "b" }] }), trip([]))).toBe(true);
+    expect(tripClashes({ notes: "x" }, trip([], { drivers: [{ id: "b" }] }), trip([]))).toBe(false);
+  });
+});
+
+describe("a trip's crew", () => {
+  const truck = (id: string, driverIds: string[], trailerIds: string[]) =>
+    ({ id, driverIds, trailerIds }) as unknown as Truck;
+  const one = truck("1", ["ana"], ["t1"]);
+  const two = truck("2", ["ben", "cy"], []);
+  const none: Crew = { truckId: "", driverIds: [], trailerIds: [] };
+  it("comes with the truck, unless somebody else was chosen", () => {
+    const first = withTruck(none, one, undefined);
+    expect(first).toEqual({ truckId: "1", driverIds: ["ana"], trailerIds: ["t1"] });
+    expect(withTruck(first, two, one)).toEqual({ truckId: "2", driverIds: ["ben", "cy"], trailerIds: [] });
+    expect(withTruck({ ...first, driverIds: ["dee"] }, two, one).driverIds).toEqual(["dee"]);
+  });
+  it("leaves out who is still seated but gone", () =>
+    expect(withTruck(none, present(two, [{ id: "ben" }]), undefined).driverIds).toEqual(["cy"]));
+  it("is said in full with a new truck, so that the server fills nothing in", () => {
+    expect(crewChanges({ ...none, truckId: "1" }, none)).toEqual({
+      truckId: "1",
+      driverId: null,
+      coDriverId: null,
+      trailerIds: [],
+    });
+    expect(crewChanges(none, none)).toEqual({});
+  });
+});
+
+it("suggested miles are taken only where they are known and different", () => {
+  const with_ = (loaded: number | null, deadhead: number | null) =>
+    trip([], {
+      loadedMiles: 400,
+      suggestedMiles: { loaded, deadhead, status: "ready", issues: [], legs: [] },
+    });
+  // What nobody entered is filled in at once; what somebody did is replaced only by itself.
+  expect(milesToTake(with_(412.5, 30))).toEqual({
+    fill: { deadheadMiles: 30 },
+    replace: [{ loadedMiles: 412.5 }],
+  });
+  expect(milesToTake(with_(400, null))).toEqual({ fill: {}, replace: [] });
+  expect(milesToTake(trip([]))).toEqual({ fill: {}, replace: [] });
+});

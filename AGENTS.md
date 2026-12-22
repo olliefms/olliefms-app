@@ -14,6 +14,10 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
 - `src/loads/`, `src/customers/`: what customers order and pay for. A trip shows no money, and a load says
   where its trip is only by asking the trip.
 - `src/billing/`: invoices, sending them, and payments. Sums are worked out in cents (`cents`), never in dollars.
+- `src/fleet/`: trucks, trailers and drivers. `model.ts` lists each form's boxes by the server's field name;
+  `changes` turns what was typed into a patch. Seats and hitches are replaced whole, so check them first.
+- `src/trips/TripForm.tsx`: makes and edits a trip. A load's stop takes its place and time from the load. Stops
+  already reached keep their place. Suggested miles are shown as suggestions until somebody takes them.
 - `src/maintenance/`: jobs, defects, service plans, and the calendar. The server says what is due. The day a
   service counted in miles falls due is this app's guess, always drawn dashed and called estimated.
 - `src/compliance/`: permits, policies, filings, and the dates kept on drivers, trucks and trailers. `papersOf`

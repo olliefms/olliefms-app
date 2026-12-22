@@ -1,9 +1,11 @@
 import { OllieApiError } from "@olliefms/sdk";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { useTitle } from "../app.js";
 import { type Item, tripSays, useAttention, useTripItems } from "../attention/attention.js";
 import { BillLoad, unbilled } from "../billing/Actions.js";
 import { dayName, when } from "../time.js";
+import { LoadMiles, Miles } from "../trips/Miles.js";
 import { crew } from "../trips/model.js";
 import { useCan, useNow, useOpenTrips } from "../trips/queries.js";
 import { DocumentList } from "../ui/Documents.js";
@@ -216,13 +218,18 @@ function Carried({ load, now }: { load: Load; now: number }) {
 }
 
 function Freight({ load }: { load: Load }) {
-  const facts: [string, string | number | null | undefined | false][] = [
+  const facts: [string, ReactNode][] = [
     ["Customer's reference", load.customerRef],
     ["Commodity", load.commodity],
     ["Equipment", load.equipmentType && EQUIPMENT[load.equipmentType]],
     ["Weight", load.weightLbs && `${load.weightLbs.toLocaleString("en-US")} lb`],
     ["Pieces", load.pieceCount],
-    ["Miles", load.miles],
+    [
+      "Loaded miles",
+      (load.miles !== null && load.miles !== undefined) || load.suggestedMiles?.miles ? (
+        <Miles key="miles" entered={load.miles ?? null} suggested={load.suggestedMiles?.miles} />
+      ) : null,
+    ],
     ["Cargo value", load.cargoValue && money(load.cargoValue)],
     ["Hazardous", load.hazmat && "Yes, placarded"],
     ["Tags", load.tags?.join(", ")],
@@ -243,6 +250,7 @@ function Freight({ load }: { load: Load }) {
       ) : (
         <p className="muted">Nothing is entered yet.</p>
       )}
+      <LoadMiles load={load} />
       {load.specialInstructions && (
         <>
           <h3>For the driver</h3>

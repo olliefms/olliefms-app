@@ -2,7 +2,7 @@ import type { OllieClient } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useInstall } from "../app.js";
 import { MINUTE } from "../time.js";
-import { useCan } from "../trips/queries.js";
+import { useCan, useEvery } from "../trips/queries.js";
 import type { Choice } from "./Pick.js";
 
 export function useTrailers() {
@@ -12,10 +12,28 @@ export function useTrailers() {
     queryKey: ["trailers"],
     enabled: allowed,
     staleTime: 5 * MINUTE,
+    refetchInterval: useEvery(),
     queryFn: async ({ signal }) => {
       const trailers = [];
       for await (const trailer of client.trailers.listAll({ limit: 200 }, { signal })) trailers.push(trailer);
       return trailers;
+    },
+  });
+}
+
+/** Everyone who drives for the company now. */
+export function useAllDrivers() {
+  const { client } = useInstall().session;
+  const allowed = useCan()("drivers.list");
+  return useQuery({
+    queryKey: ["drivers", "all"],
+    enabled: allowed,
+    staleTime: 5 * MINUTE,
+    refetchInterval: useEvery(),
+    queryFn: async ({ signal }) => {
+      const drivers = [];
+      for await (const driver of client.drivers.listAll({ limit: 200 }, { signal })) drivers.push(driver);
+      return drivers;
     },
   });
 }

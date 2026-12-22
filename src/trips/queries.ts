@@ -27,7 +27,7 @@ export function useNow(): number {
 }
 
 /** Changes arrive by themselves for whoever may read the journal; others ask each minute. */
-const useEvery = () => (useCan()("events.stream") ? 5 * MINUTE : MINUTE);
+export const useEvery = () => (useCan()("events.stream") ? 5 * MINUTE : MINUTE);
 
 /** Every trip that is not closed or cancelled. */
 export function useOpenTrips(enabled = true) {
@@ -53,6 +53,12 @@ async function upTo(most: number, all: AsyncIterable<Trip>): Promise<OpenTrips> 
     trips.push(trip);
   }
   return { trips, more: false };
+}
+
+/** Whether this person makes trips. One made by somebody shown only their own would be gone from their sight. */
+export function useMakesTrips(): boolean {
+  const me = useMe();
+  return can(me, "trips.create") && reach(me, "trips.list") !== "own";
 }
 
 /** Whether this person holds a scope, for what no operation of its own asks for. */
@@ -86,12 +92,18 @@ export function useTripsBetween(from: number, to: number, status: Status[]) {
   });
 }
 
-export function useTrip(id: string) {
+/** Miles still being worked out are there a moment later. */
+export const SOON = MINUTE / 4;
+
+/** One trip. `fresh` reads it even if it was read a moment ago. */
+export function useTrip(id: string, fresh = false) {
+  const every = useEvery();
   const { client } = useInstall().session;
   const queries = useQueryClient();
   return useQuery({
     queryKey: ["trips", "one", id],
-    refetchInterval: useEvery(),
+    refetchOnMount: fresh ? "always" : true,
+    refetchInterval: ({ state }) => (state.data?.suggestedMiles?.status === "pending" ? SOON : every),
     queryFn: () => client.trips.get(id),
     placeholderData: () =>
       queries.getQueryData<OpenTrips>(["trips", "open"])?.trips.find((trip) => trip.id === id),
@@ -158,6 +170,7 @@ export function useTrucks(enabled = true) {
     queryKey: ["trucks"],
     enabled: enabled && allowed,
     staleTime: 5 * MINUTE,
+    refetchInterval: useEvery(),
     queryFn: async ({ signal }) => {
       const trucks = [];
       for await (const truck of client.trucks.listAll({ limit: 200 }, { signal })) trucks.push(truck);
@@ -173,6 +186,15 @@ export function useChange<T, R>(trip: string, change: (input: T, idempotencyKey:
   return useSave(change, () => {
     readTrips(queries, client, [trip]);
     queries.invalidateQueries({ queryKey: ["attention"] });
+  });
+}
+
+/** A trip made, or changed in more ways than its own page keeps up with. */
+export function useTripSave<T, R>(change: (input: T, idempotencyKey: string) => Promise<R>) {
+  const queries = useQueryClient();
+  return useSave(change, () => {
+    for (const key of ["trips", "plans", "loads", "attention"])
+      queries.invalidateQueries({ queryKey: [key] });
   });
 }
 

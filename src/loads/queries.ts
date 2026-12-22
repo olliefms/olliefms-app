@@ -3,7 +3,7 @@ import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useInstall, useMe } from "../app.js";
 import { useSave } from "../save.js";
 import { MINUTE } from "../time.js";
-import { useCan } from "../trips/queries.js";
+import { SOON, useCan } from "../trips/queries.js";
 import { type Load, startOf, tripsOf } from "./model.js";
 
 type Document = Result<"documents.get">;
@@ -54,10 +54,11 @@ export function useUndated() {
 /** One load. `fresh` reads it even if it was read a moment ago. */
 export function useLoad(id: string, fresh = false) {
   const { client } = useInstall().session;
+  const every = useEvery();
   return useQuery({
     queryKey: ["loads", "one", id],
     refetchOnMount: fresh ? "always" : true,
-    refetchInterval: useEvery(),
+    refetchInterval: ({ state }) => (state.data?.suggestedMiles?.status === "pending" ? SOON : every),
     queryFn: () => client.loads.get(id),
   });
 }

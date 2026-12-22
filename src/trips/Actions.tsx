@@ -1,5 +1,6 @@
 import type { Body } from "@olliefms/sdk";
 import { useState } from "react";
+import { Link, useNavigate } from "react-router";
 import { useInstall, useOnline } from "../app.js";
 import { boxValue, here, when } from "../time.js";
 import { Icon } from "../ui/Icon.js";
@@ -7,7 +8,7 @@ import { say } from "../ui/Said.js";
 import { Sheet, Zoned } from "../ui/Sheet.js";
 import { useSheets } from "../ui/Sheets.js";
 import { currentStop, place, type Stop, type Trip } from "./model.js";
-import { useCan, useChange, useDrivers, useTrip } from "./queries.js";
+import { useCan, useChange, useDrivers, useTrip, useTripSave } from "./queries.js";
 
 type CheckCallBody = Body<"checkCalls.create">;
 
@@ -240,21 +241,120 @@ function StopTime({ trip, stop: live, close }: { trip: Trip; stop: Stop; close: 
   );
 }
 
+const CANCELLED: [Body<"trips.cancel">["reason"], string][] = [
+  ["customer_cancelled", "The customer cancelled it"],
+  ["tonu", "The truck was ordered and not used"],
+  ["no_driver_available", "No driver was available"],
+  ["equipment_failure", "Equipment failed"],
+  ["weather", "Weather"],
+  ["other", "Something else"],
+];
+
+function Cancel({ trip, close }: { trip: Trip; close: () => void }) {
+  const { client } = useInstall().session;
+  const [form, setForm] = useState<Body<"trips.cancel">>({ reason: "customer_cancelled" });
+  const save = useTripSave((body: Body<"trips.cancel">, idempotencyKey) =>
+    client.trips.cancel(trip.id, body, { idempotencyKey }),
+  );
+  return (
+    <Sheet
+      title={`Cancel ${trip.tripNumber}`}
+      submit="Cancel the trip"
+      dismiss="Keep it"
+      busy={save.isPending}
+      problem={save.error?.message}
+      close={close}
+      onSubmit={() => save.mutate(form, { onSuccess: close })}
+    >
+      <p className="muted">Its loads aren't cancelled with it. They wait for another trip.</p>
+      <label className="field">
+        Why?
+        <select
+          value={form.reason}
+          onChange={(e) => setForm({ ...form, reason: e.target.value as typeof form.reason })}
+        >
+          {CANCELLED.filter(([reason]) => reason !== "tonu" || trip.status === "dispatched").map(
+            ([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ),
+          )}
+        </select>
+      </label>
+      <label className="field">
+        Note
+        <textarea
+          rows={3}
+          maxLength={2000}
+          required={form.reason === "other"}
+          value={form.note ?? ""}
+          onChange={(e) => setForm({ ...form, note: e.target.value || null })}
+        />
+      </label>
+    </Sheet>
+  );
+}
+
+function Delete({ trip, close }: { trip: Trip; close: () => void }) {
+  const { client } = useInstall().session;
+  const go = useNavigate();
+  const save = useTripSave((_: null, idempotencyKey) => client.trips.delete(trip.id, { idempotencyKey }));
+  return (
+    <Sheet
+      title={`Delete ${trip.tripNumber}?`}
+      submit="Delete it"
+      dismiss="Keep it"
+      busy={save.isPending}
+      problem={save.error?.message}
+      close={close}
+      onSubmit={() =>
+        save.mutate(null, {
+          onSuccess: () => {
+            go("/trips");
+            say(`${trip.tripNumber} is deleted.`);
+          },
+        })
+      }
+    >
+      <p>For a trip made by mistake. It can't be brought back, and its loads wait for another trip.</p>
+    </Sheet>
+  );
+}
+
 /** What this person can do to a trip next. Nothing they can't do is shown. */
+type Step = "dispatch" | "undispatch" | "complete" | "reopen" | "reinstate";
 export function TripActions({ trip, full = false }: { trip: Trip; full?: boolean }) {
   const { client } = useInstall().session;
   const may = useCan();
   const online = useOnline();
   const show = useSheets();
-  const move = useChange(trip.id, (step: "dispatch" | "complete", idempotencyKey) =>
-    client.trips[step](trip.id, { idempotencyKey }),
+  const move = useChange(
+    trip.id,
+    (step: Step, idempotencyKey): Promise<unknown> => client.trips[step](trip.id, { idempotencyKey }),
   );
   const stop = currentStop(trip);
   const rolling = trip.status === "dispatched" || trip.status === "in_transit";
+  const step = (what: Step, words: string) =>
+    may(`trips.${what}`) && (
+      <button
+        type="button"
+        className="button quiet"
+        disabled={move.isPending || !online}
+        onClick={() => move.mutate(what)}
+      >
+        {words}
+      </button>
+    );
+  const sheet = (words: string, make: Parameters<typeof show>[0]) => (
+    <button type="button" className="button quiet" disabled={!online} onClick={() => show(make)}>
+      {words}
+    </button>
+  );
   const dispatch = () =>
     move.mutate("dispatch", {
       onSuccess: (done) => {
-        const warnings = (("warnings" in done && done.warnings) || []) as unknown[];
+        const warnings = (done as { warnings?: unknown[] }).warnings ?? [];
         say([`${trip.tripNumber} is dispatched.`, ...warnings.map(words)].join(" "), warnings.length > 0);
       },
     });
@@ -297,6 +397,27 @@ export function TripActions({ trip, full = false }: { trip: Trip; full?: boolean
           </button>
         )}
         {full && <CallDriver trip={trip} />}
+        {(full || (trip.status === "planned" && !(trip.truck && trip.drivers.length))) &&
+          may("trips.update") && (
+            <Link className="button quiet" to={`/trips/${trip.id}/edit`}>
+              {full ? "Edit" : trip.truck ? "Choose a driver" : "Choose a truck"}
+            </Link>
+          )}
+        {full &&
+          trip.status === "dispatched" &&
+          !trip.stops?.some((stop) => stop.actualArrival || stop.skipped) &&
+          step("undispatch", "Take back the dispatch")}
+        {full && trip.status === "completed" && step("reopen", "Reopen")}
+        {full && trip.status === "cancelled" && step("reinstate", "Bring back")}
+        {full &&
+          (trip.status === "planned" || trip.status === "assigned" || trip.status === "dispatched") &&
+          !trip.stops?.some((stop) => stop.actualDeparture) &&
+          may("trips.cancel") &&
+          sheet("Cancel trip", (close) => <Cancel trip={trip} close={close} />)}
+        {full &&
+          (trip.status === "planned" || trip.status === "assigned") &&
+          may("trips.delete") &&
+          sheet("Delete", (close) => <Delete trip={trip} close={close} />)}
       </div>
       {move.error && (
         <p className="problem" role="alert">

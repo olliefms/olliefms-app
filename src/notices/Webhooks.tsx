@@ -19,12 +19,16 @@ type Hook = Result<"webhooks.list">["items"][number];
 type Delivery = Result<"webhooks.deliveries">["items"][number];
 
 const READS = ["notices", "settings"];
+/** How many kinds the server takes by name. */
+const MOST = 20;
 const nameOf = (hook: Hook) => hook.description || new URL(hook.url).host;
 
-function useHooks() {
+export function useHooks() {
   const { client } = useInstall().session;
+  const allowed = useCan()("webhooks.list");
   return useQuery({
     queryKey: ["notices", "webhooks"],
+    enabled: allowed,
     refetchOnMount: "always",
     queryFn: async ({ signal }) => {
       const hooks: Hook[] = [];
@@ -320,12 +324,18 @@ function NewSecret({ hook, close }: { hook: Hook; close: () => void }) {
   const { client } = useInstall().session;
   const show = useSheets();
   const save = useSaveAbout(READS, (_: null) => client.webhooks.rotateSecret(hook.id));
+  // Read again after a lost answer, which may have made one all the same.
+  const older = useHooks().data?.find(({ id }) => id === hook.id)?.previousSecretExpiresAt;
   return (
     <Sheet
       title={`A new secret for ${nameOf(hook)}?`}
       submit="Make it"
       busy={save.isPending}
-      problem={save.error?.message}
+      problem={
+        save.error && !refused(save.error)
+          ? `${save.error.message} A new secret may have been made all the same. Nobody has seen it, so make another.`
+          : save.error?.message
+      }
       close={close}
       onSubmit={() =>
         save.mutate(null, {
@@ -336,7 +346,15 @@ function NewSecret({ hook, close }: { hook: Hook; close: () => void }) {
         })
       }
     >
-      <p>The old one still counts for a day, so that you have time to put the new one in.</p>
+      {older ? (
+        <p className="old">
+          A new one was made less than a day ago. Only the last two count, so with another one, the one before
+          that stops at once. If the other program still has it, nothing sent there is believed until you put
+          the newest in.
+        </p>
+      ) : (
+        <p>The old one still counts for a day, so that you have time to put the new one in.</p>
+      )}
     </Sheet>
   );
 }
@@ -348,13 +366,16 @@ function HookForm({ hook, close }: { hook?: Hook; close: () => void }) {
   const boxes = useBoxes({ url: was?.url ?? "", description: was?.description ?? "" });
   const [all, setAll] = useState(!was?.types);
   const [types, setTypes] = useState(was?.types ?? []);
-  const [none, setNone] = useState(false);
+  const [wrong, setWrong] = useState("");
   const [guard] = useState(() => openedOn("webhook"));
   const offered = useQuery({
     queryKey: ["notices", "choices"],
     queryFn: async () => (await client.notifications.settings()).items,
   });
-  const kinds = kindsOf(offered.data?.filter(({ webhookOffered }) => webhookOffered) ?? []);
+  const mine = offered.data?.filter(({ webhookOffered }) => webhookOffered);
+  const kinds = kindsOf(mine ?? []);
+  // The server refuses a kind this person no longer gets, and there is no box to untick it by.
+  const sent = types.filter((type) => mine?.some((choice) => choice.type === type));
   const save = useSaveAbout(
     READS,
     async (
@@ -376,21 +397,29 @@ function HookForm({ hook, close }: { hook?: Hook; close: () => void }) {
       submit={was ? "Save" : "Add it"}
       busy={save.isPending}
       problem={
-        none
-          ? "Tick at least one kind, or choose everything."
-          : save.error && !was && !refused(save.error)
-            ? `${save.error.message} Look at the list before you try again: if it is there, open it and make a new secret.`
-            : save.error?.message
+        wrong ||
+        (save.error && !was && !refused(save.error)
+          ? `${save.error.message} Look at the list before you try again: if it is there, open it and make a new secret.`
+          : save.error?.message)
       }
       close={close}
       onSubmit={() => {
-        setNone(!all && !types.length);
-        if (!all && !types.length) return;
+        const problem = all
+          ? ""
+          : !mine
+            ? "What there is to send isn't read yet. Try again in a moment."
+            : !sent.length
+              ? "Tick at least one kind, or choose everything."
+              : sent.length > MOST
+                ? `Tick at most ${MOST}, or choose everything.`
+                : "";
+        setWrong(problem);
+        if (problem) return;
         save.mutate(
           {
             url: boxes.typed("url"),
             description: boxes.typed("description") || null,
-            types: all ? null : types,
+            types: all ? null : sent,
           },
           {
             onSuccess: (made) => {
@@ -432,7 +461,7 @@ function HookForm({ hook, close }: { hook?: Hook; close: () => void }) {
         kinds.map(([group, of]) => (
           <fieldset key={group} className="access">
             <legend>{group}</legend>
-            {of.map(({ type, label }) => (
+            {of.map(({ type, label, choice }) => (
               <label key={type}>
                 <input
                   type="checkbox"
@@ -441,7 +470,10 @@ function HookForm({ hook, close }: { hook?: Hook; close: () => void }) {
                     setTypes(e.target.checked ? [...types, type] : types.filter((other) => other !== type))
                   }
                 />
-                {label}
+                <span>
+                  {label}
+                  {!choice.webhook && <span className="muted about">Turned off under Choices</span>}
+                </span>
               </label>
             ))}
           </fieldset>

@@ -1,3 +1,4 @@
+import { can } from "@olliefms/sdk";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { useInstall, useOnline } from "../app.js";
@@ -69,14 +70,17 @@ export function Shell(props: {
       </NavLink>
     );
   };
-  const { data: unread } = useUnread();
+  const sees = can(me, "notifications.list");
+  const { data: unread } = useUnread(me);
   const own = (
     <>
-      <NavLink to="/notifications" onClick={() => setOpen(false)}>
-        <Icon name="bell" />
-        <span>Notifications</span>
-        <Count of={unread?.count ?? 0} words="unread" />
-      </NavLink>
+      {sees && (
+        <NavLink to="/notifications" onClick={() => setOpen(false)}>
+          <Icon name="bell" />
+          <span>Notifications</span>
+          <Count of={unread?.count ?? 0} words="unread" />
+        </NavLink>
+      )}
       <NavLink to="/account" onClick={() => setOpen(false)}>
         <Icon name="person" />
         <span>{me.displayName}</span>

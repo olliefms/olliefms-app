@@ -188,7 +188,8 @@ it never reloads by itself. Signed-in people stay signed in.
 
 The app opens without a connection, and shows the open trips, their plans and the trucks' last positions as they were
 when it was last connected, for up to three days. It says how old they are, and nothing can be changed until it is back. That copy stays in the
-person's browser. It holds no rates, pay or driver records, and signing out removes it.
+person's browser. It has the names of the drivers on
+those trips and when each plan has them rest, but no rates, pay or other records, and signing out removes it.
 
 ## Shared computers
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { kindSays } from "../src/notices/model.js";
-import { fieldsOf, readable, settingsBody } from "../src/settings/model.js";
+import { areasOf, fieldsOf, readable, settingsBody } from "../src/settings/model.js";
 
 const schema = {
   type: "object",
@@ -31,9 +31,9 @@ describe("a module's settings", () => {
   });
 
   it("leave out what is empty or as nobody chose it, so it keeps following the module", () => {
-    const now = { greeting: "Hello", everyMinutes: "", loud: false, mode: "test", apiToken: "" };
+    const now = { greeting: "Hello", everyMinutes: "", loud: "false", mode: "test", apiToken: "" };
     expect(settingsBody(fields, now, [])).toEqual({});
-    expect(settingsBody(fields, { ...now, greeting: "", everyMinutes: "15", loud: true }, [])).toEqual({
+    expect(settingsBody(fields, { ...now, greeting: "", everyMinutes: "15", loud: "true" }, [])).toEqual({
       everyMinutes: 15,
       loud: true,
     });
@@ -44,10 +44,25 @@ describe("a module's settings", () => {
     expect(settingsBody(fields, { apiToken: "new" }, ["apiToken"])).toEqual({ apiToken: "new" });
   });
 
+  it("leave a yes or no that nobody chose as it is", () => {
+    const sync = fieldsOf({ properties: { sync: { type: "boolean" } } });
+    expect(settingsBody(sync, { sync: "" }, [])).toEqual({});
+    expect(settingsBody(sync, { sync: "false" }, [])).toEqual({ sync: false });
+  });
+
   it("send a tick taken away where the module ticks it itself", () => {
     const [on] = fieldsOf({ properties: { on: { type: "boolean", default: true } } });
-    expect(on && settingsBody([on], { on: false }, [])).toEqual({ on: false });
+    expect(on && settingsBody([on], { on: "false" }, [])).toEqual({ on: false });
   });
+});
+
+it("says what a program may do that everybody else has anyway", () => {
+  const scopes = ["olliefms:webhooks:write", "olliefms:gone.thing:read"];
+  expect(areasOf(scopes, "olliefms:", true).map(({ label }) => label)).toEqual([
+    "Its own webhooks",
+    "gone.thing:read",
+  ]);
+  expect(areasOf(scopes, "olliefms:")).toHaveLength(1);
 });
 
 it("makes a setting's name readable", () => {

@@ -14,7 +14,15 @@ import { Sheet } from "../ui/Sheet.js";
 import { Opens, useSheets } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
 import { areaSays, areasOf, capital, covers, type Program, ticked } from "./model.js";
-import { READS, useAllWebhooks, usePeople, useProgram, usePrograms, useSettingsSave } from "./queries.js";
+import {
+  READS,
+  useAllWebhooks,
+  useCatalog,
+  usePeople,
+  useProgram,
+  usePrograms,
+  useSettingsSave,
+} from "./queries.js";
 
 const KINDS: Record<Program["kind"], string> = {
   service: "Works on its own",
@@ -179,6 +187,7 @@ function Detail({ program }: { program: Program }) {
   const may = useCan();
   const go = useNavigate();
   const doors = useDoors().data;
+  const catalog = useCatalog().data;
   const name = nameOf(program);
   useTitle(name);
   const { clientId, kind, scopes } = program;
@@ -187,14 +196,16 @@ function Detail({ program }: { program: Program }) {
   // Turning off or removing this very app would shut everybody out of the page that turns it on.
   const self = clientId === config.clientId;
   // The server lets nobody change a program that can do more than they can. Positions are the
-  // exception: only programs report them.
+  // exception: only programs report them. A scope of a module that is gone counts for nothing.
   const theirs =
     !service ||
     covers(
       me.scopes,
-      (scopes ?? []).filter((scope) => scope !== `${me.scopePrefix}${POSITIONS}`),
+      (scopes ?? []).filter(
+        (scope) => scope !== `${me.scopePrefix}${POSITIONS}` && (!catalog || catalog.includes(scope)),
+      ),
     );
-  const areas = areasOf(scopes ?? [], me.scopePrefix);
+  const areas = areasOf(scopes ?? [], me.scopePrefix, true);
   return (
     <>
       <h1>{name}</h1>
@@ -280,7 +291,9 @@ function Detail({ program }: { program: Program }) {
               <h2>{off ? "Let it back in" : "Stop it"}</h2>
               <p>
                 {off
-                  ? "It can connect again with the secret and the access it had."
+                  ? service
+                    ? "It can connect again with the secret and the access it had."
+                    : "People can sign in to it again."
                   : service
                     ? "It is shut out at once. You can turn it on again."
                     : "Nobody can sign in to it. Who is signed in now is out within minutes. You can turn it on again."}
@@ -294,7 +307,9 @@ function Detail({ program }: { program: Program }) {
                       dismiss="Cancel"
                       words={
                         off
-                          ? "It works as before. If its secret may have got out, make a new one too."
+                          ? service
+                            ? "It works as before. If its secret may have got out, make a new one too."
+                            : "Who was signed in to it before has to sign in again."
                           : "Whatever it does for you stops until it is turned on again."
                       }
                       done={off ? `${name} is on again.` : `${name} is turned off.`}
@@ -316,7 +331,7 @@ function Detail({ program }: { program: Program }) {
                       title={`Remove ${name}?`}
                       submit="Remove it"
                       dismiss="Keep it"
-                      words="It is shut out for good. What it entered stays in your records. To use it again, add it anew, with a new secret."
+                      words={`${service ? "It is" : "It and everybody signed in to it are"} shut out for good. What it entered stays in your records. To use it again, add it anew.${service ? "" : " If whoever runs your server lists it there, it comes back when the server next starts. Turn it off instead to keep it out."}`}
                       done={`${name} is removed.`}
                       change={(idempotencyKey) => client.idp.clients.remove(clientId, { idempotencyKey })}
                       after={() => go("/settings/programs")}
@@ -370,7 +385,11 @@ function NewSecret({ program, close }: { program: Program; close: () => void }) 
       title={`A new secret for ${nameOf(program)}?`}
       submit="Make it"
       busy={save.isPending}
-      problem={save.error?.message}
+      problem={
+        save.error && !refused(save.error)
+          ? `${save.error.message} The old secret may have stopped working all the same. Make a new one again until you see it.`
+          : save.error?.message
+      }
       close={close}
       onSubmit={() =>
         save.mutate(null, {

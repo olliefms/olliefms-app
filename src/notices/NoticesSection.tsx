@@ -15,8 +15,9 @@ const VIEWS = { unread: "Unread", all: "All", choices: "Choices" };
 
 function Views({ view, children }: { view: keyof typeof VIEWS; children: ReactNode }) {
   useTitle("Notifications");
+  const may = useCan();
   const online = useOnline();
-  const { data } = useUnread();
+  const { data } = useUnread(useMe());
   const mark = useMarkRead();
   const newest = data?.newest;
   return (
@@ -31,7 +32,7 @@ function Views({ view, children }: { view: keyof typeof VIEWS; children: ReactNo
             <NavLink to="/notifications/all">{VIEWS.all}</NavLink>
             <NavLink to="/notifications/choices">{VIEWS.choices}</NavLink>
           </nav>
-          {view !== "choices" && newest !== undefined && (
+          {view !== "choices" && newest !== undefined && may("notifications.markRead") && (
             <button
               type="button"
               className="button quiet"
@@ -110,10 +111,11 @@ function List({ unread }: { unread: boolean }) {
 
 function Row({ notice }: { notice: Notice }) {
   const me = useMe();
+  const may = useCan()("notifications.markRead");
   const online = useOnline();
   const mark = useMarkRead();
   const page = pageOf(notice, me);
-  const read = () => !notice.readAt && mark.mutate({ id: notice.id });
+  const read = () => may && !notice.readAt && mark.mutate({ id: notice.id });
   return (
     <li className={`notice-row${notice.readAt ? "" : " unread"}`}>
       <div>
@@ -138,7 +140,7 @@ function Row({ notice }: { notice: Notice }) {
           <time dateTime={notice.createdAt}>{clock(notice.createdAt, here)}</time>
         </p>
       </div>
-      {!notice.readAt && (
+      {may && !notice.readAt && (
         <button type="button" className="button quiet" disabled={!online || mark.isPending} onClick={read}>
           Mark read<span className="hidden">, {notice.title}</span>
         </button>

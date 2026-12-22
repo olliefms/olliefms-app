@@ -1,4 +1,4 @@
-import { OllieApiError, OllieAuthError } from "@olliefms/sdk";
+import { can, OllieApiError, OllieAuthError } from "@olliefms/sdk";
 import {
   MutationCache,
   QueryCache,
@@ -177,7 +177,7 @@ function SignedIn({ me, stale, retry }: { me: Me; stale: boolean; retry: () => v
               element={theirs.includes(section) ? <Section section={section} /> : <NotYours />}
             />
           ))}
-          <Route path="/notifications/*" element={<NoticesSection />} />
+          {can(me, "notifications.list") && <Route path="/notifications/*" element={<NoticesSection />} />}
           <Route path="/open" element={<OpenNotice />} />
           <Route path="/account" element={<Account me={me} />} />
           <Route path="/about" element={<About />} />

@@ -8,7 +8,8 @@ import { useCan } from "../trips/queries.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { type Choice, kindsOf } from "./model.js";
-import { deviceName, type PushState, pushKey, pushState, turnOff, turnOn } from "./push.js";
+import { deviceName, type PushState, pushKey, pushState, thisDevice, turnOff, turnOn } from "./push.js";
+import { useHooks } from "./Webhooks.js";
 
 export function Choices() {
   const { client } = useInstall().session;
@@ -21,7 +22,7 @@ export function Choices() {
   const fresh = query.isFetchedAfterMount ? query : { ...query, data: undefined };
   return (
     <>
-      <Devices />
+      {may("push.subscribe") && may("push.list") && <Devices />}
       <Reading query={fresh} what="What you hear about">
         {fresh.data && <ChoicesForm was={fresh.data} />}
       </Reading>
@@ -55,6 +56,7 @@ function Devices() {
   const queries = useQueryClient();
   const key = useQuery({ queryKey: ["notices", "push", "key"], queryFn: () => pushKey(client) });
   const state = useQuery({ queryKey: ["notices", "push", "state"], queryFn: () => pushState(me.id) });
+  const here = useQuery({ queryKey: ["notices", "push", "here"], queryFn: thisDevice });
   const devices = useQuery({
     queryKey: ["notices", "push", "devices"],
     enabled: !!key.data,
@@ -124,7 +126,10 @@ function Devices() {
             {devices.data.map((device) => (
               <li key={device.id} className="notice-row">
                 <div>
-                  <p>{deviceName(device.userAgent)}</p>
+                  <p>
+                    {deviceName(device.userAgent)}
+                    {device.endpoint === here.data && ", this one"}
+                  </p>
                   <p className="muted">
                     Since {when(device.createdAt)}.{" "}
                     {device.lastSuccessAt
@@ -136,7 +141,11 @@ function Devices() {
                   type="button"
                   className="button quiet"
                   disabled={busy || !online}
-                  onClick={() => change(() => client.push.unsubscribe(device.id))}
+                  onClick={() =>
+                    change(() =>
+                      device.endpoint === here.data ? turnOff(client) : client.push.unsubscribe(device.id),
+                    )
+                  }
                 >
                   Stop<span className="hidden"> on {deviceName(device.userAgent)}</span>
                 </button>
@@ -149,29 +158,43 @@ function Devices() {
   );
 }
 
-type Channel = "inApp" | "push";
+type Channel = "inApp" | "push" | "webhook";
+const CHANNELS: Record<Channel, string> = {
+  inApp: "in the app",
+  push: "on your devices",
+  webhook: "by webhook",
+};
 
-function ChoicesForm({ was }: { was: Choice[] }) {
+function ChoicesForm({ was: first }: { was: Choice[] }) {
+  const may = useCan();
+  const hooks = useHooks().data;
+  // What arrives meanwhile reads these again. Only what is changed here may count as changed.
+  const [was, setWas] = useState(first);
   const { client } = useInstall().session;
   const online = useOnline();
   const queries = useQueryClient();
-  const [now, setNow] = useState(was);
-  const changed = now.flatMap(({ type, inApp, push }) => {
+  const [now, setNow] = useState(first);
+  const changed = now.flatMap(({ type, inApp, push, webhook }) => {
     const before = was.find((choice) => choice.type === type);
     const change = {
       ...(inApp !== before?.inApp ? { inApp } : {}),
       ...(push !== before?.push ? { push } : {}),
+      ...(webhook !== before?.webhook ? { webhook } : {}),
     };
     return Object.keys(change).length ? [{ type, ...change }] : [];
   });
   const save = useSave(
     (items: typeof changed) => client.notifications.updateSettings({ items }),
-    ({ items }) => queries.setQueryData(["notices", "choices"], items),
+    ({ items }) => {
+      setWas(items);
+      setNow(items);
+      queries.setQueryData(["notices", "choices"], items);
+    },
   );
   const box = (type: string, channel: Channel, label: string) => (
     <input
       type="checkbox"
-      aria-label={`${label}, ${channel === "inApp" ? "in the app" : "on your devices"}`}
+      aria-label={`${label}, ${CHANNELS[channel]}`}
       checked={now.find((choice) => choice.type === type)?.[channel] ?? false}
       onChange={(e) =>
         setNow(
@@ -201,20 +224,22 @@ function ChoicesForm({ was }: { was: Choice[] }) {
             </th>
             <th scope="col">In the app</th>
             <th scope="col">On your devices</th>
+            {!!hooks?.length && <th scope="col">By webhook</th>}
           </tr>
         </thead>
         {kindsOf(now).map(([group, kinds]) => (
           <tbody key={group}>
             <tr>
-              <th scope="rowgroup" colSpan={3}>
+              <th scope="rowgroup" colSpan={hooks?.length ? 4 : 3}>
                 {group}
               </th>
             </tr>
-            {kinds.map(({ type, label }) => (
+            {kinds.map(({ type, label, choice }) => (
               <tr key={type}>
                 <th scope="row">{label}</th>
                 <td>{box(type, "inApp", label)}</td>
                 <td>{box(type, "push", label)}</td>
+                {!!hooks?.length && <td>{choice.webhookOffered && box(type, "webhook", label)}</td>}
               </tr>
             ))}
           </tbody>
@@ -226,7 +251,11 @@ function ChoicesForm({ was }: { was: Choice[] }) {
         </p>
       )}
       <div className="actions">
-        <button type="submit" className="button" disabled={!online || save.isPending || !changed.length}>
+        <button
+          type="submit"
+          className="button"
+          disabled={!online || save.isPending || !changed.length || !may("notifications.updateSettings")}
+        >
           {save.isPending ? "Saving…" : "Save"}
         </button>
       </div>

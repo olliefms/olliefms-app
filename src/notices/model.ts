@@ -14,6 +14,7 @@ const PLACES: [RegExp, string][] = [
   [/^\/invoices\/([\w-]+)$/, "/billing/invoices/$1"],
   [/^\/settlements\/([\w-]+)$/, "/driver-pay/statements/$1"],
   [/^\/escrow-accounts\/[\w-]+$/, "/driver-pay"],
+  [/^\/settings\/webhooks\/([\w-]+)$/, "/notifications/webhooks/$1"],
   [/^\/ifta\/returns\/(\d{4}-Q[1-4])$/, "/fuel-tax/returns/$1"],
 ];
 
@@ -33,7 +34,7 @@ export function pageOf(
   for (const [theirs, ours] of PLACES)
     if (!page && path && theirs.test(path)) page = path.replace(theirs, ours);
   const has = (section: Section) => page?.startsWith(`/${section.id}`);
-  return page && sectionsFor(me).some(has) ? page : undefined;
+  return page && (page.startsWith("/notifications/") || sectionsFor(me).some(has)) ? page : undefined;
 }
 
 const TYPES: [string, Record<string, string>][] = [

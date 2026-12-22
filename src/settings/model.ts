@@ -61,7 +61,11 @@ const AREAS: [name: string, label: string, more?: Record<string, string>][] = [
 ];
 const VERBS: Record<string, string> = { read: "see", write: "change", delete: "delete" };
 /** Everybody who signs in has these, for themselves. */
-const EVERYBODYS = ["me", "notifications", "webhooks"];
+const EVERYBODYS: Record<string, string> = {
+  me: "Its own account",
+  notifications: "Its own notifications",
+  webhooks: "Its own webhooks",
+};
 
 export interface Access {
   scope: string;
@@ -76,16 +80,18 @@ export interface Area {
   can: Access[];
 }
 
-/** A list of scopes in plain words, one line for each kind of record. */
-export function areasOf(scopes: readonly string[], prefix: string): Area[] {
+/** A list of scopes in plain words, one line for each kind of record. A program has what everybody has only if given. */
+export function areasOf(scopes: readonly string[], prefix: string, program = false): Area[] {
   const areas = new Map<string, Area>();
   for (const scope of scopes) {
     const [name = "", verb = "", self] = scope.replace(prefix, "").split(":");
-    if (EVERYBODYS.includes(name)) continue;
+    const everybodys = EVERYBODYS[name];
+    if (everybodys && !program) continue;
     const known = AREAS.find(([key]) => key === name);
     const words = known?.[2]?.[verb] ?? VERBS[verb];
     // A module adds scopes of its own, which only it can name.
-    const [key, label] = known && words ? [name, known[1]] : [scope, scope.replace(prefix, "")];
+    const called = known?.[1] ?? everybodys;
+    const [key, label] = called && words ? [name, called] : [scope, scope.replace(prefix, "")];
     const area = areas.get(key) ?? { key, label, can: [] };
     area.can.push({ scope, verb: words ?? "allowed", own: !!self });
     areas.set(key, area);
@@ -334,7 +340,7 @@ export function fieldsOf(schema: Record<string, unknown>): Field[] {
  */
 export function settingsBody(
   fields: Field[],
-  now: Record<string, string | boolean>,
+  now: Record<string, string>,
   forget: string[],
 ): Record<string, string | number | boolean | null> {
   const body: Record<string, string | number | boolean | null> = {};
@@ -346,7 +352,7 @@ export function settingsBody(
       continue;
     }
     if (typed === undefined || typed === "") continue;
-    const value = type === "integer" ? Number(typed) : typed;
+    const value = type === "integer" ? Number(typed) : type === "boolean" ? typed === "true" : typed;
     if (value !== standard) body[name] = value;
   }
   return body;

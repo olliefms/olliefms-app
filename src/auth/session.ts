@@ -12,7 +12,7 @@ import {
 } from "@olliefms/sdk";
 import type { AppConfig } from "../config.js";
 import { forgetKept } from "../kept.js";
-import { dropPush, PUSH_KEY } from "../notices/push.js";
+import { clearShown, dropPush, PUSH_KEY } from "../notices/push.js";
 
 export type Me = Result<"me.get">;
 
@@ -145,6 +145,7 @@ export function createSession(config: AppConfig): Session {
       }
       // While the server still knows who asks. This device may be somebody else's next.
       await dropPush(client);
+      await clearShown();
       let next: string | undefined;
       try {
         next = await signOut({ ...app, store, postLogoutRedirectUri: `${location.origin}/` });
@@ -159,6 +160,7 @@ export function createSession(config: AppConfig): Session {
     forget(ended = false) {
       clear();
       void dropPush();
+      void clearShown();
       void forgetKept();
       if (!ended) localStorage.removeItem(PUSH_KEY);
       changed();

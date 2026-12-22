@@ -173,6 +173,15 @@ export function useProgram(id: string) {
   });
 }
 
+/** Every scope the server knows now, as it spells them. */
+export function useCatalog() {
+  const { client } = useInstall().session;
+  return useQuery({
+    queryKey: ["settings", "catalog"],
+    queryFn: async () => (await client.system.version()).scopes.map(({ name }) => name),
+  });
+}
+
 export function useAllWebhooks() {
   const { client } = useInstall().session;
   return useQuery({

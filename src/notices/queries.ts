@@ -10,10 +10,12 @@ import { keepPush } from "./push.js";
 const MOST = 100;
 
 /** How many are unread, up to a hundred, and the newest of them. */
-export function useUnread() {
+export function useUnread(me: Me) {
   const { client } = useInstall().session;
+  const allowed = can(me, "notifications.list");
   return useQuery({
     queryKey: ["notices", "unread"],
+    enabled: allowed,
     refetchInterval: 5 * MINUTE,
     queryFn: async () => {
       const { items } = await client.notifications.list({ unread: "true", order: "newest", limit: MOST });
@@ -72,7 +74,7 @@ export function useNoticesLive(me: Me) {
     };
   }, [allowed, session, config, me.id, queries]);
   // The number on the app's icon, where the device shows one.
-  const { data } = useUnread();
+  const { data } = useUnread(me);
   const count = data?.count;
   useEffect(() => {
     if (count !== undefined) navigator.setAppBadge?.(count).catch(() => {});

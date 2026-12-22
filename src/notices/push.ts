@@ -28,6 +28,9 @@ export async function pushState(me: string): Promise<PushState> {
   return localStorage.getItem(PUSH_KEY) === me && (await held()) ? "on" : "off";
 }
 
+/** Which of the person's devices this one is, as the server knows it. */
+export const thisDevice = async (): Promise<string | null> => (await held())?.endpoint ?? null;
+
 /** The server's key, or null where whoever runs the server hasn't turned push on. */
 export async function pushKey(client: OllieClient): Promise<string | null> {
   try {
@@ -98,12 +101,25 @@ export async function dropPush(client?: OllieClient) {
   }
 }
 
+/** Takes away what is still shown on this device, and the number on the app's icon: the next person may be another. */
+export async function clearShown() {
+  try {
+    await navigator.clearAppBadge?.();
+    for (const shown of (await (await registration())?.getNotifications?.()) ?? []) shown.close();
+  } catch {
+    // Signing out must not wait on this.
+  }
+}
+
 /** At each opening: puts right what the browser, the server or another person changed since. */
 export async function keepPush(client: OllieClient, me: string) {
   const wanted = localStorage.getItem(PUSH_KEY);
   const subscription = await held();
   if (wanted !== me) {
-    if (wanted) localStorage.removeItem(PUSH_KEY);
+    if (wanted) {
+      localStorage.removeItem(PUSH_KEY);
+      await clearShown();
+    }
     await subscription?.unsubscribe();
     return;
   }

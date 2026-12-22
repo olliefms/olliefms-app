@@ -297,6 +297,9 @@ test("shows the trips it last read when it opens offline, and forgets them at si
   await expect(mine(page, "T-2291").first()).toBeVisible();
   await page.goto(`/trips/${world.trips.late}`);
   await heading(page, "35 min late to Memphis");
+  // Still there once the app has given up reading it.
+  await page.waitForTimeout(9_000);
+  await heading(page, "35 min late to Memphis");
   await context.setOffline(false);
   await page.goto("/account");
   await page.getByRole("button", { name: "Sign out", exact: true }).click();

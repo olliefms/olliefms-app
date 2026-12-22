@@ -311,16 +311,22 @@ function Settings({ module }: { module: Module }) {
   );
 }
 
+/** One the module no longer offers stays in the list while it is chosen, so that another can be. */
+const optionsOf = ({ options }: Field, chosen: string): Record<string, string> => ({
+  ...(chosen && !options.includes(chosen) ? { [chosen]: `${chosen}, no longer offered` } : {}),
+  ...Object.fromEntries(options.map((option) => [option, option])),
+});
+
 function SettingsForm({ module, was: first, close }: { module: Module; was: Values; close: () => void }) {
   const { client } = useInstall().session;
   const [was] = useState(first);
   const [fields] = useState(() => fieldsOf(was.schema));
-  const [now, setNow] = useState<Record<string, string | boolean>>(() =>
+  const [now, setNow] = useState<Record<string, string>>(() =>
     Object.fromEntries(
-      fields.flatMap(({ name, type, secret }) => {
+      fields.flatMap(({ name, secret }) => {
         const value = (was.values as Record<string, unknown>)[name];
         if (secret) return [[name, ""]];
-        return [[name, type === "boolean" ? value === true : String(value ?? "")]];
+        return [[name, String(value ?? "")]];
       }),
     ),
   );
@@ -333,7 +339,7 @@ function SettingsForm({ module, was: first, close }: { module: Module; was: Valu
     });
     return client.modules.settings.put(module.name, body, { idempotencyKey });
   });
-  const set = (name: string, value: string | boolean) => setNow((all) => ({ ...all, [name]: value }));
+  const set = (name: string, value: string) => setNow((all) => ({ ...all, [name]: value }));
   return (
     <Sheet
       title={`${module.title}'s settings`}
@@ -359,33 +365,38 @@ function SettingsForm({ module, was: first, close }: { module: Module; was: Valu
             {about && <span className="muted about">{about}</span>}
           </span>
         );
-        if (type === "boolean")
+        if (type === "boolean" && standard !== undefined)
           return (
             <label key={name} className="tick">
               <input
                 type="checkbox"
-                checked={now[name] === true}
-                onChange={(e) => set(name, e.target.checked)}
+                checked={now[name] === "true"}
+                onChange={(e) => set(name, String(e.target.checked))}
               />
               {words}
             </label>
           );
-        if (type === "enum")
+        const value = now[name] ?? "";
+        if (type === "enum" || type === "boolean") {
+          const options = type === "boolean" ? { true: "Yes", false: "No" } : optionsOf(field, value);
           return (
             <label key={name} className="field">
               {words}
               <select
                 required={required && standard === undefined}
-                value={String(now[name] ?? "")}
+                value={value}
                 onChange={(e) => set(name, e.target.value)}
               >
                 {standard === undefined && <option value="">Not set</option>}
-                {field.options.map((option) => (
-                  <option key={option}>{option}</option>
+                {Object.entries(options).map(([option, says]) => (
+                  <option key={option} value={option}>
+                    {says}
+                  </option>
                 ))}
               </select>
             </label>
           );
+        }
         return (
           <div key={name}>
             <label className="field">
@@ -407,7 +418,7 @@ function SettingsForm({ module, was: first, close }: { module: Module; was: Valu
                       ? undefined
                       : `When empty: ${standard}`
                 }
-                value={String(now[name] ?? "")}
+                value={value}
                 onChange={(e) => set(name, e.target.value)}
               />
             </label>

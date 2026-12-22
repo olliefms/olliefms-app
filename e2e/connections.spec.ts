@@ -217,6 +217,14 @@ test("a webhook is added, tested, changed and turned off by an owner", async ({ 
     await send(page, "Save");
     await expect(page.getByText("Everything you hear about")).toBeVisible();
 
+    // What goes by webhook is chosen beside the rest.
+    await page.goto("/notifications/choices");
+    await page.getByLabel("A trip is running late, by webhook").uncheck();
+    await press(page, "Save");
+    await said(page, "Your choices are saved.");
+    await page.goto("/notifications/webhooks");
+    await row(page, name).getByRole("link").click();
+
     const theirs = await browser.newContext();
     const owner = await theirs.newPage();
     await signIn(owner, await someone("owner"), "/settings/programs");

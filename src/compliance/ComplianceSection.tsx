@@ -97,7 +97,7 @@ function Today() {
                     type === "compliance_record"
                       ? `/compliance/records/${id}`
                       : type === "ifta_return"
-                        ? "/fuel-tax"
+                        ? `/fuel-tax/returns/${id}`
                         : holderPath({ kind: type as HolderKind, id })
                   }
                   title={title}

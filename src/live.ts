@@ -206,12 +206,22 @@ export function useLive(me: Me) {
       1_000,
       15_000,
     );
+    // A fuel tax return is worked out from a quarter's miles and fuel each time it is read.
+    const tax = gather(
+      (changes) => {
+        if (changes.some(({ kind }) => /^(ifta|expense|truck$|terminal$|compliance)/.test(kind)))
+          queries.invalidateQueries({ queryKey: ["ifta"] });
+      },
+      1_000,
+      30_000,
+    );
     let last: number | undefined;
     const take = (change: Change) => {
       last = change.id;
       gathered.add(change);
       attention.add(change);
       loads.add(change);
+      tax.add(change);
     };
     channel.onmessage = (e: MessageEvent<Change>) => take(e.data);
     const began = Date.now();
@@ -252,6 +262,7 @@ export function useLive(me: Me) {
       gathered.stop();
       attention.stop();
       loads.stop();
+      tax.stop();
       channel.close();
     };
   }, [allowed, session, config, me.id, queries]);

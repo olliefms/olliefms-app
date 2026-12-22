@@ -24,6 +24,9 @@ async function defect(unsafe = false) {
   return { words, id: id as string, truck };
 }
 
+/** The app reads again at most every five seconds, however much happens. */
+const SOON = { timeout: 15_000 };
+
 /** Stands in for the browser's push service, which these tests can't reach. */
 const standIn = () => {
   const KEPT = "stand-in";
@@ -66,7 +69,7 @@ test("what happened is counted, opens its page, and is read then", async ({ page
   await heading(page, "Notifications");
   await expect(page.getByText("You're up to date.")).toBeVisible();
   const one = await defect(true);
-  await expect(row(page, one.words)).toContainText("Urgent: Unsafe");
+  await expect(row(page, one.words)).toContainText("Urgent: Unsafe", SOON);
   await expect(page.getByText(/^\d+ unread$/).first()).toBeAttached();
   await row(page, one.words).getByRole("link").click();
   await expect(page).toHaveURL(new RegExp(`/maintenance/defects/${one.id}`));
@@ -81,7 +84,7 @@ test("all are marked read at once, and the newest stands first", async ({ page }
   await signIn(page, await someone("safety"), "/notifications");
   await heading(page, "Notifications");
   const [first, second] = [await defect(), await defect()];
-  await expect(row(page, second.words)).toBeVisible();
+  await expect(row(page, second.words)).toBeVisible(SOON);
   const words = await page.getByRole("listitem").filter({ hasText: "Air leak" }).allInnerTexts();
   const place = (what: string) => words.findIndex((text) => text.includes(what));
   expect(place(second.words)).toBeLessThan(place(first.words));
@@ -109,7 +112,7 @@ test("somebody chooses what counts as unread", async ({ page }) => {
   await expect(page.getByRole("checkbox", { name: /unpaid invoice/ })).toHaveCount(0);
   const one = await defect();
   await page.goto("/notifications/all");
-  await expect(row(page, one.words)).toBeVisible();
+  await expect(row(page, one.words)).toBeVisible(SOON);
   await expect(row(page, one.words).getByRole("button")).toHaveCount(0);
 });
 

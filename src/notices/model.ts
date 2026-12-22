@@ -12,6 +12,7 @@ const PLACES: [RegExp, string][] = [
   [/^\/compliance\/records\/([\w-]+)$/, "/compliance/records/$1"],
   [/^\/maintenance\/defects\/([\w-]+)$/, "/maintenance/defects/$1"],
   [/^\/invoices\/([\w-]+)$/, "/billing/invoices/$1"],
+  [/^\/factoring\/schedules\/([\w-]+)$/, "/billing/factoring/$1"],
   [/^\/settlements\/([\w-]+)$/, "/driver-pay/statements/$1"],
   [/^\/escrow-accounts\/[\w-]+$/, "/driver-pay"],
   [/^\/settings\/webhooks\/([\w-]+)$/, "/notifications/webhooks/$1"],

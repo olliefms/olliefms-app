@@ -35,7 +35,7 @@ export function People() {
       </header>
       <Reading query={accounts} what="People">
         {accounts.data ? (
-          <Accounts accounts={accounts.data} seen={people.data} />
+          <Accounts accounts={accounts.data} />
         ) : (
           <Reading query={people} what="People">
             <Outside people={(people.data ?? []).filter(({ orphaned }) => !orphaned)} />
@@ -46,11 +46,10 @@ export function People() {
   );
 }
 
-function Accounts({ accounts, seen }: { accounts: Account[]; seen: Principal[] | undefined }) {
+function Accounts({ accounts }: { accounts: Account[] }) {
   const { params, q, set, box } = useAsked();
   const role = params.get("role") ?? "";
   const status = params.get("status") ?? "active";
-  const last = new Map(seen?.map(({ id, lastSeenAt }) => [id, lastSeenAt]));
   const words = q.toLowerCase();
   const rows = accounts.filter(
     (account) =>
@@ -91,7 +90,7 @@ function Accounts({ accounts, seen }: { accounts: Account[]; seen: Principal[] |
       <section className="card list" aria-label="People">
         <ul>
           {rows.map((account) => {
-            const at = account.principalId ? last.get(account.principalId) : undefined;
+            const at = account.lastSeenAt;
             return (
               <li key={account.id} className="load">
                 <span>

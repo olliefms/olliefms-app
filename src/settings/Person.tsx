@@ -23,7 +23,7 @@ import {
   ticked,
 } from "./model.js";
 import { givingSays, RoleBoxes } from "./People.js";
-import { READS, useAccount, usePasskeys, usePeople, useSettingsSave } from "./queries.js";
+import { READS, useAccount, usePasskeys, useSettingsSave } from "./queries.js";
 
 export function Person() {
   const { id = "" } = useParams();
@@ -46,7 +46,6 @@ function Detail({ account }: { account: Account }) {
   const may = useCan();
   const me = useMe();
   const admin = useHolds()("system:admin");
-  const people = usePeople();
   useTitle(account.displayName);
   const { displayName: name, scopes, extraScopes } = account;
   const off = account.status === "disabled";
@@ -54,7 +53,7 @@ function Detail({ account }: { account: Account }) {
   // The server lets nobody change an account that can do more than they can.
   const theirs = covers(me.scopes, scopes) && (admin || !account.roles.includes("owner"));
   const change = theirs && may("idp.users.setRoles");
-  const seen = people.data?.find(({ id }) => id === account.principalId)?.lastSeenAt;
+  const { lastSeenAt: seen, signIns } = account;
   const areas = areasOf(scopes, me.scopePrefix);
   const extra = areasOf(extraScopes, me.scopePrefix);
   return (
@@ -126,12 +125,42 @@ function Detail({ account }: { account: Account }) {
                   <dd>{when(seen)}</dd>
                 </div>
               )}
+              {signIns !== undefined && (
+                <div>
+                  <dt>Signed in</dt>
+                  <dd>
+                    {signIns
+                      ? `In ${signIns} ${signIns === 1 ? "browser or app" : "browsers and apps"}`
+                      : "Nowhere"}
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt>Password</dt>
                 <dd>{account.hasPassword ? "Chosen" : "None yet"}</dd>
               </div>
             </dl>
             <Passkeys account={account} change={change || mine} />
+            {theirs && !mine && !off && may("idp.users.signOut") && (
+              <div className="actions">
+                <Opens
+                  sheet={(close) => (
+                    <Sure
+                      title={`Sign ${name} out everywhere?`}
+                      submit="Sign them out"
+                      dismiss="Cancel"
+                      words="For a lost phone or computer. Every browser and app is signed out, which can take up to a quarter of an hour, and links you made for them stop working. They can sign in again. If somebody else may know the password or hold a passkey, change those first, or turn the account off, which works at once."
+                      done={`${name} is signed out everywhere.`}
+                      change={(idempotencyKey) => client.idp.users.signOut(account.id, { idempotencyKey })}
+                      reads={READS}
+                      close={close}
+                    />
+                  )}
+                >
+                  Sign them out everywhere
+                </Opens>
+              </div>
+            )}
           </section>
           {change && !mine && (
             <section className="card">
@@ -197,7 +226,7 @@ function Passkeys({ account, change }: { account: Account; change: boolean }) {
                         title={`Remove the passkey ${name}?`}
                         submit="Remove it"
                         dismiss="Keep it"
-                        words="Nobody can sign in with it any more. A device that is signed in now stays signed in. If it is lost, turn the account off and on again too, which signs them out everywhere."
+                        words="Nobody can sign in with it any more. A device that is signed in now stays signed in. If it is lost, sign them out everywhere too."
                         done="The passkey is removed."
                         change={() => client.users.deleteCredential(account.id, id)}
                         reads={READS}

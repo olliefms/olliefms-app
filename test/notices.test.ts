@@ -10,6 +10,7 @@ describe("the page a notification opens", () => {
   const billing = who("loads:invoice", "revenue-settlements:read", "maintenance:read");
   it.each([
     [{ path: "/invoices/i1" }, "/billing/invoices/i1"],
+    [{ path: "/factoring/schedules/s1" }, "/billing/factoring/s1"],
     [{ path: "/maintenance/due?unit=t1", entityKind: "truck", entityId: "t1" }, "/maintenance/trucks/t1"],
     [{ path: "/maintenance/due?unit=t1", entityKind: "truck", entityId: "../../x" }, undefined],
     [{ path: "/scale-tickets/s1" }, undefined],

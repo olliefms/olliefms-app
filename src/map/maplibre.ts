@@ -1,6 +1,7 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import {
   type GeoJSONSource,
+  type LineLayerSpecification,
   LngLatBounds,
   Map as MapLibre,
   Marker,
@@ -21,7 +22,6 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
   const still = options.still ?? false;
   let dark = options.dark;
   let scene: Scene = { trucks: [], lines: [], places: [] };
-  let plain = false;
   /** Whether the style is in place. Its tiles may still be on their way, and lines needn't wait for them. */
   let ready = false;
   let gone = false;
@@ -39,16 +39,36 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
     map.addControl(new NavigationControl({ showCompass: false }), "top-right");
   }
 
+  // The lines' credit, less what the background's own already says.
+  const credit = document.createElement("div");
+  credit.className = "maplibregl-ctrl maplibregl-ctrl-attrib route-credit";
+  map.addControl({ onAdd: () => credit, onRemove: () => credit.remove() }, "bottom-right");
+  const drawCredit = () => {
+    const said = element.querySelector(".maplibregl-ctrl-attrib-inner")?.textContent ?? "";
+    const osm = "OpenStreetMap";
+    const parts = (scene.credit ?? "")
+      .split(" | ")
+      .filter((part) => !(part.includes(osm) && said.includes(osm)));
+    credit.textContent = parts.join(" | ");
+    credit.hidden = !credit.textContent;
+  };
+  drawCredit();
+  map.on("styledata", drawCredit);
+  map.on("sourcedata", drawCredit);
+
   const pins = new Map<string, { marker: Marker; element: HTMLElement }>();
   const dots: Marker[] = [];
 
+  let drawn: Scene["lines"] | undefined;
   const drawLines = () => {
-    if (!ready) return;
+    // Most drawings only move a pin, and a long road is much to hand over again.
+    if (!ready || drawn === scene.lines) return;
+    drawn = scene.lines;
     const data = {
       type: "FeatureCollection" as const,
-      features: scene.lines.map(({ points, kind }) => ({
+      features: scene.lines.map(({ points, kind, straight }) => ({
         type: "Feature" as const,
-        properties: { kind },
+        properties: { look: straight ? `${kind}-straight` : kind },
         geometry: { type: "LineString" as const, coordinates: points.map((p) => [p.lng, p.lat]) },
       })),
     };
@@ -59,17 +79,22 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
     }
     map.addSource("lines", { type: "geojson", data });
     const line = { type: "line" as const, source: "lines", layout: { "line-cap": "round" as const } };
-    map.addLayer({
-      ...line,
-      id: "driven",
-      filter: ["==", ["get", "kind"], "driven"],
-      paint: { "line-color": color("--accent"), "line-width": 4 },
+    // What is behind the truck is solid, and what is ahead hollow. What follows no road is dashed.
+    const layer = (id: string, look: string, paint: LineLayerSpecification["paint"]) =>
+      map.addLayer({ ...line, id, filter: ["==", ["get", "look"], look], paint });
+    const accent = color("--accent");
+    layer("ahead", "ahead", { "line-color": accent, "line-width": 6 });
+    layer("ahead-inside", "ahead", { "line-color": color("--surface"), "line-width": 2.5 });
+    layer("driven", "driven", { "line-color": accent, "line-width": 5 });
+    layer("ahead-straight", "ahead-straight", {
+      "line-color": accent,
+      "line-width": 3,
+      "line-dasharray": [0.5, 2],
     });
-    map.addLayer({
-      ...line,
-      id: "ahead",
-      filter: ["==", ["get", "kind"], "ahead"],
-      paint: { "line-color": color("--accent"), "line-width": 3, "line-dasharray": [0.5, 2] },
+    layer("driven-straight", "driven-straight", {
+      "line-color": accent,
+      "line-width": 4,
+      "line-dasharray": [2, 1.5],
     });
   };
   map.on("style.load", () => {
@@ -78,6 +103,7 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
   });
   const setStyle = (style: Parameters<typeof map.setStyle>[0]) => {
     ready = false;
+    drawn = undefined;
     map.setStyle(style, { diff: false });
   };
 
@@ -89,13 +115,11 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
       if (!res.ok) throw new Error(String(res.status));
       const style = await res.json();
       if (gone || wanted !== (dark ? options.style.dark : options.style.light)) return;
-      plain = false;
       setStyle(style);
       options.onBackground(true);
     } catch {
       if (gone) return;
-      if (!plain) setStyle(EMPTY);
-      plain = true;
+      setStyle(EMPTY);
       options.onBackground(false);
     }
   };
@@ -107,6 +131,7 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
     draw(next) {
       scene = next;
       drawLines();
+      drawCredit();
       const seen = new Set<string>();
       for (const truck of next.trucks) {
         seen.add(truck.id);

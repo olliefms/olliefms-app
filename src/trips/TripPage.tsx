@@ -6,8 +6,17 @@ import { useInstall, useTitle } from "../app.js";
 import { tripSays, useTripItems } from "../attention/attention.js";
 import { FleetLink } from "../fleet/pages.js";
 import { MapFrame } from "../map/MapFrame.js";
-import { OLD } from "../map/MapPage.js";
-import type { Scene } from "../map/provider.js";
+import type { Point, Scene } from "../map/provider.js";
+import {
+  boundsKey,
+  endsOf,
+  linesOf,
+  OLD,
+  type Route,
+  routeNotes,
+  useRoute,
+  wantsTrail,
+} from "../map/route.js";
 import { ago, DAY, duration, MINUTE, when } from "../time.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
@@ -275,7 +284,7 @@ function Skip({ trip, stop }: { trip: Trip; stop: Stop }) {
           change={(idempotencyKey) =>
             client.trips.updateStop(trip.id, stop.id, { skipped: !skipped }, { idempotencyKey })
           }
-          reads={["trips", "plans", "loads", "attention"]}
+          reads={["trips", "plans", "routes", "loads", "attention"]}
           close={close}
         />
       )}
@@ -489,19 +498,31 @@ function CheckCalls({ trip, now }: { trip: Trip; now: number }) {
   );
 }
 
+/** Where a trip's stops are, by stop: from their facility, or from the lines for who may not read those. */
+export function stopsAt(trip: Trip | undefined, places: Map<string, Point>, route: Route | undefined) {
+  const ends = endsOf(route);
+  return new Map(
+    (trip?.stops ?? []).flatMap(({ id, skipped, facility }) => {
+      const where = !skipped && ((facility && places.get(facility.id)) || ends.get(id));
+      return where ? [[id, where] as const] : [];
+    }),
+  );
+}
+
 export function TripMap({ trip, now }: { trip: Trip; now: number }) {
   const { client } = useInstall().session;
   const may = useCan();
-  const places = useFacilities(trip);
   const latest = usePositions().data?.find((p) => p.truck.id === trip.truck?.id)?.position;
   const running = trip.status === "in_transit" || trip.status === "dispatched";
+  const route = useRoute("trip", trip.id, running).data;
+  const places = useFacilities(trip);
   const stops = trip.stops ?? [];
   const from = stops.find((stop) => stop.actualArrival)?.actualArrival;
   const last = stops.findLast((stop) => stop.actualArrival);
   const until = isOpen(trip) ? undefined : (last?.actualDeparture ?? last?.actualArrival);
   const trail = useQuery({
     queryKey: ["trail", trip.id, trip.truck?.id, from, until],
-    enabled: may("positions.list") && !!trip.truck && !!from,
+    enabled: may("positions.list") && !!trip.truck && !!from && wantsTrail(route),
     refetchInterval: running ? 2 * MINUTE : false,
     queryFn: async ({ signal }) => {
       const points = [];
@@ -519,15 +540,19 @@ export function TripMap({ trip, now }: { trip: Trip; now: number }) {
       return points.sort((a, b) => a.at - b.at);
     },
   });
-  const scene = useMemo((): Scene => {
-    const all = (trip.stops ?? []).flatMap((stop) => {
-      const at = !stop.skipped && stop.facility && places.get(stop.facility.id);
-      return at ? [{ ...at, name: place(stop), done: !!stop.actualArrival }] : [];
-    });
-    const driven = trail.data ?? [];
-    const here = running && latest ? [latest] : driven.slice(-1);
-    const ahead = isOpen(trip) ? [...(here.length ? here : []), ...all.filter((p) => !p.done)] : [];
-    return {
+  const over = !isOpen(trip);
+  const at = useMemo(() => stopsAt(trip, places, route), [trip, places, route]);
+  const lines = useMemo(() => {
+    const seen = trail.data ?? [];
+    const began = seen[0]?.at ?? Number.POSITIVE_INFINITY;
+    const left = (trip.stops ?? []).filter(({ skipped }) => !skipped);
+    const covered = new Set(
+      left.flatMap(({ id }, i) => (Date.parse(left[i - 1]?.actualDeparture ?? "") >= began ? [id] : [])),
+    );
+    return linesOf(route, { trail: seen, covered, truck: running ? latest : undefined, stops: at, over });
+  }, [trip, route, trail.data, latest, running, at, over]);
+  const scene = useMemo(
+    (): Scene => ({
       trucks:
         running && latest && trip.truck
           ? [
@@ -543,26 +568,29 @@ export function TripMap({ trip, now }: { trip: Trip; now: number }) {
               },
             ]
           : [],
-      places: all,
-      lines: [
-        ...(driven.length > 1 ? [{ kind: "driven" as const, points: driven }] : []),
-        ...(ahead.length > 1 ? [{ kind: "ahead" as const, points: ahead }] : []),
-      ],
-    };
-  }, [trip, places, trail.data, latest, running, now]);
-  const fit = [...scene.places, ...scene.trucks];
+      places: (trip.stops ?? []).flatMap((stop) => {
+        const where = at.get(stop.id);
+        return where ? [{ ...where, name: place(stop) }] : [];
+      }),
+      lines,
+      credit: route?.attribution ?? null,
+    }),
+    [trip, at, lines, route, latest, running, now],
+  );
+  const fit = [...scene.places, ...scene.trucks, ...lines.flatMap(({ points }) => points)];
   if (!fit.length) return null;
-  const longer = !!trail.data?.length && !!from && (until ? Date.parse(until) : now) - Date.parse(from) > DAY;
+  const next = currentStop(trip);
+  const longer =
+    wantsTrail(route) &&
+    !!trail.data?.length &&
+    !!from &&
+    (until ? Date.parse(until) : now) - Date.parse(from) > DAY;
+  const notes = routeNotes(route, lines, { next: next && place(next), now, over });
+  if (longer) notes.push("Driven line: last 24 hours");
   return (
     <div className="card flush">
-      <MapFrame
-        still
-        label={`Map of ${routeName(trip)}`}
-        scene={scene}
-        fit={fit}
-        fitKey={`${scene.places.length}:${scene.trucks.length}`}
-      />
-      {longer && <p className="muted">Solid line: last 24 hours.</p>}
+      <MapFrame still label={`Map of ${routeName(trip)}`} scene={scene} fit={fit} fitKey={boundsKey(fit)} />
+      {notes.length > 0 && <p className="muted">{notes.join(" · ")}</p>}
       {may("positions.latest") && running && trip.truck && (
         <Link to={`/map?truck=${trip.truck.id}`}>Live map</Link>
       )}

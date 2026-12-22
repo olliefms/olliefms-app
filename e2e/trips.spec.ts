@@ -321,3 +321,53 @@ test("a driver opens on their own trip, not on the fleet's trucks", async ({ pag
   await page.getByRole("link", { name: "Pay", exact: true }).click();
   await heading(page, "Your pay");
 });
+
+test("a trip's map follows the road once the server finds it, and credits who found it", async ({ page }) => {
+  let asked = 0;
+  await page.route(`**/v1/trips/${world.trips.late}/route`, async (route) => {
+    asked += 1;
+    const response = await route.fetch();
+    const was = await response.json();
+    const waiting = asked === 1;
+    const legs = was.legs.map((leg: { driven: unknown; ahead: unknown }) => ({
+      ...leg,
+      kind: waiting ? "straight" : "road",
+      issue: waiting ? "waiting" : null,
+    }));
+    await route.fulfill({
+      response,
+      json: {
+        ...was,
+        legs,
+        provider: "openrouteservice",
+        status: waiting ? "pending" : "ready",
+        attribution: waiting
+          ? null
+          : "© openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors",
+        truck: waiting
+          ? null
+          : {
+              recordedAt: new Date().toISOString(),
+              onRoute: true,
+              milesFromRoute: 0,
+              milesToNextStop: 175.4,
+            },
+      },
+    });
+  });
+  await signIn(page, await someone("dispatcher"), `/trips/${world.trips.late}`);
+  const card = page.locator(".card.flush").filter({ has: page.getByRole("region", { name: /^Map of/ }) });
+  await expect(card).toContainText("Finding the route…");
+  await expect(card).toContainText("175 mi to Memphis", { timeout: 15_000 });
+  await expect(card).not.toContainText("Dashed");
+  await expect(card).toContainText("© openrouteservice.org by HeiGIT");
+  await expect(card.getByRole("img", { name: "Memphis" })).toBeVisible();
+});
+
+test("a load has a map of its own, dashed where the road isn't known", async ({ page }) => {
+  await signIn(page, await someone("dispatcher"), `/loads/${world.loads.late}`);
+  const map = page.getByRole("region", { name: /^Map of L-10482/ });
+  await expect(map.getByRole("img", { name: "Dallas" })).toBeVisible();
+  await expect(map.getByRole("img", { name: "Memphis" })).toBeVisible();
+  await expect(page.getByText("Dashed: straight line, not the road")).toBeVisible();
+});

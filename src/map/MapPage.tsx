@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { Link, Route, Routes, useSearchParams } from "react-router";
 import { NotFound, useTitle } from "../app.js";
 import { tripSays, useTripItems } from "../attention/attention.js";
-import { ago, MINUTE, when } from "../time.js";
+import { ago, when } from "../time.js";
 import { TripActions } from "../trips/Actions.js";
 import {
   appointment,
@@ -15,12 +15,11 @@ import {
   type Trip,
 } from "../trips/model.js";
 import { useFacilities, useNow, useOpenTrips, usePositions } from "../trips/queries.js";
+import { stopsAt } from "../trips/TripPage.js";
 import { Reading } from "../ui/Reading.js";
 import { MapFrame } from "./MapFrame.js";
 import type { Scene } from "./provider.js";
-
-/** Older than this, a position says where a truck was and not where it is. */
-export const OLD = 30 * MINUTE;
+import { linesOf, OLD, routeNotes, useRoute } from "./route.js";
 
 type Position = NonNullable<ReturnType<typeof usePositions>["data"]>[number];
 interface Row extends Position {
@@ -98,10 +97,17 @@ function Trucks() {
 
   const chosen = rows.find((row) => row.truck.id === chosenId);
   const places = useFacilities(chosen?.trip);
+  const route = useRoute("trip", chosen?.trip?.id, true).data;
+  const at = useMemo(() => stopsAt(chosen?.trip, places, route), [chosen?.trip, places, route]);
+  const { lat, lng } = chosen?.position ?? {};
+  const lines = useMemo(
+    () => (lat === undefined || lng === undefined ? [] : linesOf(route, { truck: { lat, lng }, stops: at })),
+    [route, lat, lng, at],
+  );
   const scene = useMemo((): Scene => {
     const ahead = (chosen?.trip?.stops ?? []).flatMap((stop) => {
-      const at = !stop.actualDeparture && !stop.skipped && stop.facility && places.get(stop.facility.id);
-      return at ? [{ ...at, name: stop.facility?.city ?? stop.name }] : [];
+      const where = !stop.actualDeparture && at.get(stop.id);
+      return where ? [{ ...where, name: stop.facility?.city ?? stop.name }] : [];
     });
     return {
       trucks: rows.map((row) => ({
@@ -115,13 +121,19 @@ function Trucks() {
         chosen: row.truck.id === chosenId,
       })),
       places: ahead,
-      lines: chosen && ahead.length ? [{ kind: "ahead", points: [chosen.position, ...ahead] }] : [],
+      lines,
+      credit: route?.attribution ?? null,
     };
-  }, [rows, chosen, places, chosenId, now]);
+  }, [rows, chosen, at, lines, route, chosenId, now]);
   const fit = chosen
-    ? [chosen.position, ...scene.places]
+    ? [
+        chosen.position,
+        ...scene.places,
+        ...lines.flatMap(({ kind, points }) => (kind === "ahead" ? points : [])),
+      ]
     : rows.map(({ position: { lat, lng } }) => ({ lat, lng }));
 
+  const next = chosen?.trip && currentStop(chosen.trip);
   return (
     <div className="map-page">
       <div className="map-list">
@@ -173,16 +185,22 @@ function Trucks() {
           label="Map of trucks"
           scene={scene}
           fit={fit}
-          fitKey={rows.length ? `${chosen?.truck.id ?? "all"}:${scene.places.length}` : ""}
+          fitKey={rows.length ? `${chosen?.truck.id ?? "all"}:${scene.places.length}:${route?.status}` : ""}
           onTruck={choose}
         />
-        {chosen && <Chosen row={chosen} now={now} />}
+        {chosen && (
+          <Chosen
+            row={chosen}
+            now={now}
+            notes={routeNotes(route, lines, { next: next && (next.facility?.city ?? next.name), now })}
+          />
+        )}
       </div>
     </div>
   );
 }
 
-function Chosen({ row, now }: { row: Row; now: number }) {
+function Chosen({ row, now, notes }: { row: Row; now: number; notes: string[] }) {
   const { trip, position } = row;
   const stop = trip && currentStop(trip);
   return (
@@ -201,7 +219,7 @@ function Chosen({ row, now }: { row: Row; now: number }) {
         Seen {ago(position.recordedAt, now)}
         {position.speedMph !== null &&
           `, ${position.speedMph < 3 ? "standing" : `at ${Math.round(position.speedMph)} mph`}`}
-        .{stop && " The dashed line is straight, not the road."}
+        {notes.map((note) => ` · ${note}`)}
       </p>
       {trip && (
         <>

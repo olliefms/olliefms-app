@@ -120,6 +120,12 @@ key and promises no uptime. Each person's browser reads it from there directly,
 so OpenFreeMap sees that person's network address and which area they look at. It
 is not sent the names or positions of your trucks.
 
+The way each trip and load goes comes from your olliefms-server. It follows real
+truck roads once the server has a routing service: see
+[Truck routes](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/routing.md)
+in its guide. Without one the map draws dashed straight lines. The app needs no
+setting for it, and shows the credit the routing service asks for.
+
 To use another service, or tiles you host, set `OLLIEFMS_MAP_STYLE` and
 list in `OLLIEFMS_MAP_HOSTS` every host the style names: for tiles, fonts and
 icons as well as the style itself. A host left out is refused by the browser.

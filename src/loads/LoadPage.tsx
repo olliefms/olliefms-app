@@ -1,10 +1,13 @@
 import { OllieApiError } from "@olliefms/sdk";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { Link } from "react-router";
 import { useTitle } from "../app.js";
 import { type Item, tripSays, useAttention, useTripItems } from "../attention/attention.js";
 import { BillLoad, unbilled } from "../billing/Actions.js";
 import { CATEGORIES } from "../expenses/model.js";
+import { MapFrame } from "../map/MapFrame.js";
+import type { Scene } from "../map/provider.js";
+import { boundsKey, endsOf, linesOf, routeNotes, useRoute } from "../map/route.js";
 import { dayName, when } from "../time.js";
 import { LoadMiles, Miles } from "../trips/Miles.js";
 import { crew } from "../trips/model.js";
@@ -92,6 +95,7 @@ function Detail({ load }: { load: Load }) {
           <Freight load={load} />
         </div>
         <div>
+          <LoadMap load={load} />
           <Money load={load} />
           <Invoice load={load} />
           <Documents load={load} />
@@ -215,6 +219,32 @@ function Carried({ load, now }: { load: Load; now: number }) {
         })}
       </ul>
     </section>
+  );
+}
+
+/** The way from the first pickup to the last delivery. */
+function LoadMap({ load }: { load: Load }) {
+  const route = useRoute("load", load.id, phaseOf(load) === "moving").data;
+  const scene = useMemo((): Scene => {
+    const ends = endsOf(route);
+    return {
+      trucks: [],
+      places: (load.stops ?? []).flatMap((stop) => {
+        const at = ends.get(stop.id);
+        return at ? [{ ...at, name: stop.facility.city }] : [];
+      }),
+      lines: linesOf(route),
+      credit: route?.attribution ?? null,
+    };
+  }, [load, route]);
+  if (!scene.lines.length) return null;
+  const notes = routeNotes(route, scene.lines, { over: load.status === "cancelled" });
+  const fit = scene.lines.flatMap(({ points }) => points);
+  return (
+    <div className="card flush">
+      <MapFrame still label={`Map of ${load.loadNumber}`} scene={scene} fit={fit} fitKey={boundsKey(fit)} />
+      {notes.length > 0 && <p className="muted">{notes.join(" · ")}</p>}
+    </div>
   );
 }
 

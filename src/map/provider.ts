@@ -19,8 +19,9 @@ export interface TruckPin extends Point {
 }
 export interface Line {
   points: Point[];
-  /** Where the truck was, or a straight line to where it is going. */
   kind: "driven" | "ahead";
+  /** Drawn from place to place because the road isn't known. */
+  straight: boolean;
 }
 export interface Place extends Point {
   name: string;
@@ -29,6 +30,8 @@ export interface Scene {
   trucks: TruckPin[];
   lines: Line[];
   places: Place[];
+  /** Who is to be named for the lines, parts apart by " | ". The background's own credit is the map's. */
+  credit?: string | null;
 }
 
 export interface MapOptions {

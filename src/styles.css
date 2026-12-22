@@ -954,6 +954,12 @@ nav.actions {
 .map .maplibregl-ctrl-attrib a[href*="openfreemap.org"] {
   display: none;
 }
+.map .route-credit[hidden] {
+  display: none;
+}
+.flush > p:last-child {
+  margin-bottom: 10px;
+}
 .map .old {
   position: absolute;
   top: 8px;

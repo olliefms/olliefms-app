@@ -3,15 +3,32 @@
   --font: "Figtree Variable", system-ui, sans-serif;
   --gap: 16px;
   --row: 44px;
+  --after: 14px;
   font: 16px / 1.5 var(--font);
   color: var(--text);
   background: var(--background);
   -webkit-text-size-adjust: 100%;
 }
+/* With a mouse more fits, and with fingers buttons stay large. */
+@media (pointer: fine) and (min-width: 761px) {
+  :root {
+    --gap: 12px;
+    --row: 32px;
+    --after: 10px;
+    font-size: 14px;
+  }
+}
 :root[data-density="compact"] {
   --gap: 12px;
   --row: 38px;
   font-size: 15px;
+}
+@media (pointer: fine) and (min-width: 761px) {
+  :root[data-density="compact"] {
+    --gap: 8px;
+    --row: 28px;
+    font-size: 13px;
+  }
 }
 * {
   box-sizing: border-box;
@@ -521,6 +538,11 @@ div.old > :last-child {
 .top p {
   margin: 0;
 }
+/* Its tabs scroll where they don't fit, and don't widen the page. */
+.top > .actions {
+  min-width: 0;
+  max-width: 100%;
+}
 .views {
   display: flex;
   max-width: 100%;
@@ -571,7 +593,7 @@ summary h2 {
 .field {
   display: grid;
   gap: 4px;
-  margin-bottom: 14px;
+  margin-bottom: var(--after);
   font-weight: 600;
 }
 .filters {
@@ -867,6 +889,9 @@ nav.actions {
 .facts dd {
   text-align: right;
   font-weight: 600;
+}
+.facts dd > .button {
+  margin-left: 12px;
 }
 .flush {
   overflow: hidden;
@@ -1165,7 +1190,7 @@ fieldset.card,
   clear: both;
 }
 .rate .button {
-  margin-bottom: 14px;
+  margin-bottom: var(--after);
 }
 input[type="checkbox"] {
   flex: none;
@@ -1451,9 +1476,6 @@ input[type="checkbox"] {
 .bring:focus {
   outline: none;
 }
-.acts {
-  margin-bottom: 14px;
-}
 .card .actions + h3,
 .card .button + h3 {
   margin-top: 14px;
@@ -1516,7 +1538,7 @@ li > .ticks + .actions,
   min-width: 0;
 }
 .once .button {
-  margin-bottom: 14px;
+  margin-bottom: var(--after);
 }
 /* Logos are made for paper, so they are shown on it in the dark too. */
 .logo {
@@ -1545,4 +1567,471 @@ li > .ticks + .actions,
 }
 .card .actions + p {
   margin-top: 12px;
+}
+
+.notice-row {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.notice-row p {
+  margin: 0;
+}
+.notice-row.unread a {
+  font-weight: 700;
+}
+.notice-row .button {
+  flex: none;
+}
+.urgent {
+  display: inline-block;
+  margin-right: 6px;
+  color: var(--danger);
+  vertical-align: -3px;
+}
+.hears {
+  width: 100%;
+  border-collapse: collapse;
+}
+.hears th,
+.hears td {
+  padding: 8px 0;
+  text-align: center;
+}
+.hears tbody th {
+  font-weight: 400;
+  text-align: left;
+}
+.hears th[scope="rowgroup"] {
+  padding-top: 18px;
+  font-weight: 700;
+}
+.hears tr + tr {
+  border-top: 1px solid var(--border);
+}
+.hears input {
+  width: 22px;
+  height: 22px;
+}
+.hears thead th {
+  padding-left: 8px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* An address, an id or another long word without spaces. */
+.address {
+  overflow-wrap: anywhere;
+}
+.tick {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+}
+.about {
+  display: block;
+  font-weight: 400;
+}
+.sent li {
+  padding-block: 0.6rem;
+}
+.sent .top {
+  margin: 0;
+}
+.actions.after {
+  margin-top: 8px;
+}
+fieldset.held {
+  display: contents;
+}
+.step .button {
+  margin-top: 8px;
+}
+/* Rows of long lists stay low, so that more of them are seen at once. */
+.list > :is(ul, ol):not(.calendar, .legend) > li {
+  padding: 8px 0;
+}
+.list li p {
+  margin: 0;
+}
+.need p {
+  margin: 0;
+}
+.need .actions {
+  margin-top: 6px;
+}
+.need .mark {
+  width: 28px;
+  height: 28px;
+}
+.need .plain {
+  margin-top: 4px;
+}
+.need .plain li {
+  padding: 3px 0;
+  border: 0;
+}
+.need .plain li + li {
+  margin: 0;
+}
+@container list (max-width: 779.98px) {
+  .list li:has(> .split:first-child + p + .actions:last-child) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 16px;
+    align-items: center;
+  }
+  .list li > .split:first-child:has(+ p + .actions:last-child) {
+    grid-column: 1 / -1;
+  }
+}
+@media (pointer: fine) and (min-width: 1101px) {
+  .today.even {
+    grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr);
+  }
+  .today.half {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.worry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 16px;
+}
+.worry > p {
+  flex: 1 1 260px;
+}
+.need .worry > .actions {
+  align-items: center;
+  margin: 0;
+}
+.bank-line {
+  display: grid;
+  grid-template: "what amount" auto "is is" auto "do do" auto / minmax(0, 1fr) auto;
+  gap: 4px 16px;
+  align-items: center;
+}
+.bank-line > :first-child {
+  grid-area: what;
+  overflow-wrap: anywhere;
+}
+.bank-line > .amount {
+  grid-area: amount;
+}
+.bank-line > :nth-child(3) {
+  grid-area: is;
+}
+.bank-line > .actions,
+.bank-line > .ticks + .actions {
+  grid-area: do;
+  margin: 0;
+}
+.bank-line h3,
+.bank-line p {
+  margin: 0;
+}
+
+/* With a mouse the pages are for work with many records: small controls, and little between them. */
+@media (pointer: fine) and (min-width: 761px) {
+  .button {
+    padding: 3px 12px;
+  }
+  .field {
+    gap: 2px;
+  }
+  .field input,
+  .field select,
+  .field textarea {
+    padding: 3px 8px;
+  }
+  .field input[type="search"],
+  .field select {
+    padding-right: 4px;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    width: 16px;
+    height: 16px;
+  }
+  label:has(> input[type="checkbox"], > input[type="radio"]) {
+    gap: 8px;
+    min-height: 26px;
+  }
+  .shell {
+    grid-template-columns: 188px minmax(0, 1fr);
+  }
+  .menu {
+    gap: 12px;
+    padding: 14px 8px 8px;
+  }
+  .menu nav {
+    gap: 1px;
+  }
+  .menu nav a {
+    gap: 10px;
+    min-height: 30px;
+    padding: 3px 10px;
+  }
+  .page main {
+    padding: 18px 22px 28px;
+  }
+  .map-list {
+    padding: 16px 0 12px;
+  }
+  /* One thing to press goes beside what it is about. */
+  .need > div:has(> p + .actions:last-child > .button:only-child),
+  .list li:has(> strong:first-child + p + .actions:last-child > .button:only-child) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+    align-items: center;
+  }
+  .need > div > p + .actions:last-child:has(> .button:only-child),
+  .list li > strong:first-child + p + .actions:last-child:has(> .button:only-child) {
+    grid-area: 1 / 2 / span 2;
+    margin: 0;
+  }
+  .views {
+    padding: 3px;
+  }
+  .views a {
+    min-height: calc(var(--row) - 6px);
+    padding: 2px 12px;
+  }
+  .sheet {
+    padding: 16px 18px;
+  }
+  .old {
+    padding: 6px 10px;
+  }
+  .list > :is(ul, ol):not(.calendar, .legend) > li {
+    padding: 6px 0;
+  }
+  .list li .button {
+    min-height: max(26px, calc(var(--row) - 4px));
+    padding: 2px 10px;
+  }
+  .need {
+    gap: 10px;
+  }
+  .need .mark {
+    width: 24px;
+    height: 24px;
+  }
+  .lanes .lane {
+    padding: 5px 0;
+  }
+  .track {
+    min-height: 28px;
+  }
+  .week td {
+    padding: 5px 6px 5px 0;
+  }
+  .list .step {
+    padding: 6px 8px;
+  }
+  .truck {
+    padding: 6px 16px;
+  }
+  .choose label {
+    padding: 4px 0;
+  }
+  .choices [role="option"] {
+    padding: 4px 8px;
+  }
+  .ticks label,
+  .sheet .access label {
+    min-height: 26px;
+  }
+  .hears th,
+  .hears td {
+    padding: 4px 0;
+  }
+  .calendar > li {
+    min-height: 68px;
+  }
+}
+.card > p:has(+ ul:empty:last-child) {
+  margin-bottom: 0;
+}
+
+/* Where a list is wide enough, a record takes one line of it. */
+@media (pointer: fine) and (min-width: 761px) {
+  .page main h1 {
+    font-size: 1.45rem;
+  }
+  th,
+  td {
+    padding: 5px 12px 5px 0;
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    margin-bottom: 10px;
+  }
+  .filters .field {
+    grid-template-columns: auto auto;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+  }
+  .filters .field:has(> input[type="search"]) {
+    flex: 1 1 270px;
+    grid-template-columns: auto minmax(0, 1fr);
+    max-width: 360px;
+  }
+  .form,
+  .form .card {
+    max-width: 1000px;
+  }
+  .pair {
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  }
+  .load:not(.acts) {
+    grid-template-columns: minmax(0, 2.2fr) minmax(0, 2.3fr) minmax(0, 1fr) 84px;
+    column-gap: 12px;
+  }
+  .card.list {
+    container: list / inline-size;
+  }
+}
+@container list (min-width: 780px) {
+  .load:not(.acts) {
+    grid-template-columns: minmax(0, 2.4fr) minmax(0, 2fr) minmax(0, 1fr) 130px;
+  }
+  .load > span {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 10px;
+  }
+  .load.acts:has(> :nth-child(4)) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1fr) auto;
+  }
+  .settings .load {
+    grid-template-columns: minmax(0, 3.6fr) minmax(0, 1.2fr) minmax(0, 1.8fr) 0;
+  }
+  .load > .amount {
+    justify-content: end;
+  }
+  .list
+    > ul
+    > li:has(> .split:first-child, > h3:first-child):not(:has(> ul, > form, > dl, > details, > table)) {
+    display: flex;
+    align-items: baseline;
+    gap: 2px 16px;
+  }
+  .list > ul > li > .split:first-child {
+    display: contents;
+  }
+  .list > ul > li > h3:first-child,
+  .list > ul > li > .split:first-child > :is(h3, strong:first-child, a:first-child) {
+    flex: 0 0 32%;
+    margin: 0;
+  }
+  .list > ul > li:has(> .split:first-child, > h3:first-child) > p {
+    flex: 1 1 0;
+  }
+  .list > ul > li > .split:first-child > :is(.amount, :last-child:not(:first-child)) {
+    order: 1;
+    min-width: 90px;
+    margin-left: auto;
+    text-align: right;
+  }
+  .list > ul > li:has(> .split:first-child, > h3:first-child) > .actions {
+    order: 2;
+    margin: 0;
+  }
+}
+
+/* Icon buttons. A finger can't hover, so wherever there is a touchscreen the words show. */
+.glyph {
+  display: contents;
+}
+.glyph > svg {
+  display: none;
+}
+@media (pointer: fine) and (not (any-pointer: coarse)) and (min-width: 761px) {
+  .page main .button:has(> .glyph):not(.sheet *, .form *) {
+    width: var(--row);
+    min-width: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+  }
+  .page main .list li .button:has(> .glyph):not(.sheet *, .form *) {
+    width: 30px;
+    padding: 0;
+  }
+  .button:not(.sheet *, .form *) > .glyph > svg {
+    display: block;
+  }
+  .button:not(.sheet *, .form *) > .glyph > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .list li .actions {
+    gap: 6px;
+  }
+  .list li.split:has(> .button, > .actions) {
+    align-items: center;
+  }
+  /* A card's own icons go up beside its heading. */
+  .card:has(> :is(h2, .split):first-child):not(.form *):has(
+    > .actions:not(.pager):last-child > .button > .glyph
+  ) {
+    position: relative;
+  }
+  .card:not(.form *)
+    > :is(h2, .split):first-child
+    ~ .actions:not(.pager):last-child:has(> .button > .glyph):not(:has(> .button > .words, > :not(.button))) {
+    position: absolute;
+    top: calc(var(--gap) - 4px);
+    right: var(--gap);
+    margin: 0;
+  }
+  .card:not(.form *):has(> .actions:not(.pager):last-child > .button > .glyph) > :is(h2, .split):first-child {
+    padding-right: 116px;
+  }
+  .card > p:has(+ .actions:not(.pager):last-child > .button > .glyph) {
+    margin-bottom: 0;
+  }
+  .bank-line {
+    --do: 68px;
+  }
+}
+@container list (min-width: 780px) {
+  .bank-line {
+    grid-template: "what is amount do" auto / minmax(0, 3fr) minmax(0, 4fr) 110px var(--do, 230px);
+  }
+  .bank-line.read {
+    grid-template: "what is amount" auto / minmax(0, 3fr) minmax(0, 4fr) 120px;
+  }
+  .bank-line > .actions {
+    justify-content: end;
+  }
+}
+.tip {
+  /* Drawn only where the system sets the colours. */
+  border: 1px solid transparent;
+  position: fixed;
+  z-index: 60;
+  max-width: 280px;
+  padding: 3px 8px;
+  border-radius: calc(var(--radius) / 2);
+  background: var(--text);
+  color: var(--surface);
+  font-size: 0.86rem;
 }

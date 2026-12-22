@@ -100,6 +100,7 @@ app uses, its version, and why a theme was refused.
 | The server says the redirect address isn't valid                          | The client's redirect address isn't exactly the app's address followed by `/callback`     |
 | "The sign-in page could not be opened", with an outside identity provider | `OLLIEFMS_IDENTITY_PROVIDER` is missing one of its addresses                              |
 | "The map's background can't be read right now"                            | The style's address is wrong, or its host isn't in `OLLIEFMS_MAP_HOSTS`                   |
+| "Not turned on for your server", under Notifications                      | `VAPID_SUBJECT` isn't set on the server                                                   |
 | "The server can't be reached" after signing in                            | As the first row, or `OLLIEFMS_SERVER` has something after the host name                  |
 
 ## The map
@@ -145,10 +146,50 @@ tablet's secret are shown once. The company's own mail server needs `MODULES_SEC
 whoever runs the server can turn that choice off: see its guide,
 [Email and branding](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/email-and-branding.md).
 
+## Notifications
+
+People see what happened under Notifications, and choose there what they hear about. The app can also show it on a
+phone or computer while the app is closed. That works once the server has a contact address for the browsers' push services:
+
+```sh
+VAPID_SUBJECT=mailto:fleet@example.com
+```
+
+Google, Mozilla, Apple or Microsoft, whoever made the person's browser, gets that address and carries each
+message, encrypted so that only the browser can read it. The server must be able to reach them: see its guide,
+[Notifications](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/notifications-and-webhooks.md).
+Each person turns it on for each device, under Notifications and Choices. The app has to be on https for it, and
+on an iPhone or iPad it has to be on the Home Screen. Signing out turns it off on that device.
+
+If you serve `dist/` yourself, serve `push.js` and `sw.js` from the top of the app's address, without caching.
+
+## Connecting other software
+
+An owner finds these under Settings:
+
+- **Connected programs.** Software that works by itself gets a client id and a secret, and only the access ticked for
+  it. An app that people sign in to gets its own entry too. Turning one off shuts it out without touching anybody's
+  account. With an outside identity provider, programs are added there instead.
+- **Modules.** Whoever runs the server installs them, with `OLLIE_MODULES` and `MODULES_SECRET_KEY` on the server:
+  [Modules](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/modules.md). An owner then turns
+  them on, sets them up and connects them. The other side sends the browser back to the server first and the server
+  sends it on to the app, so the app's address has to be in the server's `CORS_ORIGINS`, as in step 1.
+
+Each person can have their own notifications sent to another program, under Notifications, Choices and Webhooks. The
+server refuses addresses inside your own network unless you list them in `WEBHOOK_ALLOWED_CIDRS`, and `WEBHOOKS=off`
+turns webhooks off for everybody. An owner sees everybody's webhooks under Connected programs, and can turn one off.
+
 ## Updating
 
 Update the server first, then build and start the new version of the app. People with the app open are offered a reload;
 it never reloads by itself. Signed-in people stay signed in.
+
+## Without a connection
+
+The app opens without a connection, and shows the open trips, their plans and the trucks' last positions as they were
+when it was last connected, for up to three days. It says how old they are, and nothing can be changed until it is back. That copy stays in the
+person's browser. It has the names of the drivers on
+those trips and when each plan has them rest, but no rates, pay or other records, and signing out removes it.
 
 ## Shared computers
 

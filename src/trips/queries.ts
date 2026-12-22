@@ -3,7 +3,7 @@ import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useInstall, useMe } from "../app.js";
 import { brought, readTrips } from "../live.js";
-import { useSave } from "../save.js";
+import { refused, useSave } from "../save.js";
 import { MINUTE } from "../time.js";
 import { isListed, type OpenTrips, runsIn, type Status, type Trip } from "./model.js";
 
@@ -100,14 +100,22 @@ export function useTrip(id: string, fresh = false) {
   const every = useEvery();
   const { client } = useInstall().session;
   const queries = useQueryClient();
-  return useQuery({
+  // The list's own copy stands in until the trip is read, and stays when it can't be.
+  const listed = () => {
+    const open = queries.getQueryState<OpenTrips>(["trips", "open"]);
+    const trip = open?.data?.trips.find((one) => one.id === id);
+    return trip && { trip, at: open?.dataUpdatedAt ?? 0 };
+  };
+  const query = useQuery({
     queryKey: ["trips", "one", id],
     refetchOnMount: fresh ? "always" : true,
     refetchInterval: ({ state }) => (state.data?.suggestedMiles?.status === "pending" ? SOON : every),
     queryFn: () => client.trips.get(id),
-    placeholderData: () =>
-      queries.getQueryData<OpenTrips>(["trips", "open"])?.trips.find((trip) => trip.id === id),
+    placeholderData: () => listed()?.trip,
   });
+  if (query.data || !query.error || refused(query.error)) return query;
+  const last = listed();
+  return last ? { ...query, data: last.trip, dataUpdatedAt: last.at } : query;
 }
 
 /** The hours plan of one trip: where the drivers' breaks and rests fall, and when each stop is reached. */

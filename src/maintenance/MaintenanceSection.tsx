@@ -5,6 +5,7 @@ import { money } from "../loads/model.js";
 import { addDays, dayName, dayOf } from "../time.js";
 import { useCan, useNow, useTrucks } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
+import { Glyph } from "../ui/Glyph.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Reading } from "../ui/Reading.js";
 import { useTrailers } from "../ui/units.js";
@@ -52,7 +53,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
           {view === "programs" ? (
             may("maintenance.programs.create") && (
               <Link className="button" to="/maintenance/programs/new">
-                New service plan
+                <Glyph>New service plan</Glyph>
               </Link>
             )
           ) : (

@@ -4,6 +4,8 @@ export type Account = Schema<"IdpUser">;
 export type Principal = Result<"principals.list">["items"][number];
 export type Device = Schema<"Device">;
 export type Terminal = Schema<"Terminal">;
+export type Program = Schema<"IdpClient">;
+export type Module = Schema<"Module">;
 export type Setting = Schema<"FleetSetting">;
 export type Role = "owner" | "fleet_manager" | "dispatcher" | "billing" | "safety" | "driver";
 
@@ -37,7 +39,7 @@ const AREAS: [name: string, label: string, more?: Record<string, string>][] = [
   ["trips", "Trips"],
   ["stops", "Stops"],
   ["check-calls", "Check calls"],
-  ["positions", "Where trucks are"],
+  ["positions", "Where trucks are", { write: "report" }],
   ["hos", "Drivers' hours"],
   ["facilities", "Places"],
   ["drivers", "Drivers"],
@@ -59,7 +61,11 @@ const AREAS: [name: string, label: string, more?: Record<string, string>][] = [
 ];
 const VERBS: Record<string, string> = { read: "see", write: "change", delete: "delete" };
 /** Everybody who signs in has these, for themselves. */
-const EVERYBODYS = ["me", "notifications", "webhooks"];
+const EVERYBODYS: Record<string, string> = {
+  me: "Its own account",
+  notifications: "Its own notifications",
+  webhooks: "Its own webhooks",
+};
 
 export interface Access {
   scope: string;
@@ -74,16 +80,18 @@ export interface Area {
   can: Access[];
 }
 
-/** A list of scopes in plain words, one line for each kind of record. */
-export function areasOf(scopes: readonly string[], prefix: string): Area[] {
+/** A list of scopes in plain words, one line for each kind of record. A program has what everybody has only if given. */
+export function areasOf(scopes: readonly string[], prefix: string, program = false): Area[] {
   const areas = new Map<string, Area>();
   for (const scope of scopes) {
     const [name = "", verb = "", self] = scope.replace(prefix, "").split(":");
-    if (EVERYBODYS.includes(name)) continue;
+    const everybodys = EVERYBODYS[name];
+    if (everybodys && !program) continue;
     const known = AREAS.find(([key]) => key === name);
     const words = known?.[2]?.[verb] ?? VERBS[verb];
     // A module adds scopes of its own, which only it can name.
-    const [key, label] = known && words ? [name, known[1]] : [scope, scope.replace(prefix, "")];
+    const called = known?.[1] ?? everybodys;
+    const [key, label] = called && words ? [name, called] : [scope, scope.replace(prefix, "")];
     const area = areas.get(key) ?? { key, label, can: [] };
     area.can.push({ scope, verb: words ?? "allowed", own: !!self });
     areas.set(key, area);
@@ -274,3 +282,78 @@ export function valueSays(rule: Rule | undefined, value: string): string {
 }
 export const isRange = (takes: Rule["takes"]): takes is { from: number; to: number } =>
   typeof takes === "object" && typeof takes.from === "number";
+
+// ---- what a module asks to be set ----
+
+/** One setting of a module. Its author names and describes it; the app only makes the name readable. */
+export interface Field {
+  name: string;
+  label: string;
+  about?: string;
+  type: "string" | "integer" | "boolean" | "enum";
+  options: string[];
+  required: boolean;
+  secret: boolean;
+  /** What it is when nobody chose. */
+  standard?: string | number | boolean;
+  min?: number;
+  max?: number;
+}
+
+/** "apiToken" as "Api token". */
+export const readable = (name: string): string =>
+  capital(
+    name
+      .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+      .replace(/[_-]+/g, " ")
+      .toLowerCase(),
+  );
+
+/** The settings in the JSON Schema that the server makes of a module's own list. */
+export function fieldsOf(schema: Record<string, unknown>): Field[] {
+  const required = (schema.required ?? []) as string[];
+  return Object.entries((schema.properties ?? {}) as Record<string, Record<string, unknown>>).map(
+    ([name, of]) => {
+      const options = (of.enum ?? []) as string[];
+      const min = (of.minimum ?? of.minLength) as number | undefined;
+      const max = (of.maximum ?? of.maxLength) as number | undefined;
+      return {
+        name,
+        label: readable(name),
+        ...(of.description ? { about: String(of.description) } : {}),
+        type: options.length ? "enum" : (of.type as "string" | "integer" | "boolean"),
+        options,
+        required: required.includes(name),
+        secret: of.writeOnly === true,
+        ...(of.default === undefined ? {} : { standard: of.default as string | number | boolean }),
+        ...(min === undefined ? {} : { min }),
+        ...(max === undefined ? {} : { max }),
+      };
+    },
+  );
+}
+
+/**
+ * All of a module's settings as the server takes them. One left empty, or as it is when nobody chose,
+ * is left out, so that it keeps following the module. A secret is sent only when it is typed anew, or
+ * as null to be forgotten.
+ */
+export function settingsBody(
+  fields: Field[],
+  now: Record<string, string>,
+  forget: string[],
+): Record<string, string | number | boolean | null> {
+  const body: Record<string, string | number | boolean | null> = {};
+  for (const { name, type, secret, standard } of fields) {
+    const typed = now[name];
+    if (secret) {
+      if (typed) body[name] = typed;
+      else if (forget.includes(name)) body[name] = null;
+      continue;
+    }
+    if (typed === undefined || typed === "") continue;
+    const value = type === "integer" ? Number(typed) : type === "boolean" ? typed === "true" : typed;
+    if (value !== standard) body[name] = value;
+  }
+  return body;
+}

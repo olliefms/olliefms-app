@@ -6,6 +6,7 @@ import { money } from "../loads/model.js";
 import { dayFull, when } from "../time.js";
 import { useAsked } from "../ui/asked.js";
 import { NamedDocuments } from "../ui/Documents.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
@@ -49,10 +50,10 @@ export function Bills({ show }: { show: keyof typeof SHOWS }) {
             ) : (
               <>
                 <Link className="button" to="/accounting/bills/new">
-                  Enter a bill
+                  <Glyph>Enter a bill</Glyph>
                 </Link>
                 <Link className="button quiet" to="/accounting/bills/pay">
-                  Record a payment
+                  <Glyph>Record a payment</Glyph>
                 </Link>
               </>
             )}
@@ -193,11 +194,11 @@ function BillDetail({ bill }: { bill: Bill }) {
           <div className="actions">
             {owed && (
               <Link className="button" to={`/accounting/bills/pay?bill=${bill.id}`}>
-                Record a payment
+                <Glyph>Record a payment</Glyph>
               </Link>
             )}
             <Link className="button quiet" to={`/accounting/bills/${bill.id}/edit`}>
-              Change
+              <Glyph>Change</Glyph>
             </Link>
             {!bill.payments.length && (
               <Opens
@@ -366,12 +367,12 @@ function VendorDetail({ vendor }: { vendor: Vendor }) {
           <div className="actions">
             {!vendor.archived && (
               <Link className="button" to={`/accounting/bills/new?${named}`}>
-                Enter a bill
+                <Glyph>Enter a bill</Glyph>
               </Link>
             )}
             {owed > 0 && (
               <Link className="button quiet" to={`/accounting/bills/pay?${named}`}>
-                Record a payment
+                <Glyph>Record a payment</Glyph>
               </Link>
             )}
             <Opens sheet={(close) => <ChangeVendor id={vendor.id} close={close} />}>Change</Opens>
@@ -405,7 +406,7 @@ function VendorDetail({ vendor }: { vendor: Vendor }) {
         )}
       </header>
       {vendor.archived && <p className="old">This vendor is archived.</p>}
-      <div className="today">
+      <div className="today even">
         <div>
           <section className="card">
             <h2>About them</h2>

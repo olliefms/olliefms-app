@@ -77,10 +77,8 @@ function Detail({ kind, thing }: { kind: Kind; thing: Thing }) {
                 : CLASSED[(thing as Driver).classification]}
           </p>
         </div>
-      </header>
-      <div className="acts">
         <FleetActions kind={kind} thing={thing} />
-      </div>
+      </header>
       {thing.archived && (
         <p className="old">
           Archived{thing.archivedAt && ` ${when(thing.archivedAt)}`}, so it can't be put on a trip.

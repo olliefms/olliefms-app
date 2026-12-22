@@ -175,3 +175,38 @@ test("a truck put back in service from the first page is said to be, where the k
     page.getByRole("status").filter({ hasText: `Truck ${truck.unitNumber} is back in service.` }),
   ).toBeFocused();
 });
+
+test("a button is an icon with a tooltip for a mouse, and words on a phone", async ({ page }, info) => {
+  const { truck } = await equipment();
+  await signIn(page, await someone("fleet_manager"), `/fleet/trucks/${truck.id}`);
+  const button = page.getByRole("button", { name: "Change drivers" });
+  const tip = page.locator(".tip");
+  await expect(button).toBeVisible();
+  const width = (await button.boundingBox())?.width ?? 0;
+  if (info.project.name === "phone") {
+    expect(width).toBeGreaterThan(100);
+    return;
+  }
+  expect(width).toBeLessThan(50);
+  await button.hover();
+  await expect(tip).toHaveText("Change drivers");
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+  // The keyboard shows it at once.
+  await page.mouse.move(0, 0);
+  await button.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(button).toBeFocused();
+  await expect(tip).toHaveText("Change drivers");
+  // Also where the button had to be scrolled to.
+  await page.setViewportSize({ width: 1000, height: 300 });
+  await page.goto("/fleet");
+  const last = page.locator(".button:has(> .glyph)").last();
+  await expect(last).toBeAttached();
+  await expect(last).not.toBeInViewport();
+  await page.keyboard.press("Tab");
+  await last.focus();
+  await expect(last).toBeInViewport();
+  await expect(tip).toBeInViewport();
+});

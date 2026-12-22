@@ -54,10 +54,8 @@ function Detail({ statement }: { statement: Statement }) {
           </p>
           <h1 className={`say tone-${says.tone}`}>{says.title}</h1>
         </div>
-      </header>
-      <div className="acts">
         <StatementActions statement={statement} />
-      </div>
+      </header>
       {statement.incompleteTripIds.length > 0 && (
         <p className="old">
           It can't be approved until the pay for every trip on it is known.{" "}

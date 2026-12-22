@@ -13,6 +13,7 @@ import {
   usePositions,
   useTrucks,
 } from "../trips/queries.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
@@ -301,7 +302,7 @@ export function LoadActions(props: { id: string; number: string; load?: Load | u
       disabled={!online}
       onClick={() => show(sheet)}
     >
-      {words}
+      <Glyph>{words}</Glyph>
     </button>
   );
   return (
@@ -314,7 +315,7 @@ export function LoadActions(props: { id: string; number: string; load?: Load | u
           ))}
         {edit && (
           <Link className="button quiet" to={`/loads/${id}/edit`}>
-            {about ? "Enter the rate" : "Edit"}
+            <Glyph>{about ? "Enter the rate" : "Edit"}</Glyph>
           </Link>
         )}
         {cancel &&
@@ -328,7 +329,7 @@ export function LoadActions(props: { id: string; number: string; load?: Load | u
             disabled={!online || reinstate.isPending}
             onClick={() => reinstate.mutate(null)}
           >
-            Put it back
+            <Glyph>Put it back</Glyph>
           </button>
         )}
       </div>

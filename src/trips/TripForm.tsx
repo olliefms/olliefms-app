@@ -387,21 +387,23 @@ export function TripForm({ trip: given }: { trip?: Trip }) {
               </>
             )}
           </div>
-          <label className="field">
-            Notes for the driver
-            <textarea rows={3} maxLength={10_000} value={fields.notes} onChange={set("notes")} />
-          </label>
-          {office && (
+          <div className="pair">
             <label className="field">
-              Notes for the office only
-              <textarea
-                rows={3}
-                maxLength={10_000}
-                value={fields.internalNotes}
-                onChange={set("internalNotes")}
-              />
+              Notes for the driver
+              <textarea rows={3} maxLength={10_000} value={fields.notes} onChange={set("notes")} />
             </label>
-          )}
+            {office && (
+              <label className="field">
+                Notes for the office only
+                <textarea
+                  rows={3}
+                  maxLength={10_000}
+                  value={fields.internalNotes}
+                  onChange={set("internalNotes")}
+                />
+              </label>
+            )}
+          </div>
         </fieldset>
         {save.error && (
           <p className="problem" role="alert">

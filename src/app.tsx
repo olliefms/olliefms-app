@@ -1,5 +1,12 @@
-import { OllieApiError, OllieAuthError } from "@olliefms/sdk";
-import { MutationCache, QueryCache, QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { can, OllieApiError, OllieAuthError } from "@olliefms/sdk";
+import {
+  MutationCache,
+  QueryCache,
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { AccountingSection } from "./accounting/AccountingSection.js";
@@ -11,10 +18,13 @@ import { CustomersSection } from "./customers/CustomersSection.js";
 import { ExpensesSection } from "./expenses/ExpensesSection.js";
 import { FleetSection } from "./fleet/FleetSection.js";
 import { FuelTaxSection } from "./fueltax/FuelTaxSection.js";
+import { bringBack, keepCopy } from "./kept.js";
 import { useLive } from "./live.js";
 import { LoadsSection } from "./loads/LoadsSection.js";
 import { MaintenanceSection } from "./maintenance/MaintenanceSection.js";
 import { MapPage } from "./map/MapPage.js";
+import { NoticesSection, OpenNotice, useOpened } from "./notices/NoticesSection.js";
+import { useKeptPush, useNoticesLive } from "./notices/queries.js";
 import { About } from "./pages/About.js";
 import { Account } from "./pages/Account.js";
 import { Notice, SignedOut } from "./pages/SignedOut.js";
@@ -25,6 +35,7 @@ import { SettingsSection } from "./settings/SettingsSection.js";
 import { Shell } from "./shell/Shell.js";
 import { UpdateNotice } from "./shell/UpdateNotice.js";
 import type { Theme } from "./theme/theme.js";
+import { setHere } from "./time.js";
 import { TripsSection } from "./trips/TripsSection.js";
 
 export interface Install {
@@ -95,7 +106,7 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
   useEffect(() => {
     if (!over) return;
     setEnded(true);
-    session.forget();
+    session.forget(true);
   }, [over, session]);
 
   if (!signedIn || over)
@@ -144,9 +155,18 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
 function SignedIn({ me, stale, retry }: { me: Me; stale: boolean; retry: () => void }) {
   const theirs = sectionsFor(me);
   const home = homeSection(me);
+  const { session } = useInstall();
+  const queries = useQueryClient();
+  useEffect(() => keepCopy(queries, session.signInId), [queries, session]);
   useLive(me);
+  useNoticesLive(me);
+  useKeptPush(me);
+  useOpened();
+  // Set before anything below shows a time, and all of it anew when the person chooses another zone.
+  const zone = me.preferences?.timeZone ?? null;
+  setHere(zone);
   return (
-    <MeContext value={me}>
+    <MeContext value={me} key={zone}>
       <Shell me={me} sections={theirs} stale={stale} retry={retry}>
         <Routes>
           <Route path="/" element={home ? <Navigate to={`/${home.id}`} replace /> : <NothingYet />} />
@@ -157,6 +177,8 @@ function SignedIn({ me, stale, retry }: { me: Me; stale: boolean; retry: () => v
               element={theirs.includes(section) ? <Section section={section} /> : <NotYours />}
             />
           ))}
+          {can(me, "notifications.list") && <Route path="/notifications/*" element={<NoticesSection />} />}
+          <Route path="/open" element={<OpenNotice />} />
           <Route path="/account" element={<Account me={me} />} />
           <Route path="/about" element={<About />} />
           <Route path="*" element={<NotFound />} />
@@ -207,15 +229,22 @@ export const NotFound = () => (
   <Plain title="There's nothing at this address">Pick a section from the menu.</Plain>
 );
 
-export function App({ install, signInProblem }: { install: Install; signInProblem?: string }) {
-  const [queries] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: { queries: { staleTime: 30_000, networkMode: "always" } },
-        queryCache: new QueryCache({ onError: tell }),
-        mutationCache: new MutationCache({ onError: tell }),
-      }),
-  );
+export function App(props: {
+  install: Install;
+  /** What to show until the server answers, from when it last did. */
+  kept?: Parameters<typeof bringBack>[1];
+  signInProblem?: string;
+}) {
+  const { install, kept = [], signInProblem } = props;
+  const [queries] = useState(() => {
+    const made = new QueryClient({
+      defaultOptions: { queries: { staleTime: 30_000, networkMode: "always" } },
+      queryCache: new QueryCache({ onError: tell }),
+      mutationCache: new MutationCache({ onError: tell }),
+    });
+    bringBack(made, kept);
+    return made;
+  });
   // What was read as one person must not be there for the next.
   useEffect(
     () =>

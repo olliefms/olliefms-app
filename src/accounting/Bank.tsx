@@ -9,6 +9,7 @@ import { addDays, dayFull, dayName, when } from "../time.js";
 import { useAsked } from "../ui/asked.js";
 import { useBoxes } from "../ui/boxes.js";
 import { DAY, DayBox } from "../ui/DayBox.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
@@ -73,9 +74,11 @@ export function Banks() {
           </p>
         )}
         {writes && (
-          <Opens main sheet={(close) => <AddBank banks={all} close={close} />}>
-            Add an account
-          </Opens>
+          <div className="actions">
+            <Opens main sheet={(close) => <AddBank banks={all} close={close} />}>
+              Add an account
+            </Opens>
+          </div>
         )}
       </section>
       {old.length > 0 && (
@@ -364,7 +367,7 @@ function ToMatch({ account }: { account: BankAccount }) {
               })
             }
           >
-            {save.isPending ? "Matching…" : `Match the ${ticked.length} ticked`}
+            <Glyph>{save.isPending ? "Matching…" : `Match the ${ticked.length} ticked`}</Glyph>
           </button>
         )}
         {save.error && (
@@ -388,7 +391,7 @@ function ToMatch({ account }: { account: BankAccount }) {
         </ul>
         {query.data?.nextCursor && <p className="muted">There are more than these {SUGGESTED}.</p>}
         {(query.data?.nextCursor || cursor) && (
-          <div className="actions">
+          <div className="actions pager">
             {query.data?.nextCursor && (
               <button
                 type="button"
@@ -398,12 +401,12 @@ function ToMatch({ account }: { account: BankAccount }) {
                   scrollTo(0, 0);
                 }}
               >
-                Pass over these
+                <Glyph>Pass over these</Glyph>
               </button>
             )}
             {cursor && (
               <button type="button" className="button quiet" onClick={() => setCursor("")}>
-                Back to the first
+                <Glyph>Back to the first</Glyph>
               </button>
             )}
           </div>
@@ -444,15 +447,15 @@ function SuggestedLine(props: {
     </span>
   );
   return (
-    <li>
-      <div className="split">
+    <li className={`bank-line${writes ? "" : " read"}`}>
+      <div>
         <h3>{line.description}</h3>
-        <span className="amount">{moved(line.amount)}</span>
+        <p className="muted">
+          {dayFull(line.postedOn, today)}
+          {line.reference && `, no. ${line.reference}`}
+        </p>
       </div>
-      <p className="muted">
-        {dayFull(line.postedOn, today)}
-        {line.reference && `, no. ${line.reference}`}
-      </p>
+      <span className="amount">{moved(line.amount)}</span>
       {proposal &&
         (writes && proposal.whole ? (
           <div className="ticks">

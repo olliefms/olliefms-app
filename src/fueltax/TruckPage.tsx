@@ -8,6 +8,7 @@ import { clock, dayFull } from "../time.js";
 import { useCan, useHolds } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { download } from "../ui/download.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
@@ -343,7 +344,7 @@ function Positions({ truck, quarter }: { truck: { id: string; name: string }; qu
   return (
     <>
       <button type="button" className="button quiet" disabled={!online || busy} onClick={get}>
-        {busy ? "Downloading…" : "Download its positions"}
+        <Glyph>{busy ? "Downloading…" : "Download its positions"}</Glyph>
       </button>
       {problem && (
         <p className="problem" role="alert">

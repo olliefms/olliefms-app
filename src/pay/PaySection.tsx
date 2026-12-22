@@ -80,7 +80,7 @@ function Today() {
       a.driverName.localeCompare(b.driverName),
   );
   return (
-    <div className="today">
+    <div className="today half">
       <div>
         <section className="card list" aria-labelledby="needs">
           <h2 id="needs">
@@ -179,11 +179,15 @@ function Today() {
             more={adjustments.data?.more}
             today={today}
             names={names}
-          />
+            empty={may("payAdjustments.create") ? "None wait for a statement." : undefined}
+          >
+            {may("payAdjustments.create") && (
+              <div className="actions">
+                <Opens sheet={(close) => <AddAdjustment close={close} />}>Add an adjustment</Opens>
+              </div>
+            )}
+          </AdjustmentRows>
         </Reading>
-        {may("payAdjustments.create") && (
-          <Opens sheet={(close) => <AddAdjustment close={close} />}>Add an adjustment</Opens>
-        )}
       </div>
     </div>
   );

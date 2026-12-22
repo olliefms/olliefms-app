@@ -6,6 +6,7 @@ import { addDays, dayFull } from "../time.js";
 import { useCan, useEvery } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { DayBox } from "../ui/DayBox.js";
+import { Glyph } from "../ui/Glyph.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
@@ -60,7 +61,7 @@ function Today() {
   const sentBack = [...(rejected.data?.expenses ?? [])].reverse();
   const review = may("expenses.review");
   return (
-    <div className="today">
+    <div className="today even">
       <div>
         <section className="card list" aria-labelledby="needs">
           <h2 id="needs">
@@ -376,7 +377,7 @@ function All() {
         <p>
           Only for {names.get(holderId) ?? `one ${holder}`}.{" "}
           <button type="button" className="button quiet" onClick={() => set(holder, "")}>
-            Show everybody's
+            <Glyph>Show everybody's</Glyph>
           </button>
         </p>
       )}

@@ -3,6 +3,7 @@ import { useInstall, useOnline } from "../app.js";
 import type { Load } from "../loads/model.js";
 import { useLoadSave } from "../loads/queries.js";
 import { openedOn } from "../save.js";
+import { Glyph } from "../ui/Glyph.js";
 import { say } from "../ui/Said.js";
 import type { Trip } from "./model.js";
 import { useCan, useTripSave } from "./queries.js";
@@ -61,7 +62,7 @@ function About(props: {
               disabled={busy || !online}
               onClick={take}
             >
-              {words}
+              <Glyph>{words}</Glyph>
             </button>
           ))}
         </div>

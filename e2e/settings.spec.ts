@@ -91,6 +91,22 @@ test("roles, more access, and an account turned off and on", async ({ page }) =>
   expect((await accountOf(username)).status).toBe("active");
 });
 
+test("a lost phone: somebody is signed out everywhere, and can sign in again", async ({ page, browser }) => {
+  const username = await someone("billing");
+  const theirs = await (await browser.newContext()).newPage();
+  await signIn(theirs, username, "/billing");
+  await signIn(page, await someone("owner"), `/settings/people/${(await accountOf(username)).id}`);
+  const facts = page.locator(".facts").filter({ hasText: "Signed in" });
+  await expect(facts).toContainText(/Signed inIn \d+ browser/);
+  await expect(facts).toContainText("Last seen");
+  await press(page, "Sign them out everywhere");
+  await send(page, "Sign them out");
+  await said(page, /is being signed out everywhere/);
+  await expect(facts).toContainText("Signed inNowhere");
+  expect((await accountOf(username)).status).toBe("active");
+  await theirs.context().close();
+});
+
 test("roles somebody else changed meanwhile aren't written over", async ({ page }) => {
   const { id } = await accountOf(await someone("billing"));
   await signIn(page, await someone("owner"), `/settings/people/${id}`);

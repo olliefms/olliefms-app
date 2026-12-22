@@ -28,7 +28,7 @@ const VERB: Record<Stop["type"], [doing: string, done: string]> = {
   delivery: ["Deliver", "Delivered"],
   relay: ["Relay", "Relayed"],
   empty_move: ["Empty move to", "Moved empty to"],
-  fuel: ["Fuel", "Fuelled"],
+  fuel: ["Fuel", "Fueled"],
   terminal: ["Terminal", "Stopped at"],
   maintenance: ["Shop", "Shop done"],
   waypoint: ["Pass", "Passed"],
@@ -45,6 +45,17 @@ export const isOpen = (trip: Trip): boolean =>
   trip.status === "in_transit";
 
 export const isListed = (trip: Trip): boolean => isOpen(trip) || trip.status === "delivered";
+
+/** Whether a stop can be passed by, or put back: on a trip under way, before that stop or a later one is reached. */
+export function maySkip(trip: Trip, stop: Stop): boolean {
+  const stops = trip.stops ?? [];
+  const from = stops.findIndex(({ id }) => id === stop.id);
+  return (
+    (trip.status === "dispatched" || trip.status === "in_transit" || trip.status === "delivered") &&
+    from >= 0 &&
+    !stops.slice(from).some((later) => later.actualArrival)
+  );
+}
 
 /** The stop a trip is at or heading to. */
 export const currentStop = (trip: Trip): Stop | undefined =>

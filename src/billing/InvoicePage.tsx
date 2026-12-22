@@ -3,11 +3,14 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { NotFound, useInstall, useTitle } from "../app.js";
 import { useAttention } from "../attention/attention.js";
+import { InvoiceFactoring } from "../factoring/InvoiceFactoring.js";
+import { useFactorName } from "../factoring/queries.js";
 import { money, RATES } from "../loads/model.js";
 import { dayFull, dayOf, when } from "../time.js";
 import { useCan, useNow } from "../trips/queries.js";
 import { Reading } from "../ui/Reading.js";
-import { InvoiceActions } from "./Actions.js";
+import { Opens } from "../ui/Sheets.js";
+import { InvoiceActions, Void } from "./Actions.js";
 import { billingWords, type Invoice, invoiceSays, isOwed, LOWERINGS, METHODS, REASONS } from "./model.js";
 import { useInvoice } from "./queries.js";
 
@@ -33,6 +36,7 @@ function Detail({ invoice }: { invoice: Invoice }) {
   const may = useCan();
   const { title, tone } = invoiceSays(invoice, today);
   const item = (useAttention("billing").data ?? []).find(({ subject }) => subject.id === invoice.id);
+  const factor = useFactorName(invoice.factorId);
   const { address } = invoice.billTo;
   useTitle(invoice.invoiceNumber);
   return (
@@ -134,11 +138,12 @@ function Detail({ invoice }: { invoice: Invoice }) {
               {invoice.factorId && (
                 <>
                   <dt>Paid to</dt>
-                  <dd>The factoring company</dd>
+                  <dd>{factor ?? "The factor"}</dd>
                 </>
               )}
             </dl>
           </section>
+          <InvoiceFactoring invoice={invoice} today={today} />
           <Sent invoice={invoice} now={now} today={today} />
         </div>
       </div>
@@ -148,6 +153,7 @@ function Detail({ invoice }: { invoice: Invoice }) {
 
 function Paid({ invoice, today }: { invoice: Invoice; today: string }) {
   const { client } = useInstall().session;
+  const may = useCan();
   const query = useQuery({
     queryKey: ["invoices", "payments", invoice.id],
     queryFn: () => client.invoices.payments(invoice.id),
@@ -180,7 +186,32 @@ function Paid({ invoice, today }: { invoice: Invoice; today: string }) {
                   {LOWERINGS[entry.kind]}, {REASONS[entry.reason].toLowerCase()}
                   {entry.note && `. ${entry.note}`}
                 </dt>
-                <dd>{money(entry.amount)}</dd>
+                <dd>
+                  {money(entry.amount)}
+                  {invoice.status !== "void" && may("invoices.reverseAdjustment") && (
+                    <Opens
+                      about={`the ${LOWERINGS[entry.kind].toLowerCase()} of ${money(entry.amount)}`}
+                      sheet={(close) => (
+                        <Void
+                          title={`Put ${money(entry.amount)} back on ${invoice.invoiceNumber}`}
+                          submit="Put it back"
+                          more="The customer owes it again."
+                          change={(reason, idempotencyKey) =>
+                            client.invoices.reverseAdjustment(
+                              invoice.id,
+                              entry.id,
+                              { reason },
+                              { idempotencyKey },
+                            )
+                          }
+                          close={close}
+                        />
+                      )}
+                    >
+                      Put back
+                    </Opens>
+                  )}
+                </dd>
               </div>
             ))}
             {invoice.balance !== undefined && (

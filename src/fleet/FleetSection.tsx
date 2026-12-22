@@ -3,6 +3,7 @@ import { NotFound, useTitle } from "../app.js";
 import { ago, dayFull, dayOf } from "../time.js";
 import { useCan, useNow, useTrucks } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { useAllDrivers, useTrailers } from "../ui/units.js";
 import { QuickAction } from "./Actions.js";
@@ -49,7 +50,7 @@ function Head({ view }: { view: Kind | "today" }) {
         </nav>
         {view !== "today" && may(mayAdd[kind]) && (
           <Link className="button" to={`/fleet/${kind}s/new`}>
-            New {kind}
+            <Glyph>New {kind}</Glyph>
           </Link>
         )}
       </div>

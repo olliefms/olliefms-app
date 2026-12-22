@@ -11,6 +11,7 @@ import { useAsked } from "../ui/asked.js";
 import { useBoxes } from "../ui/boxes.js";
 import { DAY, DayBox } from "../ui/DayBox.js";
 import { download } from "../ui/download.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { rowId, useRows } from "../ui/rows.js";
 import { say } from "../ui/Said.js";
@@ -149,7 +150,7 @@ function Accounts({ books }: { books: Books }) {
           )}
           {archived.length > 0 && (
             <button type="button" className="button quiet" onClick={() => setOld(!old)}>
-              {old ? "Hide archived ones" : `Show ${archived.length} archived`}
+              <Glyph>{old ? "Hide archived ones" : `Show ${archived.length} archived`}</Glyph>
             </button>
           )}
         </div>
@@ -352,7 +353,7 @@ function AccountHead({ account }: { account: Account }) {
                   })
                 }
               >
-                {account.archived ? "Use it again" : "Archive"}
+                <Glyph>{account.archived ? "Use it again" : "Archive"}</Glyph>
               </button>
             )}
           </div>
@@ -413,7 +414,7 @@ function Entries() {
       {writes && (
         <p>
           <Link className="button" to="/accounting/books/entries/new">
-            Write an entry
+            <Glyph>Write an entry</Glyph>
           </Link>
         </p>
       )}
@@ -689,7 +690,8 @@ export function EntryForm({ books }: { books: Books }) {
               </label>
               {rows.rows.length > 2 && (
                 <button type="button" className="button quiet" onClick={() => rows.remove(row.key)}>
-                  Remove<span className="hidden"> line {i + 1}</span>
+                  <Glyph>Remove</Glyph>
+                  <span className="hidden"> line {i + 1}</span>
                 </button>
               )}
             </fieldset>
@@ -700,7 +702,7 @@ export function EntryForm({ books }: { books: Books }) {
             className="button quiet"
             onClick={() => rows.add(freshEntryRow())}
           >
-            Add a line
+            <Glyph>Add a line</Glyph>
           </button>
           <p role="status" className="muted">
             {off
@@ -927,7 +929,8 @@ function Closes({ books }: { books: Books }) {
                       ).catch((e) => setProblem(`The file can't be downloaded. ${plain(e)}`));
                     }}
                   >
-                    Download<span className="hidden"> file {file.number}</span>
+                    <Glyph>Download</Glyph>
+                    <span className="hidden"> file {file.number}</span>
                   </button>
                 </div>
               </li>

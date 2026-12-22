@@ -1,0 +1,91 @@
+import { can } from "@olliefms/sdk";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useInstall } from "../app.js";
+import type { Me } from "../auth/session.js";
+import { gather } from "../live.js";
+import { MINUTE } from "../time.js";
+import { keepPush } from "./push.js";
+
+const MOST = 100;
+
+/** How many are unread, up to a hundred, and the newest of them. */
+export function useUnread(me: Me) {
+  const { client } = useInstall().session;
+  const allowed = can(me, "notifications.list");
+  return useQuery({
+    queryKey: ["notices", "unread"],
+    enabled: allowed,
+    refetchInterval: 5 * MINUTE,
+    queryFn: async () => {
+      const { items } = await client.notifications.list({ unread: "true", order: "newest", limit: MOST });
+      return { count: items.length, newest: items[0]?.id };
+    },
+  });
+}
+
+/** Marks these read, or everything up to one. A refusal shows by their staying unread. */
+export function useMarkRead() {
+  const { client } = useInstall().session;
+  const queries = useQueryClient();
+  return useMutation({
+    networkMode: "always",
+    mutationFn: async (which: { id: number } | { upTo: number }): Promise<void> => {
+      if ("id" in which) await client.notifications.markRead(String(which.id));
+      else await client.notifications.markAllRead(which);
+    },
+    onSettled: () => queries.invalidateQueries({ queryKey: ["notices"] }),
+  });
+}
+
+/** Keeps the count and the list up to date as notifications arrive: one stream for all open tabs. */
+export function useNoticesLive(me: Me) {
+  const { session, config } = useInstall();
+  const queries = useQueryClient();
+  const allowed = can(me, "notifications.stream");
+  useEffect(() => {
+    if (!allowed) return;
+    const name = `olliefms.notices:${config.clientId}@${config.server}:${me.id}`;
+    const stopped = new AbortController();
+    const channel = new BroadcastChannel(name);
+    const again = gather(() => queries.invalidateQueries({ queryKey: ["notices"] }));
+    const take = () => again.add({ id: 0, kind: "notice", entity: "" });
+    channel.onmessage = take;
+    const hold = async () => {
+      let last: number | undefined;
+      const stream = session.client.notifications.stream({
+        signal: stopped.signal,
+        // What arrived before the stream was open is only found by reading again.
+        onStatus: (status) => status === "open" && last === undefined && take(),
+      });
+      for await (const notice of stream) {
+        last = notice.id;
+        take();
+        channel.postMessage(notice.id);
+      }
+    };
+    (navigator.locks ? navigator.locks.request(name, { signal: stopped.signal }, hold) : hold()).catch(
+      () => {},
+    );
+    return () => {
+      stopped.abort();
+      again.stop();
+      channel.close();
+    };
+  }, [allowed, session, config, me.id, queries]);
+  // The number on the app's icon, where the device shows one.
+  const { data } = useUnread(me);
+  const count = data?.count;
+  useEffect(() => {
+    if (count !== undefined) navigator.setAppBadge?.(count).catch(() => {});
+  }, [count]);
+}
+
+/** Puts right, once at each opening, whether this browser shows this person's notifications. */
+export function useKeptPush(me: Me) {
+  const { client } = useInstall().session;
+  const allowed = can(me, "push.subscribe");
+  useEffect(() => {
+    if (allowed) keepPush(client, me.id).catch(() => {});
+  }, [allowed, client, me.id]);
+}

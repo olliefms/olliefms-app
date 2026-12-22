@@ -1,7 +1,7 @@
 import type { Query, Result } from "@olliefms/sdk";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useInstall } from "../app.js";
-import { useSave } from "../save.js";
+import { useSaveAbout } from "../save.js";
 import { MINUTE } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import type { Invoice, Payment } from "./model.js";
@@ -73,14 +73,19 @@ export function usePayments(
   });
 }
 
+/** What a change about money can touch. */
+export const BILLING_READS = [
+  "invoices",
+  "payments",
+  "loads",
+  "attention",
+  "customers",
+  "receivables",
+  "factoring",
+];
 /** One change about money, and what to read again after it. */
-export function useBillingSave<T, R>(change: (input: T, idempotencyKey: string) => Promise<R>) {
-  const queries = useQueryClient();
-  return useSave(change, () => {
-    for (const key of ["invoices", "payments", "loads", "attention", "customers", "receivables"])
-      queries.invalidateQueries({ queryKey: [key] });
-  });
-}
+export const useBillingSave = <T, R>(change: (input: T, idempotencyKey: string) => Promise<R>) =>
+  useSaveAbout(BILLING_READS, change);
 
 /** Which of these customers are set to be sent no invoices. Each is read by itself, so no more than some are. */
 export function useNeverSent(customers: string[]): Set<string> {

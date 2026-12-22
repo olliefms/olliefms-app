@@ -84,7 +84,7 @@ function Row({ message, warning, quarter }: { message: string; warning: Warning;
   const writes = useWrites();
   const { code, expenseId, truckId } = warning;
   return (
-    <li>
+    <li className="worry">
       <p>{message}</p>
       <div className="actions">
         {expenseId && writes && may("expenses.review") && (

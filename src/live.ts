@@ -121,6 +121,8 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
     // What is owed changes with an invoice, and with a payment even where only the payment is named.
     if (/^(invoice|payment|receivable)/.test(kind))
       for (const key of ["invoices", "payments", "receivables", "customers"]) again([key]);
+    // An invoice is sold, turned down and bought back with nothing else said of it.
+    if (/^(factor|customer_factoring|invoice|payment)/.test(kind)) again(["factoring"]);
     // A job and a record name their papers one by one, and nothing else says that one was added.
     if (kind === "document")
       for (const key of [
@@ -132,7 +134,7 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
         ["expenses", "list"],
       ])
         again(key);
-    if (kind === "customer") again(["customers"]);
+    if (kind.startsWith("customer")) again(["customers"]);
     if (kind === "driver")
       for (const key of [entity, "all", "payees", "date", "list"]) again(["drivers", key]);
     if (kind.startsWith("compliance")) again(["compliance"]);

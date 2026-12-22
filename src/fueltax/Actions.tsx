@@ -10,6 +10,7 @@ import { addDays, dayFull } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
 import { download } from "../ui/download.js";
+import { Glyph } from "../ui/Glyph.js";
 import { type Choice, Pick } from "../ui/Pick.js";
 import { rowId, useRows } from "../ui/rows.js";
 import { say } from "../ui/Said.js";
@@ -306,7 +307,7 @@ export function Downloads({ quarter, version }: { quarter: string; version: numb
   };
   const one = (words: string, file: () => Promise<Response>, as: string) => (
     <button type="button" className="button quiet" disabled={!online || busy} onClick={() => get(file, as)}>
-      {words}
+      <Glyph>{words}</Glyph>
     </button>
   );
   return (
@@ -538,7 +539,7 @@ export function TripSheetForm(props: {
         ))}
         <div className="split">
           <button type="button" className="button quiet" onClick={() => lines.add(freshLine())}>
-            Add a state
+            <Glyph>Add a state</Glyph>
           </button>
           <strong>{milesOf(lines.rows).toLocaleString("en-US")} miles in all</strong>
         </div>
@@ -612,7 +613,7 @@ function Line(props: {
         {number("miles", "Miles")}
         {remove && (
           <button type="button" className="button quiet" aria-label={`Remove state ${at}`} onClick={remove}>
-            Remove
+            <Glyph>Remove</Glyph>
           </button>
         )}
       </div>

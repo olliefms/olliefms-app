@@ -1,9 +1,9 @@
-import { OllieApiError } from "@olliefms/sdk";
+import { OllieApiError, type Result } from "@olliefms/sdk";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useInstall } from "../app.js";
 import { useSaveAbout } from "../save.js";
 import { useCan } from "../trips/queries.js";
-import type { Account, Device, Principal } from "./model.js";
+import type { Account, Device, Principal, Program } from "./model.js";
 
 /** With an outside identity provider the server keeps no accounts, and has no such page. */
 const none = (e: unknown): null => {
@@ -141,6 +141,84 @@ export function useRefusals() {
     queryFn: ({ pageParam, signal }) =>
       client.email.suppressions({ limit: 25, ...(pageParam ? { cursor: pageParam } : {}) }, { signal }),
     getNextPageParam: (page) => page.nextCursor,
+  });
+}
+
+/** The programs that may connect, or null where an outside identity provider keeps them. */
+export function usePrograms() {
+  const { client } = useInstall().session;
+  const allowed = useCan()("idp.clients.list");
+  return useQuery({
+    queryKey: ["settings", "programs"],
+    enabled: allowed,
+    queryFn: async ({ signal }) => {
+      const programs: Program[] = [];
+      try {
+        for await (const program of client.idp.clients.listAll({ limit: 200 }, { signal }))
+          programs.push(program);
+      } catch (e) {
+        return none(e);
+      }
+      return programs.sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
+    },
+  });
+}
+
+export function useProgram(id: string) {
+  const { client } = useInstall().session;
+  return useQuery({
+    queryKey: ["settings", "program", id],
+    refetchOnMount: "always",
+    queryFn: () => client.idp.clients.get(id).catch(none),
+  });
+}
+
+/** Every scope the server knows now, as it spells them. */
+export function useCatalog() {
+  const { client } = useInstall().session;
+  return useQuery({
+    queryKey: ["settings", "catalog"],
+    queryFn: async () => (await client.system.version()).scopes.map(({ name }) => name),
+  });
+}
+
+export function useAllWebhooks() {
+  const { client } = useInstall().session;
+  return useQuery({
+    queryKey: ["settings", "webhooks"],
+    queryFn: async ({ signal }) => {
+      const hooks: Result<"webhooks.adminList">["items"] = [];
+      for await (const hook of client.webhooks.adminListAll({ limit: 200 }, { signal })) hooks.push(hook);
+      return hooks;
+    },
+  });
+}
+
+export function useModules() {
+  const { client } = useInstall().session;
+  const allowed = useCan()("modules.list");
+  return useQuery({
+    queryKey: ["settings", "modules"],
+    enabled: allowed,
+    queryFn: async () => (await client.modules.list()).items,
+  });
+}
+
+export function useModule(name: string) {
+  const { client } = useInstall().session;
+  return useQuery({
+    queryKey: ["settings", "module", name],
+    refetchOnMount: "always",
+    queryFn: () => client.modules.get(name).catch(none),
+  });
+}
+
+export function useModuleSettings(name: string) {
+  const { client } = useInstall().session;
+  return useQuery({
+    queryKey: ["settings", "module", name, "settings"],
+    refetchOnMount: "always",
+    queryFn: () => client.modules.settings.get(name),
   });
 }
 

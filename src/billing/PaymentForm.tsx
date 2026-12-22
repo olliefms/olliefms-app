@@ -1,13 +1,16 @@
-import type { Body } from "@olliefms/sdk";
+import type { Body, Result } from "@olliefms/sdk";
 import { type FormEvent, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useInstall, useOnline, useTitle } from "../app.js";
 import { money } from "../loads/model.js";
+import { plain } from "../problem.js";
 import { refused } from "../save.js";
 import { dayOf } from "../time.js";
 import { type Choice, Pick } from "../ui/Pick.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
+import { Sheet } from "../ui/Sheet.js";
+import { Opens } from "../ui/Sheets.js";
 import {
   cents,
   type Invoice,
@@ -23,6 +26,7 @@ import {
   spread,
 } from "./model.js";
 import { useBillingSave, useOwed } from "./queries.js";
+import { byRemittance, remittanceLines } from "./remittance.js";
 
 interface Sent {
   body: Partial<Body<"payments.create">>;
@@ -47,7 +51,7 @@ export function PaymentForm({ payment }: { payment?: Payment }) {
   );
   const [form, setForm] = useState({
     amount: "",
-    method: "check" as Method,
+    method: "" as Method | "",
     receivedOn: today,
     reference: "",
     notes: "",
@@ -57,12 +61,16 @@ export function PaymentForm({ payment }: { payment?: Payment }) {
   // What was sent, until its answer is known: the lists here move on as it takes effect, and
   // anything but the very same request again could record the money twice.
   const [sent, setSent] = useState<Sent>();
+  // Lines of a remittance that need somebody to look at them.
+  const [told, setTold] = useState<string[]>([]);
   const owed = useOwed(customer?.id ?? "");
   const first = params.get("invoice");
   // The one it was opened for comes first, then the oldest.
   const invoices =
     sent?.invoices ??
     [...(owed.data?.invoices ?? [])].sort((a, b) => Number(b.id === first) - Number(a.id === first));
+  const method =
+    form.method || (invoices.find(({ id }) => id === first)?.factorId ? "paid_to_factor" : "check");
   const [credit] = useState(payment?.unapplied);
   const amount = credit ?? Number(form.amount);
   const shares = sent?.shares ?? said ?? spread(amount, invoices);
@@ -87,7 +95,7 @@ export function PaymentForm({ payment }: { payment?: Payment }) {
         ? {}
         : {
             customerId: customer.id,
-            method: form.method,
+            method,
             receivedOn: form.receivedOn,
             amount: cents(form.amount) / 100,
             ...(form.reference.trim() ? { reference: form.reference.trim() } : {}),
@@ -132,6 +140,7 @@ export function PaymentForm({ payment }: { payment?: Payment }) {
                 onChange={(choice) => {
                   setCustomer(choice);
                   setSaid(undefined);
+                  setTold([]);
                 }}
                 find={async (q, signal) =>
                   (await client.customers.list({ limit: 20, ...(q ? { q } : {}) }, { signal })).items.map(
@@ -157,7 +166,7 @@ export function PaymentForm({ payment }: { payment?: Payment }) {
                 </label>
                 <label className="field">
                   How
-                  <select value={form.method} onChange={set("method")}>
+                  <select value={method} onChange={set("method")}>
                     {Object.entries(METHODS).map(([value, label]) => (
                       <option key={value} value={value}>
                         {label}
@@ -174,6 +183,24 @@ export function PaymentForm({ payment }: { payment?: Payment }) {
                 Notes
                 <textarea rows={2} maxLength={2000} value={form.notes} onChange={set("notes")} />
               </label>
+              <div className="actions">
+                <Opens
+                  sheet={(close) => (
+                    <Remittance
+                      customer={customer}
+                      close={close}
+                      found={(result) => {
+                        if (result.customer) setCustomer(result.customer);
+                        if (!form.amount) setForm({ ...form, amount: result.total.toFixed(2) });
+                        setSaid(result.shares);
+                        setTold(result.left);
+                      }}
+                    />
+                  )}
+                >
+                  Paste a remittance
+                </Opens>
+              </div>
             </>
           )}
         </fieldset>
@@ -181,6 +208,17 @@ export function PaymentForm({ payment }: { payment?: Payment }) {
           <fieldset className="card" disabled={!!sent}>
             <legend>What it pays</legend>
             <Reading query={owed} what="Invoices">
+              {told.length > 0 && (
+                <div className="old" role="status">
+                  <p>Look at these lines of the remittance yourself:</p>
+                  <ul>
+                    {told.map((line, i) => (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: the lines never move
+                      <li key={i}>{line}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {!invoices.length && (
                 <p className="muted">{customer.label} owes nothing now. The money goes on account.</p>
               )}
@@ -250,6 +288,95 @@ export function PaymentForm({ payment }: { payment?: Payment }) {
     </>
   );
 }
+
+/** Finds the invoices that a customer's list of what it paid is about. */
+function Remittance(props: {
+  customer: Choice | undefined;
+  found: (result: {
+    customer: Choice | undefined;
+    shares: Record<string, Share>;
+    total: number;
+    left: string[];
+  }) => void;
+  close: () => void;
+}) {
+  const { customer, found, close } = props;
+  const { client } = useInstall().session;
+  const [text, setText] = useState("");
+  const [problem, setProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+  const find = async () => {
+    setProblem("");
+    const { lines, total, left } = remittanceLines(text);
+    if (!lines.length) return setProblem("No line names an invoice.");
+    if (lines.length > MOST_LINES) return setProblem(`At most ${MOST_LINES} lines can be read at once.`);
+    setBusy(true);
+    try {
+      const references = [...new Set(lines.flatMap((line) => line.references))];
+      const items: Result<"payments.match">["items"] = [];
+      for (let from = 0; from < references.length; from += MOST_LINES)
+        items.push(
+          ...(
+            await client.payments.match({
+              lines: references.slice(from, from + MOST_LINES).map((reference) => ({ reference })),
+              ...(customer ? { customerId: customer.id } : {}),
+            })
+          ).items,
+        );
+      const result = byRemittance(lines, items, total);
+      if (!Object.keys(result.shares).length)
+        return setProblem(
+          customer
+            ? `None of these lines names an invoice that ${customer.label} still owes.`
+            : "None of these lines names an invoice that is still owed.",
+        );
+      const [only] = result.customers;
+      if (!customer && result.customers.size > 1)
+        return setProblem(
+          `These lines name invoices of ${[...result.customers.values()].join(" and ")}. Choose who paid first.`,
+        );
+      found({
+        customer: customer ?? (only && { id: only[0], label: only[1] }),
+        shares: result.shares,
+        total: result.total,
+        left: [...result.left, ...left],
+      });
+      close();
+    } catch (e) {
+      setProblem(plain(e, "The invoices can't be found."));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet
+      title="Paste a remittance"
+      submit="Find the invoices"
+      busy={busy}
+      problem={problem}
+      close={close}
+      onSubmit={find}
+    >
+      <p className="muted">
+        Copy the list from the customer's email or spreadsheet, one invoice to a line. Its invoice number,
+        load number or your customer's own reference comes first, and what was paid last. Nothing is saved
+        yet.
+      </p>
+      <label className="field">
+        What they sent
+        <textarea
+          rows={8}
+          required
+          maxLength={400_000}
+          placeholder={"INV-2026-14  1,250.00\nINV-2026-17  980.50"}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+      </label>
+    </Sheet>
+  );
+}
+const MOST_LINES = 2000;
 
 function Line(props: {
   invoice: Invoice;

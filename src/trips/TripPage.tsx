@@ -10,6 +10,8 @@ import { OLD } from "../map/MapPage.js";
 import type { Scene } from "../map/provider.js";
 import { ago, DAY, duration, MINUTE, when } from "../time.js";
 import { Reading } from "../ui/Reading.js";
+import { Opens } from "../ui/Sheets.js";
+import { Sure } from "../ui/Sure.js";
 import { TripActions } from "./Actions.js";
 import { Miles, TripMiles } from "./Miles.js";
 import {
@@ -22,6 +24,7 @@ import {
   isOpen,
   leftToDrive,
   loadsOf,
+  maySkip,
   place,
   routeName,
   STATUS,
@@ -32,6 +35,7 @@ import {
 import {
   useCan,
   useFacilities,
+  useHolds,
   useHours,
   useNow,
   useOpenTrips,
@@ -190,7 +194,7 @@ function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | undefined
 }
 
 function StopStep(props: { trip: Trip; stop: Stop; planned?: HoursPlan["stops"][number]; now: number }) {
-  const { stop, planned, now } = props;
+  const { trip, stop, planned, now } = props;
   const zone = stop.timezone;
   const time = stop.actualArrival ?? stop.eta ?? planned?.arriveAt ?? stop.appointmentStart;
   const source = stop.actualArrival ? "" : stop.eta ? "ETA" : planned ? "Estimated" : time ? "Due" : "";
@@ -231,8 +235,53 @@ function StopStep(props: { trip: Trip; stop: Stop; planned?: HoursPlan["stops"][
         {planLate > 0 && <p className="late">About {duration(planLate)} late with the hours left</p>}
         {doubt && <p className="late">With the hours left, about {when(planned.arriveAt, zone, now)}</p>}
         {stop.load?.specialInstructions && !stop.actualDeparture && <p>{stop.load.specialInstructions}</p>}
+        <Skip trip={trip} stop={stop} />
       </div>
     </li>
+  );
+}
+
+/** Passes a stop by, or takes that back: until the truck has reached it, or one after it. */
+function Skip({ trip, stop }: { trip: Trip; stop: Stop }) {
+  const { client } = useInstall().session;
+  if (!useHolds()("stops:write") || !maySkip(trip, stop)) return null;
+  const at = place(stop);
+  const { skipped } = stop;
+  const others = trip.stops?.filter((s) => s.id !== stop.id && !s.skipped) ?? [];
+  // A trip ends with its last stop, unless that is only a point on the way.
+  const last =
+    others.length > 0 && others.every((s) => s.actualDeparture) && others.at(-1)?.type !== "waypoint";
+  const words = skipped
+    ? `The truck is to go there after all.${trip.status === "delivered" ? " The trip is under way again. A next trip that was sent out stays sent out." : ""}`
+    : [
+        "The truck drives past it. Miles that were entered, which pay goes by, stay as they are.",
+        stop.load &&
+          `Load ${stop.load.loadNumber} still needs it, unless the load is off: put the stop on another trip.`,
+        last &&
+          "It is the last one left, so the trip then counts as delivered, and the next one planned for the truck or driver is sent out.",
+      ]
+        .filter(Boolean)
+        .join(" ");
+  return (
+    <Opens
+      about={at}
+      sheet={(close) => (
+        <Sure
+          title={skipped ? `Go to ${at} after all?` : `Skip ${at}?`}
+          submit={skipped ? "Put it back" : "Skip it"}
+          dismiss="Cancel"
+          words={words}
+          done={skipped ? `${at} is back on the trip.` : `${at} is skipped.`}
+          change={(idempotencyKey) =>
+            client.trips.updateStop(trip.id, stop.id, { skipped: !skipped }, { idempotencyKey })
+          }
+          reads={["trips", "plans", "loads", "attention"]}
+          close={close}
+        />
+      )}
+    >
+      {skipped ? "Don't skip" : "Skip"}
+    </Opens>
   );
 }
 

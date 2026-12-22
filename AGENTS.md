@@ -13,7 +13,8 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
 - `src/map/`: the live map. `provider.ts` is what the app asks of a map; `maplibre.ts` answers it.
 - `src/loads/`, `src/customers/`: what customers order and pay for. A trip shows no money, and a load says
   where its trip is only by asking the trip.
-- `src/billing/`: invoices, sending them, and payments. Sums are worked out in cents (`cents`), never in dollars.
+- `src/billing/`: invoices, sending them, and payments. Sums are worked out in cents (`cents`), never in dollars. `remittance.ts` reads a pasted list of what a customer paid.
+- `src/factoring/`: factors, the schedules of invoices sold to them, and their ledgers. The server checks each deposit to the cent; the app only shows what the terms come to.
 - `src/fleet/`: trucks, trailers and drivers. `model.ts` lists each form's boxes by the server's field name;
   `changes` turns what was typed into a patch. Seats and hitches are replaced whole, so check them first.
 - `src/trips/TripForm.tsx`: makes and edits a trip. A load's stop takes its place and time from the load. Stops
@@ -30,9 +31,10 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
   at each read, and a filing keeps the figures it was sent. The app files nothing with a state: it records what was.
 - `src/accounting/`: the books: bills and vendors, bank statements, reports, the journal and closing a month. The
   server posts and matches; the app never adds up a balance. Everything read is kept under `["accounting", …]`.
-- `src/settings/`: the company, people and their access, terminals, truck tablets, the fleet's settings and email.
+- `src/settings/`: the company, people and their access, terminals, truck tablets, the fleet's settings, email,
+  the programs that may connect, and the server's modules.
   `model.ts` has the words for scopes and fleet settings; one it doesn't know is shown in the server's own. It names
-  roles, because an administrator gives them; it still decides nothing by them. `Once.tsx` shows what the server
+  roles, because an administrator gives them; it still decides nothing by them. `src/ui/Once.tsx` shows what the server
   tells once.
 - `src/maintenance/`: jobs, defects, service plans, and the calendar. The server says what is due. The day a
   service counted in miles falls due is this app's guess, always drawn dashed and called estimated.
@@ -45,6 +47,11 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
 - `src/problem.ts`: what a person is told when a call fails. Reads and changes say it by themselves; anything caught by hand goes through `plain`.
 - `src/save.ts`: every change goes through `useSave`, which keeps its idempotency key over a lost answer.
 - `src/attention/`: what the server says needs somebody, in words, and the menu's counts.
+- `src/notices/`: notifications: the list, each person's choices, and showing them while the app is closed. The
+  server words them. `push.ts` keeps this browser's subscription right, and `public/push.js` is the part of the
+  service worker that shows and opens them. `pageOf` turns the server's paths into this app's; none is followed as it is.
+- `src/kept.ts`: the copy of the trips in the browser's database, for opening with no connection. It holds no
+  money and no personal records. Add a read to `KEPT` only if that stays so.
 - `src/live.ts`: one events stream for every open tab, and what to read again after a change.
 - `src/shell/`: the menu and the frame. `src/pages/`: the pages. `src/ui/`: shared pieces.
 - `test/`: Vitest. `e2e/`: Playwright, against a real server.
@@ -71,9 +78,16 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
 - **Drivers and trucks are never on the map alone.** The list beside it says the same.
 - **No inline scripts or styles**, and no other hosts: the Content-Security-Policy
   in the `Caddyfile` refuses them. A new host is a setting, documented.
+- **Times are on the reader's clock**: `here` in `src/time.ts`, which is the zone they chose or the device's. Never
+  use the browser's own local time functions.
 - **Nothing read as one person stays for the next.** Whatever is kept in the
   browser is removed at sign-out: add new keys to `clear()` in `session.ts`.
 - **Pages come from the host first**, and from the browser's copy only when the host
   can't answer, so new versions, settings and headers reach everyone on a reload.
+- **Function over form:** this is a back-office app. On a computer a record takes one line of a list where it
+  fits, its buttons on that line; filters and form fields sit side by side. Sizes under `pointer: fine` are for
+  a mouse; phones keep finger-sized controls.
+  Put an action's words in `<Glyph>` (`src/ui/Glyph.tsx`): with a mouse it is an icon with a tooltip, on a
+  touchscreen and in forms the words. No two actions side by side may share an icon.
 - **WCAG 2.2 AA:** works by keyboard, never says something by colour alone.
 - Licence texts and the designation file change only with the owner's approval.

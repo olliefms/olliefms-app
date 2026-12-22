@@ -7,6 +7,7 @@ import { money } from "../loads/model.js";
 import { dayFull, dayOf } from "../time.js";
 import { useCan, useNow } from "../trips/queries.js";
 import { NamedDocuments } from "../ui/Documents.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { useSheets } from "../ui/Sheets.js";
 import { AddToPolicy, RecordActions, TakeOffPolicy } from "./Actions.js";
@@ -190,7 +191,7 @@ function Listed({ record }: { record: ComplianceRecord }) {
             disabled={!online}
             onClick={() => show((close) => <AddToPolicy record={record} close={close} />)}
           >
-            Add to it
+            <Glyph>Add to it</Glyph>
           </button>
         )}
       </div>
@@ -231,7 +232,8 @@ function Listed({ record }: { record: ComplianceRecord }) {
                     ))
                   }
                 >
-                  Take off<span className="hidden"> {entry.holder.label}</span>
+                  <Glyph>Take off</Glyph>
+                  <span className="hidden"> {entry.holder.label}</span>
                 </button>
               )}
             </li>

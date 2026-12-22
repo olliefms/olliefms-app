@@ -7,6 +7,7 @@ import { plain } from "../problem.js";
 import { refused } from "../save.js";
 import { when } from "../time.js";
 import { useCan } from "../trips/queries.js";
+import { Glyph } from "./Glyph.js";
 
 type Document = Result<"documents.get">;
 
@@ -61,7 +62,7 @@ export function DocumentList(props: {
                   className="button quiet"
                   onClick={() => open(document.id, page.number)}
                 >
-                  {document.pages.length === 1 ? "Open" : `Page ${page.number}`}
+                  <Glyph>{document.pages.length === 1 ? "Open" : `Page ${page.number}`}</Glyph>
                   <span className="hidden"> of {document.title ?? paper(document.type)}, in a new tab</span>
                 </button>
               ))}

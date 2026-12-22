@@ -67,10 +67,11 @@ export function AdjustmentRows(props: {
   names?: Map<string, string>;
   empty?: string;
   more?: boolean;
+  children?: React.ReactNode;
 }) {
-  const { adjustments, today, names, empty, more } = props;
+  const { adjustments, today, names, empty, more, children } = props;
   const may = useCan();
-  if (!adjustments.length && !empty) return null;
+  if (!adjustments.length && !empty && !children) return null;
   return (
     <section className="card list">
       <h2>
@@ -125,6 +126,7 @@ export function AdjustmentRows(props: {
           );
         })}
       </ul>
+      {children}
     </section>
   );
 }

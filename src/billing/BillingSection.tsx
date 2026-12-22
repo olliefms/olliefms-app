@@ -1,16 +1,21 @@
 import type { Result } from "@olliefms/sdk";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useSearchParams } from "react-router";
 import { NotFound, useInstall, useTitle } from "../app.js";
-import { useAttention } from "../attention/attention.js";
+import { type Item, useAttention } from "../attention/attention.js";
+import { EditFactor, FactorForm } from "../factoring/FactorForm.js";
+import { FactoringPage } from "../factoring/FactoringPage.js";
+import { FactorPage } from "../factoring/FactorPage.js";
+import { SchedulePage } from "../factoring/SchedulePage.js";
 import { money } from "../loads/model.js";
 import { addDays, dayFull, dayOf, MINUTE } from "../time.js";
-import { useCan, useNow } from "../trips/queries.js";
+import { useCan, useHolds, useNow } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Reading } from "../ui/Reading.js";
 import { ItemActions } from "./Actions.js";
+import { BillSeveral } from "./BillSeveral.js";
 import { InvoicePage } from "./InvoicePage.js";
 import { billingWords, type Invoice, STATUS } from "./model.js";
 import { PaymentForm } from "./PaymentForm.js";
@@ -18,17 +23,29 @@ import { PaymentPage, UseCredit } from "./PaymentPage.js";
 import { useNeverSent, useOwed, usePayments } from "./queries.js";
 import { InvoiceRows, PaymentRows } from "./Rows.js";
 
-const VIEWS = { today: "Today", month: "Month", all: "All invoices", payments: "Payments" };
+const VIEWS = {
+  today: "Today",
+  month: "Month",
+  all: "All invoices",
+  payments: "Payments",
+  factoring: "Factoring",
+};
 
 function Views({ view }: { view: keyof typeof VIEWS }) {
   const may = useCan();
+  const tabs = useRef<HTMLElement>(null);
+  // On a phone they don't all fit, and the one that is open is to be seen.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another view is another tab
+  useEffect(() => {
+    tabs.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [view]);
   useTitle(view === "today" ? "Billing" : `Billing, ${VIEWS[view].toLowerCase()}`);
   return (
     <>
       <header className="top">
         <h1>Billing</h1>
         <div className="actions">
-          <nav className="views" aria-label="What to look at">
+          <nav ref={tabs} className="views" aria-label="What to look at">
             <NavLink to="/billing" end>
               {VIEWS.today}
             </NavLink>
@@ -39,8 +56,9 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
               </>
             )}
             {may("payments.list") && <NavLink to="/billing/payments">{VIEWS.payments}</NavLink>}
+            {may("factors.list") && <NavLink to="/billing/factoring">{VIEWS.factoring}</NavLink>}
           </nav>
-          {may("payments.create") && may("customers.list") && (
+          {view !== "factoring" && may("payments.create") && may("customers.list") && (
             <Link className="button" to="/billing/payments/new">
               Record a payment
             </Link>
@@ -53,6 +71,8 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
         <Month />
       ) : view === "all" ? (
         <AllInvoices />
+      ) : view === "factoring" ? (
+        <FactoringPage />
       ) : (
         <Payments />
       )}
@@ -113,6 +133,7 @@ function Today() {
             </ul>
           </Reading>
         </section>
+        <Together items={items} />
       </div>
       <div>
         <Aging />
@@ -142,6 +163,39 @@ function Today() {
         )}
       </div>
     </div>
+  );
+}
+
+/** Customers with more than one load to invoice, who may want them on one. */
+function Together({ items }: { items: Item[] }) {
+  const may = useCan();
+  const holds = useHolds();
+  if (!may("invoices.create") || !may("loads.list") || !holds("rates:read")) return null;
+  const waiting = new Map<string, { label: string; loads: number }>();
+  for (const { kind, related } of items) {
+    const customer = related.find(({ type }) => type === "customer");
+    if (kind !== "load_ready_to_invoice" || !customer) continue;
+    waiting.set(customer.id, {
+      label: customer.label,
+      loads: (waiting.get(customer.id)?.loads ?? 0) + 1,
+    });
+  }
+  const several = [...waiting].filter(([, { loads }]) => loads > 1);
+  if (!several.length) return null;
+  return (
+    <section className="card list">
+      <h2>Bill several loads together</h2>
+      <ul>
+        {several.map(([id, { label, loads }]) => (
+          <li key={id}>
+            <Link to={`/billing/invoices/new?${new URLSearchParams({ customer: id, name: label })}`}>
+              {label}
+            </Link>
+            <p className="muted">{loads} loads are ready.</p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -372,6 +426,7 @@ function Payments() {
 
 export function BillingSection() {
   const may = useCan();
+  const holds = useHolds();
   return (
     <Routes>
       <Route index element={<Views view="today" />} />
@@ -381,6 +436,19 @@ export function BillingSection() {
           <Route path="all" element={<Views view="all" />} />
           <Route path="invoices/:id" element={<InvoicePage />} />
           <Route path="invoices" element={<Navigate to="/billing/all" replace />} />
+        </>
+      )}
+      {may("invoices.create") && may("loads.list") && holds("rates:read") && (
+        <Route path="invoices/new" element={<BillSeveral />} />
+      )}
+      {may("factors.list") && (
+        <>
+          <Route path="factoring" element={<Views view="factoring" />} />
+          <Route path="factoring/:id" element={<SchedulePage />} />
+          <Route path="factoring/factors/:id" element={<FactorPage />} />
+          <Route path="factoring/factors" element={<Navigate to="/billing/factoring" replace />} />
+          {may("factors.create") && <Route path="factoring/factors/new" element={<FactorForm />} />}
+          {may("factors.update") && <Route path="factoring/factors/:id/edit" element={<EditFactor />} />}
         </>
       )}
       {may("payments.list") && (

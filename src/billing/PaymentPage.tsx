@@ -1,15 +1,20 @@
-import { OllieApiError } from "@olliefms/sdk";
+import { type Body, OllieApiError } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { NotFound, useInstall, useOnline, useTitle } from "../app.js";
 import { money } from "../loads/model.js";
 import { dayFull, dayOf, when } from "../time.js";
 import { useCan } from "../trips/queries.js";
+import { useBoxes } from "../ui/boxes.js";
 import { Reading } from "../ui/Reading.js";
-import { useSheets } from "../ui/Sheets.js";
+import { say } from "../ui/Said.js";
+import { Sheet } from "../ui/Sheet.js";
+import { Opens, useSheets } from "../ui/Sheets.js";
+import { Sure } from "../ui/Sure.js";
 import { Void } from "./Actions.js";
 import { LOWERINGS, METHODS, type Payment, REASONS } from "./model.js";
 import { PaymentForm } from "./PaymentForm.js";
+import { BILLING_READS, useBillingSave } from "./queries.js";
 
 function usePayment(id: string, fresh = false) {
   const { client } = useInstall().session;
@@ -74,7 +79,10 @@ function Detail({ payment }: { payment: Payment }) {
               Use what is left
             </Link>
           )}
-          {!payment.voided && may("payments.void") && (
+          {payment.unapplied > 0 && may("payments.refund") && (
+            <Opens sheet={(close) => <PayBack payment={payment} close={close} />}>Pay some back</Opens>
+          )}
+          {!payment.voided && !refunds.length && may("payments.void") && (
             <button
               type="button"
               className="button quiet"
@@ -110,13 +118,60 @@ function Detail({ payment }: { payment: Payment }) {
               <dt>
                 <Link to={`/billing/invoices/${entry.invoiceId}`}>{entry.invoiceNumber}</Link>
               </dt>
-              <dd>{money(entry.amount)}</dd>
+              <dd>
+                {money(entry.amount)}
+                {!payment.voided && may("payments.unapply") && (
+                  <Opens
+                    about={`from ${entry.invoiceNumber}`}
+                    sheet={(close) => (
+                      <Void
+                        title={`Take ${money(entry.amount)} back from ${entry.invoiceNumber}`}
+                        submit="Take it back"
+                        more="The invoice owes it again, and the money is on account to put against another."
+                        change={(reason, idempotencyKey) =>
+                          client.payments.unapply(payment.id, entry.id, { reason }, { idempotencyKey })
+                        }
+                        close={close}
+                      />
+                    )}
+                  >
+                    Take back
+                  </Opens>
+                )}
+              </dd>
             </div>
           ))}
           {refunds.map((entry) => (
             <div key={entry.id}>
-              <dt>Paid back {dayFull(entry.refundedOn, today)}</dt>
-              <dd>{money(entry.amount)}</dd>
+              <dt>
+                Paid back {dayFull(entry.refundedOn, today)}
+                {entry.reference && `, ${entry.reference}`}
+                {entry.note && `. ${entry.note}`}
+              </dt>
+              <dd>
+                {money(entry.amount)}
+                {may("payments.reverseRefund") && (
+                  <Opens
+                    about={`the ${money(entry.amount)} paid back`}
+                    sheet={(close) => (
+                      <Sure
+                        title={`Undo the ${money(entry.amount)} paid back`}
+                        submit="Undo it"
+                        dismiss="Keep it"
+                        words="For one entered by mistake. The money is on account again."
+                        done="It is on account again."
+                        reads={BILLING_READS}
+                        change={(idempotencyKey) =>
+                          client.payments.reverseRefund(payment.id, entry.id, { idempotencyKey })
+                        }
+                        close={close}
+                      />
+                    )}
+                  >
+                    Undo
+                  </Opens>
+                )}
+              </dd>
             </div>
           ))}
           {!payment.voided && (
@@ -135,5 +190,56 @@ function Detail({ payment }: { payment: Payment }) {
         {payment.notes && <p className="notes">{payment.notes}</p>}
       </section>
     </>
+  );
+}
+
+/** Money on account that goes back to the customer. */
+function PayBack({ payment, close }: { payment: Payment; close: () => void }) {
+  const { client } = useInstall().session;
+  const today = dayOf(Date.now());
+  const boxes = useBoxes({
+    amount: payment.unapplied.toFixed(2),
+    refundedOn: today,
+    reference: "",
+    note: "",
+  });
+  const { typed, line, day, dollars } = boxes;
+  const save = useBillingSave((body: Body<"payments.refund">, idempotencyKey) =>
+    client.payments.refund(payment.id, body, { idempotencyKey }),
+  );
+  return (
+    <Sheet
+      title={`Pay money back to ${payment.customerName}`}
+      submit="Record it"
+      busy={save.isPending}
+      problem={save.error?.message}
+      close={close}
+      onSubmit={() =>
+        save.mutate(
+          {
+            amount: Number(typed("amount")),
+            refundedOn: typed("refundedOn"),
+            reference: typed("reference") || null,
+            note: typed("note") || null,
+          },
+          {
+            onSuccess: () => {
+              say(`${money(Number(typed("amount")))} is recorded as paid back.`);
+              close();
+            },
+          },
+        )
+      }
+    >
+      <p className="muted">
+        This only records it. Send the money from your bank, or write the check, yourself.
+      </p>
+      <div className="pair">
+        {dollars("amount", "Amount, $", { required: true, most: payment.unapplied })}
+        {day("refundedOn", "Paid back on", { required: true, min: payment.receivedOn, max: today })}
+      </div>
+      {line("reference", "Check number or reference", { most: 100 })}
+      {line("note", "Why", { most: 500 })}
+    </Sheet>
   );
 }

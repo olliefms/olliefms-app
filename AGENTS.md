@@ -13,7 +13,8 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
 - `src/map/`: the live map. `provider.ts` is what the app asks of a map; `maplibre.ts` answers it.
 - `src/loads/`, `src/customers/`: what customers order and pay for. A trip shows no money, and a load says
   where its trip is only by asking the trip.
-- `src/billing/`: invoices, sending them, and payments. Sums are worked out in cents (`cents`), never in dollars.
+- `src/billing/`: invoices, sending them, and payments. Sums are worked out in cents (`cents`), never in dollars. `remittance.ts` reads a pasted list of what a customer paid.
+- `src/factoring/`: factors, the schedules of invoices sold to them, and their ledgers. The server checks each deposit to the cent; the app only shows what the terms come to.
 - `src/fleet/`: trucks, trailers and drivers. `model.ts` lists each form's boxes by the server's field name;
   `changes` turns what was typed into a patch. Seats and hitches are replaced whole, so check them first.
 - `src/trips/TripForm.tsx`: makes and edits a trip. A load's stop takes its place and time from the load. Stops

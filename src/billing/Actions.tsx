@@ -13,7 +13,7 @@ import { download as save } from "../ui/download.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
 import { useSheets } from "../ui/Sheets.js";
-import { type Invoice, isOwed, LOWERINGS, type Lowering, REASONS, type Reason } from "./model.js";
+import { cents, type Invoice, isOwed, LOWERINGS, type Lowering, REASONS, type Reason } from "./model.js";
 import { useBillingSave, useInvoice } from "./queries.js";
 
 const addresses = (typed: string) => typed.split(/[\s,;]+/).filter(Boolean);
@@ -31,14 +31,15 @@ function useCustomer(id: string | undefined) {
 /** The charges of a load that no invoice bills yet. */
 export const unbilled = (load: Load) => (load.rateItems ?? []).filter((line) => !line.billedOn);
 
-/** Bills a load, or the charges it gained since it was billed. */
-function MakeInvoice({ load, close }: { load: Load; close: () => void }) {
+/** Bills a load, several of one customer together, or the charges a load gained since it was billed. */
+function MakeInvoice({ load, more = [], close }: { load: Load; more?: Load[]; close: () => void }) {
   const { client } = useInstall().session;
   const go = useNavigate();
   const customer = useCustomer(load.customer?.id);
   const mayRead = useCan()("customers.get");
-  const lines = unbilled(load);
-  const total = lines.reduce((sum, line) => sum + line.amount, 0);
+  const loads = [load, ...more];
+  const lines = loads.flatMap((one) => unbilled(one).map((line) => ({ ...line, load: one.loadNumber })));
+  const total = lines.reduce((sum, line) => sum + cents(line.amount), 0) / 100;
   // As it was when opened: a load that others invoice meanwhile isn't to be billed for more by this.
   const [{ adds, before }] = useState({
     adds: load.status === "invoiced" ? load.invoice : undefined,
@@ -56,7 +57,13 @@ function MakeInvoice({ load, close }: { load: Load; close: () => void }) {
   const delivery = customer?.invoiceDelivery;
   return (
     <Sheet
-      title={adds ? `Bill what was added to ${load.loadNumber}` : `Invoice ${load.loadNumber}`}
+      title={
+        adds
+          ? `Bill what was added to ${load.loadNumber}`
+          : more.length
+            ? `One invoice for ${loads.length} loads`
+            : `Invoice ${load.loadNumber}`
+      }
       submit={form.send ? "Make it and send it" : "Make the invoice"}
       busy={save.isPending}
       problem={missing ? undefined : save.error?.message}
@@ -64,7 +71,11 @@ function MakeInvoice({ load, close }: { load: Load; close: () => void }) {
       onSubmit={() =>
         save.mutate(
           {
-            ...(adds ? { supplementsId: adds.id } : { loadId: load.id }),
+            ...(adds
+              ? { supplementsId: adds.id }
+              : more.length
+                ? { loadIds: loads.map(({ id }) => id) }
+                : { loadId: load.id }),
             ...(form.invoicedOn ? { invoicedOn: form.invoicedOn } : {}),
             ...(form.dueOn ? { dueOn: form.dueOn } : {}),
             ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
@@ -85,13 +96,14 @@ function MakeInvoice({ load, close }: { load: Load; close: () => void }) {
       }
     >
       <p className="muted">
-        {loadRoute(load)}, for {load.customer?.name ?? "the customer"}.
+        {more.length ? "Billed together" : loadRoute(load)}, for {load.customer?.name ?? "the customer"}.
       </p>
       {lines.length > 0 && (
         <dl className="facts">
           {lines.map((line) => (
             <div key={line.id}>
               <dt>
+                {more.length > 0 && `${line.load}, `}
                 {RATES[line.type]}
                 {line.description && `, ${line.description}`}
               </dt>
@@ -183,6 +195,28 @@ export function BillLoad({ load, id, quiet = false }: { load?: Load; id: string;
     >
       {load?.status === "invoiced" ? "Bill what was added" : "Make invoice"}
     </button>
+  );
+}
+/** The same for several loads, each read again: others can have changed them since they were listed. */
+export function BillLoads({ ids, close }: { ids: string[]; close: () => void }) {
+  const { client } = useInstall().session;
+  const query = useQuery({
+    queryKey: ["loads", "bill", ids],
+    refetchOnMount: "always",
+    // In turn, a few at a time, so that a long list doesn't use up the server's patience.
+    queryFn: async () => {
+      const loads: Load[] = [];
+      for (let i = 0; i < ids.length; i += 8)
+        loads.push(...(await Promise.all(ids.slice(i, i + 8).map((id) => client.loads.get(id)))));
+      return loads;
+    },
+  });
+  const fresh = query.isFetchedAfterMount ? query : { ...query, data: undefined };
+  const [load, ...more] = fresh.data ?? [];
+  return (
+    <ReadingSheet query={fresh} what="Loads" close={close}>
+      {load && <MakeInvoice load={load} more={more} close={close} />}
+    </ReadingSheet>
   );
 }
 function ReadLoad({ id, close }: { id: string; close: () => void }) {
@@ -500,8 +534,11 @@ function Correct({ invoice, close }: { invoice: Invoice; close: () => void }) {
 
 /** Asks why, for what is kept on record but no longer counts. */
 export function Void(props: {
-  what: string;
+  /** What is voided, or the title of something like it. */
+  what?: string;
   more: string;
+  title?: string;
+  submit?: string;
   change: (reason: string, idempotencyKey: string) => Promise<unknown>;
   close: () => void;
 }) {
@@ -509,8 +546,8 @@ export function Void(props: {
   const save = useBillingSave(props.change);
   return (
     <Sheet
-      title={`Void ${props.what}`}
-      submit="Void it"
+      title={props.title ?? `Void ${props.what}`}
+      submit={props.submit ?? "Void it"}
       dismiss="Keep it"
       busy={save.isPending}
       problem={save.error?.message}

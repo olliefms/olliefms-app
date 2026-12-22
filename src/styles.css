@@ -521,6 +521,11 @@ div.old > :last-child {
 .top p {
   margin: 0;
 }
+/* Its tabs scroll where they don't fit, and don't widen the page. */
+.top > .actions {
+  min-width: 0;
+  max-width: 100%;
+}
 .views {
   display: flex;
   max-width: 100%;
@@ -867,6 +872,9 @@ nav.actions {
 .facts dd {
   text-align: right;
   font-weight: 600;
+}
+.facts dd > .button {
+  margin-left: 12px;
 }
 .flush {
   overflow: hidden;
@@ -1619,4 +1627,7 @@ li > .ticks + .actions,
 }
 .sent .top {
   margin: 0;
+}
+.actions.after {
+  margin-top: 8px;
 }

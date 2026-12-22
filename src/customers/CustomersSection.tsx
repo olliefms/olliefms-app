@@ -3,17 +3,19 @@ import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@t
 import { type FormEvent, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { NotFound, useInstall, useOnline, useTitle } from "../app.js";
+import { CustomerFactoring } from "../factoring/CustomerFactoring.js";
 import { LoadPages, useLoadPages } from "../loads/AllLoads.js";
 import { money, PAPERS, paper } from "../loads/model.js";
 import { openedOn, useSave, useSaveAbout } from "../save.js";
 import { MINUTE } from "../time.js";
-import { useCan } from "../trips/queries.js";
+import { useCan, useHolds } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { COUNTRIES } from "../ui/countries.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
+import { Statements } from "./Statements.js";
 
 type Customer = Result<"customers.get">;
 type Patch = Body<"customers.update">;
@@ -161,6 +163,7 @@ function Page() {
 
 function Detail({ customer }: { customer: Customer }) {
   const may = useCan();
+  const holds = useHolds();
   const address = customer.billingAddress;
   useTitle(customer.name);
   return (
@@ -176,6 +179,14 @@ function Detail({ customer }: { customer: Customer }) {
               New load
             </Link>
           )}
+          {may("invoices.create") && may("loads.list") && holds("rates:read") && (
+            <Link
+              className="button quiet"
+              to={`/billing/invoices/new?${new URLSearchParams({ customer: customer.id, name: customer.name })}`}
+            >
+              Bill several loads
+            </Link>
+          )}
           {may("customers.update") && (
             <Link className="button quiet" to={`/customers/${customer.id}/edit`}>
               Edit
@@ -188,6 +199,8 @@ function Detail({ customer }: { customer: Customer }) {
         <div>{may("loads.list") && <Loads id={customer.id} />}</div>
         <div>
           <Owes customer={customer} />
+          <Statements customer={customer} />
+          <CustomerFactoring id={customer.id} name={customer.name} />
           <section className="card">
             <h2>Billing</h2>
             <dl className="facts">

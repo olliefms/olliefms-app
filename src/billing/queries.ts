@@ -73,12 +73,21 @@ export function usePayments(
   });
 }
 
+/** What a change about money can touch. */
+export const BILLING_READS = [
+  "invoices",
+  "payments",
+  "loads",
+  "attention",
+  "customers",
+  "receivables",
+  "factoring",
+];
 /** One change about money, and what to read again after it. */
 export function useBillingSave<T, R>(change: (input: T, idempotencyKey: string) => Promise<R>) {
   const queries = useQueryClient();
   return useSave(change, () => {
-    for (const key of ["invoices", "payments", "loads", "attention", "customers", "receivables"])
-      queries.invalidateQueries({ queryKey: [key] });
+    for (const key of BILLING_READS) queries.invalidateQueries({ queryKey: [key] });
   });
 }
 

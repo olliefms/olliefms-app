@@ -1,0 +1,81 @@
+# Themes
+
+A theme gives an install its own name, logo, colours, font, spacing and menu
+position. It is a folder with a `theme.json` and the files it names. There is no
+code in a theme and the app isn't rebuilt to use one, so a theme isn't a change
+to the app: it can be private and under any terms
+([the exception](../LICENSE-EXTENSION-EXCEPTION.md)).
+
+[examples/themes/tallgrass](../examples/themes/tallgrass) is a complete one to
+copy.
+
+## Using a theme
+
+Put the folder where the app can serve it and name its `theme.json`:
+
+```sh
+docker run -d -p 8080:8080 -e OLLIEFMS_SERVER=https://api.example.com \
+  -v "$PWD/acme:/srv/app/themes/acme:ro" \
+  -e OLLIEFMS_THEME=/themes/acme/theme.json olliefms-app
+```
+
+A theme must be on the app's own address. Changes show the next time someone
+opens the app.
+
+**If anything in a theme is wrong, the app uses the built-in theme** and the
+About screen lists everything that needs fixing.
+
+## The format, version 1
+
+Only `format` and `name` are required. The built-in theme fills in the rest.
+
+| Entry                          | What it takes                                                                                                                                                                                                                                              |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format`                       | `1`                                                                                                                                                                                                                                                        |
+| `name`                         | What the theme is called, up to 60 characters. Shown on the About screen                                                                                                                                                                                   |
+| `publisher`, `version`         | Who made it, and its version. Shown on the About screen                                                                                                                                                                                                    |
+| `brand.name`                   | Your name for the app, up to 40 characters                                                                                                                                                                                                                 |
+| `brand.logo`, `brand.logoDark` | Logos for light and dark backgrounds: `.svg`, `.png` or `.webp`, shown up to 180 by 40 pixels                                                                                                                                                              |
+| `brand.icon`                   | The browser tab's icon                                                                                                                                                                                                                                     |
+| `brand.manifest`               | A [web app manifest](https://developer.mozilla.org/docs/Web/Progressive_web_apps/Manifest), which sets the name and icons of the installed app. Copy the [built-in one](../public/manifest.webmanifest) and keep `id`, `start_url` and `scope` as they are |
+| `colors.light`, `colors.dark`  | Colours, below. With only one of the two, the app always uses it                                                                                                                                                                                           |
+| `font.family`                  | A font's name: letters, digits, spaces and hyphens                                                                                                                                                                                                         |
+| `font.files`                   | A list of `{ "src": "acme.woff2", "weight": "300 900", "style": "normal" }`. Leave it out for a font that computers already have                                                                                                                           |
+| `radius`                       | How round corners are, from 0 to 24                                                                                                                                                                                                                        |
+| `density`                      | `comfortable` or `compact`                                                                                                                                                                                                                                 |
+| `navigation`                   | `side` or `top`: where the menu is on a computer. Phones have a bar along the bottom                                                                                                                                                                       |
+
+Files are named relative to `theme.json` and must be in its folder or below.
+Entries the format doesn't have are refused.
+
+### Colours
+
+Each is written as `#rrggbb`.
+
+| Colour                                                  | Where it is used                                                          |
+| ------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `background`, `surface`, `sunken`                       | The page, cards on it, and wells or empty tracks                          |
+| `text`, `textMuted`                                     | Text, and less important text                                             |
+| `border`, `control`                                     | Dividing lines, and the outline of boxes and buttons                      |
+| `accent`, `onAccent`                                    | Main buttons, and the text on them                                        |
+| `accentSoft`                                            | The background of the chosen item                                         |
+| `link`                                                  | Links and the keyboard focus ring                                         |
+| `nav`, `onNav`, `onNavMuted`                            | The menu, and its text                                                    |
+| `navField`                                              | A menu entry under the pointer                                            |
+| `navActive`, `onNavActive`                              | The menu entry of the current section                                     |
+| `danger`, `warning`, `success` and the same with `Soft` | Text for problems, warnings and good news, and the background behind each |
+
+The app checks that text can be read: 4.5 to 1 contrast for text and 3 to 1 for
+`control`, as WCAG 2.2 AA asks. A theme that fails is refused, with the pair and
+its contrast. A palette with only some colours is checked together with the
+built-in ones that fill it in.
+
+## What a theme can't change
+
+- **The About screen's notices.** Copyright, licence and source link stay, and
+  the exception depends on them.
+- **What the app does**, or what anyone may see.
+- **The sign-in page.** The server shows that, and it uses the logo set there.
+
+Your logo and name may replace ours. [TRADEMARKS.md](../TRADEMARKS.md) covers
+using the OllieFMS name.

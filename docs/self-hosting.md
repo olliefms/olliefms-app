@@ -1,0 +1,117 @@
+# Hosting the app yourself
+
+The app is a set of static files. It holds no data and has no secrets: it runs
+in each person's browser and talks to your OllieFMS server.
+
+You need a running [olliefms-server](https://github.com/olliefms/olliefms-server)
+and an https address for the app, such as `https://fleet.example.com`. Browsers
+only allow installing the app, and opening it offline, over https. The app needs
+an address of its own: it can't live in a folder such as `example.com/fleet/`.
+
+## 1. Let the server know about the app
+
+On the server, register the app and let its address call the API.
+
+```sh
+olliefms idp client add --name "OllieFMS" --public --first-party \
+  --redirect-uri https://fleet.example.com/callback \
+  --post-logout-redirect-uri https://fleet.example.com/
+```
+
+This prints a client id, which is `OLLIEFMS_CLIENT_ID` below. To choose the id
+yourself, use the server's `IDP_CLIENTS_FILE` instead; the app expects
+`olliefms-app` when you set nothing.
+
+If the app and the server have different addresses, add the app's to the
+server's `CORS_ORIGINS`:
+
+```sh
+CORS_ORIGINS=https://fleet.example.com
+```
+
+If your server uses an outside identity provider, register the app there as a
+public client that uses the authorization code flow with PKCE and refresh
+tokens, with the same two addresses, and set `OLLIEFMS_IDENTITY_PROVIDER` below.
+
+## 2. Run the app
+
+```sh
+git clone https://github.com/olliefms/olliefms-app.git && cd olliefms-app
+docker build -t olliefms-app \
+  --build-arg APP_SOURCE_URL="https://github.com/olliefms/olliefms-app/tree/$(git rev-parse HEAD)" .
+docker run -d -p 8080:8080 -e OLLIEFMS_SERVER=https://api.example.com olliefms-app
+```
+
+Put your reverse proxy, which holds the https certificate, in front of port 8080.
+
+| Setting                      | Default                    | What it does                                                                                                                                                      |
+| ---------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OLLIEFMS_SERVER`            | the app's own address      | The server's address, with `https://` and nothing after the host name                                                                                             |
+| `OLLIEFMS_CLIENT_ID`         | `olliefms-app`             | The client id from step 1                                                                                                                                         |
+| `OLLIEFMS_IDENTITY_PROVIDER` | none                       | Only for an outside identity provider: its address, such as `https://login.example.com`. If its token address is on another host, give both, separated by a space |
+| `OLLIEFMS_THEME`             | the built-in theme         | The path of a theme, such as `/themes/acme/theme.json`: see [themes](themes.md)                                                                                   |
+| `OLLIEFMS_SCOPE`             | every scope the server has | The scopes to ask for at sign-in, separated by spaces. Keep `openid offline_access` in it                                                                         |
+| `PORT`                       | `8080`                     | The port inside the container                                                                                                                                     |
+
+`APP_SOURCE_URL` is a build setting. The About screen links to it as the source
+code of the version you run. **If you change the app's code, the AGPL requires
+you to offer your users your changed source**, so point it at that. Settings and
+themes are not changes to the code.
+
+### Without Docker
+
+Run `npm ci && npm run build` with Node 22 or newer and serve `dist/`. Replace
+`dist/config.json` with your settings:
+
+```json
+{ "server": "https://api.example.com", "clientId": "olliefms-app", "theme": "/themes/acme/theme.json" }
+```
+
+The About screen names any setting it doesn't know, such as a mistyped one. Your web
+server must also do what the [Caddyfile](../Caddyfile) does:
+
+- Answer any path that isn't a file with `index.html`, except under `/assets/`,
+  `/themes/` and `/licenses/`, where a missing file is a 404.
+- Send `Cache-Control: no-cache` for everything outside `/assets/`, so that new
+  versions and settings are seen.
+- Send the same `Content-Security-Policy` headers, with your server's address in
+  `connect-src` and `img-src`. Sign-ins are kept in the
+  browser's storage, and this policy is what stops foreign code from reading them.
+
+### On the server's own address
+
+One address can serve both. Send `/v1`, `/idp`, `/track`, `/brand`,
+`/.well-known`, `/openapi.json` and `/llms.txt` to the server and the rest to
+the app, and leave `OLLIEFMS_SERVER` unset. `CORS_ORIGINS` isn't needed then.
+
+## 3. Check it
+
+Open the app's address and sign in. If the app shows "The app isn't set up yet",
+the message says which setting is wrong. The About screen shows the server the
+app uses, its version, and why a theme was refused.
+
+| What you see                                                              | Likely cause                                                                              |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| "The sign-in page could not be opened"                                    | The server isn't reachable from the browser, or the app's address isn't in `CORS_ORIGINS` |
+| The server says the redirect address isn't valid                          | The client's redirect address isn't exactly the app's address followed by `/callback`     |
+| "The sign-in page could not be opened", with an outside identity provider | `OLLIEFMS_IDENTITY_PROVIDER` is missing one of its addresses                              |
+| "The server can't be reached" after signing in                            | As the first row, or `OLLIEFMS_SERVER` has something after the host name                  |
+
+## What each person sees
+
+The menu shows the sections a person's access allows, and you give access on the
+server through [roles and scopes](https://github.com/olliefms/olliefms-server/blob/main/docs/scopes.md).
+There is nothing to set in the app. Access you take away is
+gone within minutes. Access you add reaches the app when the person signs in again.
+
+## Updating
+
+Build and start the new version. People with the app open are offered a reload;
+it never reloads by itself. Signed-in people stay signed in.
+
+## Shared computers
+
+Signing out removes the person's details from that browser and ends their
+session on the server. If the server can't be reached, the app says so and keeps
+the person signed in until they try again or choose to leave this device only.
+Closing the tab doesn't sign anyone out.

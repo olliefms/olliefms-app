@@ -1,0 +1,24 @@
+import { defineConfig, devices } from "@playwright/test";
+
+// Runs the built app against a real olliefms-server: see CONTRIBUTING.md.
+export default defineConfig({
+  testDir: "e2e",
+  globalSetup: "./e2e/setup.ts",
+  forbidOnly: !!process.env.CI,
+  fullyParallel: true,
+  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
+  use: { baseURL: "http://localhost:4173", trace: "retain-on-failure" },
+  projects: [
+    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } },
+    { name: "phone", use: { ...devices["Pixel 7"] } },
+  ],
+  webServer: [
+    {
+      command: "bash e2e/server.sh",
+      url: "http://localhost:3000/v1/system/health",
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+    { command: "npm run preview", url: "http://localhost:4173", reuseExistingServer: true },
+  ],
+});

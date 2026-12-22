@@ -1,0 +1,188 @@
+import { OllieApiError, OllieAuthError } from "@olliefms/sdk";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { createContext, type ReactNode, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
+import type { Me, Session } from "./auth/session.js";
+import type { AppConfig } from "./config.js";
+import { About } from "./pages/About.js";
+import { Account } from "./pages/Account.js";
+import { SectionPage } from "./pages/SectionPage.js";
+import { Notice, SignedOut } from "./pages/SignedOut.js";
+import { homeSection, SECTIONS, sectionsFor } from "./sections.js";
+import { Shell } from "./shell/Shell.js";
+import { UpdateNotice } from "./shell/UpdateNotice.js";
+import type { Theme } from "./theme/theme.js";
+
+export interface Install {
+  config: AppConfig;
+  theme: Theme;
+  /** Why the install's own theme was not used. */
+  themeProblem?: string;
+  session: Session;
+}
+
+const InstallContext = createContext<Install | undefined>(undefined);
+export function useInstall(): Install {
+  const install = useContext(InstallContext);
+  if (!install) throw new Error("useInstall outside the app");
+  return install;
+}
+
+export function useOnline(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      addEventListener("online", changed);
+      addEventListener("offline", changed);
+      return () => {
+        removeEventListener("online", changed);
+        removeEventListener("offline", changed);
+      };
+    },
+    () => navigator.onLine,
+  );
+}
+
+/** Sets the tab's title, and moves a screen reader to the new page's heading. */
+export function useTitle(title: string) {
+  const { theme } = useInstall();
+  useEffect(() => {
+    document.title = `${title} · ${theme.brand.name}`;
+  }, [title, theme]);
+}
+
+/** What signing out without the server leaves behind. */
+export const ONLY_HERE =
+  "Signing out on this device only may leave you signed in on the sign-in page, so avoid it on a shared computer.";
+
+const overBecause = (e: unknown) =>
+  (e instanceof OllieAuthError && e.signedOut) || (e instanceof OllieApiError && e.status === 401);
+
+function Pages({ signInProblem }: { signInProblem?: string }) {
+  const { session } = useInstall();
+  const signedIn = useSyncExternalStore(session.onChange, session.signedIn);
+  const [ended, setEnded] = useState(false);
+  const location = useLocation();
+  const here = location.pathname + location.search + location.hash;
+  const me = useQuery({
+    queryKey: ["me"],
+    enabled: signedIn,
+    queryFn: () => session.readMe(),
+    retry: false, // the SDK has already tried again
+  });
+  const over = signedIn && overBecause(me.error);
+  useEffect(() => {
+    if (!over) return;
+    setEnded(true);
+    session.forget();
+  }, [over, session]);
+
+  if (!signedIn || over)
+    return (
+      <Routes>
+        <Route path="/about" element={<About />} />
+        <Route
+          path="*"
+          element={<SignedOut returnTo={here} ended={ended || over} problem={signInProblem} />}
+        />
+      </Routes>
+    );
+
+  // Opens at once as the person it last knew, connected or not. The server still checks every request.
+  const who: Me | undefined = me.data ?? session.lastMe();
+  if (!who)
+    return (
+      <Routes>
+        <Route path="/about" element={<About />} />
+        <Route
+          path="*"
+          element={
+            me.error ? (
+              <Notice title="The server can't be reached">
+                <p>Check your connection, then try again. {me.error.message}</p>
+                <p>{ONLY_HERE}</p>
+                <div className="actions">
+                  <button type="button" className="button" onClick={() => me.refetch()}>
+                    Try again
+                  </button>
+                  <button type="button" className="button quiet" onClick={() => session.forget()}>
+                    Sign out on this device only
+                  </button>
+                </div>
+              </Notice>
+            ) : (
+              <Notice title="Opening…" />
+            )
+          }
+        />
+      </Routes>
+    );
+  return <SignedIn me={who} stale={me.error !== null} retry={() => me.refetch()} />;
+}
+
+function SignedIn({ me, stale, retry }: { me: Me; stale: boolean; retry: () => void }) {
+  const theirs = sectionsFor(me);
+  const home = homeSection(me);
+  return (
+    <Shell me={me} sections={theirs} stale={stale} retry={retry}>
+      <Routes>
+        <Route path="/" element={home ? <Navigate to={`/${home.id}`} replace /> : <NothingYet />} />
+        {SECTIONS.map((section) => (
+          <Route
+            key={section.id}
+            path={`/${section.id}`}
+            element={theirs.includes(section) ? <SectionPage section={section} /> : <NotYours />}
+          />
+        ))}
+        <Route path="/account" element={<Account me={me} />} />
+        <Route path="/about" element={<About />} />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </Shell>
+  );
+}
+
+function Plain({ title, children }: { title: string; children: ReactNode }) {
+  useTitle(title);
+  return (
+    <>
+      <h1>{title}</h1>
+      <p className="lead">{children}</p>
+    </>
+  );
+}
+const NothingYet = () => (
+  <Plain title="Nothing to show yet">
+    Your account doesn't have access to any section. Ask whoever manages your company's users to give you
+    access, then sign in again.
+  </Plain>
+);
+const NotYours = () => (
+  <Plain title="You don't have access to this section">
+    Ask whoever manages your company's users if you need it.
+  </Plain>
+);
+const NotFound = () => <Plain title="There's nothing at this address">Pick a section from the menu.</Plain>;
+
+export function App({ install, signInProblem }: { install: Install; signInProblem?: string }) {
+  const [queries] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, networkMode: "always" } } }),
+  );
+  // What was read as one person must not be there for the next.
+  useEffect(
+    () =>
+      install.session.onChange(() => {
+        if (!install.session.signedIn()) queries.clear();
+      }),
+    [install, queries],
+  );
+  return (
+    <InstallContext value={install}>
+      <QueryClientProvider client={queries}>
+        <BrowserRouter>
+          <Pages signInProblem={signInProblem} />
+        </BrowserRouter>
+        <UpdateNotice />
+      </QueryClientProvider>
+    </InstallContext>
+  );
+}

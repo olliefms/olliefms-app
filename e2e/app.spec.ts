@@ -1,0 +1,282 @@
+import { readFileSync } from "node:fs";
+import { expect, type Page, test } from "@playwright/test";
+import { SERVER, TOKEN_FILE } from "./setup.js";
+
+const PASSWORD = "a long enough password 42";
+
+/** Makes someone new to sign in as: the server slows down repeated sign-ins as one person. */
+async function someone(role = "owner"): Promise<string> {
+  const username = `${role.replace("_", "-")}-${crypto.randomUUID().slice(0, 13)}`;
+  const made = await fetch(`${SERVER}/v1/idp/users`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${readFileSync(TOKEN_FILE, "utf8")}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      username,
+      password: PASSWORD,
+      roles: [role],
+      allowPrivileged: role === "owner",
+    }),
+  });
+  expect(made.status, await made.text()).toBe(201);
+  return username;
+}
+
+async function signIn(page: Page, username: string, at = "/") {
+  await page.goto(at);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL(`${SERVER}/**`);
+  await page.locator('input[name="username"]').fill(username);
+  await page.locator('input[name="password"]').fill(PASSWORD);
+  await page.locator('input[name="password"]').press("Enter");
+  await page.waitForURL("http://localhost:4173/**");
+}
+
+/** The menu's entries, whichever way this screen shows them. */
+async function menu(page: Page): Promise<string[]> {
+  const phone = page.getByRole("button", { name: "More" });
+  if (await phone.isVisible()) {
+    const bar = await page
+      .getByRole("navigation", { name: "Sections on a phone" })
+      .getByRole("link")
+      .allInnerTexts();
+    await phone.click();
+    const more = await page.getByRole("navigation", { name: "More" }).getByRole("link").allInnerTexts();
+    await page.keyboard.press("Escape");
+    return [...bar, ...more];
+  }
+  return [
+    ...(await page.getByRole("navigation", { name: "Sections" }).getByRole("link").allInnerTexts()),
+    ...(await page.getByRole("navigation", { name: "You and this app" }).getByRole("link").allInnerTexts()),
+  ];
+}
+
+const heading = (page: Page, name: string) =>
+  expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+
+test("signs in, comes back to the page asked for, reopens there, and signs out", async ({ page }) => {
+  await signIn(page, await someone(), "/billing?view=month");
+  await heading(page, "Billing");
+  expect(page.url()).toBe("http://localhost:4173/billing?view=month");
+  await page.goto("/");
+  await heading(page, "Billing");
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await heading(page, "Sign in to OllieFMS");
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+  // The server's own session ended too: signing in asks for the password again.
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.locator('input[name="password"]')).toBeVisible();
+});
+
+test("shows each person only the sections their scopes allow", async ({ page, browser }, info) => {
+  await signIn(page, await someone());
+  await heading(page, "Trips");
+  expect(await menu(page)).toEqual([
+    "Trips",
+    "Loads",
+    "Map",
+    "Billing",
+    "Customers",
+    "Fleet",
+    "Maintenance",
+    "Compliance",
+    "Driver pay",
+    "Expenses",
+    "Fuel tax",
+    "Accounting",
+    "Settings",
+    expect.any(String),
+    "About",
+  ]);
+
+  const theirs = await (await browser.newContext(info.project.use)).newPage();
+  await signIn(theirs, await someone("billing"));
+  await heading(theirs, "Trips");
+  const seen = await menu(theirs);
+  expect(seen).toContain("Billing");
+  expect(seen).not.toContain("Map");
+  expect(seen).not.toContain("Settings");
+  await theirs.goto("/map");
+  await heading(theirs, "You don't have access to this section");
+  await theirs.context().close();
+});
+
+test("a tab follows another tab that signs out", async ({ page, context }) => {
+  await signIn(page, await someone());
+  const other = await context.newPage();
+  await other.goto("/loads");
+  await heading(other, "Loads");
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await heading(other, "Sign in to OllieFMS");
+});
+
+test("a sign-in the server has ended asks to sign in again", async ({ page }) => {
+  await signIn(page, await someone(), "/loads");
+  await heading(page, "Loads");
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith("olliefms.tokens:"))
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            ...JSON.parse(localStorage.getItem(key) ?? ""),
+            access_token: "x",
+            refresh_token: "x",
+          }),
+        );
+  });
+  await page.reload();
+  await expect(page.getByText("You were signed out.")).toBeVisible();
+});
+
+test("opens offline as the person last signed in, and says so", async ({ page, context }) => {
+  await signIn(page, await someone());
+  await heading(page, "Trips");
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => {}));
+  await page.reload(); // now served, and its settings kept, by the service worker
+  await heading(page, "Trips");
+  await expect
+    .poll(() => page.evaluate(async () => (await caches.match("/config.json")) !== undefined))
+    .toBe(true);
+  await context.setOffline(true);
+  await page.reload();
+  await heading(page, "Trips");
+  await expect(page.getByText("You're offline.")).toBeVisible();
+  await context.setOffline(false);
+  await expect(page.getByText("You're offline.")).toBeHidden();
+});
+
+test("the About screen is open to anyone, and links to this version's source", async ({ page }) => {
+  await page.goto("/about");
+  await expect(page.getByText("Copyright © 2026 OG Holdings US, Inc.")).toBeVisible();
+  await expect(page.getByText("no warranty")).toBeVisible();
+  await expect(page.getByRole("link", { name: "source code" })).toHaveAttribute(
+    "href",
+    /\/tree\/[0-9a-f]{40}$/,
+  );
+  await expect(page.getByText(/localhost:3000, version \d/)).toBeVisible();
+  for (const file of ["LICENSE.txt", "LICENSE-EXTENSION-EXCEPTION.txt", "third-party.txt"])
+    expect((await page.request.get(`/licenses/${file}`)).status()).toBe(200);
+  await page.getByRole("link", { name: "GNU Affero" }).click();
+  await expect(page.getByText("GNU AFFERO GENERAL PUBLIC LICENSE").first()).toBeVisible();
+});
+
+test.describe("with a theme", () => {
+  test.use({ serviceWorkers: "block" });
+  const install = (page: Page, change: (theme: Record<string, unknown>) => void = () => {}) =>
+    Promise.all([
+      page.route("**/config.json", (route) =>
+        route.fulfill({ json: { server: SERVER, theme: "/themes/tallgrass/theme.json" } }),
+      ),
+      page.route("**/themes/tallgrass/*", (route) => {
+        const file = `examples/themes/tallgrass/${new URL(route.request().url()).pathname.split("/").pop()}`;
+        if (!file.endsWith(".json")) return route.fulfill({ path: file });
+        const theme = JSON.parse(readFileSync(file, "utf8"));
+        change(theme);
+        return route.fulfill({ json: theme });
+      }),
+    ]);
+
+  test("wears its name, logo, colours and menu, and keeps the notices", async ({ page }) => {
+    await install(page);
+    await signIn(page, await someone());
+    await expect(page).toHaveTitle("Trips · Tallgrass Freight");
+    await expect(page.locator(".shell")).toHaveAttribute("data-navigation", "top");
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe(
+      "rgb(247, 244, 238)",
+    );
+    await page.goto("/about");
+    await expect(page.getByText("Tallgrass 1.0, by Tallgrass Freight")).toBeVisible();
+    await expect(page.getByText("Copyright © 2026 OG Holdings US, Inc.")).toBeVisible();
+    await page.goto("/account");
+    await page.getByLabel("Dark").check();
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe(
+      "rgb(23, 19, 13)",
+    );
+  });
+
+  test("is left out, with the reason, when it can't be used", async ({ page }) => {
+    await install(page, (theme) => {
+      theme.radius = 99;
+    });
+    await page.goto("/about");
+    await expect(page.getByText("radius must be a number from 0 to 24")).toBeVisible();
+    await expect(page).toHaveTitle("About · OllieFMS");
+  });
+});
+
+test("says what is wrong when the install isn't set up", async ({ page }) => {
+  await page.route("**/config.json", (route) =>
+    route.fulfill({ json: { server: "http://fleet.example.com" } }),
+  );
+  await page.goto("/");
+  await heading(page, "The app isn't set up yet");
+  await expect(page.getByText("must start with https://")).toBeVisible();
+});
+
+test("shows the notices when the app can't start, whatever the reason", async ({ page, context }) => {
+  const notices = async () => {
+    await expect(page.getByText("Copyright © 2026 OG Holdings US, Inc.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "source code" })).toBeVisible();
+  };
+  await page.route("**/config.json", (route) => route.fulfill({ status: 502 }));
+  await page.goto("/about");
+  await heading(page, "The app can't open right now");
+  await notices();
+  await context.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new Error("blocked");
+      },
+    });
+  });
+  await page.goto("/");
+  await expect(page.getByText("blocks storage")).toBeVisible();
+  await notices();
+});
+
+test("stays signed in when signing out can't reach the server, until told otherwise", async ({ page }) => {
+  await signIn(page, await someone(), "/account");
+  await heading(page, "Your account");
+  await page.route(`${SERVER}/**`, (route) => route.abort());
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByText("you're still signed in")).toBeVisible();
+  await page.getByRole("button", { name: "this device only" }).click();
+  await heading(page, "Sign in to OllieFMS");
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+});
+
+test("offers a new version, and leaves the page alone until told", async ({ page }) => {
+  await page.route("**/version.json", (route) => route.fulfill({ json: { build: "newer" } }));
+  await page.clock.install();
+  await page.goto("/about");
+  await heading(page, "About this app");
+  await page.clock.runFor(61 * 60 * 1000);
+  const offer = page.getByText("A new version of the app is ready.");
+  await expect(offer).toBeVisible();
+  await page.getByRole("button", { name: "Later" }).click();
+  await expect(offer).toBeHidden();
+});
+
+test("once kept, pages still come from the host with its current headers", async ({ page, context }) => {
+  await page.goto("/about");
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+  // The worker's own requests, so this is what an installed app gets.
+  let status = 200;
+  await context.route("**/about", async (route) => {
+    if (status !== 200) return route.fulfill({ status, body: "down" });
+    const response = await route.fetch();
+    return route.fulfill({ response, headers: { ...response.headers(), "x-settings": "changed" } });
+  });
+  const page1 = await page.reload();
+  expect(page1?.fromServiceWorker()).toBe(true);
+  expect(page1?.headers()["x-settings"]).toBe("changed");
+  status = 502;
+  const page2 = await page.reload();
+  expect(page2?.headers()["x-settings"]).toBeUndefined();
+  await heading(page, "About this app");
+});

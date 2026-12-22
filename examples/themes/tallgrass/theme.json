@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "name": "Tallgrass",
+  "publisher": "Tallgrass Freight (an invented company)",
+  "version": "1.0",
+  "brand": {
+    "name": "Tallgrass Freight",
+    "logo": "logo.svg",
+    "logoDark": "logo-dark.svg",
+    "icon": "icon.svg"
+  },
+  "colors": {
+    "light": {
+      "background": "#f7f4ee",
+      "surface": "#ffffff",
+      "sunken": "#ece6da",
+      "text": "#231c12",
+      "textMuted": "#665b4a",
+      "border": "#e4dccd",
+      "control": "#8f8470",
+      "accent": "#a8430f",
+      "onAccent": "#ffffff",
+      "accentSoft": "#fae6d9",
+      "link": "#9a3c0c",
+      "nav": "#ffffff",
+      "onNav": "#231c12",
+      "onNavMuted": "#665b4a",
+      "navField": "#f3ede2",
+      "navActive": "#fae6d9",
+      "onNavActive": "#7a2e07"
+    },
+    "dark": {
+      "background": "#17130d",
+      "surface": "#211b13",
+      "sunken": "#30281c",
+      "text": "#f6f0e6",
+      "textMuted": "#bdb09b",
+      "border": "#3a3123",
+      "control": "#8a7d68",
+      "accent": "#f28c4b",
+      "onAccent": "#2a1203",
+      "accentSoft": "#4a2814",
+      "link": "#f8a873",
+      "nav": "#0f0c08",
+      "onNav": "#f6f0e6",
+      "onNavMuted": "#bdb09b",
+      "navField": "#2a2318",
+      "navActive": "#f28c4b",
+      "onNavActive": "#2a1203"
+    }
+  },
+  "radius": 6,
+  "density": "compact",
+  "navigation": "top"
+}

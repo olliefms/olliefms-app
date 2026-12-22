@@ -1,0 +1,128 @@
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Link, NavLink, useLocation } from "react-router";
+import { useInstall, useOnline } from "../app.js";
+import type { Me } from "../auth/session.js";
+import type { Section } from "../sections.js";
+import { Brand } from "../ui/Brand.js";
+import { Icon } from "../ui/Icon.js";
+
+/** The frame round every signed-in page: the menu, and on a phone a bar along the bottom. */
+export function Shell(props: {
+  me: Me;
+  sections: Section[];
+  stale: boolean;
+  retry: () => void;
+  children: ReactNode;
+}) {
+  const { me, sections, stale, retry, children } = props;
+  const { theme } = useInstall();
+  const online = useOnline();
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState(false);
+  const main = useRef<HTMLElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const before = useRef("/");
+
+  // A new page starts at its top, with the keyboard and screen reader on it.
+  useEffect(() => {
+    setOpen(false);
+    // Opening the app, or its first redirect to a section, leaves the keyboard at the top.
+    if (before.current !== "/" && before.current !== pathname) {
+      main.current?.focus({ preventScroll: true });
+      scrollTo(0, 0);
+    }
+    before.current = pathname;
+  }, [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      more.current?.focus();
+    };
+    addEventListener("keydown", close);
+    return () => removeEventListener("keydown", close);
+  }, [open]);
+
+  const link = (section: Section) => (
+    <NavLink key={section.id} to={`/${section.id}`}>
+      <Icon name={section.icon} />
+      <span>{section.label}</span>
+    </NavLink>
+  );
+  const own = (
+    <>
+      <NavLink to="/account">
+        <Icon name="person" />
+        <span>{me.displayName}</span>
+      </NavLink>
+      <NavLink to="/about">
+        <Icon name="info" />
+        <span>About</span>
+      </NavLink>
+    </>
+  );
+  const onBar = sections.slice(0, 4);
+  const inMore = sections.slice(4);
+
+  return (
+    <div className="shell" data-navigation={theme.navigation}>
+      <a className="skip" href="#main">
+        Skip to the page
+      </a>
+      <header className="menu">
+        <Link to="/" className="home">
+          <Brand on="nav" />
+        </Link>
+        <nav aria-label="Sections">{sections.map(link)}</nav>
+        <nav aria-label="You and this app" className="own">
+          {own}
+        </nav>
+      </header>
+      <div className="page">
+        {(!online || stale) && (
+          <div className="banner" role="status">
+            <span>
+              {online ? "The server can't be reached." : "You're offline."} You can look around, but nothing
+              can be changed.
+            </span>
+            <button type="button" className="button quiet" onClick={retry}>
+              Try again
+            </button>
+          </div>
+        )}
+        <main id="main" ref={main} tabIndex={-1}>
+          {children}
+        </main>
+      </div>
+      <nav className="bar" aria-label="Sections on a phone">
+        {onBar.map(link)}
+        <button
+          type="button"
+          ref={more}
+          aria-expanded={open}
+          aria-controls="more"
+          onClick={() => setOpen((was) => !was)}
+        >
+          <Icon name="more" />
+          <span>More</span>
+        </button>
+      </nav>
+      {open && (
+        <>
+          <button
+            type="button"
+            className="scrim"
+            tabIndex={-1}
+            aria-label="Close the menu"
+            onClick={() => setOpen(false)}
+          />
+          <nav id="more" className="more" aria-label="More">
+            {inMore.map(link)}
+            {own}
+          </nav>
+        </>
+      )}
+    </div>
+  );
+}

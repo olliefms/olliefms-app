@@ -1,0 +1,37 @@
+# Working on the OllieFMS app
+
+A static React app. The design record, with the reasons, is
+https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
+
+## Layout
+
+- `src/config.ts`: the install's settings, read from `/config.json` at start.
+- `src/auth/session.ts`: sign-in, the tokens every tab shares, sign-out.
+- `src/sections.ts`: the menu, and what each section needs.
+- `src/theme/`: the theme format and its checks, the built-in theme, applying one.
+- `src/shell/`: the menu and the frame. `src/pages/`: the pages. `src/ui/`: shared pieces.
+- `test/`: Vitest. `e2e/`: Playwright, against a real server.
+
+## Rules
+
+- **Scopes decide, never roles.** Ask the SDK's `can(me, "operation.id")`. Never
+  read a role's name. Show an item only to someone who can act on it. The server
+  still decides; the app only leaves out what would be refused.
+- **A trip never shows money.** Trips are what a truck does, with or without a
+  load. Loads are what a customer ordered, and hold the financials.
+- **Every server call goes through `@olliefms/sdk`.** It is in `vendor/` until it
+  is on npm. `npm run sdk:update` rebuilds it from its source; then set
+  `e2e/server-version` to the commit in its `spec/server.json`.
+- **A theme is data.** Nothing from one is run, or put in the page as markup or
+  CSS text. Its colours are checked for contrast, so take colours only from the
+  theme's variables, in pairs that `src/theme/theme.ts` checks. A new pair goes there.
+- **The theme format is a promise** (`docs/legal/EXTENSION-INTERFACES.md`). Adding
+  an optional entry is fine. Changing or removing one needs a new format version.
+- **The About screen stays** reachable by everyone, signed in or not, with its
+  copyright, licence, warranty and source lines. The licence exception depends on it.
+- **No inline scripts or styles**, and no other hosts: the Content-Security-Policy
+  in the `Caddyfile` refuses them. A new host is a setting, documented.
+- **Nothing read as one person stays for the next.** Whatever is kept in the
+  browser is removed at sign-out.
+- **WCAG 2.2 AA:** works by keyboard, never says something by colour alone.
+- Licence texts and the designation file change only with the owner's approval.

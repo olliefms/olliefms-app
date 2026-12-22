@@ -1,0 +1,22 @@
+# OllieFMS app
+
+The app everyone in a trucking company uses with
+[olliefms-server](https://github.com/olliefms/olliefms-server), on a computer or
+a phone. Each person sees the sections their access allows. It installs from the
+browser and opens without a connection.
+
+It isn't the drivers' app or the in-truck tablet app, which are separate.
+
+**Status:** early. Sign-in, the menu, themes and the About screen work. The
+sections themselves come next, starting with Trips and the map.
+
+- [Host it yourself](docs/self-hosting.md)
+- [Give it your own look](docs/themes.md)
+- [Work on it](CONTRIBUTING.md)
+
+## Licence
+
+Copyright © 2026 OG Holdings US, Inc. Free software under the
+[GNU AGPL, version 3](LICENSE), with an
+[exception](LICENSE-EXTENSION-EXCEPTION.md) that lets themes and other
+extensions have any licence. [TRADEMARKS.md](TRADEMARKS.md) covers the name.

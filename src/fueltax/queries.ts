@@ -1,9 +1,10 @@
 import { OllieApiError } from "@olliefms/sdk";
-import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useInstall } from "../app.js";
+import { useFleetClock } from "../expenses/queries.js";
 import { useSaveAbout } from "../save.js";
-import { MINUTE } from "../time.js";
+import { dayOf, MINUTE } from "../time.js";
 import { useCan, useEvery } from "../trips/queries.js";
 import type { Return, TripSheet } from "./model.js";
 
@@ -13,20 +14,21 @@ const SOON = 15_000;
 function useReturnQuery() {
   const { client } = useInstall().session;
   const every = useEvery();
-  return (quarter: string) => ({
+  return (quarter: string, watched = false) => ({
     queryKey: ["ifta", "return", quarter],
     // Worked out from every mile and gallon each time it is asked for.
     staleTime: MINUTE,
     refetchInterval: (query: { state: { data: Return | undefined } }) =>
-      query.state.data?.recomputing ? SOON : every,
+      watched && query.state.data?.recomputing ? SOON : every,
     queryFn: () => client.ifta.returns.get(quarter),
   });
 }
-export const useReturn = (quarter: string) => useQuery(useReturnQuery()(quarter));
+/** A quarter's return. `watched` looks more often while its miles are being worked out again. */
+export const useReturn = (quarter: string, watched = false) => useQuery(useReturnQuery()(quarter, watched));
 /** Whether a quarter's miles are being worked out again. Once they are done, every page reads them anew. */
 export function useRecomputing(quarter: string): boolean {
   const queries = useQueryClient();
-  const now = useReturn(quarter).data?.recomputing ?? false;
+  const now = useReturn(quarter, true).data?.recomputing ?? false;
   const was = useRef(now);
   useEffect(() => {
     if (was.current && !now)
@@ -38,7 +40,8 @@ export function useRecomputing(quarter: string): boolean {
   return now;
 }
 export function useReturns(quarters: string[]) {
-  return useQueries({ queries: quarters.map(useReturnQuery()) });
+  const ask = useReturnQuery();
+  return useQueries({ queries: quarters.map((quarter) => ask(quarter)) });
 }
 
 export function useFiling(quarter: string, version: number) {
@@ -64,11 +67,17 @@ export function useProfile(fresh = false) {
   });
 }
 
+/** The day IFTA was set up here, null when it isn't, undefined while that isn't known. */
+export function useSince(): string | null | undefined {
+  const { data } = useProfile();
+  const { zone } = useFleetClock();
+  return data ? dayOf(data.createdAt, zone) : data;
+}
+
 export function useMiles(from: string, to: string, truckId = "") {
   const { client } = useInstall().session;
   return useQuery({
     queryKey: ["ifta", "miles", from, to, truckId],
-    placeholderData: truckId ? undefined : keepPreviousData,
     refetchInterval: useEvery(),
     queryFn: async ({ signal }) =>
       (await client.ifta.distance({ from, to, ...(truckId ? { truckId } : {}) }, { signal })).items,

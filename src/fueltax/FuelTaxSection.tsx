@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, NavLink, Route, Routes } from "react-router";
 import { NotFound, useTitle } from "../app.js";
 import { useAttention } from "../attention/attention.js";
+import { useRecords } from "../compliance/queries.js";
 import { useFleetClock, useNames } from "../expenses/queries.js";
 import { TAXED } from "../fleet/model.js";
 import { money } from "../loads/model.js";
@@ -22,13 +23,14 @@ import {
   quarterMonths,
   quarterName,
   quarterOf,
-  quartersBack,
+  quartersKept,
   type Return,
   returnSays,
+  truckName,
   whole,
 } from "./model.js";
 import { placeName } from "./places.js";
-import { useMiles, useProfile, useReturn, useReturns } from "./queries.js";
+import { useMiles, useProfile, useReturn, useReturns, useSince } from "./queries.js";
 import { ReturnPage } from "./ReturnPage.js";
 import { TruckPage, useQuarter } from "./TruckPage.js";
 import { Worries } from "./Worries.js";
@@ -70,14 +72,17 @@ function Today() {
   const before = useReturn(last);
   const profile = useProfile();
   const attention = useAttention("compliance");
+  const records = useRecords();
   const may = useCan();
   // Older ones nobody filed are known only to the server, which tells whoever can file them.
   const owed = new Set(
     (attention.data ?? []).filter(({ kind }) => kind === "ifta_return_due").map(({ subject }) => subject.id),
   );
-  if (profile.data && before.data && before.data.status !== "filed" && before.data.draft.trucks.length)
-    owed.add(last);
-  if (before.data?.status === "filed") owed.delete(last);
+  if (profile.data && before.data?.status === "draft" && before.data.draft.trucks.length) owed.add(last);
+  if (before.data && before.data.status !== "draft") owed.delete(last);
+  const changed = before.data?.status === "changed_since_filed" ? before.data : undefined;
+  const licence = records.data?.records.find(({ id }) => id === profile.data?.licenseRecordId);
+  const renewed = licence?.renewedById && records.data?.records.find(({ id }) => id === licence.renewedById);
   const due = [...owed].filter(isQuarter).sort();
   const warnings = current.data?.draft.warnings ?? [];
   return (
@@ -96,6 +101,14 @@ function Today() {
                 {due.map((quarter) => (
                   <Owed key={quarter} quarter={quarter} shown={quarter === last ? before.data : undefined} />
                 ))}
+              </ul>
+            </section>
+          )}
+          {changed && (
+            <section className="card list" aria-labelledby="changed">
+              <h2 id="changed">1 filed return has changed</h2>
+              <ul>
+                <Owed quarter={last} shown={changed} />
               </ul>
             </section>
           )}
@@ -136,6 +149,12 @@ function Today() {
                   </dd>
                 </div>
               </dl>
+              {renewed && (
+                <p className="old">
+                  This licence is renewed until {renewed.expiresOn && dayFull(renewed.expiresOn, today)}.
+                  Choose the new one in the set-up.
+                </p>
+              )}
               {profile.data.notes && <p>{profile.data.notes}</p>}
               {may("ifta.profile.put") && (
                 <Opens sheet={(close) => <SetUp close={close} />}>Change the set-up</Opens>
@@ -171,8 +190,9 @@ function NotSetUp() {
 
 function Owed({ quarter, shown }: { quarter: string; shown: Return | undefined }) {
   const { today } = useFleetClock();
+  const since = useSince();
   const amend = shown?.status === "changed_since_filed";
-  const { title, tone } = shown ? returnSays(shown, today) : lateness(quarter, today);
+  const { title, tone } = shown ? returnSays(shown, today, since) : lateness(quarter, today);
   const check = shown?.draft.warnings.length ?? 0;
   return (
     <NeedRow
@@ -229,7 +249,10 @@ function SoFar({ shown, today }: { shown: Return; today: string }) {
           <dl className="facts">
             {states.map((line) => (
               <div key={`${line.jurisdiction}-${line.fuelType}`}>
-                <dt>{placeName(line.jurisdiction)}</dt>
+                <dt>
+                  {placeName(line.jurisdiction)}
+                  {draft.fuel.length > 1 && `, ${line.fuelType}`}
+                </dt>
                 <dd>{!line.member ? "Not taxed" : line.rate === null ? "No rate yet" : money(line.due)}</dd>
               </div>
             ))}
@@ -248,7 +271,8 @@ const YEAR = 4;
 function Returns() {
   const { today } = useFleetClock();
   const [shown, setShown] = useState(YEAR + 1);
-  const quarters = quartersBack(quarterOf(today), shown);
+  const all = quartersKept(today);
+  const quarters = all.slice(0, shown);
   const returns = useReturns(quarters);
   return (
     <section className="card list" aria-labelledby="returns">
@@ -277,8 +301,7 @@ function Returns() {
           );
         })}
       </ul>
-      {/* The records go back 52 months, and so does what can be filed. */}
-      {shown < 17 && (
+      {shown < all.length && (
         <button type="button" className="button quiet" onClick={() => setShown(shown + YEAR)}>
           Show an earlier year
         </button>
@@ -287,10 +310,7 @@ function Returns() {
   );
 }
 function Standing({ shown, today }: { shown: Return; today: string }) {
-  // A quarter from before the fleet kept its miles here was filed elsewhere, if at all.
-  const empty = shown.status === "draft" && !shown.draft.lines.length;
-  const { title, tone } = returnSays(shown, today);
-  if (empty && today > quarterDays(shown.quarter).to) return <p>Not recorded here</p>;
+  const { title, tone } = returnSays(shown, today, useSince());
   return <p className={`say tone-${tone}`}>{title}</p>;
 }
 
@@ -321,7 +341,7 @@ function ByTruck() {
                   <tr key={truck.truckId}>
                     <th scope="row">
                       <Link to={`/fuel-tax/trucks/${truck.truckId}?quarter=${quarter}`}>
-                        {names.get(truck.truckId) ?? "A truck"}
+                        {truckName(names, truck.truckId)}
                       </Link>
                       {truck.coverage !== "own" && <p className="muted">{TAXED[truck.coverage]}</p>}
                     </th>

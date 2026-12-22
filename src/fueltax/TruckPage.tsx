@@ -19,10 +19,11 @@ import {
   quarterDays,
   quarterName,
   quarterOf,
-  quartersBack,
+  quartersKept,
   type TripSheet,
   type TruckDay,
   toCheck,
+  truckName,
   whole,
 } from "./model.js";
 import { placeName } from "./places.js";
@@ -35,7 +36,7 @@ export function useQuarter() {
   const now = quarterOf(today);
   const asked = params.get("quarter") ?? "";
   const quarter = isQuarter(asked) ? asked : now;
-  const back = quartersBack(now, 17);
+  const back = quartersKept(today);
   const box = (
     <label className="field">
       Quarter
@@ -57,7 +58,7 @@ export function TruckPage() {
   const { quarter, today, box } = useQuarter();
   const { from, to } = quarterDays(quarter);
   const may = useCan();
-  const name = useNames().get(id) ?? "One truck";
+  const name = truckName(useNames(), id);
   const truck = { id, name };
   const sum = useMiles(from, to, id);
   const days = useDays(id, from, to);
@@ -179,7 +180,9 @@ function Days(props: { days: TruckDay[]; truck: { id: string; name: string }; to
       </div>
       {!days.length && (
         <p className="muted">
-          {only ? "Nothing is left to check." : "No positions and no trip sheet in this quarter."}
+          {only
+            ? "Nothing is left to check."
+            : "No positions in this quarter. Miles from trip sheets are listed with the sheets."}
         </p>
       )}
       <ul>
@@ -193,6 +196,7 @@ function Days(props: { days: TruckDay[]; truck: { id: string; name: string }; to
 
 function Day({ day, truck, today }: { day: TruckDay; truck: { id: string; name: string }; today: string }) {
   const may = useCan();
+  const { zone } = useFleetClock();
   const said = dayFull(day.day, today);
   const { tripSheetId, crossings } = day;
   return (
@@ -220,7 +224,7 @@ function Day({ day, truck, today }: { day: TruckDay; truck: { id: string; name: 
               // biome-ignore lint/suspicious/noArrayIndexKey: a day's crossings only ever come whole, in order
               <li key={i}>
                 {placeName(crossing.from)} to {placeName(crossing.to)}
-                {crossing.at && `, ${crossing.estimated ? "about " : ""}${clock(crossing.at)}`}
+                {crossing.at && `, ${crossing.estimated ? "about " : ""}${clock(crossing.at, zone)}`}
                 {crossing.odometer !== null && `, odometer ${whole(crossing.odometer)}`}
               </li>
             ))}

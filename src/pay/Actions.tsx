@@ -679,7 +679,7 @@ function Missing(props: { trip: Result<"trips.get">; given: Lacks; driverId: str
   const save = usePaySave(
     async (body: Correction, idempotencyKey) => {
       const now = await client.trips.get(trip.id);
-      const changed = `Somebody else has filled in the pay for ${trip.tripNumber}. Nothing is changed. Open this again to see how it is now.`;
+      const changed = `The pay for ${trip.tripNumber} was filled in while this was open. Open it again to see how it is now.`;
       // The server checks the values themselves. A rate can also be there now by way of the driver or terminal.
       const held = now.pay?.find((one) => one.driverId === driverId)?.rates;
       const asked = body.payRates ?? body.driverRates?.[0]?.payRates ?? {};

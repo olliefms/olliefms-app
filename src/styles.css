@@ -1087,7 +1087,7 @@ button.pin {
   grid-template-columns: minmax(0, 2.4fr) minmax(0, 2fr) minmax(0, 1fr) 110px;
   gap: 2px 16px;
 }
-.load.suggested.left {
+.suggested.left {
   margin-left: 0;
 }
 .sums th:not(:first-child),
@@ -1100,7 +1100,7 @@ button.pin {
     grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto;
   }
 }
-.acts {
+.load.acts {
   grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) auto;
 }
 .load > span > * {

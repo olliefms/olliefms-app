@@ -7,7 +7,7 @@ import { dayFull } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { Icon } from "../ui/Icon.js";
 import { Opens } from "../ui/Sheets.js";
-import { type Warning, worries, worrySays } from "./model.js";
+import { told, type Warning, worries, worrySays } from "./model.js";
 
 /** More of one kind than this are folded away. */
 const SHOWN = 4;
@@ -17,13 +17,16 @@ export function Worries({ warnings, quarter }: { warnings: Warning[]; quarter: s
   return (
     <ul>
       {worries(warnings).map(({ code, title, help, tone, warnings: of }) => {
-        const rows = of.map((warning) => (
+        const rows = told(of).map(({ warning, times }) => (
           <One
             key={`${warning.expenseId ?? ""}${warning.truckId ?? ""}${warning.message}`}
             warning={warning}
+            times={times}
             quarter={quarter}
           />
         ));
+        // The server keeps from somebody who can't read expenses which ones they are.
+        const elsewhere = code.startsWith("fuel_") && code !== "fuel_without_miles" && !of[0]?.expenseId;
         return (
           <li key={code} className={`need tone-${tone}`}>
             <span className="mark">
@@ -32,6 +35,7 @@ export function Worries({ warnings, quarter }: { warnings: Warning[]; quarter: s
             <div>
               <h3>{title(of.length)}</h3>
               {help && <p className="muted">{typeof help === "string" ? help : help(of.length)}</p>}
+              {elsewhere && <p className="muted">Somebody who can see your expenses can put this right.</p>}
               <ul className="plain">{rows.slice(0, SHOWN)}</ul>
               {rows.length > SHOWN && <More rows={rows.slice(SHOWN)} />}
             </div>
@@ -53,14 +57,18 @@ function More({ rows }: { rows: ReactNode[] }) {
   );
 }
 
-function One({ warning, quarter }: { warning: Warning; quarter: string }) {
+function One({ warning, times, quarter }: { warning: Warning; times: number; quarter: string }) {
   const may = useCan();
   const { today } = useFleetClock();
   // The server's words for this one don't say which purchase it is.
   return warning.code === "fuel_without_truck" && warning.expenseId && may("expenses.get") ? (
     <Purchase id={warning.expenseId} warning={warning} quarter={quarter} />
   ) : (
-    <Row message={worrySays(warning, today)} warning={warning} quarter={quarter} />
+    <Row
+      message={`${worrySays(warning, today)}${times > 1 ? ` (${times} times)` : ""}`}
+      warning={warning}
+      quarter={quarter}
+    />
   );
 }
 function Purchase({ id, warning, quarter }: { id: string; warning: Warning; quarter: string }) {
@@ -79,7 +87,7 @@ function Row({ message, warning, quarter }: { message: string; warning: Warning;
     <li>
       <p>{message}</p>
       <div className="actions">
-        {expenseId && writes && (
+        {expenseId && writes && may("expenses.review") && (
           <Opens about={`, ${message}`} sheet={(close) => <ChangeById id={expenseId} close={close} />}>
             Change the expense
           </Opens>

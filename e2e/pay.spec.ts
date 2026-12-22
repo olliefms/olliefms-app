@@ -117,7 +117,7 @@ test("a rate somebody else filled in meanwhile stays", async ({ page }) => {
     was: { payRates: { loadedRatePerMile: null } },
   });
   await press(page, "Save");
-  await expect(inSheet(page).getByRole("alert")).toContainText("Somebody else has filled in");
+  await expect(inSheet(page).getByRole("alert")).toContainText("was filled in while this was open");
   const now = await meanwhile("GET", `trips/${trip.id}`);
   expect(now).toMatchObject({ status: "completed", payRates: { loadedRatePerMile: 0.8 } });
 });

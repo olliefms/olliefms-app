@@ -1,4 +1,4 @@
-import type { Body } from "@olliefms/sdk";
+import { type Body, OllieApiError } from "@olliefms/sdk";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useInstall, useOnline } from "../app.js";
@@ -19,6 +19,7 @@ import { findHolders, holderOf } from "../ui/units.js";
 import {
   dueSays,
   freshLine,
+  isFiled,
   type LineDraft,
   linesBody,
   linesOf,
@@ -26,6 +27,7 @@ import {
   odometerGap,
   quarterDays,
   quarterName,
+  quarterOf,
   type Return,
   sameFigures,
   sheetProblem,
@@ -33,7 +35,7 @@ import {
   type TruckDay,
 } from "./model.js";
 import { BASES, COUNTRIES } from "./places.js";
-import { READS, useProfile, useTaxSave, useTripSheet } from "./queries.js";
+import { READS, useProfile, useReturn, useTaxSave, useTripSheet } from "./queries.js";
 
 // ---- the fleet's set-up ----
 
@@ -148,17 +150,21 @@ export function RecordFiling({ given, close }: { given: Return; close: () => voi
   const { to } = quarterDays(quarter);
   const boxes = useBoxes({ filedOn: today, confirmation: "", amountPaid: "", notes: "" });
   const { typed } = boxes;
-  const [guard] = useState(() =>
-    openedOn(
-      "return",
-      "The figures changed while this was open. Nothing is recorded. Close it, and compare them with what you filed.",
-    ),
-  );
+  // The server files whatever the figures are when it is asked, for good, so they are looked at before every
+  // try. A second try can find the first one's filing there, its answer lost: then nothing is left to do.
   const save = useTaxSave(async (body: Body<"ifta.returns.file">, idempotencyKey) => {
-    await guard(idempotencyKey, async () => {
-      const now = await client.ifta.returns.get(quarter);
-      return now.versions.length !== versions.length || !sameFigures(now.draft, draft);
-    });
+    const now = await client.ifta.returns.get(quarter);
+    if (now.versions.length !== versions.length) {
+      const { filed } = now;
+      if (filed && isFiled(filed, body, draft)) return filed;
+      throw new Error(
+        "A filing of this return was recorded while this was open. Nothing more is recorded. Close this to see it.",
+      );
+    }
+    if (!sameFigures(now.draft, draft))
+      throw new Error(
+        "The figures changed while this was open. Nothing is recorded. Close it, and compare them with what you filed.",
+      );
     return client.ifta.returns.file(quarter, body, { idempotencyKey });
   });
   return (
@@ -177,8 +183,14 @@ export function RecordFiling({ given, close }: { given: Return; close: () => voi
             notes: typed("notes") || null,
           },
           {
-            onSuccess: () => {
-              say(`${quarterName(quarter)} is recorded as filed.`);
+            onSuccess: (filing) => {
+              const figures = filing?.figures ?? draft;
+              if (sameFigures(figures, draft)) say(`${quarterName(quarter)} is recorded as filed.`);
+              else
+                say(
+                  `${quarterName(quarter)} is recorded, but its figures changed at the last moment. It says ${dueSays(figures.totalDue)}, not ${dueSays(draft.totalDue)}. Compare it with what you filed.`,
+                  true,
+                );
               close();
             },
           },
@@ -271,7 +283,9 @@ export function Again(props: { from: string; to: string; truck?: { id: string; n
   const queries = useQueryClient();
   const { today } = useFleetClock();
   const [last = to] = [to, today].sort();
-  if (!useCan()("ifta.recomputeDistance") || from > last) return null;
+  const profile = useProfile();
+  const filed = useReturn(quarterOf(from), true).data?.filed;
+  if (!useCan()("ifta.recomputeDistance") || !profile.data || from > last) return null;
   return (
     <Opens
       sheet={(close) => (
@@ -280,7 +294,7 @@ export function Again(props: { from: string; to: string; truck?: { id: string; n
           title={`Work out ${truck ? `${truck.name}'s` : "every truck's"} miles again?`}
           submit="Work them out again"
           dismiss="Leave them"
-          words={`For ${dayFull(from, today)} to ${dayFull(last, today)}, from the positions the server has. Days with a trip sheet keep its miles. It can take a while, the return can't be filed until it is done, and it can't be undone.`}
+          words={`For ${dayFull(from, today)} to ${dayFull(last, today)}, from the positions the server has. Days with a trip sheet keep its miles. It can take a while, the return can't be filed until it is done, and it can't be undone.${filed ? " This quarter's return is filed. Its filing stays as it is, but the miles behind it may come out differently." : ""}`}
           done="The miles are being worked out again."
           change={(idempotencyKey) =>
             client.ifta.recomputeDistance(
@@ -359,6 +373,23 @@ export function TripSheetForm(props: {
   const [problem, setProblem] = useState<string>();
   const [guard] = useState(() => openedOn("trip sheet"));
   const save = useTaxSave(async (body: Record<string, unknown>, idempotencyKey) => {
+    try {
+      return await write(body, idempotencyKey);
+    } catch (e) {
+      // The server names the sheet that is in the way by its id alone.
+      const truckId = given?.truckId ?? (truck && holderOf(truck).id);
+      if (!(e instanceof OllieApiError && e.code === "ifta-state") || !truckId) throw e;
+      const [from, to] = [typed("startOn"), typed("endOn")];
+      const { items } = await client.ifta.tripSheets.list({ truckId, from, to });
+      const other = items.find(({ id }) => id !== given?.id);
+      if (!other) throw e;
+      const days = [...new Set([other.startOn, other.endOn])].map((day) => dayFull(day, today)).join(" to ");
+      throw new Error(
+        `The trip sheet for ${days} already covers some of these days. Change that one instead.`,
+      );
+    }
+  });
+  const write = async (body: Record<string, unknown>, idempotencyKey: string) => {
     if (!given)
       return client.ifta.tripSheets.create(body as Body<"ifta.tripSheets.create">, { idempotencyKey });
     await guard(
@@ -366,7 +397,7 @@ export function TripSheetForm(props: {
       async () => (await client.ifta.tripSheets.get(given.id)).updatedAt !== given.updatedAt,
     );
     return client.ifta.tripSheets.update(given.id, body, { idempotencyKey });
-  });
+  };
   const send = () => {
     const wrong = sheetProblem(typed("startOn"), typed("endOn"), lines.rows);
     setProblem(wrong);

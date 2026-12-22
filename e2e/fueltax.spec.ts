@@ -4,6 +4,9 @@ import { day, equipment } from "./fleet.js";
 import { heading, meanwhile, signIn, someone } from "./people.js";
 import { SERVER } from "./setup.js";
 
+// Nobody reads these pages on the fleet's own clock, so a time shown on the reader's would be seen.
+test.use({ timezoneId: "Pacific/Auckland" });
+
 const press = (page: Page, name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" }).click();
 const sheet = (page: Page) => page.getByRole("dialog");
@@ -62,7 +65,8 @@ test("a return is put right, recorded as filed, and amended", async ({ page }) =
   await drove(truck.id, on(10), { TN: 400, AR: 200 });
   await fueled(truck.id, on(10), { jurisdiction: null });
   await signIn(page, await someone("fleet_manager"), `/fuel-tax/returns/${name}`);
-  await heading(page, / late$/);
+  // Fuel tax was set up here only now, so nobody says this older quarter is late.
+  await heading(page, "No filing on record");
   await expect(card(page, "By state")).toContainText("Tennessee");
   const check = card(page, "To check before filing");
   await expect(check).toContainText("1 fuel purchase names no state");
@@ -112,7 +116,7 @@ test("a filing isn't recorded with other figures than those shown", async ({ pag
 });
 
 test("a filing whose answer is lost is recorded once", async ({ page }) => {
-  const { name, on } = quarterFor(2);
+  const { name, title, on } = quarterFor(2);
   const { truck } = await equipment();
   await drove(truck.id, on(3), { TN: 300 });
   await fueled(truck.id, on(3));
@@ -128,8 +132,36 @@ test("a filing whose answer is lost is recorded once", async ({ page }) => {
   await expect(sheet(page).getByRole("alert")).toBeVisible({ timeout: 20_000 });
   await page.unrouteAll();
   await press(page, "Record it");
+  await said(page, `${title} is recorded as filed.`);
+  await expect(sheet(page)).toHaveCount(0);
   await heading(page, /^Filed/);
   expect((await meanwhile("GET", `ifta/returns/${name}`)).versions).toHaveLength(1);
+
+  // Left out of the figures, so the return still stands as filed.
+  await fueled(truck.id, on(5), { truckId: null });
+  await page.reload();
+  await heading(page, /^Filed/);
+  await expect(card(page, "New since it was filed")).toContainText("1 fuel purchase names no truck");
+});
+
+test("a filing tried again isn't recorded once its figures have changed", async ({ page }) => {
+  const { name, on } = quarterFor(5);
+  const { truck } = await equipment();
+  await drove(truck.id, on(3), { TN: 300 });
+  await fueled(truck.id, on(3));
+  await signIn(page, await someone("owner"), `/fuel-tax/returns/${name}`);
+  await press(page, "Record its filing");
+  await page.route(
+    (url) => url.pathname.endsWith("/filings"),
+    (route) => route.abort(),
+  );
+  await press(page, "Record it");
+  await expect(sheet(page).getByRole("alert")).toBeVisible({ timeout: 20_000 });
+  await page.unrouteAll();
+  await drove(truck.id, on(4), { AR: 150 });
+  await press(page, "Record it");
+  await expect(sheet(page).getByRole("alert")).toContainText("The figures changed while this was open");
+  expect((await meanwhile("GET", `ifta/returns/${name}`)).versions).toEqual([]);
 });
 
 test("a return with no tax rate, or with miles on the move, can't be filed yet", async ({ page }) => {
@@ -142,8 +174,13 @@ test("a return with no tax rate, or with miles on the move, can't be filed yet",
   await expect(card(page, "To check before filing")).toContainText("Whoever runs your server");
   await expect(page.getByRole("button", { name: /Record its/ })).toHaveCount(0);
 
+  const other = quarterFor(6);
+  await drove(truck.id, other.on(3), { TN: 300 });
+  await fueled(truck.id, other.on(3));
+  await page.goto(`/fuel-tax/returns/${other.name}`);
+  await expect(page.getByRole("button", { name: /Record its/ })).toBeVisible();
   await page.route(
-    (url) => url.pathname.endsWith(`/ifta/returns/${name}`),
+    (url) => url.pathname.endsWith(`/ifta/returns/${other.name}`),
     async (route) => {
       const answer = await route.fetch();
       await route.fulfill({ response: answer, json: { ...(await answer.json()), recomputing: true } });
@@ -193,6 +230,15 @@ test("a day the positions got wrong is corrected with a trip sheet", async ({ pa
   await expect(days).toContainText("estimated");
   await days.getByText("1 border crossed").click();
   await expect(days).toContainText("Tennessee to Arkansas");
+  const { items } = await meanwhile("GET", `ifta/trucks/${truck.id}/days?from=${day(-1)}&to=${day(-1)}`);
+  const terminals = await meanwhile("GET", "terminals");
+  const home = terminals.items.find(({ isDefault }: { isDefault: boolean }) => isDefault);
+  const at = new Intl.DateTimeFormat("en-US", {
+    timeZone: home?.timezone ?? "UTC",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date(items[0].crossings[0].at));
+  await expect(days).toContainText(at.toLowerCase().replace(/\s/, " "), { ignoreCase: true });
   await days.getByRole("button", { name: /^Correct/ }).click();
   await expect(sheet(page).getByLabel("State or province").first()).not.toHaveValue("");
   await sheet(page).getByLabel("Miles", { exact: true }).first().fill("44");
@@ -221,6 +267,15 @@ test("a day the positions got wrong is corrected with a trip sheet", async ({ pa
   await press(page, "Save changes");
   await said(page, "The trip sheet is changed.");
   await expect(card(page, "Trip sheets")).toContainText("I-40");
+
+  await press(page, "Enter a trip sheet");
+  await sheet(page).getByLabel("First day").fill(day(-1));
+  await sheet(page).getByLabel("Last day").fill(day(-1));
+  await sheet(page).getByLabel("State or province").selectOption("TN");
+  await sheet(page).getByLabel("Miles", { exact: true }).fill("9");
+  await press(page, "Enter it");
+  await expect(sheet(page).getByRole("alert")).toContainText("already covers some of these days");
+  await press(page, "Cancel");
 
   await press(page, /^Set aside/);
   await press(page, "Set it aside");
@@ -289,7 +344,7 @@ test("what a carrier charged for fuel tax is held against the truck's own miles"
   await expect(row).toContainText("$1.50");
   await expect(row).toContainText("$78.50 too much");
   await row.getByRole("link", { name: new RegExp(truck.unitNumber) }).click();
-  await heading(page, "One truck's miles");
+  await heading(page, /^Truck with id .+ miles$/);
   await expect(page.getByText("aren't on your return")).toBeVisible();
   await expect(page.getByRole("button", { name: "Download its positions" })).toHaveCount(0);
 });

@@ -15,6 +15,7 @@ import {
   type Figures,
   type Filing,
   isQuarter,
+  newSince,
   quarterDays,
   quarterMonths,
   quarterName,
@@ -23,7 +24,7 @@ import {
   whole,
 } from "./model.js";
 import { placeName } from "./places.js";
-import { useCarrierCheck, useFiling, useReturn } from "./queries.js";
+import { useCarrierCheck, useFiling, useReturn, useSince } from "./queries.js";
 import { Worries } from "./Worries.js";
 
 const FUEL = { diesel: "Diesel", gasoline: "Gasoline" };
@@ -48,7 +49,7 @@ export function ReturnPage() {
 }
 
 function Live({ quarter }: { quarter: string }) {
-  const query = useReturn(quarter);
+  const query = useReturn(quarter, true);
   useTitle(`Fuel tax ${quarterName(quarter)}`);
   return (
     <Reading query={query} what="Return">
@@ -61,10 +62,13 @@ function Now({ shown }: { shown: Return }) {
   const { quarter, status, draft, filed, versions, recomputing, changedSinceFiled } = shown;
   const { today } = useFleetClock();
   const may = useCan();
-  const { title, tone } = returnSays(shown, today);
+  const { title, tone } = returnSays(shown, today, useSince());
   const why = cannotFile(shown, today);
   const files = may("ifta.returns.file");
   const { from, to } = quarterDays(quarter);
+  const fresh = status === "filed" && filed ? newSince(draft.warnings, filed.figures.warnings) : [];
+  const check =
+    status === "filed" ? draft.warnings.filter((warning) => !fresh.includes(warning)) : draft.warnings;
   return (
     <>
       <header className="top">
@@ -80,7 +84,11 @@ function Now({ shown }: { shown: Return }) {
           Its miles are being worked out again, so these figures may still move.
         </p>
       )}
-      {status !== "filed" && files && why && !recomputing && <p className="muted">{why}</p>}
+      {status !== "filed" && files && why && !recomputing && (
+        <p className="muted">
+          {why} {!draft.baseJurisdiction && <Link to="/fuel-tax">See the set-up</Link>}
+        </p>
+      )}
       <div className="actions acts">
         {files && !why && status !== "filed" && (
           <Opens main sheet={(close) => <RecordFiling given={shown} close={close} />}>
@@ -93,12 +101,21 @@ function Now({ shown }: { shown: Return }) {
         <div>
           {status === "changed_since_filed" && changedSinceFiled && <Changed changes={changedSinceFiled} />}
           <States figures={draft} />
-          {draft.warnings.length > 0 && (
+          {fresh.length > 0 && (
+            <section className="card list" aria-labelledby="fresh">
+              <h2 id="fresh">New since it was filed</h2>
+              <p className="muted">
+                None of this changed the figures. It may be missing from the return you filed.
+              </p>
+              <Worries warnings={fresh} quarter={quarter} />
+            </section>
+          )}
+          {check.length > 0 && (
             <section className="card list" aria-labelledby="check">
               <h2 id="check">
                 {status === "filed" ? "Left as it was when filed" : "To check before filing"}
               </h2>
-              <Worries warnings={draft.warnings} quarter={quarter} />
+              <Worries warnings={check} quarter={quarter} />
             </section>
           )}
           <CarrierCheck quarter={quarter} />
@@ -212,7 +229,7 @@ function States({ figures }: { figures: Figures }) {
         <p className="muted">No truck on this return has miles or fuel in the quarter.</p>
       </section>
     );
-  return fuel.map(({ fuelType }) => {
+  return fuel.map(({ fuelType, totalMiles, taxableMiles }) => {
     const rows = lines.filter((line) => line.fuelType === fuelType);
     const surcharged = rows.some(({ surcharge }) => surcharge !== 0);
     return (
@@ -260,8 +277,8 @@ function States({ figures }: { figures: Figures }) {
           <tfoot>
             <tr>
               <th scope="row">In all</th>
-              <td>{whole(rows.reduce((n, line) => n + line.totalMiles, 0))}</td>
-              <td>{whole(rows.reduce((n, line) => n + line.taxableMiles, 0))}</td>
+              <td>{whole(totalMiles)}</td>
+              <td>{whole(taxableMiles)}</td>
               <td>{whole(rows.reduce((n, line) => n + line.taxableGallons, 0))}</td>
               <td>{whole(rows.reduce((n, line) => n + line.taxPaidGallons, 0))}</td>
               <td />

@@ -1,4 +1,4 @@
-import type { Result } from "@olliefms/sdk";
+import type { Body, Result } from "@olliefms/sdk";
 import { money } from "../loads/model.js";
 import { addDays, dayFull, days, daysBetween } from "../time.js";
 import type { Tone } from "../trips/model.js";
@@ -64,6 +64,8 @@ export const dueSays = (due: number): string =>
 export function returnSays(
   { quarter, status, filed, changedSinceFiled }: Return,
   today: string,
+  /** The day IFTA was set up here, null when it isn't, undefined while that isn't known. */
+  since: string | null | undefined,
 ): { title: string; tone: Tone } {
   if (status === "filed")
     return { title: `Filed ${filed ? dayFull(filed.filedOn, today) : ""}`.trim(), tone: "good" };
@@ -75,6 +77,10 @@ export function returnSays(
     };
   }
   if (today <= quarterDays(quarter).to) return { title: "Under way", tone: "quiet" };
+  // One from before then was filed, or not, elsewhere. The server asks for last quarter's all the same.
+  const { to } = quarterDays(quarter);
+  if (!since || (to < since && quarter !== quarterBefore(quarterOf(today))))
+    return { title: "No filing on record", tone: "quiet" };
   return lateness(quarter, today);
 }
 export function lateness(quarter: string, today: string): { title: string; tone: Tone } {
@@ -86,13 +92,23 @@ export function lateness(quarter: string, today: string): { title: string; tone:
 
 /** IFTA's records, and so the server's filings, go back this many months. */
 const KEPT_MONTHS = 52;
+/** The last day of the oldest quarter still kept is this one or later. */
+function keptFrom(today: string): string {
+  const kept = new Date(`${today}T12:00:00Z`);
+  kept.setUTCMonth(kept.getUTCMonth() - KEPT_MONTHS);
+  return kept.toISOString().slice(0, 10);
+}
+/** This quarter and every one before it that can still be filed, the latest first. */
+export const quartersKept = (today: string): string[] =>
+  quartersBack(quarterOf(today), KEPT_MONTHS / 3 + 3).filter(
+    (quarter) => quarterDays(quarter).to >= keptFrom(today),
+  );
 /** Why a filing can't be recorded for a return as it is, if it can't. */
 export function cannotFile({ quarter, draft, recomputing }: Return, today: string): string | undefined {
   const { to } = quarterDays(quarter);
   if (today <= to) return `It can be filed once the quarter is over, from ${dayFull(addDays(to, 1), today)}.`;
-  const kept = new Date(`${today}T12:00:00Z`);
-  kept.setUTCMonth(kept.getUTCMonth() - KEPT_MONTHS);
-  if (to < kept.toISOString().slice(0, 10)) return "It is older than IFTA keeps records for.";
+  if (to < keptFrom(today)) return "It is older than IFTA keeps records for.";
+  if (!draft.baseJurisdiction) return "It can be recorded as filed once fuel tax is set up.";
   if (recomputing)
     return "Its miles are being worked out again, so the figures may still move. It can be filed once that is done.";
   if (draft.warnings.some(({ code }) => code === "missing_rate"))
@@ -102,9 +118,31 @@ export function cannotFile({ quarter, draft, recomputing }: Return, today: strin
 
 /** Whether two readings of a return would be filed alike. */
 export const sameFigures = (a: Figures, b: Figures): boolean => {
-  const told = ({ fuel, lines, totalDue }: Figures) => JSON.stringify([fuel, lines, totalDue]);
+  // A filing's come back from where they are kept with their fields in another order.
+  const inOrder = (row: object) => Object.entries(row).sort(([x], [y]) => (x < y ? -1 : 1));
+  const told = ({ fuel, lines, totalDue }: Figures) =>
+    JSON.stringify([fuel.map(inOrder), lines.map(inOrder), totalDue]);
   return told(a) === told(b);
 };
+
+/** What a return has to check now that it didn't have when it was filed. */
+export function newSince(now: Warning[], filed: Warning[]): Warning[] {
+  const told = ({ code, message, expenseId }: Warning) => JSON.stringify([code, message, expenseId]);
+  const before = filed.map(told);
+  return now.filter((warning) => {
+    const at = before.indexOf(told(warning));
+    if (at >= 0) before.splice(at, 1);
+    return at < 0;
+  });
+}
+
+/** Whether a filing is the very one asked for: the same figures, with the same things said of it. */
+export const isFiled = (filing: Filing, asked: Body<"ifta.returns.file">, shown: Figures): boolean =>
+  sameFigures(filing.figures, shown) &&
+  filing.filedOn === asked.filedOn &&
+  filing.confirmation === (asked.confirmation ?? null) &&
+  filing.amountPaid === (asked.amountPaid ?? null) &&
+  filing.notes === (asked.notes ?? null);
 
 interface Kind {
   title: (n: number) => string;
@@ -174,12 +212,12 @@ const KINDS: Record<string, Kind> = {
   },
   jumps: {
     title: many("truck's track jumped", "trucks' tracks jumped"),
-    help: "The miles in between aren't counted. Enter a trip sheet if any are missing.",
+    help: "The miles in between aren't counted. Enter a trip sheet for those days if any are missing. This stays here even then.",
     tone: "watch",
   },
   not_qualified: {
     title: many("truck may not belong on the return", "trucks may not belong on the return"),
-    help: "A truck this light needs no IFTA licence unless it pulls a trailer.",
+    help: "A truck this light needs no IFTA licence unless it weighs over 26,000 lb together with a trailer.",
     tone: "watch",
   },
 };
@@ -213,6 +251,22 @@ export function worrySays({ code, message, jurisdiction, fuelType }: Warning, to
     return `${placeName(jurisdiction)}${fuelType ? `, ${fuelType}` : ""}`;
   return message.replace(/\b20\d\d-\d\d-\d\d\b/g, (day) => dayFull(day, today));
 }
+
+/** The things of one kind, those that read the same told once with how many there are. */
+export function told(warnings: Warning[]): { warning: Warning; times: number }[] {
+  const rows = new Map<string, { warning: Warning; times: number }>();
+  for (const warning of warnings) {
+    const key = JSON.stringify([warning.expenseId, warning.truckId, warning.message]);
+    const row = rows.get(key);
+    if (row) row.times += 1;
+    else rows.set(key, { warning, times: 1 });
+  }
+  return [...rows.values()];
+}
+
+/** What a truck is called, or enough of its id to tell it from the next for somebody who isn't told. */
+export const truckName = (names: Map<string, string>, id: string): string =>
+  names.get(id) ?? `Truck with id ${id.slice(-6)}`;
 
 /** One truck's miles, added up from its states. */
 export interface TruckMiles {

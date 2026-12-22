@@ -51,7 +51,7 @@ test("one trip shows its stops, miles and hours, and no money", async ({ page })
   await heading(page, "35 min late to Memphis");
   const steps = page.getByRole("region", { name: "Plan and progress" }).getByRole("listitem");
   await expect(steps.nth(0)).toContainText("Picked up, Northgate Dallas");
-  await expect(steps.nth(1)).toContainText("Fuelled, Texarkana");
+  await expect(steps.nth(1)).toContainText("Fueled, Texarkana");
   await expect(steps.nth(2)).toContainText("Truck seen");
   await expect(steps.filter({ hasText: "Break, 30 min" })).toBeVisible();
   await expect(steps.last()).toContainText("With the hours left");

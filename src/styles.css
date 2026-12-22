@@ -1634,3 +1634,6 @@ li > .ticks + .actions,
 fieldset.held {
   display: contents;
 }
+.step .button {
+  margin-top: 8px;
+}

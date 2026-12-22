@@ -107,6 +107,52 @@ test("a trip to the shop has no load, and is edited, cancelled, brought back and
   await expect(page.getByText(/is deleted\./)).toBeVisible();
 });
 
+test("a stop is skipped and put back, and skipping the last one left ends the trip", async ({ page }) => {
+  const { tag, truck, driver } = await equipment();
+  const { load, fuel, from } = await freight(tag);
+  const trip = await meanwhile("POST", "trips", {
+    truckId: truck.id,
+    driverId: driver.id,
+    stops: [
+      { kind: "terminal", facilityId: from.id },
+      { kind: "fuel", facilityId: fuel.id },
+      { loadStopId: load.stops[1].id },
+    ],
+  });
+  await signIn(page, await someone("dispatcher"), `/trips/${trip.id}`);
+  const steps = page.getByRole("region", { name: "Plan and progress" }).getByRole("listitem");
+  const fuelling = steps.filter({ hasText: "Texarkana" });
+  const press = (name: string) => page.getByRole("dialog").getByRole("button", { name }).click();
+  await expect(fuelling).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Skip/ })).toHaveCount(0);
+  await meanwhile("PUT", `trips/${trip.id}/dispatch`, {});
+  await expect(fuelling.getByRole("button", { name: /^Skip/ })).toBeVisible({ timeout: 15_000 });
+
+  await fuelling.getByRole("button", { name: /^Skip/ }).click();
+  await expect(page.getByRole("dialog")).not.toContainText("still needs it");
+  await press("Skip it");
+  await expect(fuelling).toContainText("Skipped");
+  await fuelling.getByRole("button", { name: /^Don't skip/ }).click();
+  await press("Put it back");
+  await expect(fuelling).not.toContainText("Skipped");
+
+  const now = Date.now();
+  const time = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+  for (const [i, stop] of trip.stops.slice(0, 2).entries())
+    await meanwhile("PATCH", `trips/${trip.id}/stops/${stop.id}`, {
+      actualArrival: time(50 - i * 20),
+      actualDeparture: time(40 - i * 20),
+    });
+  // What the truck has reached is not skipped any more.
+  await expect(fuelling.getByRole("button")).toHaveCount(0, { timeout: 15_000 });
+  await steps.last().getByRole("button", { name: /^Skip/ }).click();
+  await expect(page.getByRole("dialog")).toContainText(`Load ${load.loadNumber} still needs it`);
+  await expect(page.getByRole("dialog")).toContainText("counts as delivered");
+  await press("Skip it");
+  await expect(steps.last()).toContainText("Skipped");
+  expect((await meanwhile("GET", `trips/${trip.id}`)).status).toBe("delivered");
+});
+
 test("a load that is on a trip already is said to be, and changes made meanwhile are kept", async ({
   page,
 }) => {

@@ -1,8 +1,9 @@
 import type { Body } from "@olliefms/sdk";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useInstall, useOnline } from "../app.js";
-import { boxValue, clock, here } from "../time.js";
+import { boxValue, clock, here, when } from "../time.js";
 import { Icon } from "../ui/Icon.js";
+import { say } from "../ui/Said.js";
 import { currentStop, place, type Stop, type Trip } from "./model.js";
 import { useCan, useChange, useDrivers } from "./queries.js";
 
@@ -20,7 +21,13 @@ function Sheet(props: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
-  useEffect(() => dialog.current?.showModal(), []);
+  useEffect(() => {
+    const opener = document.activeElement;
+    if (!dialog.current?.open) dialog.current?.showModal();
+    return () => {
+      if (opener instanceof HTMLElement) opener.focus();
+    };
+  }, []);
   const send = (e: FormEvent) => {
     e.preventDefault();
     props.onSubmit();
@@ -67,11 +74,12 @@ const REASONS: [NonNullable<CheckCallBody["delayReason"]>, string][] = [
 
 function CheckCall({ trip, close }: { trip: Trip; close: () => void }) {
   const { client } = useInstall().session;
-  const stop = currentStop(trip);
+  // The stop it was opened about, whatever others record meanwhile.
+  const [stop] = useState(() => currentStop(trip));
   const zone = stop?.timezone ?? here;
   const [form, setForm] = useState<CheckCallBody>({ status: stop?.actualArrival ? "at_stop" : "en_route" });
   const set = (change: Partial<CheckCallBody>) => setForm((was) => ({ ...was, ...change }));
-  const save = useChange((body: CheckCallBody, idempotencyKey) =>
+  const save = useChange(trip.id, (body: CheckCallBody, idempotencyKey) =>
     client.checkCalls.create(trip.id, body, { idempotencyKey }),
   );
   return (
@@ -160,12 +168,20 @@ function Zoned({ words, zone }: { words: string; zone: string }) {
   );
 }
 
-function StopTime({ trip, stop, close }: { trip: Trip; stop: Stop; close: () => void }) {
+function StopTime({ trip, stop: live, close }: { trip: Trip; stop: Stop; close: () => void }) {
   const { client } = useInstall().session;
+  // An arrival recorded by a geofence meanwhile must not turn this into a departure.
+  const [stop] = useState(live);
+  const now = trip.stops?.find((s) => s.id === stop.id);
   const what = stop.actualArrival ? "actualDeparture" : "actualArrival";
   const word = stop.actualArrival ? "left" : "arrived";
-  const [time, setTime] = useState(() => boxValue(Date.now(), stop.timezone));
-  const save = useChange((at: string, idempotencyKey) =>
+  const already = now?.[what];
+  const [opened] = useState(() => {
+    const at = Date.now();
+    return { at: new Date(at).toISOString(), box: boxValue(at, stop.timezone) };
+  });
+  const [time, setTime] = useState(opened.box);
+  const save = useChange(trip.id, (at: string, idempotencyKey) =>
     client.trips.updateStop(trip.id, stop.id, { [what]: at }, { idempotencyKey }),
   );
   return (
@@ -175,8 +191,14 @@ function StopTime({ trip, stop, close }: { trip: Trip; stop: Stop; close: () => 
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
-      onSubmit={() => save.mutate(time, { onSuccess: close })}
+      // Left as it was, the moment itself is sent: when clocks go back, the box alone could mean two.
+      onSubmit={() => save.mutate(time === opened.box ? opened.at : time, { onSuccess: close })}
     >
+      {already && (
+        <p className="old" role="status">
+          Recorded meanwhile: {when(already, stop.timezone)}. Saving replaces it.
+        </p>
+      )}
       <label className="field">
         <Zoned words={`When it ${word}`} zone={stop.timezone} />
         <input type="datetime-local" required value={time} onChange={(e) => setTime(e.target.value)} />
@@ -192,22 +214,23 @@ export function TripActions({ trip, full = false }: { trip: Trip; full?: boolean
   const online = useOnline();
   const [open, setOpen] = useState<"check-call" | "time">();
   const close = () => setOpen(undefined);
-  const move = useChange((step: "dispatch" | "complete", idempotencyKey) =>
+  const move = useChange(trip.id, (step: "dispatch" | "complete", idempotencyKey) =>
     client.trips[step](trip.id, { idempotencyKey }),
   );
   const stop = currentStop(trip);
   const rolling = trip.status === "dispatched" || trip.status === "in_transit";
-  const warnings = move.data && "warnings" in move.data ? (move.data.warnings as unknown[]) : [];
+  const dispatch = () =>
+    move.mutate("dispatch", {
+      onSuccess: (done) => {
+        const warnings = (("warnings" in done && done.warnings) || []) as unknown[];
+        say([`${trip.tripNumber} is dispatched.`, ...warnings.map(words)].join(" "), warnings.length > 0);
+      },
+    });
   return (
     <>
       <div className="actions">
         {trip.status === "assigned" && may("trips.dispatch") && (
-          <button
-            type="button"
-            className="button"
-            disabled={move.isPending || !online}
-            onClick={() => move.mutate("dispatch")}
-          >
+          <button type="button" className="button" disabled={move.isPending || !online} onClick={dispatch}>
             {move.isPending ? "Dispatching…" : "Dispatch"}
           </button>
         )}
@@ -242,11 +265,6 @@ export function TripActions({ trip, full = false }: { trip: Trip; full?: boolean
         <p className="problem" role="alert">
           {move.error.message}
         </p>
-      )}
-      {warnings.length > 0 && (
-        <div className="old" role="status">
-          Dispatched. {warnings.map(words).join(" ")}
-        </div>
       )}
       {open === "check-call" && <CheckCall trip={trip} close={close} />}
       {open === "time" && stop && <StopTime trip={trip} stop={stop} close={close} />}

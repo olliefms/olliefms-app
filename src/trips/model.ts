@@ -1,9 +1,15 @@
 import type { Result } from "@olliefms/sdk";
-import { clock, duration, HOUR, MINUTE, when } from "../time.js";
+import { clock, dayOf, duration, HOUR, MINUTE, when } from "../time.js";
 
 export type Trip = Result<"trips.get">;
 export type Stop = NonNullable<Trip["stops"]>[number];
 export type Status = Trip["status"];
+/** The trips the lists on screen share: all that aren't closed or cancelled. */
+export interface OpenTrips {
+  trips: Trip[];
+  /** There are more than could be read. */
+  more: boolean;
+}
 export type HoursPlan = Result<"trips.hoursPlan">;
 export type Tone = "bad" | "watch" | "good" | "quiet";
 
@@ -38,6 +44,8 @@ export const isOpen = (trip: Trip): boolean =>
   trip.status === "dispatched" ||
   trip.status === "in_transit";
 
+export const isListed = (trip: Trip): boolean => isOpen(trip) || trip.status === "delivered";
+
 /** The stop a trip is at or heading to. */
 export const currentStop = (trip: Trip): Stop | undefined =>
   trip.stops?.find((stop) => !stop.skipped && !stop.actualDeparture);
@@ -55,7 +63,8 @@ export function routeName(trip: Trip): string {
   const stops = (trip.stops ?? []).filter((stop) => !stop.skipped);
   const first = stops[0];
   const last = stops.at(-1);
-  if (!first || !last) return "No stops yet";
+  if (!trip.stops) return trip.tripNumber;
+  if (!first || !last) return "no stops yet";
   if (stops.length === 1) return first.label ?? stopTitle(first);
   return `${place(first)} to ${place(last)}`;
 }
@@ -67,12 +76,19 @@ export const arrival = (stop: Stop): string | null =>
 export function appointment(stop: Stop, now = Date.now()): string | undefined {
   if (stop.unscheduled) return "No appointment yet";
   if (!stop.appointmentStart) return undefined;
-  const end = stop.appointmentEnd ? ` to ${clock(stop.appointmentEnd, stop.timezone)}` : "";
+  const { appointmentStart, appointmentEnd, timezone } = stop;
+  const sameDay = appointmentEnd && dayOf(appointmentStart, timezone) === dayOf(appointmentEnd, timezone);
+  const end = appointmentEnd
+    ? ` to ${sameDay ? clock(appointmentEnd, timezone) : when(appointmentEnd, timezone, now)}`
+    : "";
   return `Appointment ${when(stop.appointmentStart, stop.timezone, now)}${end}`;
 }
 
-/** How a trip is going, in the words somebody would use on the phone. */
-export function headline(trip: Trip, now = Date.now()): { title: string; tone: Tone } {
+/**
+ * How a trip is going, in the words somebody would use on the phone. An ETA that has
+ * passed with nobody arriving says nothing any more, so the clock takes over from it.
+ */
+export function headline(trip: Trip, now = Date.now(), plan?: HoursPlan): { title: string; tone: Tone } {
   const stop = currentStop(trip);
   if (trip.status === "cancelled") return { title: "Cancelled", tone: "quiet" };
   if (trip.status === "completed") return { title: `Closed, ${routeName(trip)}`, tone: "quiet" };
@@ -97,12 +113,27 @@ export function headline(trip: Trip, now = Date.now()): { title: string; tone: T
     const held = (now - Date.parse(stop.actualArrival as string)) / MINUTE;
     return { title: `In ${place(stop)} for ${duration(held)}`, tone: held > 120 ? "watch" : "good" };
   }
-  if (stop.runningLateMinutes)
+  const end = stop.appointmentEnd ?? stop.appointmentStart;
+  const due = end ? Date.parse(end) : Number.POSITIVE_INFINITY;
+  const eta = stop.eta ? Date.parse(stop.eta) : undefined;
+  if (stop.runningLateMinutes && eta && eta >= now)
     return { title: `${duration(stop.runningLateMinutes)} late to ${place(stop)}`, tone: "bad" };
-  const due = stop.appointmentEnd ?? stop.appointmentStart;
-  if (!stop.eta && due && Date.parse(due) < now)
-    return { title: `Past its appointment in ${place(stop)}, and no ETA`, tone: "bad" };
-  return { title: `On the way to ${place(stop)}`, tone: "good" };
+  if (due < now)
+    return eta && eta >= now
+      ? { title: `${duration((eta - due) / MINUTE)} late to ${place(stop)}`, tone: "bad" }
+      : { title: `At least ${duration((now - due) / MINUTE)} late to ${place(stop)}`, tone: "bad" };
+  const short = plan?.verdict === "late" && plan.stops.find((s) => s.lateMinutes > 0);
+  if (short) {
+    const where = trip.stops?.find((s) => s.id === short.tripStopId);
+    return {
+      title: `Short of hours, about ${duration(short.lateMinutes)} late to ${where ? place(where) : short.name}`,
+      tone: "bad",
+    };
+  }
+  if (eta && now - eta > 15 * MINUTE)
+    return { title: `Expected in ${place(stop)} ${duration((now - eta) / MINUTE)} ago`, tone: "watch" };
+  const begun = trip.stops?.some((s) => s.actualArrival);
+  return { title: begun ? `On the way to ${place(stop)}` : `Dispatched, ${routeName(trip)}`, tone: "good" };
 }
 
 export interface Segment {
@@ -209,12 +240,13 @@ export interface Lane {
   trips: Trip[];
 }
 
-/** Trips by the truck that runs them, each truck's in order of time. Trips with no truck come first. */
+/** Trips by the truck that runs them, each truck's in order of time. A trip with no truck is on its own, and first. */
 export function lanes(trips: Trip[], now = Date.now()): Lane[] {
   const byTruck = new Map<string, Lane>();
   const start = (trip: Trip) => span(trip, now)?.from ?? Number.POSITIVE_INFINITY;
   for (const trip of [...trips].sort((a, b) => start(a) - start(b))) {
-    const id = trip.truck?.id ?? "";
+    // Trips still to get a truck have nothing to do with each other.
+    const id = trip.truck?.id ?? `none:${trip.id}`;
     const lane = byTruck.get(id) ?? { id, truck: trip.truck, drivers: trip.drivers, trips: [] };
     if (!lane.drivers.length) lane.drivers = trip.drivers;
     lane.trips.push(trip);
@@ -231,3 +263,14 @@ export const crew = (drivers: Trip["drivers"]): string =>
 /** Late, held up, past due without word, or about to start undispatched. */
 export const needsSomeone = (trip: Trip, now = Date.now()): boolean =>
   isOpen(trip) && ["bad", "watch"].includes(headline(trip, now).tone);
+
+type Hours = HoursPlan["drivers"][number]["hoursAtEnd"];
+/** What can still be driven before a long rest: a driver runs out of whichever limit comes first. */
+export const beforeRest = (hours: NonNullable<Hours>): number =>
+  Math.min(hours.driveMinutes, hours.windowMinutes, hours.cycleMinutes);
+
+/** "4h left to drive", or both of a team's. */
+export function leftToDrive(hours: (Hours | undefined)[]): string | undefined {
+  const left = hours.flatMap((h) => (h ? [duration(beforeRest(h))] : []));
+  return left.length ? `${left.join(" and ")} left to drive` : undefined;
+}

@@ -1,53 +1,109 @@
-import { can } from "@olliefms/sdk";
+import { can, OllieApiError, type OllieClient } from "@olliefms/sdk";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useInstall } from "./app.js";
 import type { Me } from "./auth/session.js";
+import type { HoursPlan, OpenTrips, Trip } from "./trips/model.js";
+import { isListed } from "./trips/model.js";
 
 // The server allows a person a handful of open streams, so one tab holds one and tells the rest.
 
-interface Change {
+export interface Change {
   id: number;
   kind: string;
   entity: string;
+  /** The trip and driver it was about, where the event names them. */
   trip?: string;
+  driver?: string;
 }
 
-/** What to read again after a change, by the kind of record it was to. */
-const READS: Record<string, string[]> = {
-  trip: ["trips"],
-  load: ["trips"],
-  check_call: ["trips", "check-calls"],
-  driver_hours: ["hours"],
-  driver: ["trips", "drivers"],
-  truck: ["trips", "trucks"],
-};
+/** More trips than this at once are read as a list instead of one by one. */
+const ONE_BY_ONE = 20;
 
-/** Gathers changes, so that a busy minute costs one read and not one for each change. */
-export function gather(queries: Pick<QueryClient, "invalidateQueries">, soon = 500, atMostEvery = 5_000) {
+/** Reads these trips again, and puts them in the lists on screen without reading every other one. */
+export async function readTrips(queries: QueryClient, client: OllieClient, ids: Iterable<string>) {
+  const changed = [...new Set(ids)];
+  if (!changed.length) return;
+  queries.invalidateQueries({ queryKey: ["trips", "all"] });
+  for (const id of changed) {
+    queries.invalidateQueries({ queryKey: ["plans", id] });
+    queries.invalidateQueries({ queryKey: ["check-calls", id] });
+  }
+  if (changed.length > ONE_BY_ONE) {
+    queries.invalidateQueries({ queryKey: ["trips"] });
+    return;
+  }
+  await Promise.all(
+    changed.map(async (id) => {
+      let trip: Trip | undefined;
+      try {
+        trip = await client.trips.get(id);
+      } catch (e) {
+        // Deleted, or no longer this person's: it goes. Anything else is left for the next read.
+        if (!(e instanceof OllieApiError && (e.status === 404 || e.status === 403))) {
+          queries.invalidateQueries({ queryKey: ["trips"] });
+          return;
+        }
+      }
+      if (trip) queries.setQueryData(["trips", "one", id], trip);
+      else queries.invalidateQueries({ queryKey: ["trips", "one", id] });
+      queries.setQueryData<OpenTrips>(["trips", "open"], (was) => {
+        if (!was) return was;
+        const kept = was.trips.filter((t) => t.id !== id);
+        return { ...was, trips: trip && isListed(trip) ? [...kept, trip] : kept };
+      });
+    }),
+  );
+}
+
+/** Reads again whatever these changes touched, and nothing else. */
+export function readChanged(queries: QueryClient, client: OllieClient, changes: Change[]) {
+  const trips = new Set<string>();
+  const open = queries.getQueryData<OpenTrips>(["trips", "open"])?.trips ?? [];
+  for (const { kind, entity, trip, driver } of changes) {
+    if (kind === "trip") trips.add(entity);
+    if (trip) trips.add(trip);
+    if (kind === "load")
+      for (const t of open) if (t.stops?.some((stop) => stop.load?.id === entity)) trips.add(t.id);
+    if (kind === "driver_hours") {
+      queries.invalidateQueries({ queryKey: ["hours"] });
+      // Only the plans this driver is in. One that hasn't been worked out has nothing to be wrong.
+      queries.invalidateQueries({
+        queryKey: ["plans"],
+        predicate: (query) =>
+          !driver || !!(query.state.data as HoursPlan | undefined)?.drivers.some((d) => d.id === driver),
+      });
+    }
+    if (kind === "driver") queries.invalidateQueries({ queryKey: ["drivers", entity] });
+    if (kind === "truck") queries.invalidateQueries({ queryKey: ["trucks"] });
+  }
+  return readTrips(queries, client, trips);
+}
+
+/** Gathers changes, so that a busy minute costs a few reads and not one for each change. */
+export function gather(read: (changes: Change[]) => void, soon = 500, atMostEvery = 5_000) {
   let waiting: ReturnType<typeof setTimeout> | undefined;
   let last = 0;
-  const keys = new Map<string, string[]>();
-  const flush = () => {
-    waiting = undefined;
-    last = Date.now();
-    for (const queryKey of keys.values()) queries.invalidateQueries({ queryKey });
-    keys.clear();
-  };
+  let changes: Change[] = [];
   return {
     add(change: Change) {
-      const reads = (READS[change.kind] ?? []).map((key) => [key]);
-      // A plan is worked out on request, so only the trips that changed are planned again.
-      if (change.kind === "trip") reads.push(["plans", change.entity]);
-      if (change.trip) reads.push(["plans", change.trip]);
-      if (change.kind === "driver_hours") reads.push(["plans"]);
-      for (const key of reads) keys.set(key.join("/"), key);
-      if (keys.size && waiting === undefined)
-        waiting = setTimeout(flush, Math.max(soon, last + atMostEvery - Date.now()));
+      changes.push(change);
+      waiting ??= setTimeout(
+        () => {
+          waiting = undefined;
+          last = Date.now();
+          const all = changes;
+          changes = [];
+          read(all);
+        },
+        Math.max(soon, last + atMostEvery - Date.now()),
+      );
     },
     stop: () => clearTimeout(waiting),
   };
 }
+
+const text = (value: unknown) => (typeof value === "string" ? value : undefined);
 
 /** Keeps what is on screen up to date with what others change, for whoever may read the journal. */
 export function useLive(me: Me) {
@@ -59,7 +115,7 @@ export function useLive(me: Me) {
     const name = `olliefms.live:${config.clientId}@${config.server}:${me.id}`;
     const stopped = new AbortController();
     const channel = new BroadcastChannel(name);
-    const gathered = gather(queries);
+    const gathered = gather((changes) => readChanged(queries, session.client, changes));
     let last: number | undefined;
     const take = (change: Change) => {
       last = change.id;
@@ -72,12 +128,14 @@ export function useLive(me: Me) {
         { signal: stopped.signal, ...(last === undefined ? {} : { lastEventId: last }) },
       );
       for await (const event of events) {
-        const trip = event.payload.tripId;
+        const trip = text(event.payload.tripId);
+        const driver = text(event.payload.driverId);
         const change: Change = {
           id: event.id,
           kind: event.entityKind,
           entity: event.entityId,
-          ...(typeof trip === "string" ? { trip } : {}),
+          ...(trip ? { trip } : {}),
+          ...(driver ? { driver } : {}),
         };
         take(change);
         channel.postMessage(change);

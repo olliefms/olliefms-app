@@ -33,10 +33,12 @@ export function Week() {
   const chip = (trip: Trip, day: string) => {
     const p = byTrip.get(trip.id);
     const goesOn = !!p && p.start < day && day !== first;
+    const { title, tone } = headline(trip, now);
     return (
-      <Link key={trip.id} to={`/trips/${trip.id}`} className={`chip tone-${headline(trip, now).tone}`}>
+      <Link key={trip.id} to={`/trips/${trip.id}`} className={`chip tone-${tone}`}>
         <strong>{goesOn ? "Continues" : routeName(trip)}</strong>
         <span>{trip.tripNumber}</span>
+        {(tone === "bad" || tone === "watch") && <span>{title}</span>}
       </Link>
     );
   };

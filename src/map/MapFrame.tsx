@@ -34,7 +34,8 @@ export function MapFrame(props: {
           dark: shownMode() === "dark",
           still,
           onTruck: (id) => press.current?.(id),
-          onNoBackground: () => setProblem("The map's background can't be read right now."),
+          onBackground: (read) =>
+            setProblem(read ? undefined : "The map's background can't be read right now."),
         });
         setView(made);
       })

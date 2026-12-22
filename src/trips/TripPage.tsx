@@ -6,16 +6,18 @@ import { useInstall, useTitle } from "../app.js";
 import { MapFrame } from "../map/MapFrame.js";
 import { OLD } from "../map/MapPage.js";
 import type { Scene } from "../map/provider.js";
-import { ago, duration, MINUTE, when } from "../time.js";
+import { ago, DAY, duration, MINUTE, when } from "../time.js";
 import { Reading } from "../ui/Reading.js";
 import { TripActions } from "./Actions.js";
 import {
   appointment,
+  beforeRest,
   crew,
   currentStop,
   type HoursPlan,
   headline,
   isOpen,
+  leftToDrive,
   loadsOf,
   place,
   routeName,
@@ -63,7 +65,7 @@ function Detail({ trip }: { trip: Trip }) {
   const now = useNow();
   const planOf = usePlanQuery();
   const plan = useQuery(planOf(trip)).data;
-  const { title, tone } = headline(trip, now);
+  const { title, tone } = headline(trip, now, plan);
   useTitle(`${trip.tripNumber}, ${title}`);
   return (
     <>
@@ -130,9 +132,15 @@ function rowsOf(trip: Trip, plan: HoursPlan | undefined): Row[] {
 
 function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | undefined; now: number }) {
   const positions = usePositions();
+  const maySee = useCan()("positions.latest");
   const seen = positions.data?.find((p) => p.truck.id === trip.truck?.id)?.position;
   const rows = rowsOf(trip, plan);
-  if (!rows.length) return <section className="card">This trip has no stops yet.</section>;
+  if (!rows.length)
+    return (
+      <section className="card">
+        {trip.stops ? "This trip has no stops yet." : "Your access doesn't include a trip's stops."}
+      </section>
+    );
   return (
     <section className="card list" aria-labelledby="progress">
       <h2 id="progress">Plan and progress</h2>
@@ -145,11 +153,13 @@ function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | undefined
                 <i />
                 <div>
                   <strong>On the way</strong>
-                  <p className="muted">
-                    {seen
-                      ? `Truck seen ${ago(seen.recordedAt, now)}${seen.speedMph === null ? "" : `, ${Math.round(seen.speedMph)} mph`}`
-                      : "The truck has not reported where it is"}
-                  </p>
+                  {maySee && (
+                    <p className="muted">
+                      {seen
+                        ? `Truck seen ${ago(seen.recordedAt, now)}${seen.speedMph === null ? "" : `, ${Math.round(seen.speedMph)} mph`}`
+                        : "The truck has not reported where it is"}
+                    </p>
+                  )}
                 </div>
               </li>
             );
@@ -180,7 +190,7 @@ function StopStep(props: { trip: Trip; stop: Stop; planned?: HoursPlan["stops"][
   const zone = stop.timezone;
   const time = stop.actualArrival ?? stop.eta ?? planned?.arriveAt ?? stop.appointmentStart;
   const source = stop.actualArrival ? "" : stop.eta ? "ETA" : planned ? "Estimated" : time ? "Due" : "";
-  const drive = planned?.hoursOnArrival[0]?.driveMinutes;
+  const left = planned && leftToDrive(planned.hoursOnArrival);
   // The people on the road said one time and their hours say a later one: worth a call.
   const doubt =
     stop.eta &&
@@ -193,9 +203,10 @@ function StopStep(props: { trip: Trip; stop: Stop; planned?: HoursPlan["stops"][
     stop.lateMinutes ? `Arrived ${duration(stop.lateMinutes)} late` : "",
     !stop.actualDeparture && !stop.skipped && appointment(stop, now),
     !stop.actualArrival && planned && planned.miles > 0 && `${Math.round(planned.miles)} miles`,
-    !stop.actualArrival && drive !== undefined && `${duration(drive)} left to drive on arrival`,
+    !stop.actualArrival && left && `${left} on arrival`,
   ];
   const late = !stop.actualArrival && !!stop.runningLateMinutes;
+  const planLate = !stop.actualArrival && !doubt && !late && planned ? planned.lateMinutes : 0;
   return (
     <li
       className={`step${stop.actualDeparture ? " done" : ""}${stop.actualArrival && !stop.actualDeparture ? " here" : ""}`}
@@ -213,6 +224,7 @@ function StopStep(props: { trip: Trip; stop: Stop; planned?: HoursPlan["stops"][
             .join(" · ")}
         </p>
         {late && <p className="late">{duration(stop.runningLateMinutes ?? 0)} late</p>}
+        {planLate > 0 && <p className="late">About {duration(planLate)} late with the hours left</p>}
         {doubt && <p className="late">With the hours left, about {when(planned.arriveAt, zone, now)}</p>}
         {stop.load?.specialInstructions && !stop.actualDeparture && <p>{stop.load.specialInstructions}</p>}
       </div>
@@ -234,8 +246,8 @@ function Hours({ trip, plan }: { trip: Trip; plan: HoursPlan | undefined }) {
             {trip.drivers.length > 1 && <h3>{driver.name}</h3>}
             {left ? (
               <dl className="facts">
-                <dt>Drive time left</dt>
-                <dd>{duration(left.driveMinutes)}</dd>
+                <dt>Can still drive</dt>
+                <dd>{duration(beforeRest(left))}</dd>
                 <dt>Before a break</dt>
                 <dd>{duration(left.breakMinutes)}</dd>
                 <dt>Working window closes</dt>
@@ -244,7 +256,13 @@ function Hours({ trip, plan }: { trip: Trip; plan: HoursPlan | undefined }) {
                 <dd>{duration(left.cycleMinutes)}</dd>
               </dl>
             ) : (
-              <p className="muted">{hours.data ? "No usable hours are entered." : "Reading hours…"}</p>
+              <p className="muted">
+                {hours.data
+                  ? "No usable hours are entered."
+                  : hours.error
+                    ? "Hours can't be read right now."
+                    : "Reading hours…"}
+              </p>
             )}
           </div>
         );
@@ -336,15 +354,20 @@ function CheckCalls({ trip, now }: { trip: Trip; now: number }) {
   const calls = useQuery({
     queryKey: ["check-calls", trip.id],
     enabled: may("checkCalls.list"),
-    queryFn: async () => (await client.checkCalls.list({ tripId: trip.id, limit: 20 })).items,
+    queryFn: async ({ signal }) => {
+      const all = [];
+      for await (const call of client.checkCalls.listAll({ tripId: trip.id, limit: 200 }, { signal }))
+        all.push(call);
+      return all.reverse(); // the server gives the oldest first
+    },
   });
   if (!may("checkCalls.list")) return null;
   return (
     <section className="card">
-      <h2>Check calls</h2>
+      <h2>Check calls{calls.data?.length ? `, ${calls.data.length}` : ""}</h2>
       <Reading query={calls} what="Check calls">
         {calls.data?.length ? (
-          <ul className="plain">
+          <ul className="plain calls">
             {calls.data.map((call) => (
               <li key={call.id}>
                 <strong>{CALL[call.status]}</strong>{" "}
@@ -373,20 +396,24 @@ function TripMap({ trip, now }: { trip: Trip; now: number }) {
   const running = trip.status === "in_transit" || trip.status === "dispatched";
   const stops = trip.stops ?? [];
   const from = stops.find((stop) => stop.actualArrival)?.actualArrival;
-  const until = isOpen(trip) ? undefined : stops.findLast((stop) => stop.actualDeparture)?.actualDeparture;
+  const last = stops.findLast((stop) => stop.actualArrival);
+  const until = isOpen(trip) ? undefined : (last?.actualDeparture ?? last?.actualArrival);
   const trail = useQuery({
     queryKey: ["trail", trip.id, trip.truck?.id, from, until],
     enabled: may("positions.list") && !!trip.truck && !!from,
     refetchInterval: running ? 2 * MINUTE : false,
     queryFn: async ({ signal }) => {
       const points = [];
-      const query = { truckId: (trip.truck as { id: string }).id, from: from as string, limit: 200 };
+      // The last day of it: a week's positions are thousands, and the older ones tell a dispatcher little.
+      const day = (until ? Date.parse(until) : Date.now()) - DAY;
+      const start = new Date(Math.max(day, Date.parse(from as string))).toISOString();
+      const query = { truckId: (trip.truck as { id: string }).id, from: start, limit: 200 };
       for await (const p of client.positions.listAll(
         { ...query, ...(until ? { to: until } : {}) },
         { signal },
       )) {
         points.push({ lat: p.lat, lng: p.lng, at: Date.parse(p.recordedAt) });
-        if (points.length === 2000) break;
+        if (points.length === 5000) break;
       }
       return points.sort((a, b) => a.at - b.at);
     },
@@ -424,6 +451,7 @@ function TripMap({ trip, now }: { trip: Trip; now: number }) {
   }, [trip, places, trail.data, latest, running, now]);
   const fit = [...scene.places, ...scene.trucks];
   if (!fit.length) return null;
+  const longer = !!trail.data?.length && !!from && (until ? Date.parse(until) : now) - Date.parse(from) > DAY;
   return (
     <div className="card flush">
       <MapFrame
@@ -433,6 +461,7 @@ function TripMap({ trip, now }: { trip: Trip; now: number }) {
         fit={fit}
         fitKey={`${scene.places.length}:${scene.trucks.length}`}
       />
+      {longer && <p className="muted">The solid line is the last 24 hours.</p>}
       {may("positions.latest") && running && trip.truck && (
         <Link to={`/map?truck=${trip.truck.id}`}>Open the live map</Link>
       )}

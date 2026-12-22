@@ -1,9 +1,10 @@
-import { can, type OperationId } from "@olliefms/sdk";
-import { type QueryClient, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { can, OllieApiError, type OperationId } from "@olliefms/sdk";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useInstall, useMe } from "../app.js";
+import { readTrips } from "../live.js";
 import { MINUTE } from "../time.js";
-import type { Status, Trip } from "./model.js";
+import type { OpenTrips, Status, Trip } from "./model.js";
 
 /** More open trips than this and the page says that it shows only some. */
 const MOST = 1000;
@@ -35,7 +36,7 @@ export function useOpenTrips(enabled = true) {
     queryKey: ["trips", "open"],
     enabled: enabled && allowed,
     refetchInterval: useEvery(),
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal }): Promise<OpenTrips> => {
       const found = await Promise.all(
         OPEN.map(async (status) => {
           const trips: Trip[] = [];
@@ -61,7 +62,7 @@ export function useTrip(id: string) {
     refetchInterval: useEvery(),
     queryFn: () => client.trips.get(id),
     placeholderData: () =>
-      queries.getQueryData<{ trips: Trip[] }>(["trips", "open"])?.trips.find((trip) => trip.id === id),
+      queries.getQueryData<OpenTrips>(["trips", "open"])?.trips.find((trip) => trip.id === id),
   });
 }
 
@@ -133,28 +134,44 @@ export function useTrucks(enabled = true) {
   });
 }
 
-/** Reads everything about trips again, after a change made here. */
-export const readTripsAgain = (queries: QueryClient) =>
-  Promise.all(
-    ["trips", "plans", "check-calls", "hours"].map((key) => queries.invalidateQueries({ queryKey: [key] })),
-  );
+/** Whether trying again unchanged could still be the same request, or this one was turned down. */
+const refused = (e: Error) =>
+  e instanceof OllieApiError &&
+  e.status < 500 &&
+  ![408, 425, 429].includes(e.status) &&
+  e.code !== "idempotency-in-progress";
+
+/**
+ * A request's key, kept while the same thing is asked for again after a lost answer. The server
+ * goes by the key alone, so anything changed since then needs a new one.
+ */
+export function requestKeys() {
+  let last: { asked: string; key: string } | undefined;
+  return {
+    for(input: unknown): string {
+      const asked = JSON.stringify(input);
+      if (last?.asked !== asked) last = { asked, key: crypto.randomUUID() };
+      return last.key;
+    },
+    done(e?: Error) {
+      if (!e || refused(e)) last = undefined;
+    },
+  };
+}
 
 /** One change to a trip. Its answer, or why it was refused, is for the caller to show. */
-export function useChange<T, R>(change: (input: T, idempotencyKey: string) => Promise<R>) {
+export function useChange<T, R>(trip: string, change: (input: T, idempotencyKey: string) => Promise<R>) {
+  const { client } = useInstall().session;
   const queries = useQueryClient();
-  // A press repeated after a lost answer is the same change, until one gets through.
-  const [key, setKey] = useState(() => crypto.randomUUID());
+  const [keys] = useState(requestKeys);
   return useMutation({
     networkMode: "always",
-    mutationFn: (input: T) => change(input, key),
+    mutationFn: (input: T) => change(input, keys.for(input)),
     onSuccess: () => {
-      setKey(crypto.randomUUID());
-      return readTripsAgain(queries);
+      keys.done();
+      readTrips(queries, client, [trip]);
     },
-    // A refusal is an answer too: the next press is a new request.
-    onError: (e) => {
-      if ("status" in e) setKey(crypto.randomUUID());
-    },
+    onError: (e) => keys.done(e),
   });
 }
 

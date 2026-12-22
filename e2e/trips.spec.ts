@@ -39,7 +39,10 @@ test("Trips opens on what needs a dispatcher, and dispatches from there", async 
   await expect(waiting).toContainText("Not dispatched, Fort Worth to Amarillo");
   await waiting.getByRole("button", { name: "Dispatch" }).click();
   await expect(waiting).toHaveCount(0);
-  await expect(mine(page, "130").first()).toContainText("On the way to Fort Worth");
+  await expect(mine(page, "130").first()).toContainText("Dispatched, Fort Worth to Amarillo");
+  await expect(
+    page.getByRole("status").filter({ hasText: `T-2299-${world.tag} is dispatched.` }),
+  ).toBeFocused();
 });
 
 test("one trip shows its stops, miles and hours, and no money", async ({ page }) => {
@@ -81,6 +84,42 @@ test("a check call and an arrival are saved, and every open page follows", async
   await page.getByRole("button", { name: "Save as arrived" }).click();
   await heading(page, /^In Amarillo for/);
   await expect(mine(other, "118").first()).toContainText("In Amarillo for", { timeout: 15_000 });
+});
+
+test("an arrival recorded meanwhile does not turn the open form into a departure", async ({ page }) => {
+  const own = await makeWorld(SERVER, token);
+  const client = createClient({ baseUrl: SERVER, auth: token });
+  await signIn(page, await someone("dispatcher"), `/trips/${own.trips.late}`);
+  await page.getByRole("button", { name: "Arrived in Memphis" }).click();
+  const stop = (await client.trips.stops(own.trips.late)).items.at(-1)?.id ?? "";
+  await client.trips.updateStop(own.trips.late, stop, { actualArrival: at(-0.5) });
+  await expect(page.getByRole("dialog")).toContainText("Recorded meanwhile", { timeout: 15_000 });
+  await page.getByRole("button", { name: "Save as arrived" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const after = (await client.trips.stops(own.trips.late)).items.at(-1);
+  expect(after?.actualArrival).toBeTruthy();
+  expect(after?.actualDeparture).toBeNull();
+});
+
+test("closing a form gives the keyboard back to the button that opened it", async ({ page }) => {
+  await signIn(page, await someone("dispatcher"), `/trips/${world.trips.late}`);
+  const opener = page.getByRole("button", { name: "Log check call" });
+  await opener.click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(opener).toBeFocused();
+});
+
+test("the map says so when trips can't be read, and doesn't call trucks idle", async ({ page }) => {
+  await page.route(/\/v1\/trips\?/, (route) =>
+    route.fulfill({
+      status: 403,
+      headers: { "access-control-allow-origin": "*" },
+      json: { title: "No", status: 403 },
+    }),
+  );
+  await signIn(page, await someone("dispatcher"), "/map");
+  await expect(page.getByText("Trips can't be read right now")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/Not rolling|No driver/)).toHaveCount(0);
 });
 
 test("a change made elsewhere shows without a reload", async ({ page }) => {
@@ -132,8 +171,12 @@ test("the map still places trucks when its background can't be read", async ({ p
   await expect(page.getByRole("button", { name: new RegExp(`^Truck 114-${world.tag},`) })).toBeAttached();
 });
 
-test("someone who only reads trips sees no way to change one", async ({ page }) => {
+test("someone who only reads trips sees no way to change one, and isn't told all is well", async ({
+  page,
+}) => {
   await signIn(page, await someone("billing"), `/trips/${world.trips.late}`);
   await heading(page, /late to Memphis/);
   await expect(page.getByRole("button", { name: /check call|Arrived|Dispatch/ })).toHaveCount(0);
+  await page.goto("/trips");
+  await expect(page.getByText(/late, held up or waiting, for others to act on/)).toBeVisible();
 });

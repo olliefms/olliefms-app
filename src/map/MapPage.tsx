@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Link, Route, Routes, useSearchParams } from "react-router";
 import { NotFound, useTitle } from "../app.js";
 import { ago, MINUTE, when } from "../time.js";
@@ -27,9 +27,9 @@ interface Row extends Position {
   trip?: Trip;
   title: string;
   tone: Tone;
-  group: "Needs you" | "On time" | "Not rolling";
+  group: "Needs you" | "On time" | "Not rolling" | "Trucks";
 }
-const GROUPS: Row["group"][] = ["Needs you", "On time", "Not rolling"];
+const GROUPS: Row["group"][] = ["Needs you", "On time", "Not rolling", "Trucks"];
 
 const ACTIVE = ["in_transit", "dispatched", "assigned", "planned"];
 
@@ -49,6 +49,12 @@ function Trucks() {
   const chosenId = params.get("truck");
   const choose = (id: string) => setParams(id === chosenId ? {} : { truck: id }, { replace: true });
 
+  // On a phone the map is above the list, so a truck picked far down would change nothing in sight.
+  const side = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (chosenId) side.current?.scrollIntoView({ block: "nearest" });
+  }, [chosenId]);
+
   const rows = useMemo(() => {
     const byTruck = new Map<string, Trip>();
     const rank = (trip: Trip) => ACTIVE.indexOf(trip.status);
@@ -61,9 +67,10 @@ function Trucks() {
     }
     return (positions.data ?? [])
       .map((at): Row => {
+        // Without the trips, all there is to say is where a truck is.
+        if (!open.data) return { ...at, title: "", tone: "quiet", group: "Trucks" };
         const trip = byTruck.get(at.truck.id);
-        if (!trip)
-          return { ...at, title: open.data ? "On no trip" : "", tone: "quiet", group: "Not rolling" };
+        if (!trip) return { ...at, title: "On no trip", tone: "quiet", group: "Not rolling" };
         const { title, tone } = headline(trip, now);
         const rolling = trip.status === "in_transit" || trip.status === "dispatched";
         return {
@@ -92,7 +99,7 @@ function Trucks() {
       trucks: rows.map((row) => ({
         id: row.truck.id,
         label: row.truck.unitNumber,
-        description: `Truck ${row.truck.unitNumber}, ${row.title}`,
+        description: `Truck ${row.truck.unitNumber}${row.title && `, ${row.title}`}`,
         lat: row.position.lat,
         lng: row.position.lng,
         tone: row.tone,
@@ -118,6 +125,11 @@ function Trucks() {
               service.
             </p>
           )}
+          {open.error && !open.data && (
+            <p className="old" role="status">
+              Trips can't be read right now, so this shows only where trucks are.
+            </p>
+          )}
           {GROUPS.map((group) => {
             const inGroup = rows.filter((row) => row.group === group);
             return (
@@ -135,7 +147,9 @@ function Trucks() {
                         >
                           <span className={`pin tone-${row.tone}`}>{row.truck.unitNumber}</span>
                           <span>
-                            <strong>{row.trip ? crew(row.trip.drivers) : "No driver"}</strong>
+                            <strong>
+                              {row.trip ? crew(row.trip.drivers) : open.data ? "No driver" : "Truck"}
+                            </strong>
                             <span className="muted">{row.title}</span>
                             {now - Date.parse(row.position.recordedAt) > OLD && (
                               <span className="muted">Last seen {ago(row.position.recordedAt, now)}</span>
@@ -151,7 +165,7 @@ function Trucks() {
           })}
         </Reading>
       </div>
-      <div className="map-side">
+      <div className="map-side" ref={side}>
         <MapFrame
           label="Map of trucks"
           scene={scene}
@@ -171,7 +185,8 @@ function Chosen({ row, now }: { row: Row; now: number }) {
   return (
     <section className="card chosen-truck" aria-label={`Truck ${row.truck.unitNumber}`}>
       <h2>
-        {row.truck.unitNumber}: {row.title}
+        {row.truck.unitNumber}
+        {row.title && `: ${row.title}`}
       </h2>
       {stop && (
         <p>

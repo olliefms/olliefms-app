@@ -1,7 +1,7 @@
 import { useQueries } from "@tanstack/react-query";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { clock, duration, HOUR, MINUTE, when } from "../time.js";
+import { clock, HOUR, MINUTE, when } from "../time.js";
 import { Icon } from "../ui/Icon.js";
 import { Reading } from "../ui/Reading.js";
 import { TripActions } from "./Actions.js";
@@ -14,6 +14,7 @@ import {
   isOpen,
   type Lane,
   lanes,
+  leftToDrive,
   needsSomeone,
   place,
   routeName,
@@ -44,8 +45,8 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
     const runs = span(trip, now);
     return runs && runs.to > from && runs.from < to;
   });
-  const needs = trips
-    .filter((trip) => needsSomeone(trip, now))
+  const troubled = trips.filter((trip) => needsSomeone(trip, now));
+  const needs = troubled
     .filter((trip) => (isOpen(trip) && trip.status === "assigned" ? may("trips.dispatch") : actsOn(may)))
     .sort((a, b) => urgency(a, now) - urgency(b, now));
   return (
@@ -63,7 +64,11 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
               ))}
             </ul>
           ) : (
-            <p className="muted">No trip is late, held up or waiting to be dispatched.</p>
+            <p className="muted">
+              {troubled.length
+                ? `${troubled.length} ${troubled.length === 1 ? "trip is" : "trips are"} late, held up or waiting, for others to act on.`
+                : "No trip is late, held up or waiting to be dispatched."}
+            </p>
           )}
         </section>
         <div>
@@ -177,16 +182,16 @@ function LaneRow({ lane, from, to, now }: { lane: Lane; from: number; to: number
   const trip =
     lane.trips.find((t) => t.status === "in_transit") ?? lane.trips.find(isOpen) ?? lane.trips.at(-1);
   if (!trip) return null;
-  const { title, tone } = headline(trip, now);
-  const driver = trip.drivers[0];
-  const left = driver && hours.data?.get(driver.id)?.now?.driveMinutes;
+  const plan = plans[lane.trips.indexOf(trip)]?.data;
+  const { title, tone } = headline(trip, now, plan);
+  const left = leftToDrive(trip.drivers.map(({ id }) => hours.data?.get(id)?.now));
   return (
     <li ref={ref} className="lane">
       <Link to={`/trips/${trip.id}`}>
         <strong>{crew(trip.drivers)}</strong>
         <span className="muted">
           {lane.truck?.unitNumber ?? "No truck"}
-          {left !== undefined && `, ${duration(left)} left to drive`}
+          {left && `, ${left}`}
         </span>
         <span className={`say tone-${tone}`}>{title}</span>
       </Link>
@@ -208,7 +213,7 @@ function Bars(props: {
   now: number;
 }) {
   const { trip, plan, from, to, now } = props;
-  const { tone } = headline(trip, now);
+  const { tone } = headline(trip, now, plan);
   const within = (time: number) => time >= from && time <= to;
   return (
     <div className={`bars tone-${tone}`}>

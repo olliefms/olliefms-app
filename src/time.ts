@@ -38,17 +38,20 @@ export const addDays = (day: string, count: number): string =>
 export const dayName = (day: string): string =>
   part(new Date(`${day}T12:00:00Z`), { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
 
-/** The time, with its day unless that is today: "2:35 pm", "Wed, Dec 23, 8:00 am". */
+/** The time, with its day unless that is today, and the year unless it is this one. */
 export function when(iso: string | number, timeZone = here, now = Date.now()): string {
   const day = dayOf(iso, timeZone);
-  return day === dayOf(now, timeZone) ? clock(iso, timeZone) : `${dayName(day)}, ${clock(iso, timeZone)}`;
+  const today = dayOf(now, timeZone);
+  if (day === today) return clock(iso, timeZone);
+  const year = day.slice(0, 4) === today.slice(0, 4) ? "" : ` ${day.slice(0, 4)}`;
+  return `${dayName(day)}${year}, ${clock(iso, timeZone)}`;
 }
 
 /** "35 min", "4h", "4h 10m" */
 export function duration(minutes: number): string {
   const whole = Math.max(0, Math.round(minutes));
   if (whole < 60) return `${whole} min`;
-  if (whole >= 48 * 60) return `${Math.round(whole / 1440)} days`;
+  if (whole >= 100 * 60) return `${Math.round(whole / 1440)} days`;
   return whole % 60 ? `${Math.floor(whole / 60)}h ${whole % 60}m` : `${whole / 60}h`;
 }
 

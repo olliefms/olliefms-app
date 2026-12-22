@@ -141,6 +141,15 @@ dd {
 .banner span {
   flex: 1 1 260px;
 }
+.banner.said {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+}
+.banner.fine {
+  background: var(--success-soft);
+  color: var(--success);
+}
 .banner.floating {
   position: fixed;
   z-index: 4;
@@ -817,6 +826,13 @@ nav.actions {
 }
 .card.flush {
   padding: 0;
+}
+.calls {
+  max-height: 420px;
+  overflow-y: auto;
+}
+.flush > p {
+  margin: 10px 16px 0;
 }
 .flush > a {
   display: block;

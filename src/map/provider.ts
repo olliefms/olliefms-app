@@ -37,8 +37,8 @@ export interface MapOptions {
   /** Set for a small picture of a trip: nothing to press or drag. */
   still?: boolean;
   onTruck?: (id: string) => void;
-  /** The background can't be drawn. What was put on the map still shows. */
-  onNoBackground: () => void;
+  /** Whether the background could be read. Without one, what was put on the map still shows. */
+  onBackground: (read: boolean) => void;
 }
 
 export interface MapView {

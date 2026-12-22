@@ -22,6 +22,8 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
   let dark = options.dark;
   let scene: Scene = { trucks: [], lines: [], places: [] };
   let plain = false;
+  /** Whether the style is in place. Its tiles may still be on their way, and lines needn't wait for them. */
+  let ready = false;
   let gone = false;
   const map = new MapLibre({
     container: element,
@@ -41,7 +43,7 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
   const dots: Marker[] = [];
 
   const drawLines = () => {
-    if (!map.isStyleLoaded()) return;
+    if (!ready) return;
     const data = {
       type: "FeatureCollection" as const,
       features: scene.lines.map(({ points, kind }) => ({
@@ -70,8 +72,14 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
       paint: { "line-color": color("--accent"), "line-width": 3, "line-dasharray": [0.5, 2] },
     });
   };
-  map.on("style.load", drawLines);
-  map.on("load", drawLines);
+  map.on("style.load", () => {
+    ready = true;
+    drawLines();
+  });
+  const setStyle = (style: Parameters<typeof map.setStyle>[0]) => {
+    ready = false;
+    map.setStyle(style, { diff: false });
+  };
 
   // The style is read here and not by the map, so that one that can't be had is told apart from a lost tile.
   const paint = async () => {
@@ -82,12 +90,13 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
       const style = await res.json();
       if (gone || wanted !== (dark ? options.style.dark : options.style.light)) return;
       plain = false;
-      map.setStyle(style, { diff: false });
+      setStyle(style);
+      options.onBackground(true);
     } catch {
       if (gone) return;
-      if (!plain) map.setStyle(EMPTY, { diff: false });
+      if (!plain) setStyle(EMPTY);
       plain = true;
-      options.onNoBackground();
+      options.onBackground(false);
     }
   };
   paint();

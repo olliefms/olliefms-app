@@ -517,6 +517,8 @@ a.button {
 }
 .views {
   display: flex;
+  max-width: 100%;
+  overflow-x: auto;
   gap: 4px;
   padding: 4px;
   border-radius: calc(var(--radius) * 0.8);
@@ -848,6 +850,13 @@ nav.actions {
   left: 140px;
   width: 2px;
   background: var(--control);
+}
+.facts {
+  grid-template-columns: minmax(0, max-content) minmax(40%, 1fr);
+  column-gap: 0;
+}
+.facts dt {
+  padding-right: 16px;
 }
 .facts dd {
   text-align: right;
@@ -1426,4 +1435,18 @@ input[type="checkbox"] {
 .card .actions + h3,
 .card .button + h3 {
   margin-top: 14px;
+}
+.parts {
+  margin: 4px 0 10px;
+  color: var(--text-muted);
+}
+.parts .split {
+  flex-wrap: nowrap;
+}
+.parts .split > :last-child {
+  flex: none;
+}
+.list .parts li {
+  padding: 2px 0;
+  border: 0;
 }

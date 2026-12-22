@@ -8,6 +8,7 @@ import { type Load, loadRoute, money, RATES } from "../loads/model.js";
 import { useLoad } from "../loads/queries.js";
 import { dayOf } from "../time.js";
 import { useCan } from "../trips/queries.js";
+import { download as save } from "../ui/download.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
 import { useSheets } from "../ui/Sheets.js";
@@ -538,12 +539,7 @@ export function InvoiceActions({ invoice }: { invoice: Invoice }) {
   const download = async () => {
     setProblem("");
     try {
-      const url = URL.createObjectURL(await (await client.invoices.pdf(invoice.id)).blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `${invoice.invoiceNumber.replace(/[^\w.-]+/g, "-")}.pdf`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      await save(client.invoices.pdf(invoice.id), `${invoice.invoiceNumber}.pdf`);
     } catch (e) {
       setProblem(e instanceof Error ? e.message : "It can't be downloaded.");
     }

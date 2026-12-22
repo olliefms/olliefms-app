@@ -29,6 +29,7 @@ const due = (more: Partial<Due>) =>
     dueAtMiles: null,
     milesLeft: null,
     engineHoursLeft: null,
+    current: { odometer: null, odometerReadOn: TODAY, engineHours: null, engineHoursReadOn: TODAY },
     needsReading: false,
     state: "ok",
     openMaintenanceId: null,
@@ -57,6 +58,28 @@ describe("when a service is due", () => {
       "Tue, Dec 22, today",
       "in 40 engine hours by the last reading",
     ]);
+  });
+  it("says which day's reading it went by", () => {
+    const current = { odometerReadOn: "2026-12-18", engineHoursReadOn: TODAY };
+    expect(howFar({ milesLeft: 420, engineHoursLeft: 9, current }, TODAY)).toEqual([
+      "in 420 mi by the reading of Fri, Dec 18",
+      "in 9 engine hours by today's reading",
+    ]);
+  });
+  it("guesses from the day of the reading, and never a day gone by", () => {
+    const read = (odometerReadOn: string | null) => ({
+      current: { odometer: 102_000, odometerReadOn, engineHours: null, engineHoursReadOn: null },
+    });
+    // 2,000 miles in the 20 days to the reading: 1,000 more take 10 days from then.
+    const far = { dueAtMiles: 103_000, milesLeft: 1_000 };
+    expect(guessedDay(due({ ...far, ...read("2026-12-12") }), TODAY)).toBe(TODAY);
+    expect(
+      guessedDay(due({ ...far, dueAtMiles: 103_500, milesLeft: 1_500, ...read("2026-12-12") }), TODAY),
+    ).toBe("2026-12-27");
+    expect(guessedDay(due({ dueAtMiles: 102_100, milesLeft: 100, ...read("2026-12-12") }), TODAY)).toBe(
+      TODAY,
+    );
+    expect(guessedDay(due({ ...far, ...read(null) }), TODAY)).toBeUndefined();
   });
   it("says how often, and that whichever comes first counts", () => {
     expect(every({ everyMiles: 25_000, everyDays: 90 })).toBe(

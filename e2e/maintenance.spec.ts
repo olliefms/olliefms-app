@@ -233,7 +233,7 @@ test("a service counted in miles isn't recorded without its reading unawares", a
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("109,500 mi")).toBeVisible();
   await page.goto(`/maintenance/trucks/${truck.id}`);
-  await expect(group(page, "Service")).toContainText("in 10,000 mi by the last reading");
+  await expect(group(page, "Service")).toContainText(/in 10,000 mi by (today's reading|the reading of)/);
 });
 
 test("a trailer's service is counted in miles too, from a start that can be put right", async ({ page }) => {

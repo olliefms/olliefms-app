@@ -1,7 +1,7 @@
 import type { OllieClient } from "@olliefms/sdk";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
-import { type Item, tripSays, tripWords } from "../src/attention/attention.js";
+import { type Item, listed, tripSays, tripWords } from "../src/attention/attention.js";
 import { brought, readTrips } from "../src/live.js";
 import { headline, isListed, type OpenTrips, runsIn, type Trip } from "../src/trips/model.js";
 
@@ -151,4 +151,28 @@ it("puts a changed trip into each span it now runs in, and out of those it left"
     1, 0, 0,
   ]);
   vi.useRealTimers();
+});
+
+it("goes by the trip's own ETA where the list still has the one before", () => {
+  const late = (runningLateMinutes: number | null) =>
+    ({ ...trip, stops: [{ ...trip.stops?.[0], runningLateMinutes }] }) as Trip;
+  const was = item("trip_late", { basis: "eta", minutesLate: 35 });
+  expect(tripSays(late(35), was, NOW).title).toBe("35 min late to Memphis");
+  expect(tripSays(late(121), was, NOW).title).toBe("2h 1m late to Memphis");
+  expect(tripSays(late(null), was, NOW).title).not.toContain("late");
+});
+
+it("counts for the menu what the list on screen holds, and only while it is on screen", () => {
+  const queries = new QueryClient();
+  const queryKey = ["attention", "list", "trips"];
+  queries.setQueryData(queryKey, [item("trip_late"), item("trip_held")]);
+  expect(listed(queries)).toBe("");
+  const leave = new QueryObserver(queries, { queryKey, queryFn: () => [], staleTime: Infinity }).subscribe(
+    () => {},
+  );
+  expect(listed(queries)).toBe("trips:2");
+  queries.setQueryData<Item[]>(queryKey, (was) => was?.slice(1));
+  expect(listed(queries)).toBe("trips:1");
+  leave();
+  expect(listed(queries)).toBe("");
 });

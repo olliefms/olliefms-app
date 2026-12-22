@@ -18,6 +18,9 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
   `changes` turns what was typed into a patch. Seats and hitches are replaced whole, so check them first.
 - `src/trips/TripForm.tsx`: makes and edits a trip. A load's stop takes its place and time from the load. Stops
   already reached keep their place. Suggested miles are shown as suggestions until somebody takes them.
+- `src/pay/`: drivers' statements, adjustments, regular deductions, escrow, rates and the pay schedule. A draft is
+  worked out by the server at each read, so approving first checks that it still says what was shown. How a
+  trip is paid is shown here and never on the trip. `lacks` says what a trip's pay still needs.
 - `src/maintenance/`: jobs, defects, service plans, and the calendar. The server says what is due. The day a
   service counted in miles falls due is this app's guess, always drawn dashed and called estimated.
 - `src/compliance/`: permits, policies, filings, and the dates kept on drivers, trucks and trailers. `papersOf`

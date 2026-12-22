@@ -1,0 +1,230 @@
+import { OllieApiError, reach } from "@olliefms/sdk";
+import { Link, useParams } from "react-router";
+import { NotFound, useMe, useTitle } from "../app.js";
+import { money } from "../loads/model.js";
+import { dayFull, dayOf, when } from "../time.js";
+import { useCan, useNow } from "../trips/queries.js";
+import { Reading } from "../ui/Reading.js";
+import { FillIn, Hold, StatementActions, Totals, useFills } from "./Actions.js";
+import {
+  grouped,
+  isTripPay,
+  type Line,
+  nameSays,
+  PAID_BY,
+  parts,
+  periodSays,
+  type Statement,
+  sharedLoads,
+  statementSays,
+} from "./model.js";
+import { useOwnOnly, useStatement } from "./queries.js";
+
+export function StatementPage() {
+  const { id = "" } = useParams();
+  const own = useOwnOnly();
+  const query = useStatement(id);
+  if (query.error instanceof OllieApiError && query.error.status === 404 && !query.data) return <NotFound />;
+  return (
+    <>
+      <p>
+        <Link to={own ? "/driver-pay" : "/driver-pay/statements"}>Statements</Link>
+      </p>
+      <Reading query={query} what="Statement">
+        {query.data && <Detail key={id} statement={query.data} />}
+      </Reading>
+    </>
+  );
+}
+
+function Detail({ statement }: { statement: Statement }) {
+  const may = useCan();
+  const own = useOwnOnly();
+  const today = dayOf(useNow());
+  const fills = useFills();
+  const { status, lines, skipped, held = [], escrow, id } = statement;
+  const says = statementSays(statement, today);
+  useTitle(nameSays(statement));
+  return (
+    <>
+      <header className="top">
+        <div>
+          <p className="muted">
+            {nameSays(statement)}, {periodSays(statement, today)}
+          </p>
+          <h1 className={`say tone-${says.tone}`}>{says.title}</h1>
+        </div>
+      </header>
+      <div className="acts">
+        <StatementActions statement={statement} />
+      </div>
+      {statement.incompleteTripIds.length > 0 && (
+        <p className="old">
+          It can't be approved until the pay for every trip on it is known.{" "}
+          {fills
+            ? "Fill in what is missing, or hold the trip for the next statement."
+            : "Ask whoever keeps the rates to fill in what is missing, or hold the trip for the next statement."}
+        </p>
+      )}
+      <div className="trip">
+        <div>
+          {!lines.length && (
+            <section className="card">
+              <p className="muted">Nothing counts toward this statement yet.</p>
+            </section>
+          )}
+          {grouped(lines).map((group) => (
+            <section key={group.title} className="card list">
+              <h2>{group.title}</h2>
+              <ul>
+                {group.lines.map((line, i) => (
+                  <OneLine
+                    key={line.itemKey ?? i}
+                    id={id}
+                    line={line}
+                    today={today}
+                    draft={status === "draft"}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))}
+          {skipped.length > 0 && (
+            <section className="card list">
+              <h2>Not taken, as the pay didn't reach</h2>
+              <ul>
+                {skipped.map((line, i) => (
+                  <li key={line.itemKey ?? i} className="split">
+                    <span>{line.description}</span>
+                    <span className="amount">{line.due !== null && money(line.due)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {held.length > 0 && (
+            <section className="card list">
+              <h2>Held for the next statement</h2>
+              <ul>
+                {held.map((line, i) => (
+                  <OneLine
+                    key={line.itemKey ?? i}
+                    id={id}
+                    line={line}
+                    today={today}
+                    draft={status === "draft"}
+                    held
+                  />
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+        <div>
+          <section className="card">
+            <h2>In all</h2>
+            <Totals statement={statement} />
+          </section>
+          <section className="card">
+            <h2>About it</h2>
+            <dl className="facts">
+              <div>
+                <dt>Driver</dt>
+                <dd>
+                  {may("payAdjustments.list") ? (
+                    <Link to={`/driver-pay/drivers/${statement.driverId}`}>{statement.driverName}</Link>
+                  ) : (
+                    statement.driverName
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>To be paid</dt>
+                <dd>{dayFull(statement.payDate, today)}</dd>
+              </div>
+              {statement.approved && (
+                <div>
+                  <dt>Approved</dt>
+                  <dd>{when(statement.approved.at)}</dd>
+                </div>
+              )}
+              {statement.payment && (
+                <div>
+                  <dt>Paid</dt>
+                  <dd>
+                    {dayFull(statement.payment.paidOn, today)}, {PAID_BY[statement.payment.method]}
+                    {statement.payment.reference && ` ${statement.payment.reference}`}
+                  </dd>
+                </div>
+              )}
+              {escrow.map((account) => (
+                <div key={account.id}>
+                  <dt>{account.name} now holds</dt>
+                  <dd>{money(account.balance)}</dd>
+                </div>
+              ))}
+            </dl>
+            {statement.driverNotes && (
+              <>
+                <h3>{own ? "Notes" : "For the driver"}</h3>
+                <p className="notes">{statement.driverNotes}</p>
+              </>
+            )}
+            {statement.internalNotes && (
+              <>
+                <h3>For the office</h3>
+                <p className="notes">{statement.internalNotes}</p>
+              </>
+            )}
+          </section>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function OneLine(props: { id: string; line: Line; today: string; draft: boolean; held?: boolean }) {
+  const { id, line, today, draft, held = false } = props;
+  const may = useCan();
+  const me = useMe();
+  const { amount, due, description, tripId, detail, occurredOn } = line;
+  // A hired driver's trip can be on somebody's statement without being theirs to open.
+  const opens =
+    may("trips.get") && (reach(me, "trips.get") !== "own" || line.driverId === me.driverProfileId);
+  const pay = isTripPay(detail) ? detail : undefined;
+  return (
+    <li>
+      <div className="split">
+        <strong>{tripId && opens ? <Link to={`/trips/${tripId}`}>{description}</Link> : description}</strong>
+        <span className="amount">
+          {amount === null ? <span className="say tone-bad">Not known yet</span> : money(amount)}
+        </span>
+      </div>
+      <p className="muted">
+        {dayFull(occurredOn, today)}
+        {due !== null && amount !== null && due > -amount && `. ${money(due)} was due`}
+      </p>
+      {pay && (
+        <ul className="parts">
+          {parts(pay).map((part) => (
+            <li key={part.label} className="split">
+              <span>{part.label}</span>
+              <span>{part.amount === null ? "Not known" : money(part.amount)}</span>
+            </li>
+          ))}
+          {sharedLoads(pay).map(({ load, share, rows }) => (
+            <li key={load}>
+              {load}: {[...rows, share].filter(Boolean).join(". ") || "no revenue that counts"}.
+            </li>
+          ))}
+        </ul>
+      )}
+      {draft && (
+        <div className="actions">
+          {amount === null && !held && <FillIn line={line} />}
+          <Hold id={id} line={line} held={held} />
+        </div>
+      )}
+    </li>
+  );
+}

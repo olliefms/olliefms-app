@@ -99,7 +99,7 @@ function Today() {
   const unsent = invoices.filter((invoice) => !invoice.lastSentAt && !invoice.factorId);
   const never = useNeverSent(unsent.map((invoice) => invoice.customerId));
   return (
-    <div className="today">
+    <div className="today even">
       <div>
         <section className="card list" aria-labelledby="needs">
           <h2 id="needs">

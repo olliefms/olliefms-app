@@ -63,7 +63,7 @@ function All() {
   return (
     <>
       <h1>Settings</h1>
-      <section className="card list" aria-label="Settings">
+      <section className="card list settings" aria-label="Settings">
         <ul>
           {may("brand.update") && <CompanyRow />}
           {may("idp.users.list") && <PeopleRow />}

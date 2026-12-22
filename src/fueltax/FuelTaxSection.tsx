@@ -89,7 +89,7 @@ function Today() {
       <Reading query={profile} what="Fuel tax set-up">
         {profile.data === null && <NotSetUp />}
       </Reading>
-      <div className="today">
+      <div className="today even">
         <div>
           {due.length > 0 && (
             <section className="card list" aria-labelledby="due">

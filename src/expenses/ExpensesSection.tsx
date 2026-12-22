@@ -60,7 +60,7 @@ function Today() {
   const sentBack = [...(rejected.data?.expenses ?? [])].reverse();
   const review = may("expenses.review");
   return (
-    <div className="today">
+    <div className="today even">
       <div>
         <section className="card list" aria-labelledby="needs">
           <h2 id="needs">

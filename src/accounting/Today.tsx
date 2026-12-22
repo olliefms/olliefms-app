@@ -37,7 +37,7 @@ const SOON = 7;
 
 export function Today({ books }: { books: Books }) {
   return (
-    <div className="today">
+    <div className="today even">
       <div>
         <Posting books={books} />
         <BillsDue />

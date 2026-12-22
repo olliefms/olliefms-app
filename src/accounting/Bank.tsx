@@ -444,15 +444,15 @@ function SuggestedLine(props: {
     </span>
   );
   return (
-    <li>
-      <div className="split">
+    <li className={`bank-line${writes ? "" : " read"}`}>
+      <div>
         <h3>{line.description}</h3>
-        <span className="amount">{moved(line.amount)}</span>
+        <p className="muted">
+          {dayFull(line.postedOn, today)}
+          {line.reference && `, no. ${line.reference}`}
+        </p>
       </div>
-      <p className="muted">
-        {dayFull(line.postedOn, today)}
-        {line.reference && `, no. ${line.reference}`}
-      </p>
+      <span className="amount">{moved(line.amount)}</span>
       {proposal &&
         (writes && proposal.whole ? (
           <div className="ticks">

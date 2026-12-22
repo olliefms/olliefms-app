@@ -461,18 +461,20 @@ export function LoadForm({ load: given }: { load?: Load }) {
               </label>
             </>
           )}
-          {WORDS.filter(([name]) => !billingOnly || name === "notes").map(([name, label]) => (
-            <label key={name} className="field">
-              {label}
-              <textarea
-                rows={3}
-                maxLength={10_000}
-                disabled={locked && name !== "notes"}
-                value={fields[name]}
-                onChange={set(name)}
-              />
-            </label>
-          ))}
+          <div className="pair">
+            {WORDS.filter(([name]) => !billingOnly || name === "notes").map(([name, label]) => (
+              <label key={name} className="field">
+                {label}
+                <textarea
+                  rows={3}
+                  maxLength={10_000}
+                  disabled={locked && name !== "notes"}
+                  value={fields[name]}
+                  onChange={set(name)}
+                />
+              </label>
+            ))}
+          </div>
         </fieldset>
         {save.error && (
           <p className="problem" role="alert">

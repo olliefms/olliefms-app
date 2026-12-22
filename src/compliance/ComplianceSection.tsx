@@ -76,7 +76,7 @@ function Today() {
   const items = attention.data ?? [];
   const papers = papersOf(holdings.found, today);
   return (
-    <div className="today">
+    <div className="today half">
       <section className="card list" aria-labelledby="needs">
         <h2 id="needs">
           {!attention.data

@@ -84,5 +84,8 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
   browser is removed at sign-out: add new keys to `clear()` in `session.ts`.
 - **Pages come from the host first**, and from the browser's copy only when the host
   can't answer, so new versions, settings and headers reach everyone on a reload.
+- **Function over form:** this is a back-office app. On a computer a record takes one line of a list where it
+  fits, its buttons on that line; filters and form fields sit side by side. Sizes under `pointer: fine` are for
+  a mouse; phones keep finger-sized controls.
 - **WCAG 2.2 AA:** works by keyboard, never says something by colour alone.
 - Licence texts and the designation file change only with the owner's approval.

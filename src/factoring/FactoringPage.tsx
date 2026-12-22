@@ -52,7 +52,7 @@ export function FactoringPage() {
           )}
         </section>
       ) : (
-        <div className="today">
+        <div className="today even">
           <div>
             <Reading query={schedules} what="Schedules">
               {owed.isEnabled && owed.data === undefined && (

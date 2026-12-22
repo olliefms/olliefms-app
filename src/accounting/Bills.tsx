@@ -405,7 +405,7 @@ function VendorDetail({ vendor }: { vendor: Vendor }) {
         )}
       </header>
       {vendor.archived && <p className="old">This vendor is archived.</p>}
-      <div className="today">
+      <div className="today even">
         <div>
           <section className="card">
             <h2>About them</h2>

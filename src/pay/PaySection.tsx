@@ -80,7 +80,7 @@ function Today() {
       a.driverName.localeCompare(b.driverName),
   );
   return (
-    <div className="today">
+    <div className="today half">
       <div>
         <section className="card list" aria-labelledby="needs">
           <h2 id="needs">

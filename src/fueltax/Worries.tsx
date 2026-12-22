@@ -84,12 +84,12 @@ function Row({ message, warning, quarter }: { message: string; warning: Warning;
   const writes = useWrites();
   const { code, expenseId, truckId } = warning;
   return (
-    <li>
+    <li className="worry">
       <p>{message}</p>
       <div className="actions">
         {expenseId && writes && may("expenses.review") && (
           <Opens about={`, ${message}`} sheet={(close) => <ChangeById id={expenseId} close={close} />}>
-            Change the expense
+            Change<span className="hidden"> the expense</span>
           </Opens>
         )}
         {expenseId && may("expenses.get") && (

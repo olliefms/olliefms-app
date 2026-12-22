@@ -16,7 +16,7 @@ import {
 } from "../trips/queries.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
-import { Sheet } from "../ui/Sheet.js";
+import { ReadingSheet, Sheet } from "../ui/Sheet.js";
 import { useSheets } from "../ui/Sheets.js";
 import {
   candidateSays,
@@ -354,8 +354,8 @@ function PlanLoad({ id, load, close }: { id: string; load?: Load | undefined; cl
 function PlanRead({ id, close }: { id: string; close: () => void }) {
   const query = useLoad(id);
   return (
-    <Reading query={query} what="Load">
+    <ReadingSheet query={query} what="Load" close={close}>
       {query.data && <PlanTrip load={query.data} close={close} />}
-    </Reading>
+    </ReadingSheet>
   );
 }

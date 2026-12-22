@@ -12,7 +12,8 @@ export function InvoiceRows(props: {
 }) {
   const { title, invoices, today, empty, note } = props;
   if (!invoices.length && !empty) return null;
-  const priced = invoices.some((invoice) => invoice.balance !== undefined);
+  // A void invoice keeps its balance on record, and nobody owes it.
+  const owed = invoices.filter((invoice) => isOwed(invoice) && invoice.balance !== undefined);
   return (
     <section className="card list loads">
       <div className="split">
@@ -20,9 +21,9 @@ export function InvoiceRows(props: {
           {title}
           {invoices.length > 0 && ` (${invoices.length})`}
         </h2>
-        {priced && (
+        {owed.length > 0 && (
           <span className="muted">
-            {money(invoices.reduce((sum, { balance }) => sum + (balance ?? 0), 0))} owed
+            {money(owed.reduce((sum, { balance }) => sum + (balance ?? 0), 0))} owed
           </span>
         )}
       </div>

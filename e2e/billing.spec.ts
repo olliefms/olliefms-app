@@ -186,13 +186,106 @@ test("the month shows what is due by week, and what came in", async ({ page }) =
   ).toBeVisible();
 });
 
+test("a payment whose answer is lost is recorded once", async ({ page }) => {
+  const own = await company();
+  const invoice = await own.invoice("LOST", 100);
+  await signIn(page, await someone("billing"), `/billing/invoices/${invoice.id}`);
+  await page.getByRole("link", { name: "Record payment" }).click();
+  await page.getByLabel("Amount, $").fill("100");
+  await expect(page.getByLabel("Pays, $")).toHaveValue("100.00");
+  // A wheel over the box scrolls the page, and leaves the sum alone.
+  await page.getByLabel("Amount, $").hover();
+  if (test.info().project.name === "desktop") await page.mouse.wheel(0, 200);
+  await expect(page.getByLabel("Amount, $")).toHaveValue("100");
+  await page.route("**/v1/payments", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await route.fetch();
+    await route.abort();
+  });
+  await page.getByRole("button", { name: "Save the payment" }).click();
+  await expect(page.getByRole("alert")).toContainText("counted only once", { timeout: 30_000 });
+  // The invoice is settled by now, and other pages would show it.
+  await expect
+    .poll(async () => (await meanwhile("GET", `invoices/${invoice.id}`)).status, { timeout: 10_000 })
+    .toBe("paid");
+  await page.waitForTimeout(3_000);
+  await expect(page.getByLabel("Pays, $")).toHaveValue("100.00");
+  await page.unroute("**/v1/payments");
+  await page.getByRole("button", { name: "Save the payment" }).click();
+  await heading(page, `$100.00 from ${own.name}`);
+  const { items } = await meanwhile("GET", `payments?customerId=${own.id}`);
+  expect(items).toHaveLength(1);
+  expect(items[0].unapplied).toBe(0);
+});
+
+test("an invoice sheet follows charges that others change, and stays until it has saved", async ({
+  page,
+}) => {
+  const own = await company();
+  const load = await own.load("LIVE", 1000);
+  await signIn(page, await someone("billing"), `/loads/${load.id}`);
+  await page.getByRole("button", { name: "Make invoice" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("$1,000.00");
+  await meanwhile("PATCH", `loads/${load.id}`, { rateItems: [{ type: "linehaul", amount: 2500 }] });
+  await expect(dialog).toContainText("Somebody changed the charges", { timeout: 15_000 });
+  await expect(dialog.locator(".total")).toContainText("$2,500.00");
+  await page.route("**/v1/invoices", async (route) => {
+    await new Promise((done) => setTimeout(done, 1_500));
+    await route.continue();
+  });
+  await dialog.getByRole("button", { name: "Make the invoice" }).click();
+  await expect(dialog.getByRole("button", { name: "Saving…" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await heading(page, "$2,500.00 owed");
+});
+
+test("a customer who is sent no invoices isn't emailed by default, and a void one isn't owed", async ({
+  page,
+}) => {
+  const own = await company({
+    invoiceEmails: ["ap@example.com"],
+    invoiceDelivery: { method: "none" },
+  });
+  const invoice = await own.invoice("NONE", 777);
+  await signIn(page, await someone("billing"), "/billing");
+  await expect(group(page, /^Not sent yet/)).toBeVisible();
+  await expect(group(page, /^Not sent yet/).getByText(own.name)).toHaveCount(0);
+  await page.goto(`/billing/invoices/${invoice.id}`);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByText("set to be sent no invoices")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "How" })).toHaveValue("");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await meanwhile("POST", `invoices/${invoice.id}/void`, { reason: "Test" });
+  await page.goto(`/billing/all?q=${invoice.invoiceNumber}`);
+  const list = group(page, /^Invoices shown/);
+  await expect(list.getByRole("listitem")).toContainText("Void");
+  await expect(list).not.toContainText("owed");
+});
+
+test("payments that can't be read say so, and a day can be typed", async ({ page }) => {
+  await signIn(page, await someone("billing"), "/billing/payments");
+  await page.getByLabel("Received since").focus();
+  await page.keyboard.type("03152026");
+  await expect(page).toHaveURL(/since=2026-03-15/);
+  await expect(page.getByLabel("Received since")).toHaveValue("2026-03-15");
+  await page.route("**/v1/payments?*", (route) => route.fulfill({ status: 403, body: "{}" }));
+  await page.goto("/billing/month");
+  await expect(page.getByRole("alert")).toContainText("Payments can't be shown", { timeout: 30_000 });
+});
+
 test("a dispatcher bills loads, and sees no payments", async ({ page }) => {
   const own = await company();
-  const { id } = await own.invoice("DISP", 640);
+  const { id } = await own.load("DISP", 640);
   await signIn(page, await someone("dispatcher"), "/billing");
   await heading(page, "Billing");
   await expect(page.getByRole("link", { name: "Payments" })).toHaveCount(0);
-  await page.goto(`/billing/invoices/${id}`);
+  await page.goto(`/loads/${id}`);
+  await page.getByRole("button", { name: "Make invoice" }).click();
+  await page.getByRole("button", { name: "Make the invoice" }).click();
+  await heading(page, "$640.00 owed");
   await expect(page.getByRole("button", { name: "Send", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Record payment" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "What came in" })).toHaveCount(0);

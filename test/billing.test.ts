@@ -22,7 +22,12 @@ describe("how an invoice stands", () => {
       title: "1 day late",
       tone: "bad",
     });
-    expect(invoiceSays(invoice({ status: "paid", payment: null }), TODAY).title).toBe("Settled");
+    const payment = { paidOn: "2026-12-20", recordedAt: "", recordedBy: "" };
+    const done = (more: Partial<Invoice>) =>
+      invoiceSays(invoice({ status: "paid", payment, ...more }), TODAY);
+    expect(done({ amountPaid: 90, amountAdjusted: 10 }).title).toBe("Paid Sun, Dec 20");
+    expect(done({ amountPaid: 0, amountAdjusted: 100 }).title).toBe("Written off Sun, Dec 20");
+    expect(done({}).title).toBe("Settled Sun, Dec 20");
   });
   it("says what an item is about, with no sum where none is shown", () => {
     const item = (kind: Item["kind"], facts: object) =>
@@ -86,6 +91,8 @@ describe("a payment against invoices", () => {
       left: 10,
     });
     expect(putAgainst(200, shares, owed).left).toBe(-40);
+    const quick = { a: { ...shares.a, reason: "quick_pay_discount" as const } };
+    expect(putAgainst(90, quick, owed).adjustments[0]?.kind).toBe("discount");
   });
 });
 

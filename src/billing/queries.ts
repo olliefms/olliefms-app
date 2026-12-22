@@ -1,5 +1,5 @@
-import type { Query } from "@olliefms/sdk";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Query, Result } from "@olliefms/sdk";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useInstall } from "../app.js";
 import { useSave } from "../save.js";
 import { MINUTE } from "../time.js";
@@ -61,11 +61,12 @@ export function usePayments(
       const payments: Payment[] = [];
       let more = false;
       for await (const payment of client.payments.listAll({ ...filter, limit: 200 }, { signal })) {
-        if (payments.length === MOST) {
-          more = true;
-          break;
-        }
         payments.push(payment);
+        // They come oldest first, and the newest are the ones to keep.
+        if (payments.length > MOST) {
+          payments.shift();
+          more = true;
+        }
       }
       return { payments: payments.reverse(), more };
     },
@@ -80,3 +81,20 @@ export function useBillingSave<T, R>(change: (input: T, idempotencyKey: string) 
       queries.invalidateQueries({ queryKey: [key] });
   });
 }
+
+/** Which of these customers are set to be sent no invoices. Each is read by itself, so no more than some are. */
+export function useNeverSent(customers: string[]): Set<string> {
+  const { client } = useInstall().session;
+  const allowed = useCan()("customers.get");
+  return useQueries({
+    queries: [...new Set(customers)].slice(0, 100).map((id) => ({
+      queryKey: ["customers", "one", id],
+      enabled: allowed,
+      staleTime: 5 * MINUTE,
+      queryFn: () => client.customers.get(id),
+    })),
+    combine: neverSent,
+  });
+}
+const neverSent = (queries: { data?: Result<"customers.get"> }[]) =>
+  new Set(queries.flatMap(({ data }) => (data?.invoiceDelivery.effectiveMethod === "none" ? [data.id] : [])));

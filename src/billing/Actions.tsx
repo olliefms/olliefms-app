@@ -8,9 +8,8 @@ import { type Load, loadRoute, money, RATES } from "../loads/model.js";
 import { useLoad } from "../loads/queries.js";
 import { dayOf } from "../time.js";
 import { useCan } from "../trips/queries.js";
-import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
-import { Sheet } from "../ui/Sheet.js";
+import { ReadingSheet, Sheet } from "../ui/Sheet.js";
 import { useSheets } from "../ui/Sheets.js";
 import { type Invoice, isOwed, LOWERINGS, type Lowering, REASONS, type Reason } from "./model.js";
 import { useBillingSave, useInvoice } from "./queries.js";
@@ -35,8 +34,14 @@ function MakeInvoice({ load, close }: { load: Load; close: () => void }) {
   const { client } = useInstall().session;
   const go = useNavigate();
   const customer = useCustomer(load.customer?.id);
-  const adds = load.status === "invoiced" ? load.invoice : undefined;
+  const mayRead = useCan()("customers.get");
   const lines = unbilled(load);
+  const total = lines.reduce((sum, line) => sum + line.amount, 0);
+  // As it was when opened: a load that others invoice meanwhile isn't to be billed for more by this.
+  const [{ adds, before }] = useState({
+    adds: load.status === "invoiced" ? load.invoice : undefined,
+    before: total,
+  });
   const [form, setForm] = useState({ invoicedOn: "", dueOn: "", notes: "", waive: "", send: false });
   const set = (change: Partial<typeof form>) => setForm((was) => ({ ...was, ...change }));
   const save = useBillingSave((body: Body<"invoices.create">, idempotencyKey) =>
@@ -93,9 +98,14 @@ function MakeInvoice({ load, close }: { load: Load; close: () => void }) {
           ))}
           <div className="total">
             <dt>Total</dt>
-            <dd>{money(lines.reduce((sum, line) => sum + line.amount, 0))}</dd>
+            <dd>{money(total)}</dd>
           </div>
         </dl>
+      )}
+      {total !== before && (
+        <p className="old" role="status">
+          Somebody changed the charges while this was open. They came to {money(before)}.
+        </p>
       )}
       <div className="pair">
         <label className="field">
@@ -124,7 +134,8 @@ function MakeInvoice({ load, close }: { load: Load; close: () => void }) {
       {delivery?.effectiveMethod === "email" &&
         (delivery.autoSend ? (
           <p className="muted">
-            It is emailed to {customer?.invoiceEmails.join(", ")} as soon as it is made.
+            It is emailed to {customer?.invoiceEmails.join(", ")} as soon as it is made, unless a factor is to
+            be paid.
           </p>
         ) : (
           <label>
@@ -132,6 +143,9 @@ function MakeInvoice({ load, close }: { load: Load; close: () => void }) {
             Email it now{customer?.invoiceEmails.length ? ` to ${customer.invoiceEmails.join(", ")}` : ""}
           </label>
         ))}
+      {!mayRead && (
+        <p className="muted">Customers set to be emailed on their own are sent it as soon as it is made.</p>
+      )}
       {asks && (
         <>
           <p className="problem" role="alert">
@@ -163,22 +177,18 @@ export function BillLoad({ load, id, quiet = false }: { load?: Load; id: string;
       type="button"
       className={`button${quiet ? " quiet" : ""}`}
       disabled={!online}
-      onClick={() =>
-        show((close) =>
-          load ? <MakeInvoice load={load} close={close} /> : <ReadLoad id={id} close={close} />,
-        )
-      }
+      onClick={() => show((close) => <ReadLoad id={id} close={close} />)}
     >
       {load?.status === "invoiced" ? "Bill what was added" : "Make invoice"}
     </button>
   );
 }
 function ReadLoad({ id, close }: { id: string; close: () => void }) {
-  const query = useLoad(id);
+  const query = useLoad(id, true);
   return (
-    <Reading query={query} what="Load">
+    <ReadingSheet query={query} what="Load" close={close}>
       {query.data && <MakeInvoice load={query.data} close={close} />}
-    </Reading>
+    </ReadingSheet>
   );
 }
 
@@ -190,7 +200,17 @@ function Send({ invoice, close }: { invoice: Invoice; close: () => void }) {
   const customer = useCustomer(invoice.customerId);
   const usual = customer?.invoiceDelivery.effectiveMethod;
   const [chosen, setChosen] = useState<Way>();
-  const method: Way = chosen ?? (usual && usual in WAYS ? (usual as Way) : "email");
+  const mayRead = useCan()("customers.get");
+  // Nobody is emailed by default who shouldn't be: a customer who is sent nothing, or a factor's.
+  const method: Way | "" =
+    chosen ??
+    (invoice.factorId
+      ? ""
+      : usual && usual in WAYS
+        ? (usual as Way)
+        : mayRead || !invoice.billTo.emails.length
+          ? ""
+          : "email");
   const emails = invoice.billTo.emails.join(", ");
   const [to, setTo] = useState(emails);
   const [form, setForm] = useState({ reference: "", sentOn: "", note: "" });
@@ -200,12 +220,13 @@ function Send({ invoice, close }: { invoice: Invoice; close: () => void }) {
   const note = form.note.trim() ? { note: form.note.trim() } : {};
   return (
     <Sheet
-      title={`${method === "email" ? "Send" : "Record how you sent"} ${invoice.invoiceNumber}`}
-      submit={method === "email" ? "Send it" : "Record it"}
+      title={`${method === "portal" || method === "mail" ? "Record how you sent" : "Send"} ${invoice.invoiceNumber}`}
+      submit={method === "portal" || method === "mail" ? "Record it" : "Send it"}
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
       onSubmit={() =>
+        method &&
         save.mutate(
           method === "email"
             ? { method, ...(to.trim() === emails ? {} : { to: addresses(to) }), ...note }
@@ -228,9 +249,15 @@ function Send({ invoice, close }: { invoice: Invoice; close: () => void }) {
         )
       }
     >
+      {invoice.factorId ? (
+        <p className="old">This one is to be paid to a factor, which is sent it with its schedule.</p>
+      ) : (
+        usual === "none" && <p className="old">This customer is set to be sent no invoices.</p>
+      )}
       <label className="field">
         How
-        <select value={method} onChange={(e) => setChosen(e.target.value as Way)}>
+        <select required value={method} onChange={(e) => setChosen(e.target.value as Way)}>
+          {!method && <option value="">Choose one</option>}
           {Object.entries(WAYS).map(([value, label]) => (
             <option key={value} value={value}>
               {label}
@@ -592,9 +619,9 @@ export function InvoiceActions({ invoice }: { invoice: Invoice }) {
 function ReadInvoice(props: { id: string; close: () => void; of: typeof Send | typeof Lower }) {
   const query = useInvoice(props.id);
   return (
-    <Reading query={query} what="Invoice">
+    <ReadingSheet query={query} what="Invoice" close={props.close}>
       {query.data && <props.of invoice={query.data} close={props.close} />}
-    </Reading>
+    </ReadingSheet>
   );
 }
 

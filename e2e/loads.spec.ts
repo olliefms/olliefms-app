@@ -167,6 +167,15 @@ test("a customer's page doesn't write over others either", async ({ page }) => {
   await meanwhile("PATCH", `customers/${id}`, { invoiceEmails: ["theirs@example.com"] });
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("alert")).toContainText("Somebody else changed the same part of this customer");
+
+  // Papers others asked for meanwhile stay when only the phone is changed here.
+  await page.goto(`/customers/${id}/edit`);
+  await page.getByRole("textbox", { name: "Phone" }).fill("555-0123");
+  await meanwhile("PATCH", `customers/${id}`, { requiredDocuments: ["pod", "bol"] });
+  await page.waitForTimeout(3_000);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("link", { name: "555-0123" })).toBeVisible();
+  expect((await meanwhile("GET", `customers/${id}`)).requiredDocuments).toEqual(["pod", "bol"]);
 });
 
 test("Enter chooses only from the list for what is typed", async ({ page }) => {

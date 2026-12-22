@@ -62,11 +62,15 @@ export const dayFull = (day: string, today: string): string =>
 /** How an invoice stands, in a few words. */
 export function invoiceSays(invoice: Invoice, today: string): { title: string; tone: Tone } {
   if (invoice.status === "void") return { title: "Void", tone: "quiet" };
-  if (invoice.status === "paid")
+  if (invoice.status === "paid") {
+    // It counts as paid once nothing is owed, also where no money came.
+    const how =
+      invoice.amountPaid === undefined ? "Settled" : invoice.amountPaid > 0 ? "Paid" : "Written off";
     return {
-      title: invoice.payment ? `Paid ${dayFull(invoice.payment.paidOn, today)}` : "Settled",
-      tone: "good",
+      title: invoice.payment ? `${how} ${dayFull(invoice.payment.paidOn, today)}` : how,
+      tone: how === "Written off" ? "quiet" : "good",
     };
+  }
   const part = invoice.status === "partial" ? ", partly paid" : "";
   if (invoice.overdue)
     return { title: `${days(Math.max(1, daysBetween(invoice.dueOn, today)))} late${part}`, tone: "bad" };
@@ -155,7 +159,7 @@ export function putAgainst(
     if (reason && rest > 0)
       adjustments.push({
         invoiceId: id,
-        kind: "short_pay",
+        kind: reason === "quick_pay_discount" ? "discount" : "short_pay",
         reason,
         amount: rest / 100,
         ...(note.trim() ? { note: note.trim() } : {}),

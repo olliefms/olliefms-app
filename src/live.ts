@@ -144,6 +144,14 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
       for (const key of ["maintenance", "trucks", "trailers"]) queries.invalidateQueries({ queryKey: [key] });
     // An expense can name a job, and what jobs cost is worked out from those.
     if (kind === "expense") queries.invalidateQueries({ queryKey: ["maintenance"] });
+    if (/^(settlement|pay_|escrow)/.test(kind))
+      for (const key of ["settlements", "pay"]) queries.invalidateQueries({ queryKey: [key] });
+    // A draft is worked out from these each time it is read. Trips change all day, so only the one
+    // on screen is read again for them.
+    if (kind === "expense" || kind === "driver" || kind === "terminal")
+      queries.invalidateQueries({ queryKey: ["settlements"] });
+    if (kind === "trip" || kind === "load" || kind === "invoice")
+      queries.invalidateQueries({ queryKey: ["settlements", "one"] });
   }
   return readTrips(queries, client, trips);
 }

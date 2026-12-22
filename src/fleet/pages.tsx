@@ -207,6 +207,7 @@ function TrailerNow({ trailer }: { trailer: Trailer }) {
 }
 
 function DriverNow({ driver }: { driver: Driver }) {
+  const pays = useCan()("payAdjustments.list");
   const trucks = useTrucks(!!driver.truckId);
   const truck = trucks.data?.find(({ id }) => id === driver.truckId);
   const hours = useHours().data?.get(driver.id)?.now;
@@ -228,6 +229,9 @@ function DriverNow({ driver }: { driver: Driver }) {
         </Row>
         <Row name="Email">
           {driver.email && <a href={`mailto:${encodeURIComponent(driver.email)}`}>{driver.email}</a>}
+        </Row>
+        <Row name="Pay">
+          {pays && <Link to={`/driver-pay/drivers/${driver.id}`}>Statements and rates</Link>}
         </Row>
       </dl>
     </section>

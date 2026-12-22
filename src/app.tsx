@@ -16,6 +16,7 @@ import { About } from "./pages/About.js";
 import { Account } from "./pages/Account.js";
 import { SectionPage } from "./pages/SectionPage.js";
 import { Notice, SignedOut } from "./pages/SignedOut.js";
+import { PaySection } from "./pay/PaySection.js";
 import { homeSection, keepSection, SECTIONS, type Section as SectionEntry, sectionsFor } from "./sections.js";
 import { Shell } from "./shell/Shell.js";
 import { UpdateNotice } from "./shell/UpdateNotice.js";
@@ -170,6 +171,7 @@ function Section({ section }: { section: SectionEntry }) {
   if (section.id === "fleet") return <FleetSection />;
   if (section.id === "maintenance") return <MaintenanceSection />;
   if (section.id === "compliance") return <ComplianceSection />;
+  if (section.id === "driver-pay") return <PaySection />;
   if (section.id === "map") return <MapPage />;
   return <SectionPage section={section} />;
 }

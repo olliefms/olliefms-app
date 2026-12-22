@@ -3,7 +3,7 @@ import { Link, NavLink, Route, Routes } from "react-router";
 import { NotFound, useTitle } from "../app.js";
 import { useAttention } from "../attention/attention.js";
 import { useRecords } from "../compliance/queries.js";
-import { useFleetClock, useNames } from "../expenses/queries.js";
+import { useFleetClock } from "../expenses/queries.js";
 import { TAXED } from "../fleet/model.js";
 import { money } from "../loads/model.js";
 import { dayFull } from "../time.js";
@@ -26,7 +26,6 @@ import {
   quartersKept,
   type Return,
   returnSays,
-  truckName,
   whole,
 } from "./model.js";
 import { placeName } from "./places.js";
@@ -318,7 +317,6 @@ function ByTruck() {
   const { quarter, box } = useQuarter();
   const { from, to } = quarterDays(quarter);
   const query = useMiles(from, to);
-  const names = useNames();
   const trucks = byTruck(query.data ?? []);
   return (
     <>
@@ -341,7 +339,7 @@ function ByTruck() {
                   <tr key={truck.truckId}>
                     <th scope="row">
                       <Link to={`/fuel-tax/trucks/${truck.truckId}?quarter=${quarter}`}>
-                        {truckName(names, truck.truckId)}
+                        Truck {truck.unitNumber}
                       </Link>
                       {truck.coverage !== "own" && <p className="muted">{TAXED[truck.coverage]}</p>}
                     </th>

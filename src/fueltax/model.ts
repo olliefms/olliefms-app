@@ -212,7 +212,7 @@ const KINDS: Record<string, Kind> = {
   },
   jumps: {
     title: many("truck's track jumped", "trucks' tracks jumped"),
-    help: "The miles in between aren't counted. Enter a trip sheet for those days if any are missing. This stays here even then.",
+    help: "The miles in between aren't counted. Enter a trip sheet for those days, and they leave this list.",
     tone: "watch",
   },
   not_qualified: {
@@ -271,6 +271,7 @@ export const truckName = (names: Map<string, string>, id: string): string =>
 /** One truck's miles, added up from its states. */
 export interface TruckMiles {
   truckId: string;
+  unitNumber: string;
   coverage: Miles["coverage"];
   miles: number;
   estimated: number;
@@ -280,8 +281,16 @@ export interface TruckMiles {
 export function byTruck(items: Miles[]): TruckMiles[] {
   const trucks = new Map<string, TruckMiles>();
   for (const item of items) {
-    const { truckId, coverage } = item;
-    const sum = trucks.get(truckId) ?? { truckId, coverage, miles: 0, estimated: 0, bySheet: 0, states: [] };
+    const { truckId, unitNumber, coverage } = item;
+    const sum = trucks.get(truckId) ?? {
+      truckId,
+      unitNumber,
+      coverage,
+      miles: 0,
+      estimated: 0,
+      bySheet: 0,
+      states: [],
+    };
     sum.miles += item.miles;
     sum.estimated += item.estimatedMiles;
     sum.bySheet += item.tripSheetMiles;

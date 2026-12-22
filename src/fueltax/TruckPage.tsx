@@ -59,13 +59,15 @@ export function TruckPage() {
   const { quarter, today, box } = useQuarter();
   const { from, to } = quarterDays(quarter);
   const may = useCan();
-  const name = truckName(useNames(), id);
-  const truck = { id, name };
   const sum = useMiles(from, to, id);
+  const [mine] = byTruck(sum.data ?? []);
+  // Somebody who may not read trucks learns the number from the miles.
+  const known = truckName(useNames(), id);
+  const name = mine ? `Truck ${mine.unitNumber}` : known;
+  const truck = { id, name };
   const days = useDays(id, from, to);
   const sheets = useTripSheets(id, from, to);
   useTitle(`${name}'s miles`);
-  const [mine] = byTruck(sum.data ?? []);
   const recomputing = useRecomputing(quarter);
   return (
     <>

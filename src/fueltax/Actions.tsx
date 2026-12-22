@@ -19,6 +19,7 @@ import { Sure } from "../ui/Sure.js";
 import { findHolders, holderOf } from "../ui/units.js";
 import {
   dueSays,
+  type Filing,
   freshLine,
   isFiled,
   type LineDraft,
@@ -200,7 +201,8 @@ export function RecordFiling({ given, close }: { given: Return; close: () => voi
     >
       <p className="muted">
         This files nothing by itself. File the return on your state's website first, then record it here. The
-        figures are kept as they are now, and a filing can't be changed afterwards.
+        figures and the day are kept for good. The payment, the confirmation number and the notes can be
+        corrected afterwards.
       </p>
       <dl className="facts">
         <div>
@@ -233,6 +235,56 @@ export function RecordFiling({ given, close }: { given: Return; close: () => voi
 }
 
 /** The return as files: to type in or keep, and what an auditor asks for. */
+/** Corrects what was written down beside a filing. Its figures and its day stay as they were filed. */
+export function CorrectFiling({ given, close }: { given: Filing; close: () => void }) {
+  const { client } = useInstall().session;
+  const [{ quarter, version, ...was }] = useState(given);
+  const paid = was.amountPaid === null ? "" : String(was.amountPaid);
+  const boxes = useBoxes({
+    confirmation: was.confirmation ?? "",
+    amountPaid: paid,
+    notes: was.notes ?? "",
+  });
+  const { typed } = boxes;
+  const save = useTaxSave((body: Body<"ifta.returns.updateFiling">, idempotencyKey) =>
+    client.ifta.returns.updateFiling(quarter, version, body, { idempotencyKey }),
+  );
+  return (
+    <Sheet
+      title={`Correct the record of ${quarterName(quarter)}'s filing`}
+      submit="Save"
+      busy={save.isPending}
+      problem={save.error?.message}
+      close={close}
+      onSubmit={() => {
+        // Only what was changed here is sent, so what somebody else corrected meanwhile stays.
+        const body: Body<"ifta.returns.updateFiling"> = {};
+        const said = typed("confirmation") || null;
+        const amount = typed("amountPaid") ? Number(typed("amountPaid")) : null;
+        const notes = typed("notes") || null;
+        if (said !== was.confirmation) body.confirmation = said;
+        if (amount !== was.amountPaid) body.amountPaid = amount;
+        if (notes !== was.notes) body.notes = notes;
+        if (!Object.keys(body).length) return close();
+        save.mutate(body, {
+          onSuccess: () => {
+            say("The filing's record is corrected.");
+            close();
+          },
+        });
+      }}
+    >
+      <p className="muted">
+        The figures and the day it was filed stay as they are. If the return itself was wrong, file an amended
+        one and record that instead.
+      </p>
+      {boxes.dollars("amountPaid", "Paid with it, $, if anything", { zero: true })}
+      {boxes.line("confirmation", "Confirmation number", { most: 200 })}
+      {boxes.line("notes", "Notes", { most: 2000 })}
+    </Sheet>
+  );
+}
+
 export function Downloads({ quarter, version }: { quarter: string; version: number | undefined }) {
   const { client } = useInstall().session;
   const may = useCan();

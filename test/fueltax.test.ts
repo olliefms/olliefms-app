@@ -204,6 +204,7 @@ it("groups what to check by kind, what changes the sum first", () => {
 it("adds a truck's states up", () => {
   const mile = (truckId: string, jurisdiction: string, miles: number): Miles => ({
     truckId,
+    unitNumber: truckId.toUpperCase(),
     jurisdiction,
     member: true,
     miles,

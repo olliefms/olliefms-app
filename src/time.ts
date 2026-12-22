@@ -5,7 +5,17 @@ export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
 export const DAY = 24 * HOUR;
 
-export const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+export const device = Intl.DateTimeFormat().resolvedOptions().timeZone;
+/** The reader's zone: the one they chose for themselves, else this device's. */
+export let here = device;
+export function setHere(zone: string | null | undefined) {
+  here = device;
+  try {
+    if (zone) here = new Intl.DateTimeFormat("en-US", { timeZone: zone }).resolvedOptions().timeZone;
+  } catch {
+    // A zone this browser has never heard of.
+  }
+}
 
 const part = (at: Date, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-US", options).format(at);
@@ -35,7 +45,7 @@ export const addDays = (day: string, count: number): string =>
   new Date(Date.parse(`${day}T12:00:00Z`) + count * DAY).toISOString().slice(0, 10);
 
 /** The moment a day starts on the reader's clock. */
-export const midnight = (day: string): number => new Date(`${day}T00:00`).getTime();
+export const midnight = (day: string): number => momentOf(day, "00:00", here);
 
 /** "Tue, Dec 22" */
 export const dayName = (day: string): string =>

@@ -15,3 +15,6 @@ export const ZONES = [
   ["America/Tijuana", "Baja California"],
   ["America/Cancun", "Quintana Roo"],
 ] as const;
+
+export const zoneName = (zone: string): string =>
+  ZONES.find(([id]) => id === zone)?.[1] ?? zone.replaceAll("_", " ");

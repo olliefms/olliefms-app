@@ -45,6 +45,9 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
 - `src/problem.ts`: what a person is told when a call fails. Reads and changes say it by themselves; anything caught by hand goes through `plain`.
 - `src/save.ts`: every change goes through `useSave`, which keeps its idempotency key over a lost answer.
 - `src/attention/`: what the server says needs somebody, in words, and the menu's counts.
+- `src/notices/`: notifications: the list, each person's choices, and showing them while the app is closed. The
+  server words them. `push.ts` keeps this browser's subscription right, and `public/push.js` is the part of the
+  service worker that shows and opens them. `pageOf` turns the server's paths into this app's; none is followed as it is.
 - `src/live.ts`: one events stream for every open tab, and what to read again after a change.
 - `src/shell/`: the menu and the frame. `src/pages/`: the pages. `src/ui/`: shared pieces.
 - `test/`: Vitest. `e2e/`: Playwright, against a real server.
@@ -71,6 +74,8 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
 - **Drivers and trucks are never on the map alone.** The list beside it says the same.
 - **No inline scripts or styles**, and no other hosts: the Content-Security-Policy
   in the `Caddyfile` refuses them. A new host is a setting, documented.
+- **Times are on the reader's clock**: `here` in `src/time.ts`, which is the zone they chose or the device's. Never
+  use the browser's own local time functions.
 - **Nothing read as one person stays for the next.** Whatever is kept in the
   browser is removed at sign-out: add new keys to `clear()` in `session.ts`.
 - **Pages come from the host first**, and from the browser's copy only when the host

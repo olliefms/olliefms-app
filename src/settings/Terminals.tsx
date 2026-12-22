@@ -14,12 +14,9 @@ import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
-import { ZONES } from "../ui/zones.js";
+import { ZONES, zoneName } from "../ui/zones.js";
 import type { Terminal } from "./model.js";
 import { READS, useSettingsSave } from "./queries.js";
-
-const zoneName = (zone: string): string =>
-  ZONES.find(([id]) => id === zone)?.[1] ?? zone.replaceAll("_", " ");
 
 export function Terminals() {
   const { client } = useInstall().session;

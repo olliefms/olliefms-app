@@ -1,0 +1,77 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { type Choice, kindsOf, pageOf } from "../src/notices/model.js";
+import { deviceName } from "../src/notices/push.js";
+import { clock, dayOf, device, here, midnight, setHere } from "../src/time.js";
+
+const PREFIX = "olliefms:";
+const who = (...scopes: string[]) => ({ scopePrefix: PREFIX, scopes: scopes.map((s) => PREFIX + s) });
+
+describe("the page a notification opens", () => {
+  const billing = who("loads:invoice", "revenue-settlements:read", "maintenance:read");
+  it.each([
+    [{ path: "/invoices/i1" }, "/billing/invoices/i1"],
+    [{ path: "/maintenance/due?unit=t1", entityKind: "truck", entityId: "t1" }, "/maintenance/trucks/t1"],
+    [{ path: "/maintenance/due?unit=t1", entityKind: "truck", entityId: "../../x" }, undefined],
+    [{ path: "/scale-tickets/s1" }, undefined],
+    [{ path: "/invoices/i1/../../account" }, undefined],
+    [{ path: "https://evil.example/invoices/i1" }, undefined],
+    [{ path: "//evil.example" }, undefined],
+    [{ path: null }, undefined],
+  ])("%j opens %j", (about, page) => {
+    expect(pageOf(about, billing)).toBe(page);
+  });
+  it("is none for somebody without that section", () => {
+    expect(pageOf({ path: "/invoices/i1" }, who("trips:read"))).toBeUndefined();
+  });
+});
+
+it("groups what there is to hear about, and shows a type it doesn't know", () => {
+  const choice = (type: string): Choice => ({
+    type,
+    inApp: true,
+    push: true,
+    webhook: true,
+    webhookOffered: true,
+  });
+  const groups = kindsOf(
+    ["webhook.disabled", "ifta.due", "parking.spot_lost", "stop.running_late"].map(choice),
+  );
+  expect(groups.map(([group, kinds]) => [group, kinds.map(({ label }) => label)])).toEqual([
+    ["Trips", ["A trip is running late"]],
+    ["Money", ["A fuel tax return is due"]],
+    ["Other", ["A webhook of yours is turned off", "Parking spot lost"]],
+  ]);
+});
+
+it("names a device by what its browser says", () => {
+  expect(
+    deviceName(
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0 Safari/537.36 Edg/143.0",
+    ),
+  ).toBe("Edge on Windows");
+  expect(
+    deviceName(
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 Version/19.1 Mobile/15E148 Safari/604.1",
+    ),
+  ).toBe("Safari on iPhone");
+  expect(
+    deviceName(
+      "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 Chrome/143.0 Mobile Safari/537.36",
+    ),
+  ).toBe("Chrome on Android");
+  expect(deviceName(null)).toBe("A device");
+});
+
+describe("the reader's own time zone", () => {
+  afterEach(() => setHere(null));
+  it("is what times and days go by", () => {
+    setHere("Pacific/Honolulu");
+    expect(clock("2026-12-22T05:00:00Z")).toBe("7:00 pm");
+    expect(dayOf("2026-12-22T05:00:00Z")).toBe("2026-12-21");
+    expect(midnight("2026-12-22")).toBe(Date.parse("2026-12-22T10:00:00Z"));
+  });
+  it("is the device's where none was chosen, or one nobody knows", () => {
+    setHere("Mars/Olympus");
+    expect(here).toBe(device);
+  });
+});

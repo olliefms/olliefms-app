@@ -1,0 +1,222 @@
+import { expect, type Page, test } from "@playwright/test";
+import { equipment } from "./fleet.js";
+import { heading, meanwhile, signIn, someone } from "./people.js";
+
+// The small headless browser never shows a notification; the full one does.
+test.use({ channel: "chromium" });
+
+const press = (page: Page, name: string | RegExp) =>
+  page.getByRole("button", { name, exact: typeof name === "string" }).click();
+const row = (page: Page, words: string | RegExp) => page.getByRole("listitem").filter({ hasText: words });
+const said = (page: Page, words: string) =>
+  expect(page.getByRole("status").filter({ hasText: words }).first()).toBeVisible();
+
+/** A driver reports a defect, which everyone who sees maintenance hears about. */
+async function defect(unsafe = false) {
+  const words = `Air leak ${crypto.randomUUID().slice(0, 8)}`;
+  const { truck } = await equipment();
+  const { id } = await meanwhile("POST", "me/defects", {
+    truckId: truck.id,
+    category: "brakes",
+    description: words,
+    unsafe,
+  });
+  return { words, id: id as string, truck };
+}
+
+/** Stands in for the browser's push service, which these tests can't reach. */
+const standIn = () => {
+  const KEPT = "stand-in";
+  const kept = () => JSON.parse(sessionStorage.getItem(KEPT) ?? "null");
+  const made = () => {
+    const { endpoint, key } = kept();
+    return {
+      endpoint,
+      options: { applicationServerKey: Uint8Array.from(key).buffer },
+      toJSON: () => ({
+        endpoint,
+        keys: {
+          p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM",
+          auth: "tBHItJI5svbpez7KI4CCXg",
+        },
+      }),
+      unsubscribe: async () => {
+        sessionStorage.removeItem(KEPT);
+        return true;
+      },
+    };
+  };
+  Object.assign(PushManager.prototype, {
+    getSubscription: async () => (kept() ? made() : null),
+    subscribe: async ({ applicationServerKey }: { applicationServerKey: Uint8Array }) => {
+      const endpoint = `https://fcm.googleapis.com/fcm/send/${crypto.randomUUID()}`;
+      sessionStorage.setItem(KEPT, JSON.stringify({ endpoint, key: [...applicationServerKey] }));
+      return made();
+    },
+  });
+};
+const withPush = async (page: Page) => {
+  await page.context().grantPermissions(["notifications"]);
+  await page.addInitScript(standIn);
+};
+const listens = (page: Page) => page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+
+test("what happened is counted, opens its page, and is read then", async ({ page }) => {
+  await signIn(page, await someone("safety"), "/notifications");
+  await heading(page, "Notifications");
+  await expect(page.getByText("You're up to date.")).toBeVisible();
+  const one = await defect(true);
+  await expect(row(page, one.words)).toContainText("Urgent: Unsafe");
+  await expect(page.getByText(/^\d+ unread$/).first()).toBeAttached();
+  await row(page, one.words).getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/maintenance/defects/${one.id}`));
+  await page.goto("/notifications");
+  await expect(row(page, one.words)).toHaveCount(0);
+  await page.getByRole("link", { name: "All", exact: true }).click();
+  await expect(row(page, one.words)).toBeVisible();
+  await expect(row(page, one.words).getByRole("button")).toHaveCount(0);
+});
+
+test("all are marked read at once, and the newest stands first", async ({ page }) => {
+  await signIn(page, await someone("safety"), "/notifications");
+  await heading(page, "Notifications");
+  const [first, second] = [await defect(), await defect()];
+  await expect(row(page, second.words)).toBeVisible();
+  const words = await page.getByRole("listitem").filter({ hasText: "Air leak" }).allInnerTexts();
+  const place = (what: string) => words.findIndex((text) => text.includes(what));
+  expect(place(second.words)).toBeLessThan(place(first.words));
+  await row(page, first.words)
+    .getByRole("button", { name: /^Mark read/ })
+    .click();
+  await expect(row(page, first.words)).toHaveCount(0);
+  await press(page, "Mark all read");
+  await expect(row(page, second.words)).toHaveCount(0);
+});
+
+test("somebody chooses what counts as unread", async ({ page }) => {
+  await signIn(page, await someone("safety"), "/notifications/choices");
+  const box = page.getByRole("checkbox", { name: "A driver reports a defect, in the app" });
+  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+  await box.uncheck();
+  await press(page, "Save");
+  await said(page, "Your choices are saved.");
+  await page.reload();
+  await expect(box).not.toBeChecked();
+  await expect(
+    page.getByRole("checkbox", { name: "A driver reports a defect, on your devices" }),
+  ).toBeChecked();
+  // What a safety person never gets isn't offered.
+  await expect(page.getByRole("checkbox", { name: /unpaid invoice/ })).toHaveCount(0);
+  const one = await defect();
+  await page.goto("/notifications/all");
+  await expect(row(page, one.words)).toBeVisible();
+  await expect(row(page, one.words).getByRole("button")).toHaveCount(0);
+});
+
+test("a device is turned on, comes back after signing out only if asked, and stops from another", async ({
+  page,
+}) => {
+  await withPush(page);
+  const username = await someone("safety");
+  await signIn(page, username, "/notifications/choices");
+  await heading(page, "Notifications");
+  await listens(page);
+  await page.reload();
+  await press(page, "Show them on this device");
+  await expect(page.getByText("This device shows your notifications")).toBeVisible();
+  await expect(row(page, "Nothing sent yet")).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByText("This device shows your notifications")).toBeVisible();
+
+  // Signing out leaves nothing that would show this person's news to the next.
+  await page.goto("/account");
+  await press(page, "Sign out");
+  await heading(page, "Sign in to OllieFMS");
+  expect(await page.evaluate(() => [sessionStorage.getItem("stand-in"), localStorage.length])).toEqual([
+    null,
+    0,
+  ]);
+  await signIn(page, username, "/notifications/choices");
+  await expect(page.getByRole("button", { name: "Show them on this device" })).toBeVisible();
+  await expect(row(page, "Nothing sent yet")).toHaveCount(0);
+
+  await press(page, "Show them on this device");
+  await row(page, "Nothing sent yet").getByRole("button", { name: /^Stop/ }).click();
+  await expect(row(page, "Nothing sent yet")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Show them on this device" })).toBeVisible();
+});
+
+test("a pressed notification opens its page, but never takes a form away", async ({ page }) => {
+  await withPush(page);
+  await signIn(page, await someone("fleet_manager"), "/maintenance");
+  await heading(page, "Maintenance");
+  await listens(page);
+  await page.reload();
+  await heading(page, "Maintenance");
+  const { id } = await defect();
+
+  const browser = await page.context().newCDPSession(page);
+  const registered = new Promise<string>((resolve) =>
+    browser.on("ServiceWorker.workerRegistrationUpdated", ({ registrations }) => {
+      const ours = registrations.find(({ isDeleted }) => !isDeleted);
+      if (ours) resolve(ours.registrationId);
+    }),
+  );
+  await browser.send("ServiceWorker.enable");
+  const send = async (message: object) =>
+    browser.send("ServiceWorker.deliverPushMessage", {
+      origin: "http://localhost:4173",
+      registrationId: await registered,
+      data: JSON.stringify(message),
+    });
+  const shown = () =>
+    page.evaluate(async () =>
+      (await (await navigator.serviceWorker.ready).getNotifications()).map(({ title, body }) => [
+        title,
+        body,
+      ]),
+    );
+  const message = { id: 0, title: "Defect reported", body: "Air leak", path: `/maintenance/defects/${id}` };
+  await send(message);
+  await expect.poll(shown).toEqual([["Defect reported", "Air leak"]]);
+
+  const [worker] = page.context().serviceWorkers();
+  const pressIt = () =>
+    worker?.evaluate(async () => {
+      const scope = self as unknown as {
+        registration: ServiceWorkerRegistration;
+        dispatchEvent(event: Event): void;
+      };
+      const [notification] = await scope.registration.getNotifications();
+      // A made-up event can't be waited on, and doesn't need to be.
+      const event = Object.assign(new Event("notificationclick"), { notification, waitUntil: () => {} });
+      scope.dispatchEvent(event);
+    });
+  await pressIt();
+  await expect(page).toHaveURL(new RegExp(`/maintenance/defects/${id}`));
+
+  await page.goto("/fleet/trucks/new");
+  await page.getByLabel("Unit number").fill("4410");
+  await send({ ...message, path: "/trips/nothing-here" });
+  await expect.poll(shown).toHaveLength(1);
+  await pressIt();
+  await page.waitForTimeout(1_000);
+  await expect(page.getByLabel("Unit number")).toHaveValue("4410");
+
+  // Only pages the app knows open, whatever a message says.
+  await page.goto("/open?path=//evil.example/x&id=1");
+  await expect(page).toHaveURL(/\/notifications\/all$/);
+});
+
+test("times follow the zone somebody chose", async ({ page }) => {
+  await signIn(page, await someone("dispatcher"), "/account");
+  await expect(page.getByText("this device's clock")).toBeVisible();
+  await press(page, "Change your time zone");
+  await page.getByLabel("Show times on").selectOption({ label: "Hawaii" });
+  await press(page, "Save");
+  await expect(page.getByText("Hawaii time")).toBeVisible();
+  await page.goto("/notifications/choices");
+  await page.goto("/account");
+  await expect(page.getByText("Hawaii time")).toBeVisible();
+});

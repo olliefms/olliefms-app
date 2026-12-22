@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from "react-router";
 import { useInstall, useOnline } from "../app.js";
 import { useCounts } from "../attention/attention.js";
 import type { Me } from "../auth/session.js";
+import { useUnread } from "../notices/queries.js";
 import type { Section } from "../sections.js";
 import { Brand } from "../ui/Brand.js";
 import { Icon } from "../ui/Icon.js";
@@ -68,8 +69,14 @@ export function Shell(props: {
       </NavLink>
     );
   };
+  const { data: unread } = useUnread();
   const own = (
     <>
+      <NavLink to="/notifications" onClick={() => setOpen(false)}>
+        <Icon name="bell" />
+        <span>Notifications</span>
+        <Count of={unread?.count ?? 0} words="unread" />
+      </NavLink>
       <NavLink to="/account" onClick={() => setOpen(false)}>
         <Icon name="person" />
         <span>{me.displayName}</span>
@@ -125,7 +132,9 @@ export function Shell(props: {
         >
           <Icon name="more" />
           <span>More</span>
-          <Count of={inMore.reduce((sum, section) => sum + (counts.get(section.id) ?? 0), 0)} />
+          <Count
+            of={inMore.reduce((sum, section) => sum + (counts.get(section.id) ?? 0), unread?.count ?? 0)}
+          />
         </button>
       </nav>
       {open && (
@@ -147,10 +156,10 @@ export function Shell(props: {
   );
 }
 
-const Count = ({ of }: { of: number }) =>
+const Count = ({ of, words = "to look at" }: { of: number; words?: string }) =>
   of > 0 && (
     <b className="count">
       {of > 99 ? "99+" : of}
-      <span className="hidden"> to look at</span>
+      <span className="hidden"> {words}</span>
     </b>
   );

@@ -15,6 +15,8 @@ import { useLive } from "./live.js";
 import { LoadsSection } from "./loads/LoadsSection.js";
 import { MaintenanceSection } from "./maintenance/MaintenanceSection.js";
 import { MapPage } from "./map/MapPage.js";
+import { NoticesSection, OpenNotice, useOpened } from "./notices/NoticesSection.js";
+import { useKeptPush, useNoticesLive } from "./notices/queries.js";
 import { About } from "./pages/About.js";
 import { Account } from "./pages/Account.js";
 import { Notice, SignedOut } from "./pages/SignedOut.js";
@@ -25,6 +27,7 @@ import { SettingsSection } from "./settings/SettingsSection.js";
 import { Shell } from "./shell/Shell.js";
 import { UpdateNotice } from "./shell/UpdateNotice.js";
 import type { Theme } from "./theme/theme.js";
+import { setHere } from "./time.js";
 import { TripsSection } from "./trips/TripsSection.js";
 
 export interface Install {
@@ -95,7 +98,7 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
   useEffect(() => {
     if (!over) return;
     setEnded(true);
-    session.forget();
+    session.forget(true);
   }, [over, session]);
 
   if (!signedIn || over)
@@ -145,8 +148,14 @@ function SignedIn({ me, stale, retry }: { me: Me; stale: boolean; retry: () => v
   const theirs = sectionsFor(me);
   const home = homeSection(me);
   useLive(me);
+  useNoticesLive(me);
+  useKeptPush(me);
+  useOpened();
+  // Set before anything below shows a time, and all of it anew when the person chooses another zone.
+  const zone = me.preferences?.timeZone ?? null;
+  setHere(zone);
   return (
-    <MeContext value={me}>
+    <MeContext value={me} key={zone}>
       <Shell me={me} sections={theirs} stale={stale} retry={retry}>
         <Routes>
           <Route path="/" element={home ? <Navigate to={`/${home.id}`} replace /> : <NothingYet />} />
@@ -157,6 +166,8 @@ function SignedIn({ me, stale, retry }: { me: Me; stale: boolean; retry: () => v
               element={theirs.includes(section) ? <Section section={section} /> : <NotYours />}
             />
           ))}
+          <Route path="/notifications/*" element={<NoticesSection />} />
+          <Route path="/open" element={<OpenNotice />} />
           <Route path="/account" element={<Account me={me} />} />
           <Route path="/about" element={<About />} />
           <Route path="*" element={<NotFound />} />

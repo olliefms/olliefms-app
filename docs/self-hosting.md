@@ -100,6 +100,7 @@ app uses, its version, and why a theme was refused.
 | The server says the redirect address isn't valid                          | The client's redirect address isn't exactly the app's address followed by `/callback`     |
 | "The sign-in page could not be opened", with an outside identity provider | `OLLIEFMS_IDENTITY_PROVIDER` is missing one of its addresses                              |
 | "The map's background can't be read right now"                            | The style's address is wrong, or its host isn't in `OLLIEFMS_MAP_HOSTS`                   |
+| "Not turned on for your server", under Notifications                       | `VAPID_SUBJECT` isn't set on the server                                                   |
 | "The server can't be reached" after signing in                            | As the first row, or `OLLIEFMS_SERVER` has something after the host name                  |
 
 ## The map
@@ -144,6 +145,23 @@ The server doesn't email people their sign-in links: whoever adds somebody passe
 tablet's secret are shown once. The company's own mail server needs `MODULES_SECRET_KEY` on the server, and
 whoever runs the server can turn that choice off: see its guide,
 [Email and branding](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/email-and-branding.md).
+
+## Notifications
+
+People see what happened under Notifications, and choose there what they hear about. The app can also show it on a
+phone or computer while the app is closed. That works once the server has a contact address for the browsers' push services:
+
+```sh
+VAPID_SUBJECT=mailto:fleet@example.com
+```
+
+Google, Mozilla, Apple or Microsoft, whoever made the person's browser, gets that address and carries each
+message, encrypted so that only the browser can read it. The server must be able to reach them: see its guide,
+[Notifications](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/notifications-and-webhooks.md).
+Each person turns it on for each device, under Notifications and Choices. The app has to be on https for it, and
+on an iPhone or iPad it has to be on the Home Screen. Signing out turns it off on that device.
+
+If you serve `dist/` yourself, serve `push.js` and `sw.js` from the top of the app's address, without caching.
 
 ## Updating
 

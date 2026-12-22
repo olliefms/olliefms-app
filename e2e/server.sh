@@ -26,6 +26,7 @@ cd "$SERVER_DIR"
 export DATABASE_URL PORT=3000 PUBLIC_BASE_URL=http://localhost:3000 RP_ID=localhost RATE_LIMIT=off
 export AUTH_SECRET=end-to-end-tests-only-end-to-end-tests-only BLOB_DIR="$work/blobs"
 export CORS_ORIGINS=http://localhost:5173,http://localhost:4173
+export VAPID_SUBJECT=https://example.com
 export IDP_CLIENTS_FILE="$work/clients.json"
 export IDP_BOOTSTRAP_OWNER_USERNAME=owner IDP_BOOTSTRAP_OWNER_PASSWORD_FILE="$work/password"
 # Diesel tax rates for the quarters the tests file. There are none for gasoline, which one of them needs.

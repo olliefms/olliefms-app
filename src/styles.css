@@ -1546,3 +1546,55 @@ li > .ticks + .actions,
 .card .actions + p {
   margin-top: 12px;
 }
+
+.notice-row {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.notice-row p {
+  margin: 0;
+}
+.notice-row.unread a {
+  font-weight: 700;
+}
+.notice-row .button {
+  flex: none;
+}
+.urgent {
+  display: inline-block;
+  margin-right: 6px;
+  color: var(--danger);
+  vertical-align: -3px;
+}
+.choices {
+  width: 100%;
+  border-collapse: collapse;
+}
+.choices th,
+.choices td {
+  padding: 8px 0;
+  text-align: center;
+}
+.choices tbody th {
+  font-weight: 400;
+  text-align: left;
+}
+.choices th[scope="rowgroup"] {
+  padding-top: 18px;
+  font-weight: 700;
+}
+.choices tr + tr {
+  border-top: 1px solid var(--border);
+}
+.choices input {
+  width: 22px;
+  height: 22px;
+}
+.choices thead th {
+  padding-left: 8px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+}

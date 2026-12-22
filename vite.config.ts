@@ -106,7 +106,8 @@ export default defineConfig({
       manifest: false,
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,woff2,txt,webmanifest}"],
-        globIgnores: ["themes/**"],
+        globIgnores: ["themes/**", "push.js"],
+        importScripts: ["/push.js"],
         skipWaiting: true,
         clientsClaim: true,
         navigateFallback: null,

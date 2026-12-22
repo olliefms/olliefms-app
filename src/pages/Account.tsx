@@ -1,15 +1,18 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router";
 import { ONLY_HERE, useInstall, useTitle } from "../app.js";
 import type { Me } from "../auth/session.js";
 import { useSave } from "../save.js";
 import { type Appearance, appearance, setAppearance } from "../theme/apply.js";
+import { device } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
+import { ZONES, zoneName } from "../ui/zones.js";
 
 const CHOICES: [Appearance, string][] = [
   ["system", "Same as this device"],
@@ -49,6 +52,11 @@ export function Account({ me }: { me: Me }) {
             {ONLY_HERE}
           </p>
         )}
+        <p className="muted">
+          Times are shown on{" "}
+          {me.preferences.timeZone ? `${zoneName(me.preferences.timeZone)} time` : "this device's clock"}, and
+          what you hear about is under <Link to="/notifications/choices">Notifications</Link>.
+        </p>
         {!here && me.issuer && (
           <p className="muted">
             Your name, and signing out of a device you lost, are looked after where you sign in:{" "}
@@ -61,6 +69,9 @@ export function Account({ me }: { me: Me }) {
           </button>
           {here && may("me.update") && (
             <Opens sheet={(close) => <NameForm me={me} close={close} />}>Change your name</Opens>
+          )}
+          {may("me.update") && (
+            <Opens sheet={(close) => <ZoneForm me={me} close={close} />}>Change your time zone</Opens>
           )}
           {here && may("me.signOutEverywhere") && (
             <Opens
@@ -108,6 +119,54 @@ export function Account({ me }: { me: Me }) {
         </fieldset>
       )}
     </>
+  );
+}
+
+function ZoneForm({ me, close }: { me: Me; close: () => void }) {
+  const { session } = useInstall();
+  const queries = useQueryClient();
+  const was = me.preferences.timeZone ?? "";
+  const zones: [string, string][] = ZONES.map(([zone, name]) => [zone, name]);
+  for (const zone of [device, was])
+    if (zone && !zones.some(([known]) => known === zone)) zones.push([zone, zoneName(zone)]);
+  const [zone, setZone] = useState(was);
+  const save = useSave(
+    (timeZone: string | null, idempotencyKey) => session.client.me.update({ timeZone }, { idempotencyKey }),
+    () => queries.invalidateQueries({ queryKey: ["me"] }),
+  );
+  return (
+    <Sheet
+      title="Your time zone"
+      submit="Save"
+      busy={save.isPending}
+      problem={save.error?.message}
+      close={close}
+      onSubmit={() =>
+        zone === was
+          ? close()
+          : save.mutate(zone || null, {
+              onSuccess: () => {
+                say("Your time zone is saved.");
+                close();
+              },
+            })
+      }
+    >
+      <label className="field">
+        Show times on
+        <select value={zone} onChange={(e) => setZone(e.target.value)}>
+          <option value="">This device's clock ({zoneName(device)})</option>
+          {zones.map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="muted">
+        Stops are always shown on their own clock, and hours of service go by the driver's home terminal.
+      </p>
+    </Sheet>
   );
 }
 

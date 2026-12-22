@@ -11,6 +11,7 @@ import {
   type TokenStore,
 } from "@olliefms/sdk";
 import type { AppConfig } from "../config.js";
+import { dropPush, PUSH_KEY } from "../notices/push.js";
 
 export type Me = Result<"me.get">;
 
@@ -54,8 +55,8 @@ export interface Session {
   finishSignIn(): Promise<string>;
   /** Signs out of every tab here, and of the server. Throws SignOutUnfinished, still signed in, when it can't. */
   signOut(): Promise<void>;
-  /** Forgets a sign-in here without telling the server. */
-  forget(): void;
+  /** Forgets a sign-in here without telling the server. One that ended by itself may be back soon. */
+  forget(ended?: boolean): void;
   /** Reads who is signed in, and keeps it for opening without a connection. */
   readMe(): Promise<Me>;
   /** Who was signed in when the server last answered. */
@@ -138,6 +139,8 @@ export function createSession(config: AppConfig): Session {
       } catch (e) {
         if (!(e instanceof OllieAuthError && e.signedOut)) throw new SignOutUnfinished();
       }
+      // While the server still knows who asks. This device may be somebody else's next.
+      await dropPush(client);
       let next: string | undefined;
       try {
         next = await signOut({ ...app, store, postLogoutRedirectUri: `${location.origin}/` });
@@ -145,10 +148,13 @@ export function createSession(config: AppConfig): Session {
         // Renewed a moment ago, then lost. What is left to do is on the sign-in page.
       }
       clear();
+      localStorage.removeItem(PUSH_KEY);
       location.assign(next ?? "/");
     },
-    forget() {
+    forget(ended = false) {
       clear();
+      void dropPush();
+      if (!ended) localStorage.removeItem(PUSH_KEY);
       changed();
     },
     async readMe() {

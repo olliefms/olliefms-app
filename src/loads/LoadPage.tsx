@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { useTitle } from "../app.js";
 import { type Item, tripSays, useAttention, useTripItems } from "../attention/attention.js";
 import { BillLoad, unbilled } from "../billing/Actions.js";
+import { CATEGORIES } from "../expenses/model.js";
 import { dayName, when } from "../time.js";
 import { LoadMiles, Miles } from "../trips/Miles.js";
 import { crew } from "../trips/model.js";
@@ -268,8 +269,9 @@ function Freight({ load }: { load: Load }) {
 }
 
 function Money({ load }: { load: Load }) {
+  const may = useCan();
   if (!load.rateItems || load.rateTotal === undefined) return null;
-  const extra = load.billableExpenses ?? [];
+  const extra = (load.billableExpenses ?? []).filter(({ billed }) => !billed);
   return (
     <section className="card">
       <h2>What the customer pays</h2>
@@ -297,7 +299,17 @@ function Money({ load }: { load: Load }) {
       {extra.length > 0 && (
         <p className="muted">
           {extra.length} approved expense{extra.length === 1 ? "" : "s"} can be billed to the customer, and{" "}
-          {extra.length === 1 ? "isn't" : "aren't"} in this total.
+          {extra.length === 1 ? "isn't" : "aren't"} in this total:{" "}
+          {extra.map(({ id, category, amount }, i) => {
+            const words = `${CATEGORIES[category].toLowerCase()}, ${money(amount)}`;
+            return (
+              <span key={id}>
+                {i > 0 && "; "}
+                {may("expenses.get") ? <Link to={`/expenses/${id}`}>{words}</Link> : words}
+              </span>
+            );
+          })}
+          .
         </p>
       )}
     </section>

@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { useLocation } from "react-router";
+import { useOnline } from "../app.js";
 
 type Make = (close: () => void) => ReactNode;
 const Show = createContext<(make: Make) => void>(() => {});
@@ -19,5 +20,28 @@ export function Sheets({ children }: { children: ReactNode }) {
       {children}
       {open && <div key={open.key}>{open.make(close)}</div>}
     </Show>
+  );
+}
+
+/** A button that opens a sheet. */
+export function Opens(props: {
+  children: ReactNode;
+  sheet: (close: () => void) => ReactNode;
+  main?: boolean;
+  /** What it is about, for whoever hears the button without seeing what is beside it. */
+  about?: string;
+}) {
+  const online = useOnline();
+  const show = useSheets();
+  return (
+    <button
+      type="button"
+      className={`button${props.main ? "" : " quiet"}`}
+      disabled={!online}
+      onClick={() => show(props.sheet)}
+    >
+      {props.children}
+      {props.about && <span className="hidden"> {props.about}</span>}
+    </button>
   );
 }

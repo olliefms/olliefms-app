@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   byPayDate,
   effect,
-  filledIn,
   grouped,
   type Line,
   lacks,
@@ -90,26 +89,6 @@ describe("what keeps pay from being known", () => {
       ),
     ).toMatchObject({ others: true, miles: [] });
   });
-});
-
-describe("what a trip already holds of what is about to be filled in", () => {
-  const trip = (more: object = {}) =>
-    ({
-      loadedMiles: null,
-      deadheadMiles: 0,
-      payRates: { loadedRatePerMile: null },
-      pay: [],
-      ...more,
-    }) as unknown as Parameters<typeof filledIn>[0];
-  const body = { loadedMiles: 453, payRates: { loadedRatePerMile: 0.6 } };
-  it("is nothing, all of it, or something else", () => {
-    expect(filledIn(trip(), body, "d")).toBe("no");
-    expect(filledIn(trip({ loadedMiles: 453, payRates: { loadedRatePerMile: 0.6 } }), body, "d")).toBe("yes");
-    expect(filledIn(trip({ loadedMiles: 500 }), body, "d")).toBe("otherwise");
-    expect(filledIn(trip({ loadedMiles: 453 }), body, "d")).toBe("otherwise");
-  });
-  it("takes nought for something held", () =>
-    expect(filledIn(trip({ loadedMiles: 0 }), { loadedMiles: 4 }, "d")).toBe("otherwise"));
 });
 
 const line = (more: object) => ({ kind: "adjustment", amount: 1, occurredOn: "2026-12-01", ...more }) as Line;

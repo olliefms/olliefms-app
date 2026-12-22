@@ -317,7 +317,7 @@ function OneEscrow({ driver, escrow }: { driver: Person; escrow: Escrow }) {
         {escrow.closedOn
           ? `Closed ${dayFull(escrow.closedOn, today)}`
           : escrow.targetAmount
-            ? `Target ${money(escrow.targetAmount)}${escrow.balance >= escrow.targetAmount ? ", which it has reached" : ""}`
+            ? `Target ${money(escrow.targetAmount)}${escrow.balance >= escrow.targetAmount ? ", which it has reached, so deposits have stopped" : ""}`
             : "No target is set"}
         {!escrow.closedOn &&
           !!escrow.minimumAmount &&

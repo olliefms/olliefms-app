@@ -179,7 +179,7 @@ test("a truck put back in service from the first page is said to be, where the k
 test("a button is an icon with a tooltip for a mouse, and words on a phone", async ({ page }, info) => {
   const { truck } = await equipment();
   await signIn(page, await someone("fleet_manager"), `/fleet/trucks/${truck.id}`);
-  const button = page.getByRole("button", { name: "Choose a driver" });
+  const button = page.getByRole("button", { name: "Change drivers" });
   const tip = page.locator(".tip");
   await expect(button).toBeVisible();
   const width = (await button.boundingBox())?.width ?? 0;
@@ -189,7 +189,7 @@ test("a button is an icon with a tooltip for a mouse, and words on a phone", asy
   }
   expect(width).toBeLessThan(50);
   await button.hover();
-  await expect(tip).toHaveText("Choose a driver");
+  await expect(tip).toHaveText("Change drivers");
   await page.keyboard.press("Escape");
   await expect(tip).toHaveCount(0);
   // The keyboard shows it at once.
@@ -198,5 +198,5 @@ test("a button is an icon with a tooltip for a mouse, and words on a phone", asy
   await page.keyboard.press("Tab");
   await page.keyboard.press("Shift+Tab");
   await expect(button).toBeFocused();
-  await expect(tip).toHaveText("Choose a driver");
+  await expect(tip).toHaveText("Change drivers");
 });

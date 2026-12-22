@@ -117,10 +117,12 @@ function BillsDue() {
                 facts={[`${title}.`, `Bill ${bill.billNumber}.`]}
               >
                 {writes && (
-                  <Link className="button quiet" to={`/accounting/bills/pay?bill=${bill.id}`}>
-                    <Glyph>Record a payment</Glyph>
-                    <span className="hidden"> of bill {bill.billNumber}</span>
-                  </Link>
+                  <div className="actions">
+                    <Link className="button quiet" to={`/accounting/bills/pay?bill=${bill.id}`}>
+                      <Glyph>Record a payment</Glyph>
+                      <span className="hidden"> of bill {bill.billNumber}</span>
+                    </Link>
+                  </div>
                 )}
               </NeedRow>
             );

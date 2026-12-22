@@ -50,7 +50,9 @@ function Names({ brand }: { brand: Brand }) {
           <dd>{brand.replyTo ?? "The address they were sent from"}</dd>
         </div>
       </dl>
-      <Opens sheet={(close) => <NamesForm brand={brand} close={close} />}>Change</Opens>
+      <div className="actions">
+        <Opens sheet={(close) => <NamesForm brand={brand} close={close} />}>Change</Opens>
+      </div>
     </section>
   );
 }

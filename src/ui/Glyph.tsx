@@ -94,12 +94,16 @@ const LOOKS: [IconName | null, string[]][] = [
   ["clock", ["Change your time zone", "Dispatching…", "Closing…", "Saving…", "Downloading…"]],
 ];
 
+/** By whole words: "Records for an audit" isn't "Record". */
+const begins = (words: string, start: string) =>
+  words.startsWith(start) && (start.endsWith(" ") || !/\p{L}/u.test(words.charAt(start.length)));
+
 /** The icon for a button's words, if it has one. */
 export function lookOf(words: string): IconName | undefined {
   let best: [IconName | null, number] | undefined;
   for (const [icon, starts] of LOOKS)
     for (const start of starts)
-      if (words.startsWith(start) && start.length > (best?.[1] ?? 0)) best = [icon, start.length];
+      if (begins(words, start) && start.length > (best?.[1] ?? 0)) best = [icon, start.length];
   return best?.[0] ?? undefined;
 }
 

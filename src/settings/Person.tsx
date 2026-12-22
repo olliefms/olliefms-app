@@ -170,30 +170,32 @@ function Detail({ account }: { account: Account }) {
                   ? "They can sign in again, with the roles and the access they had."
                   : "They are signed out everywhere and can't sign in. What they did stays, and you can turn it on again."}
               </p>
-              <Opens
-                sheet={(close) => (
-                  <Sure
-                    title={off ? `Turn ${name}'s account on again?` : `Turn off ${name}'s account?`}
-                    submit={off ? "Turn it on" : "Turn it off"}
-                    dismiss="Cancel"
-                    words={
-                      off
-                        ? "They sign in as before."
-                        : "They are signed out of everything at once, in the app and wherever else they use it."
-                    }
-                    done={off ? `${name} can sign in again.` : `${name}'s account is turned off.`}
-                    change={(idempotencyKey) =>
-                      off
-                        ? client.idp.users.enable(account.id, { idempotencyKey })
-                        : client.idp.users.disable(account.id, {}, { idempotencyKey })
-                    }
-                    reads={READS}
-                    close={close}
-                  />
-                )}
-              >
-                {off ? "Turn the account on" : "Turn the account off"}
-              </Opens>
+              <div className="actions">
+                <Opens
+                  sheet={(close) => (
+                    <Sure
+                      title={off ? `Turn ${name}'s account on again?` : `Turn off ${name}'s account?`}
+                      submit={off ? "Turn it on" : "Turn it off"}
+                      dismiss="Cancel"
+                      words={
+                        off
+                          ? "They sign in as before."
+                          : "They are signed out of everything at once, in the app and wherever else they use it."
+                      }
+                      done={off ? `${name} can sign in again.` : `${name}'s account is turned off.`}
+                      change={(idempotencyKey) =>
+                        off
+                          ? client.idp.users.enable(account.id, { idempotencyKey })
+                          : client.idp.users.disable(account.id, {}, { idempotencyKey })
+                      }
+                      reads={READS}
+                      close={close}
+                    />
+                  )}
+                >
+                  {off ? "Turn the account on" : "Turn the account off"}
+                </Opens>
+              </div>
             </section>
           )}
         </div>

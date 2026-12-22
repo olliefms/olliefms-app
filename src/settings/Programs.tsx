@@ -281,9 +281,11 @@ function Detail({ program }: { program: Program }) {
               </div>
             </dl>
             {program.type === "confidential" && theirs && may("idp.clients.rotateSecret") && (
-              <Opens sheet={(close) => <NewSecret program={program} close={close} />}>
-                Make a new secret
-              </Opens>
+              <div className="actions">
+                <Opens sheet={(close) => <NewSecret program={program} close={close} />}>
+                  Make a new secret
+                </Opens>
+              </div>
             )}
           </section>
           {theirs && !self && may("idp.clients.disable") && (

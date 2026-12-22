@@ -74,9 +74,11 @@ export function Banks() {
           </p>
         )}
         {writes && (
-          <Opens main sheet={(close) => <AddBank banks={all} close={close} />}>
-            Add an account
-          </Opens>
+          <div className="actions">
+            <Opens main sheet={(close) => <AddBank banks={all} close={close} />}>
+              Add an account
+            </Opens>
+          </div>
         )}
       </section>
       {old.length > 0 && (

@@ -13,6 +13,7 @@ describe("a button's icon", () => {
   it("is left out where the words say more than an icon could", () => {
     expect(lookOf("Match the 4 ticked")).toBeUndefined();
     expect(lookOf("Usual papers")).toBeUndefined();
+    expect(lookOf("Records for an audit")).toBeUndefined();
     expect(lookOf("Close September 2026")).toBeUndefined();
     expect(lookOf("Open the books")).toBeUndefined();
     expect(lookOf("Record its filing")).toBeUndefined();

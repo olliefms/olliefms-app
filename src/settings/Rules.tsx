@@ -45,12 +45,14 @@ export function Rules() {
                 </div>
               ))}
             </dl>
-            <Opens
-              about={group.title.toLowerCase()}
-              sheet={(close) => <RulesForm group={group} close={close} />}
-            >
-              Change
-            </Opens>
+            <div className="actions">
+              <Opens
+                about={group.title.toLowerCase()}
+                sheet={(close) => <RulesForm group={group} close={close} />}
+              >
+                Change
+              </Opens>
+            </div>
           </section>
         ))}
       </Reading>

@@ -157,7 +157,9 @@ function Today() {
               )}
               {profile.data.notes && <p>{profile.data.notes}</p>}
               {may("ifta.profile.put") && (
-                <Opens sheet={(close) => <SetUp close={close} />}>Change the set-up</Opens>
+                <div className="actions">
+                  <Opens sheet={(close) => <SetUp close={close} />}>Change the set-up</Opens>
+                </div>
               )}
             </section>
           )}

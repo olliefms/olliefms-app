@@ -71,6 +71,7 @@ export function stopDrafts(trip: Pick<Trip, "stops">): TripStopDraft[] {
     ...(stop.type === "pickup" || stop.type === "delivery"
       ? {
           load: {
+            ...(stop.loadStop ? { stopId: stop.loadStop.id } : {}),
             number: stop.load?.loadNumber ?? "",
             says: loadSays(
               stop.type,
@@ -117,7 +118,8 @@ export function tripStopEntries(now: TripStopDraft[], was: TripStopDraft[]): Sto
     return {
       ...said,
       ...(stop.kind === old?.kind ? {} : { kind: stop.kind }),
-      ...(moved && stop.place ? { facilityId: stop.place.id } : {}),
+      // The name for the spot goes with the place it was given for.
+      ...(moved && stop.place ? { facilityId: stop.place.id, ...(old?.label ? { label: null } : {}) } : {}),
       ...(stop.zone && zoned ? { timezone: stop.zone } : {}),
       ...(timed
         ? {
@@ -144,6 +146,12 @@ export const crewOf = (trip: Trip): Crew => ({
   trailerIds: trip.trailers.map(({ id }) => id),
 });
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
+
+/** A truck without those who can't be put on a trip: a driver can be seated past their last day. */
+export const present = (truck: Truck, away: { id: string }[]): Truck => ({
+  ...truck,
+  driverIds: truck.driverIds.filter((id) => !away.some((driver) => driver.id === id)),
+});
 
 /** Another truck brings who sits in it and what it pulls, in place of what the one before it brought. */
 export function withTruck(crew: Crew, next: Truck | undefined, before: Truck | undefined): Crew {
@@ -226,20 +234,27 @@ export function TripForm({ trip: given }: { trip?: Trip }) {
   }));
   const [fields, setFields] = useState(was.fields);
   const [crew, setCrew] = useState(was.crew);
-  const stopRows = useRows<TripStopDraft>(was.stops);
+  const stopRows = useRows<TripStopDraft>(was.stops, "trip-stops");
   const [adding, setAdding] = useState<string>();
   const stops = stopRows.rows;
+  // Hidden by the server from who sees only their own trips, so there is nothing to change.
+  const office = !trip || "internalNotes" in trip;
   const mayStops = holds("stops:write") && (!trip || !!trip.stops);
 
   // Opened from a truck's page, it starts with that truck, as if it was chosen here.
   const [asked, setAsked] = useState(trip ? null : params.get("truck"));
   const list = trucks.data;
+  const sees = may("trucks.list") && may("drivers.list");
+  const away = (drivers.data ?? []).filter((driver) => !works(driver, dayOf(Date.now())));
+  const settled =
+    !sees || !!trucks.error || (!!list && (!!drivers.data || !!drivers.error) && !trailers.isLoading);
   useEffect(() => {
-    if (!asked || !list) return;
+    if (!asked || !settled) return;
     setAsked(null);
-    const truck = list.find(({ id }) => id === asked);
-    if (truck) setCrew((now) => (now.truckId ? now : withTruck(now, truck, undefined)));
-  }, [asked, list]);
+    // What nobody is shown is not filled in for them.
+    const truck = sees ? list?.find(({ id }) => id === asked) : undefined;
+    if (truck) setCrew((now) => (now.truckId ? now : withTruck(now, present(truck, away), undefined)));
+  });
 
   const [guard] = useState(() => openedOn("trip"));
   const save = useTripSave(async (body: Patch, idempotencyKey) => {
@@ -273,18 +288,31 @@ export function TripForm({ trip: given }: { trip?: Trip }) {
       <form className="form" onSubmit={send}>
         {!closed && (
           <>
-            {may("trucks.list") && may("drivers.list") && (
+            {sees && (
               <CrewBoxes
                 crew={crew}
-                set={setCrew}
+                set={(next) => {
+                  setCrew(next);
+                  // The trip before was the other truck's. Back on its first truck, it follows what it did.
+                  if (next.truckId !== crew.truckId)
+                    setFields((all) => ({
+                      ...all,
+                      previousTripId: next.truckId === was.crew.truckId ? was.fields.previousTripId : "",
+                    }));
+                }}
                 was={trip}
                 running={running}
-                lists={{ trucks: trucks.data, trailers: trailers.data, drivers: drivers.data }}
+                lists={{
+                  // A truck brings its crew, so none is offered before it is known who can drive.
+                  trucks: settled ? trucks.data : undefined,
+                  trailers: trailers.data,
+                  drivers: drivers.data,
+                }}
                 error={trucks.error ?? drivers.error ?? trailers.error}
               />
             )}
             {mayStops && (
-              <fieldset className="card">
+              <fieldset className="card" id="trip-stops" tabIndex={-1}>
                 <legend>Stops</legend>
                 {!stops.length && (
                   <p className="muted">
@@ -303,7 +331,7 @@ export function TripForm({ trip: given }: { trip?: Trip }) {
                   />
                 ))}
                 {may("loads.get") && may("loads.list") && (
-                  <AddLoad taken={stops} add={(more) => stopRows.add(...more)} />
+                  <AddLoad taken={stops} was={was.stops} add={(more) => stopRows.add(...more)} />
                 )}
                 <div className="actions">
                   <button type="button" className="button quiet" onClick={() => stopRows.add(freshStop())}>
@@ -362,15 +390,17 @@ export function TripForm({ trip: given }: { trip?: Trip }) {
             Notes for the driver
             <textarea rows={3} maxLength={10_000} value={fields.notes} onChange={set("notes")} />
           </label>
-          <label className="field">
-            Notes for the office only
-            <textarea
-              rows={3}
-              maxLength={10_000}
-              value={fields.internalNotes}
-              onChange={set("internalNotes")}
-            />
-          </label>
+          {office && (
+            <label className="field">
+              Notes for the office only
+              <textarea
+                rows={3}
+                maxLength={10_000}
+                value={fields.internalNotes}
+                onChange={set("internalNotes")}
+              />
+            </label>
+          )}
         </fieldset>
         {save.error && (
           <p className="problem" role="alert">
@@ -440,7 +470,11 @@ function CrewBoxes(props: {
     (lists.trailers ?? []).map((t) => ({ id: t.id, name: named(t.unitNumber, t.outOfService) })),
     (was?.trailers ?? []).map((t) => ({ id: t.id, name: t.unitNumber })),
   ).sort(byName);
-  const truckOf = (id: string) => lists.trucks?.find((t) => t.id === id);
+  const away = (lists.drivers ?? []).filter((d) => !works(d, today));
+  const truckOf = (id: string) => {
+    const truck = lists.trucks?.find((t) => t.id === id);
+    return truck && present(truck, away);
+  };
   const several = (
     labels: string[],
     ids: string[],
@@ -460,6 +494,9 @@ function CrewBoxes(props: {
             }
           >
             <option value="">{i ? "None" : "Not decided yet"}</option>
+            {ids[i] && !options.some(({ id }) => id === ids[i]) && (
+              <option value={ids[i]}>One not on the list</option>
+            )}
             {options
               .filter(({ id }) => id === ids[i] || !ids.includes(id))
               .map(({ id, name }) => (
@@ -536,7 +573,13 @@ function TripBefore(props: {
 }
 
 /** Brings in what no trip works yet of a load. */
-function AddLoad({ taken, add }: { taken: TripStopDraft[]; add: (stops: TripStopDraft[]) => void }) {
+function AddLoad(props: {
+  taken: TripStopDraft[];
+  /** As the trip was: a stop taken off here is still on it for the server, and comes back as itself. */
+  was: TripStopDraft[];
+  add: (stops: TripStopDraft[]) => void;
+}) {
+  const { taken, was, add } = props;
   const { client } = useInstall().session;
   const [load, setLoad] = useState<Choice>();
   const [said, setSaid] = useState("");
@@ -552,23 +595,30 @@ function AddLoad({ taken, add }: { taken: TripStopDraft[]; add: (stops: TripStop
     setSaid("");
     try {
       const found = await client.loads.get(choice.id);
-      const stops = waiting(found).filter((stop) => !taken.some((t) => t.load?.stopId === stop.id));
+      const before = (id: string) => was.find((t) => t.load?.stopId === id);
+      const free = new Set(waiting(found));
+      const stops = (found.stops ?? []).filter(
+        (stop) => (free.has(stop) || before(stop.id)) && !taken.some((t) => t.load?.stopId === stop.id),
+      );
       if (stops.length) {
         add(
-          stops.map((stop) => ({
-            ...freshStop(),
-            load: {
-              stopId: stop.id,
-              number: found.loadNumber,
-              says: loadSays(
-                stop.type,
-                stop.label ?? stop.facility.name,
-                stop.facility.city,
-                stop.appointmentStart,
-                stop.timezone,
-              ),
-            },
-          })),
+          stops.map(
+            (stop) =>
+              before(stop.id) ?? {
+                ...freshStop(),
+                load: {
+                  stopId: stop.id,
+                  number: found.loadNumber,
+                  says: loadSays(
+                    stop.type,
+                    stop.label ?? stop.facility.name,
+                    stop.facility.city,
+                    stop.appointmentStart,
+                    stop.timezone,
+                  ),
+                },
+              },
+          ),
         );
         setLoad(undefined);
         setTurn(turn + 1);
@@ -576,7 +626,9 @@ function AddLoad({ taken, add }: { taken: TripStopDraft[]; add: (stops: TripStop
       setSaid(
         stops.length
           ? `${found.loadNumber} is on the trip, at its end.`
-          : `Every stop of ${found.loadNumber} is on a trip already.`,
+          : found.stops?.length
+            ? `Every stop of ${found.loadNumber} is on a trip already.`
+            : `${found.loadNumber} has no stops to work.`,
       );
     } catch (e) {
       setSaid(e instanceof Error ? e.message : "The load can't be read.");

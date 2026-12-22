@@ -4,9 +4,15 @@ import { SERVER, TOKEN_FILE } from "./setup.js";
 
 export const PASSWORD = "a long enough password 42";
 
-/** Makes someone new to sign in as: the server slows down repeated sign-ins as one person. */
-export async function someone(role = "owner", known?: (principalId: string) => Promise<unknown>) {
-  const username = `${role.replace("_", "-")}-${crypto.randomUUID().slice(0, 13)}`;
+/**
+ * Makes someone new to sign in as: the server slows down repeated sign-ins as one person. In place of
+ * a role, a list of scopes makes a driver who holds those too.
+ */
+export async function someone(
+  role: string | string[] = "owner",
+  known?: (principalId: string) => Promise<unknown>,
+) {
+  const username = `${typeof role === "string" ? role.replace("_", "-") : "some"}-${crypto.randomUUID().slice(0, 13)}`;
   const made = await fetch(`${SERVER}/v1/idp/users`, {
     method: "POST",
     headers: {
@@ -16,7 +22,9 @@ export async function someone(role = "owner", known?: (principalId: string) => P
     body: JSON.stringify({
       username,
       password: PASSWORD,
-      roles: [role],
+      ...(typeof role === "string"
+        ? { roles: [role] }
+        : { roles: ["driver"], extraScopes: role.map((scope) => `olliefms:${scope}`) }),
       allowPrivileged: role === "owner",
     }),
   });

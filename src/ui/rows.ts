@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
 
-/** A form's list of rows that can be added to, changed, moved and removed. Give each row's element `rowId`. */
-export function useRows<T extends { key: string }>(first: T[] | (() => T[])) {
+/**
+ * A form's list of rows that can be added to, changed, moved and removed. Give each row's element
+ * `rowId`. Where every row can go, `around` is the id of what then takes the keyboard.
+ */
+export function useRows<T extends { key: string }>(first: T[] | (() => T[]), around = "") {
   const [rows, setRows] = useState(first);
   // The button that was pressed can go with its row, so the keyboard is put on the row that is meant.
   const [focus, setFocus] = useState<{ row: string | undefined }>();
   useEffect(() => {
-    if (focus?.row) document.getElementById(rowId(focus.row))?.focus();
-  }, [focus]);
+    if (focus) document.getElementById(focus.row ? rowId(focus.row) : around)?.focus();
+  }, [focus, around]);
   return {
     rows,
     add: (...more: T[]) => setRows((all) => [...all, ...more]),

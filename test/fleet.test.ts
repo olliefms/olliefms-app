@@ -14,6 +14,7 @@ import type { Trip } from "../src/trips/model.js";
 import {
   type Crew,
   crewChanges,
+  present,
   stopDrafts,
   type TripStopDraft,
   tripClashes,
@@ -145,6 +146,12 @@ describe("a trip's stops", () => {
       appointmentEnd: null,
     });
   });
+  it("lose the name for a spot when they move from it", () => {
+    const named = stopDrafts(trip([stop("f", { label: "Pump 4" })]));
+    const [pump] = named as [TripStopDraft];
+    const place = { id: "x", label: "Elsewhere" };
+    expect(tripStopEntries([{ ...pump, place }], named)?.[0]).toMatchObject({ facilityId: "x", label: null });
+  });
   it("clear both times with the first", () =>
     expect(tripStopEntries([pickup, { ...fuel, start: "", end: "2026-12-22T10:00" }], was)?.[1]).toEqual({
       id: "f",
@@ -173,6 +180,8 @@ describe("a trip's crew", () => {
     expect(withTruck(first, two, one)).toEqual({ truckId: "2", driverIds: ["ben", "cy"], trailerIds: [] });
     expect(withTruck({ ...first, driverIds: ["dee"] }, two, one).driverIds).toEqual(["dee"]);
   });
+  it("leaves out who is still seated but gone", () =>
+    expect(withTruck(none, present(two, [{ id: "ben" }]), undefined).driverIds).toEqual(["cy"]));
   it("is said in full with a new truck, so that the server fills nothing in", () => {
     expect(crewChanges({ ...none, truckId: "1" }, none)).toEqual({
       truckId: "1",
@@ -190,7 +199,11 @@ it("suggested miles are taken only where they are known and different", () => {
       loadedMiles: 400,
       suggestedMiles: { loaded, deadhead, status: "ready", issues: [], legs: [] },
     });
-  expect(milesToTake(with_(412.5, 30))).toEqual({ loadedMiles: 412.5, deadheadMiles: 30 });
-  expect(milesToTake(with_(400, null))).toEqual({});
-  expect(milesToTake(trip([]))).toEqual({});
+  // What nobody entered is filled in at once; what somebody did is replaced only by itself.
+  expect(milesToTake(with_(412.5, 30))).toEqual({
+    fill: { deadheadMiles: 30 },
+    replace: [{ loadedMiles: 412.5 }],
+  });
+  expect(milesToTake(with_(400, null))).toEqual({ fill: {}, replace: [] });
+  expect(milesToTake(trip([]))).toEqual({ fill: {}, replace: [] });
 });

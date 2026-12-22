@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { useInstall, useOnline } from "../app.js";
 import { openedOn } from "../save.js";
 import { dayOf } from "../time.js";
-import { useCan, useTrucks } from "../trips/queries.js";
+import { useCan, useMakesTrips, useTrucks } from "../trips/queries.js";
 import { findPlaces } from "../ui/AddPlace.js";
 import { type Choice, Pick } from "../ui/Pick.js";
 import { say } from "../ui/Said.js";
@@ -24,10 +24,12 @@ import {
 } from "./model.js";
 import { mayWrite, useFleetSave } from "./queries.js";
 
-const CREW = ["Driver", "Second driver"];
+// The server keeps who is seated, not who drives first: that is said on each trip.
+const CREW = ["Driver", "Other driver"];
 const SPOTS = ["Trailer", "Second trailer", "Third trailer"];
 
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
+const sameCrew = (a: string[], b: string[]) => same([...a].sort(), [...b].sort());
 
 /** When something entered late took effect. The server takes up to a week back. */
 function Since({ value, set }: { value: string; set: (value: string) => void }) {
@@ -52,7 +54,7 @@ function Seat({ truck: given, close }: { truck: Truck; close: () => void }) {
   const save = useFleetSave(async (body: { driverIds: string[]; effectiveAt?: string }, idempotencyKey) => {
     await guard(
       idempotencyKey,
-      async () => !same((await client.trucks.get(truck.id)).driverIds, truck.driverIds),
+      async () => !sameCrew((await client.trucks.get(truck.id)).driverIds, truck.driverIds),
     );
     return client.trucks.setRoster(truck.id, body, { idempotencyKey });
   });
@@ -71,7 +73,7 @@ function Seat({ truck: given, close }: { truck: Truck; close: () => void }) {
         problem={save.error?.message}
         close={close}
         onSubmit={() => {
-          if (same(chosen, truck.driverIds)) return close();
+          if (sameCrew(chosen, truck.driverIds)) return close();
           save.mutate(
             { driverIds: chosen, ...effective(since) },
             {
@@ -131,7 +133,7 @@ function PutInTruck({ driver, close }: { driver: Driver; close: () => void }) {
   const [since, setSince] = useState("");
   const names = new Map(drivers.data?.map(({ id, name }) => [id, name]));
   const crew = (truck: Truck) => truck.driverIds.map((id) => names.get(id) ?? "a driver").join(" and ");
-  const list = [...(trucks.data ?? [])].sort(byNumber);
+  const list = (trucks.data ?? []).filter(({ id }) => id !== driver.truckId).sort(byNumber);
   // As it was when it was chosen: who is there is what the choice was made on.
   const [truck, setTruck] = useState<Truck>();
   const [guard] = useState(() => openedOn("truck"));
@@ -140,7 +142,7 @@ function PutInTruck({ driver, close }: { driver: Driver; close: () => void }) {
       const { id, ...roster } = body;
       await guard(
         idempotencyKey,
-        async () => !same((await client.trucks.get(id)).driverIds, truck?.driverIds ?? []),
+        async () => !sameCrew((await client.trucks.get(id)).driverIds, truck?.driverIds ?? []),
       );
       return client.trucks.setRoster(id, roster, { idempotencyKey });
     },
@@ -316,7 +318,14 @@ function OutOfService(props: { kind: "truck" | "trailer"; unit: Truck | Trailer;
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
-      onSubmit={() => save.mutate(reason.trim(), { onSuccess: close })}
+      onSubmit={() =>
+        save.mutate(reason.trim(), {
+          onSuccess: () => {
+            say(`${nameOf(kind, unit)} is out of service.`);
+            close();
+          },
+        })
+      }
     >
       <p className="muted">No trip can be dispatched with it until it is back in service.</p>
       <label className="field">
@@ -342,7 +351,14 @@ function Archive({ kind, thing, close }: { kind: Kind; thing: Thing; close: () =
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
-      onSubmit={() => save.mutate(null, { onSuccess: close })}
+      onSubmit={() =>
+        save.mutate(null, {
+          onSuccess: () => {
+            say(`${name} is archived.`);
+            close();
+          },
+        })
+      }
     >
       <p>
         {name} goes from the lists and can't be put on a trip. What is on record stays, and it can be brought
@@ -384,17 +400,46 @@ function SignsIn({ driver, close }: { driver: Driver; close: () => void }) {
         of="users"
         value={user}
         onChange={setUser}
-        find={async (q, signal) =>
-          (
-            await client.idp.users.list(
-              { status: "active", limit: 20, ...(q ? { username: q } : {}) },
-              { signal },
-            )
-          ).items.flatMap(({ principalId, username, displayName }) =>
-            principalId ? [{ id: principalId, label: username ?? displayName, more: displayName }] : [],
-          )
-        }
+        find={async (q, signal) => {
+          // The server finds only a whole user name, so all are read and looked through here.
+          const words = q.toLowerCase();
+          const found: Choice[] = [];
+          for await (const user of client.idp.users.listAll({ status: "active", limit: 200 }, { signal })) {
+            const { principalId, username, displayName } = user;
+            if (!principalId || !`${username} ${displayName}`.toLowerCase().includes(words)) continue;
+            found.push({ id: principalId, label: username ?? displayName, more: displayName });
+            if (found.length === 20) break;
+          }
+          return found;
+        }}
       />
+    </Sheet>
+  );
+}
+
+function Unlink({ driver, close }: { driver: Driver; close: () => void }) {
+  const { client } = useInstall().session;
+  const save = useFleetSave((_: null, idempotencyKey) =>
+    client.drivers.update(driver.id, { principalId: null }, { idempotencyKey }),
+  );
+  return (
+    <Sheet
+      title={`Unlink ${driver.name}'s sign-in?`}
+      submit="Unlink it"
+      dismiss="Keep it"
+      busy={save.isPending}
+      problem={save.error?.message}
+      close={close}
+      onSubmit={() =>
+        save.mutate(null, {
+          onSuccess: () => {
+            say(`${driver.name}'s sign-in is unlinked.`);
+            close();
+          },
+        })
+      }
+    >
+      <p>Whoever signs in with it no longer sees this driver's trips, papers and pay.</p>
     </Sheet>
   );
 }
@@ -422,7 +467,10 @@ export function QuickAction(props: { kind: Kind; thing: Thing; does: "seat" | "b
           <Seat truck={thing as Truck} close={close} />
         ),
       );
-    else patch.mutate(does === "back" ? { outOfService: false } : { needsReview: false });
+    else
+      patch.mutate(does === "back" ? { outOfService: false } : { needsReview: false }, {
+        onSuccess: () => say(`${nameOf(kind, thing)} is ${does === "back" ? "back in service" : "checked"}.`),
+      });
   };
   const words = {
     seat: kind === "driver" ? "Put in a truck" : "Choose a driver",
@@ -451,6 +499,7 @@ export function QuickAction(props: { kind: Kind; thing: Thing; does: "seat" | "b
 
 /** What this person can do about a truck, trailer or driver, on its own page. */
 export function FleetActions({ kind, thing }: { kind: Kind; thing: Thing }) {
+  const makes = useMakesTrips();
   const { client } = useInstall().session;
   const may = useCan();
   const online = useOnline();
@@ -461,6 +510,9 @@ export function FleetActions({ kind, thing }: { kind: Kind; thing: Thing }) {
   );
   const change = may(mayWrite[kind]);
   const seats = may("trucks.setRoster") && may("drivers.list") && may("trucks.list");
+  // The button pressed goes with what it was for, so what came of it is said, and has the keyboard.
+  const tell = (body: object, what: string) =>
+    patch.mutate(body, { onSuccess: () => say(`${nameOf(kind, thing)} ${what}.`) });
   const button = (words: string, act: () => void, quiet = true) => (
     <button
       type="button"
@@ -475,14 +527,14 @@ export function FleetActions({ kind, thing }: { kind: Kind; thing: Thing }) {
   if (thing.archived)
     return (
       <div className="actions">
-        {change && button("Bring back", () => patch.mutate({ archived: false }), false)}
+        {change && button("Bring back", () => tell({ archived: false }, "is back"), false)}
         <Problem error={patch.error} />
       </div>
     );
   return (
     <>
       <div className="actions">
-        {kind === "truck" && may("trips.create") && (
+        {kind === "truck" && makes && (
           <Link className="button" to={`/trips/new?truck=${thing.id}`}>
             New trip
           </Link>
@@ -495,6 +547,7 @@ export function FleetActions({ kind, thing }: { kind: Kind; thing: Thing }) {
           sheet("Change trailers", (close) => <Hook truck={thing as Truck} close={close} />)}
         {kind === "driver" &&
           seats &&
+          works(thing as Driver, dayOf(Date.now())) &&
           sheet((thing as Driver).truckId ? "Change truck" : "Put in a truck", (close) => (
             <PutInTruck driver={thing as Driver} close={close} />
           ))}
@@ -506,20 +559,21 @@ export function FleetActions({ kind, thing }: { kind: Kind; thing: Thing }) {
         {change &&
           "outOfService" in thing &&
           (thing.outOfService
-            ? button("Back in service", () => patch.mutate({ outOfService: false }))
+            ? button("Back in service", () => tell({ outOfService: false }, "is back in service"))
             : sheet("Take out of service", (close) => (
                 <OutOfService kind={kind as "truck" | "trailer"} unit={thing} close={close} />
               )))}
         {change &&
           "needsReview" in thing &&
           thing.needsReview &&
-          button("It is right", () => patch.mutate({ needsReview: false }), false)}
+          button("It is right", () => tell({ needsReview: false }, "is checked"), false)}
         {change &&
           kind === "driver" &&
+          // Only for somebody who could link it again.
+          may("idp.users.list") &&
           ((thing as Driver).principalId
-            ? button("Unlink the sign-in", () => patch.mutate({ principalId: null }))
-            : may("idp.users.list") &&
-              sheet("Link a sign-in", (close) => <SignsIn driver={thing as Driver} close={close} />))}
+            ? sheet("Unlink the sign-in", (close) => <Unlink driver={thing as Driver} close={close} />)
+            : sheet("Link a sign-in", (close) => <SignsIn driver={thing as Driver} close={close} />))}
         {change && sheet("Archive", (close) => <Archive kind={kind} thing={thing} close={close} />)}
       </div>
       <Problem error={patch.error} />

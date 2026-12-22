@@ -9,7 +9,7 @@ import {
 import { useInstall } from "../app.js";
 import { useSave } from "../save.js";
 import { MINUTE } from "../time.js";
-import { useCan } from "../trips/queries.js";
+import { useCan, useEvery } from "../trips/queries.js";
 import type { Kind, Thing } from "./model.js";
 
 export const mayRead = { truck: "trucks.list", trailer: "trailers.list", driver: "drivers.list" } as const;
@@ -23,8 +23,6 @@ export const mayAdd = {
   trailer: "trailers.create",
   driver: "drivers.create",
 } as const;
-
-const useEvery = () => (useCan()("events.stream") ? 5 * MINUTE : MINUTE);
 
 export const readOne = (client: OllieClient, kind: Kind, id: string): Promise<Thing> =>
   client[`${kind}s`].get(id);
@@ -106,8 +104,18 @@ const namesOf = (
 /** One change to the fleet, and what to read again after it. */
 export function useFleetSave<T, R>(change: (input: T, idempotencyKey: string) => Promise<R>) {
   const queries = useQueryClient();
-  return useSave(change, () => {
-    for (const key of ["trucks", "trailers", "drivers", "attention", "compliance"])
+  // Trips name their truck, trailers and drivers.
+  const read = () => {
+    for (const key of ["trucks", "trailers", "drivers", "trips", "attention", "compliance"])
       queries.invalidateQueries({ queryKey: [key] });
-  });
+  };
+  return useSave(async (input: T, idempotencyKey) => {
+    try {
+      return await change(input, idempotencyKey);
+    } catch (e) {
+      // Refused, it was most likely asked for by what was read a while ago. Asked again, it goes by what is so.
+      read();
+      throw e;
+    }
+  }, read);
 }

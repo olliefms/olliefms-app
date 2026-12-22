@@ -66,7 +66,8 @@ function Today() {
   const drivers = useAllDrivers();
   const reads = [trucks, trailers, drivers].filter((read) => read.isEnabled);
   // None of the lists says anything of the others, so all are read before anything is claimed.
-  const missing = reads.find((read) => read.data === undefined) ?? reads.find((read) => read.error) ?? trucks;
+  const missing =
+    reads.find((read) => read.data === undefined) ?? reads.find((read) => read.error) ?? reads[0];
   const found = idle(trucks.data ?? [], trailers.data ?? [], drivers.data ?? [], today);
   const dropped = found.dropped
     .sort((a, b) => (b.droppedAt ?? "").localeCompare(a.droppedAt ?? ""))
@@ -74,7 +75,7 @@ function Today() {
   const places = usePlaceNames(dropped.map((trailer) => trailer.droppedFacilityId));
   const names = new Map(drivers.data?.map(({ id, name }) => [id, name]));
   const units = new Map(trailers.data?.map(({ id, unitNumber }) => [id, unitNumber]));
-  if (!reads.length) return null;
+  if (!missing) return null;
   const sees = { trucks: may("trucks.list"), drivers: may("drivers.list") };
   return (
     <Reading query={missing} what="The fleet">
@@ -241,7 +242,8 @@ function All({ kind }: { kind: Kind }) {
         thing.driverIds.map((id) => names.get(id) ?? "A driver").join(" and ") || "No driver",
         thing.outOfService ? "Out of service" : "",
       ];
-    const where = thing.truckId ? `Truck ${numbers.get(thing.truckId) ?? ""}` : "No truck";
+    const number = thing.truckId && numbers.get(thing.truckId);
+    const where = number ? `Truck ${number}` : thing.truckId ? "In a truck" : "No truck";
     if ("name" in thing)
       return [
         CLASSED[thing.classification],

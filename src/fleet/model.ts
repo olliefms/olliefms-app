@@ -23,7 +23,7 @@ export interface Box {
   most?: number;
   min?: number;
   max?: number;
-  step?: number;
+  step?: number | "any";
   required?: boolean;
   type?: "tel" | "email";
   pattern?: string;
@@ -134,7 +134,7 @@ export const FORMS: Record<Kind, Group[]> = {
           required: true,
           options: [["", "Choose one"], ...Object.entries(EQUIPMENT)],
         },
-        { name: "lengthFeet", label: "Length, ft", kind: "number", min: 1, max: 100, step: 0.1 },
+        { name: "lengthFeet", label: "Length, ft", kind: "number", min: 0.01, max: 100, step: "any" },
         ...about,
       ],
     },

@@ -115,12 +115,63 @@ test("a change somebody else made to the same box is not written over", async ({
 });
 
 test("somebody who may only read the fleet is offered no changes", async ({ page }) => {
-  const { truck } = await equipment();
-  await signIn(page, await someone("billing"), `/fleet/trucks/${truck.id}`);
-  const refused = page.getByRole("heading", { level: 1, name: /access to this section/ });
+  const { truck, driver } = await equipment();
+  await meanwhile("PUT", `trucks/${truck.id}/roster`, { driverIds: [driver.id] });
+  await signIn(page, await someone(["assets:read", "drivers:read"]), `/fleet/trucks/${truck.id}`);
+  await heading(page, `Truck ${truck.unitNumber}`);
+  await expect(card(page, "Now")).toContainText(driver.name);
+  await expect(page.locator("main").getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Edit|New trip/ })).toHaveCount(0);
+});
+
+test("somebody who may see drivers and no trucks still gets a first page", async ({ page }) => {
+  const { truck, driver } = await equipment();
+  await meanwhile("PUT", `trucks/${truck.id}/roster`, { driverIds: [driver.id] });
+  await signIn(page, await someone(["drivers:read"]), "/fleet");
+  await expect(page.getByText("Reading the fleet…")).toHaveCount(0);
+  await page.getByRole("link", { name: "Drivers", exact: true }).click();
+  await page.getByRole("searchbox", { name: "Search" }).fill(driver.name);
+  await expect(page.getByRole("listitem").filter({ hasText: driver.name })).toContainText("In a truck");
+});
+
+test("a sign-in is found by part of a name, and unlinked only when somebody is sure", async ({ page }) => {
+  const { driver } = await equipment();
+  const username = await someone("driver");
+  await signIn(page, await someone("fleet_manager"), `/fleet/drivers/${driver.id}`);
+  await page.getByRole("button", { name: "Link a sign-in" }).click();
+  await page.getByRole("dialog").getByRole("combobox").fill(username.slice(-9));
+  await page.getByRole("option", { name: username }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /Link/ }).click();
+  await page.getByRole("button", { name: "Unlink the sign-in" }).click();
+  await page.getByRole("button", { name: "Keep it" }).click();
+  expect((await meanwhile("GET", `drivers/${driver.id}`)).principalId).toBeTruthy();
+  await page.getByRole("button", { name: "Unlink the sign-in" }).click();
+  await page.getByRole("button", { name: "Unlink it" }).click();
   await expect(
-    refused.or(page.getByRole("heading", { level: 1, name: `Truck ${truck.unitNumber}` })),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: /Change|Archive|service/ })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Edit" })).toHaveCount(0);
+    page.getByRole("status").filter({ hasText: `${driver.name}'s sign-in is unlinked.` }),
+  ).toBeFocused();
+  expect((await meanwhile("GET", `drivers/${driver.id}`)).principalId).toBeNull();
+});
+
+test("a safety person is not offered an unlinking they could not undo", async ({ page }) => {
+  const { driver } = await equipment();
+  await someone("driver", (principalId) => meanwhile("PATCH", `drivers/${driver.id}`, { principalId }));
+  await signIn(page, await someone("safety"), `/fleet/drivers/${driver.id}`);
+  await expect(page.getByRole("button", { name: "Put in a truck" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /sign-in/ })).toHaveCount(0);
+});
+
+test("a truck put back in service from the first page is said to be, where the keyboard goes", async ({
+  page,
+}) => {
+  const { truck } = await equipment({ truck: { outOfService: true, outOfServiceReason: "Tyres" } });
+  await signIn(page, await someone("fleet_manager"), "/fleet");
+  await page
+    .getByRole("listitem")
+    .filter({ hasText: truck.unitNumber })
+    .getByRole("button", { name: /Back in service/ })
+    .press("Enter");
+  await expect(
+    page.getByRole("status").filter({ hasText: `Truck ${truck.unitNumber} is back in service.` }),
+  ).toBeFocused();
 });

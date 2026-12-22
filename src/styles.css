@@ -1423,6 +1423,7 @@ input[type="checkbox"] {
 .acts {
   margin-bottom: 14px;
 }
+.card .actions + h3,
 .card .button + h3 {
   margin-top: 14px;
 }

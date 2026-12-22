@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { equipment } from "./fleet.js";
+import { day, equipment } from "./fleet.js";
 import { heading, meanwhile, signIn, someone } from "./people.js";
 
 test.beforeEach(({ context }) =>
@@ -130,6 +130,46 @@ test("a load that is on a trip already is said to be, and changes made meanwhile
   });
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("alert")).toContainText("Somebody else changed the same part of this trip");
+  const now = await meanwhile("GET", `trips/${trip.id}`);
+  expect(now.stops).toHaveLength(2);
+  expect(now.drivers).toMatchObject([{ id: driver.id }]);
+});
+
+test("a load's stop taken off by mistake is brought back as it was", async ({ page }) => {
+  const { tag } = await equipment();
+  const { load } = await freight(tag);
+  const trip = await meanwhile("POST", "trips", {
+    stops: load.stops.map(({ id }: { id: string }) => ({ loadStopId: id })),
+  });
+  await signIn(page, await someone("dispatcher"), `/trips/${trip.id}/edit`);
+  await page.getByRole("button", { name: "Remove stop" }).last().click();
+  await bring(page, load.loadNumber);
+  await expect(page.getByRole("button", { name: "Remove stop" })).toHaveCount(2);
+  await page.getByLabel("Notes for the driver", { exact: true }).fill("Call ahead");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.waitForURL(`**/trips/${trip.id}`);
+  const ids = (it: { stops: { id: string }[] }) => it.stops.map(({ id }) => id);
+  expect(ids(await meanwhile("GET", `trips/${trip.id}`))).toEqual(ids(trip));
+});
+
+test("another truck brings only who can drive it, and forgets the trip before", async ({ page }) => {
+  const [one, two] = await Promise.all([equipment(), equipment()]);
+  const before = await meanwhile("POST", "trips", { truckId: one.truck.id });
+  const trip = await meanwhile("POST", "trips", { truckId: one.truck.id, previousTripId: before.id });
+  await meanwhile("PUT", `trucks/${two.truck.id}/roster`, { driverIds: [two.driver.id] });
+  // The server leaves a driver seated past a last day set beforehand. No test can wait for that day.
+  await page.route("**/v1/drivers?**", async (route) => {
+    const answer = await route.fetch();
+    const said = await answer.json();
+    for (const driver of said.items) if (driver.id === two.driver.id) driver.terminatedOn = day(-1);
+    await route.fulfill({ response: answer, json: said });
+  });
+  await signIn(page, await someone("dispatcher"), `/trips/${trip.id}/edit`);
+  await page.getByRole("combobox", { name: "Truck", exact: true }).selectOption(two.truck.id);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.waitForURL(`**/trips/${trip.id}`);
+  const now = await meanwhile("GET", `trips/${trip.id}`);
+  expect(now).toMatchObject({ truck: { id: two.truck.id }, drivers: [], previousTripId: null });
 });
 
 test("suggested miles are shown as suggestions, and entered only when somebody takes them", async ({
@@ -158,7 +198,7 @@ test("suggested miles are shown as suggestions, and entered only when somebody t
   await signIn(page, await someone("dispatcher"), `/trips/${trip.id}`);
   await expect(page.getByText("Suggested: 452.3")).toBeVisible();
   await expect(page.getByText(/until the trip says which one it follows/)).toBeVisible();
-  await page.getByRole("button", { name: "Use the suggested miles" }).click();
+  await page.getByRole("button", { name: "Replace 440 with 452.3 loaded miles" }).click();
   await expect(page.getByText("Suggested: 452.3")).toHaveCount(0);
   await expect(page.locator("main")).toContainText("Loaded miles452.3");
   expect((await meanwhile("GET", `trips/${trip.id}`)).loadedMiles).toBe(452.3);
@@ -169,5 +209,32 @@ test("suggested miles are shown as suggestions, and entered only when somebody t
   await expect(page.locator("main")).toContainText("Not enteredSuggested: 451");
   await page.getByRole("button", { name: "Use the suggested miles" }).click();
   await expect.poll(async () => (await meanwhile("GET", `loads/${load.id}`)).miles).toBe(451);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("miles somebody entered meanwhile are not written over by a suggestion", async ({ page }) => {
+  const trip = await meanwhile("POST", "trips", { loadedMiles: 400 });
+  await page.route(`**/v1/trips/${trip.id}`, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const answer = await route.fetch();
+    const suggestedMiles = { loaded: 452.3, deadhead: 30, status: "ready", issues: [], legs: [] };
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), suggestedMiles } });
+  });
+  // Without live updates, so that the page still shows what it read first.
+  await page.route("**/v1/events/stream**", (route) => route.abort());
+  await signIn(page, await someone("dispatcher"), `/trips/${trip.id}`);
+  const replace = page.getByRole("button", { name: "Replace 400 with 452.3 loaded miles" });
+  await expect(replace).toBeVisible();
+  await meanwhile("PATCH", `trips/${trip.id}`, { loadedMiles: 460 });
+  await replace.click();
+  await expect(page.getByRole("alert")).toContainText("Somebody else entered other miles meanwhile");
+  // The miles nobody entered are still there to take, and take nothing else with them.
+  await page.getByRole("button", { name: "Use the suggested miles" }).click();
+  await expect
+    .poll(async () => {
+      const { loadedMiles, deadheadMiles } = await meanwhile("GET", `trips/${trip.id}`);
+      return [loadedMiles, deadheadMiles];
+    })
+    .toEqual([460, 30]);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });

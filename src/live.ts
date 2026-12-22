@@ -137,6 +137,9 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
     if (kind === "truck")
       for (const key of ["trucks", "trailers", "drivers"]) queries.invalidateQueries({ queryKey: [key] });
     if (kind === "trailer") queries.invalidateQueries({ queryKey: ["trailers"] });
+    // Trips carry the names of their truck, trailers and drivers.
+    if (kind === "truck" || kind === "trailer" || kind === "driver")
+      queries.invalidateQueries({ queryKey: ["trips"] });
     if (kind.startsWith("maintenance"))
       for (const key of ["maintenance", "trucks", "trailers"]) queries.invalidateQueries({ queryKey: [key] });
     // An expense can name a job, and what jobs cost is worked out from those.

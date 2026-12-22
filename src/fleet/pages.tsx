@@ -186,7 +186,11 @@ function TrailerNow({ trailer }: { trailer: Trailer }) {
       <dl className="facts">
         <Row name="Hooked to">
           {trailer.truckId ? (
-            <FleetLink kind="truck" id={trailer.truckId} name={`Truck ${truck?.unitNumber ?? ""}`} />
+            <FleetLink
+              kind="truck"
+              id={trailer.truckId}
+              name={truck ? `Truck ${truck.unitNumber}` : "A truck"}
+            />
           ) : (
             "No truck"
           )}

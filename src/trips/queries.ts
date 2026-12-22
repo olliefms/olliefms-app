@@ -27,7 +27,7 @@ export function useNow(): number {
 }
 
 /** Changes arrive by themselves for whoever may read the journal; others ask each minute. */
-const useEvery = () => (useCan()("events.stream") ? 5 * MINUTE : MINUTE);
+export const useEvery = () => (useCan()("events.stream") ? 5 * MINUTE : MINUTE);
 
 /** Every trip that is not closed or cancelled. */
 export function useOpenTrips(enabled = true) {
@@ -53,6 +53,12 @@ async function upTo(most: number, all: AsyncIterable<Trip>): Promise<OpenTrips> 
     trips.push(trip);
   }
   return { trips, more: false };
+}
+
+/** Whether this person makes trips. One made by somebody shown only their own would be gone from their sight. */
+export function useMakesTrips(): boolean {
+  const me = useMe();
+  return can(me, "trips.create") && reach(me, "trips.list") !== "own";
 }
 
 /** Whether this person holds a scope, for what no operation of its own asks for. */
@@ -164,6 +170,7 @@ export function useTrucks(enabled = true) {
     queryKey: ["trucks"],
     enabled: enabled && allowed,
     staleTime: 5 * MINUTE,
+    refetchInterval: useEvery(),
     queryFn: async ({ signal }) => {
       const trucks = [];
       for await (const truck of client.trucks.listAll({ limit: 200 }, { signal })) trucks.push(truck);

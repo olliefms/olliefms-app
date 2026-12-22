@@ -1711,6 +1711,18 @@ fieldset.held {
   align-items: center;
   margin: 0;
 }
+/* Where the words show, a second button on each row would take a line of its own: it stays a link. */
+@media (not (pointer: fine)) or (any-pointer: coarse) or (max-width: 760.98px) {
+  .need .worry a.button {
+    min-height: 0;
+    padding: 4px 0;
+    border: 0;
+    background: none;
+    color: var(--link);
+    font-weight: inherit;
+    text-decoration: underline;
+  }
+}
 .bank-line {
   display: grid;
   grid-template: "what amount" auto "is is" auto "do do" auto / minmax(0, 1fr) auto;

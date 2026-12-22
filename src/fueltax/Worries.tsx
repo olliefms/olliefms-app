@@ -5,6 +5,7 @@ import { nameSays } from "../expenses/model.js";
 import { useExpense, useFleetClock, useWrites } from "../expenses/queries.js";
 import { dayFull } from "../time.js";
 import { useCan } from "../trips/queries.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Icon } from "../ui/Icon.js";
 import { Opens } from "../ui/Sheets.js";
 import { told, type Warning, worries, worrySays } from "./model.js";
@@ -93,18 +94,21 @@ function Row({ message, warning, quarter }: { message: string; warning: Warning;
           </Opens>
         )}
         {expenseId && may("expenses.get") && (
-          <Link to={`/expenses/${expenseId}`}>
-            See the expense<span className="hidden">, {message}</span>
+          <Link className="button quiet" to={`/expenses/${expenseId}`}>
+            <Glyph>See the expense</Glyph>
+            <span className="hidden">, {message}</span>
           </Link>
         )}
         {truckId && !expenseId && code !== "not_qualified" && (
-          <Link to={`/fuel-tax/trucks/${truckId}?quarter=${quarter}`}>
-            See its miles<span className="hidden">, {message}</span>
+          <Link className="button quiet" to={`/fuel-tax/trucks/${truckId}?quarter=${quarter}`}>
+            <Glyph>See its miles</Glyph>
+            <span className="hidden">, {message}</span>
           </Link>
         )}
         {truckId && code === "not_qualified" && may("trucks.get") && (
-          <Link to={`/fleet/trucks/${truckId}`}>
-            See the truck<span className="hidden">, {message}</span>
+          <Link className="button quiet" to={`/fleet/trucks/${truckId}`}>
+            <Glyph>See the truck</Glyph>
+            <span className="hidden">, {message}</span>
           </Link>
         )}
       </div>

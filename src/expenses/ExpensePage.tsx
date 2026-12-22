@@ -57,8 +57,7 @@ function Detail({ expense }: { expense: Expense }) {
   const says = expenseSays(expense);
   const { status, review, voided, documentsWaived, driverId } = expense;
   useTitle(nameSays(expense));
-  const driver = driverId ? (own ? "You" : (names.get(driverId) ?? "The driver")) : undefined;
-  const decided = status === "approved" || status === "rejected";
+  const driver = driverId ? (own ? "You" : (names.get(driverId) ?? "Driver")) : undefined;
   const change = payNow(expense);
   return (
     <>
@@ -77,7 +76,7 @@ function Detail({ expense }: { expense: Expense }) {
       <Resent expense={expense} />
       {near.length > 0 && (
         <p className="old">
-          This may be entered twice. Compare it with{" "}
+          Possible duplicate of{" "}
           {near.map((other, i) => (
             <span key={other.id}>
               {i > 0 && ", "}
@@ -92,27 +91,25 @@ function Detail({ expense }: { expense: Expense }) {
       <div className="trip">
         <div>
           <section className="card">
-            <h2>About it</h2>
+            <h2>Details</h2>
             <dl className="facts">
-              <Row name="What for">{CATEGORIES[expense.category]}</Row>
+              <Row name="Category">{CATEGORIES[expense.category]}</Row>
               <Row name="Amount">{money(expense.amount)}</Row>
               <Row name="Day">
                 {dayFull(expense.incurredOn, today)}
                 {expense.incurredAt && `, ${clock(expense.incurredAt, zone)}`}
               </Row>
-              <Row name="Where it was paid">{expense.vendor}</Row>
-              <Row name="Who paid">
-                {own && expense.paidBy === "driver" ? "You, with your own money" : PAID[expense.paidBy]}
-              </Row>
-              <Row name="Card or check number">{expense.paymentRef}</Row>
-              <Row name="Who carries the cost">{CARRIES[expense.chargeTo]}</Row>
+              <Row name="Merchant">{expense.vendor}</Row>
+              <Row name="Paid by">{own && expense.paidBy === "driver" ? "You" : PAID[expense.paidBy]}</Row>
+              <Row name="Reference">{expense.paymentRef}</Row>
+              <Row name="Charge to">{CARRIES[expense.chargeTo]}</Row>
               <Row name="Fuel">{expense.fuelType && FUELS[expense.fuelType]}</Row>
               <Row name="Quantity">
                 {expense.quantity !== null &&
                   expense.unit &&
                   `${expense.quantity.toLocaleString("en-US")} ${UNITS[expense.unit].toLowerCase()}`}
               </Row>
-              <Row name="Price for each">
+              <Row name="Unit price">
                 {expense.unitPrice !== null &&
                   `$${expense.unitPrice.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`}
               </Row>
@@ -128,7 +125,7 @@ function Detail({ expense }: { expense: Expense }) {
         <div>
           {review && (
             <section className="card">
-              <h2>{decided ? "The decision" : "Review"}</h2>
+              <h2>Review</h2>
               <p>
                 {status === "rejected"
                   ? "Rejected"
@@ -142,9 +139,9 @@ function Detail({ expense }: { expense: Expense }) {
                 <p>
                   {own
                     ? change > 0
-                      ? `You are paid back ${money(change)} on your next statement, unless one counts it already.`
+                      ? `Reimbursement of ${money(change)} on your next statement, unless already included.`
                       : change < 0
-                        ? `${money(-change)} is taken off your next statement, unless one counts it already.`
+                        ? `${money(-change)} deducted on your next statement, unless already included.`
                         : "Your pay doesn't change."
                     : payWords(change, driver)}
                 </p>
@@ -181,14 +178,14 @@ function Links({ expense, names, own }: { expense: Expense; names: Map<string, s
       load && (
         <>
           <Link to={`/loads/${loadId}`}>{load.loadNumber}</Link>
-          {expense.billable && ", to be billed to its customer"}
+          {expense.billable && ", billable to customer"}
         </>
       ),
     ],
     [
       "Job",
       maintenanceId && may("maintenance.get") && (
-        <Link to={`/maintenance/jobs/${maintenanceId}`}>The work it pays for</Link>
+        <Link to={`/maintenance/jobs/${maintenanceId}`}>View job</Link>
       ),
     ],
   ];
@@ -196,7 +193,7 @@ function Links({ expense, names, own }: { expense: Expense; names: Map<string, s
   if (!rows.some(([, value]) => value)) return null;
   return (
     <section className="card">
-      <h2>What it belongs to</h2>
+      <h2>Assigned to</h2>
       <dl className="facts">
         {rows.map(([name, value]) => (
           <Row key={name} name={name}>

@@ -59,7 +59,7 @@ export function BasisBox({ value, onChange }: { value: string; onChange: (basis:
   const own = useBooks().data?.basis;
   return (
     <label className="field">
-      Money counts
+      Basis
       <select
         value={value in BASES ? value : (own ?? "accrual")}
         onChange={(e) => onChange(e.target.value === own ? "" : e.target.value)}
@@ -82,7 +82,7 @@ export function NotPosted({ count }: { count: number }) {
   return (
     <p className="old" role="status">
       {count === 1 ? "1 changed record isn't" : `${count} changed records aren't`} in these figures yet.{" "}
-      <Link to="/accounting">See why</Link>
+      <Link to="/accounting">View</Link>
     </p>
   );
 }
@@ -116,7 +116,7 @@ export function ReasonSheet(props: {
       }
     >
       <p>{props.words}</p>
-      {boxes.line("reason", props.label ?? "Why", { required: true, most: 500 })}
+      {boxes.line("reason", props.label ?? "Reason", { required: true, most: 500 })}
     </Sheet>
   );
 }
@@ -143,5 +143,5 @@ export function RecordPage<T>(props: {
 }
 
 export const Some = ({ what }: { what: string }) => (
-  <p className="old">There are more {what} than are shown here. Narrow the search to find the rest.</p>
+  <p className="old">There are more {what} than shown. Narrow the search.</p>
 );

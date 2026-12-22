@@ -45,7 +45,7 @@ export function VendorForm(props: { vendor?: Vendor; close: () => void; after?: 
     if (!Object.keys(body).length) return close();
     save.mutate(body, {
       onSuccess: (vendor) => {
-        say(given ? `${vendor.name} is changed.` : `${vendor.name} is added.`);
+        say(given ? `${vendor.name} saved.` : `${vendor.name} added.`);
         close();
         after?.(vendor);
       },
@@ -53,8 +53,8 @@ export function VendorForm(props: { vendor?: Vendor; close: () => void; after?: 
   };
   return (
     <Sheet
-      title={given ? `Change ${given.name}` : "Add a vendor"}
-      submit={given ? "Save changes" : "Add the vendor"}
+      title={given ? `Edit ${given.name}` : "Add vendor"}
+      submit={given ? "Save changes" : "Add vendor"}
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -62,14 +62,14 @@ export function VendorForm(props: { vendor?: Vendor; close: () => void; after?: 
     >
       {boxes.line("name", "Name", { required: true })}
       <AccountBox
-        label="What its bills are usually for"
+        label="Default account"
         none="Choose on each bill"
         types={["expense", "asset", "liability"]}
         value={now.account ?? ""}
         onChange={(id) => set("account", id)}
       />
       <label className="field">
-        Days until a bill is due
+        Terms, days
         <input
           type="number"
           required
@@ -80,7 +80,7 @@ export function VendorForm(props: { vendor?: Vendor; close: () => void; after?: 
           onChange={(e) => set("termsDays", e.target.value)}
         />
       </label>
-      {boxes.line("accountNumber", "Your account number with them", { most: 100 })}
+      {boxes.line("accountNumber", "Account number", { most: 100 })}
       <label className="field">
         Email
         <input
@@ -92,7 +92,7 @@ export function VendorForm(props: { vendor?: Vendor; close: () => void; after?: 
       </label>
       {boxes.line("phone", "Phone", { most: 40 })}
       <label className="field">
-        Where payments go
+        Remit to
         <textarea
           rows={2}
           maxLength={500}
@@ -100,8 +100,8 @@ export function VendorForm(props: { vendor?: Vendor; close: () => void; after?: 
           onChange={(e) => set("remitTo", e.target.value)}
         />
       </label>
-      {boxes.choice("form1099", "Form 1099", { "": "None: a corporation, freight or goods", ...BOXES })}
-      {typed("form1099") && boxes.day("w9ReceivedOn", "Their W-9 arrived on", { max: today })}
+      {boxes.choice("form1099", "Form 1099", { "": "None (corporation, freight or goods)", ...BOXES })}
+      {typed("form1099") && boxes.day("w9ReceivedOn", "W-9 received", { max: today })}
       {boxes.line("notes", "Notes", { most: 2000 })}
     </Sheet>
   );

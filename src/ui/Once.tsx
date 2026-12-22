@@ -16,7 +16,7 @@ export function Once(props: {
       await navigator.clipboard.writeText(value);
       setCopied(`${label} copied.`);
     } catch {
-      setCopied("Your browser doesn't let the app copy. Select it and copy it yourself.");
+      setCopied("Couldn't copy. Select and copy it manually.");
     }
   };
   return (
@@ -44,7 +44,7 @@ export function Once(props: {
       <p role="status">{copied}</p>
       <div className="actions">
         <button type="button" className="button" onClick={close}>
-          I have it, close this
+          Done
         </button>
       </div>
     </dialog>

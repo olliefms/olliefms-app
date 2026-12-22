@@ -49,8 +49,8 @@ export function TripPage({ id, back }: { id: string; back: () => void }) {
   if (query.error instanceof OllieApiError && query.error.status === 404 && !query.data)
     return (
       <>
-        <h1>There's no such trip</h1>
-        <p className="lead">It may have been deleted, or the address is wrong.</p>
+        <h1>Trip not found</h1>
+        <p className="lead">It may have been deleted.</p>
         <button type="button" className="button" onClick={back}>
           Go to Trips
         </button>
@@ -111,8 +111,8 @@ type Row =
 const RESTS: Partial<Record<HoursPlan["events"][number]["type"], string>> = {
   break: "Break",
   rest: "Rest",
-  split_rest: "Split rest in the sleeper",
-  recap: "Wait for hours",
+  split_rest: "Split sleeper rest",
+  recap: "Recap wait",
   restart: "34-hour restart",
 };
 
@@ -138,20 +138,16 @@ function rowsOf(trip: Trip, plan: HoursPlan | undefined): Row[] {
   return rows;
 }
 
-function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | undefined; now: number }) {
+export function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | undefined; now: number }) {
   const positions = usePositions();
   const maySee = useCan()("positions.latest");
   const seen = positions.data?.find((p) => p.truck.id === trip.truck?.id)?.position;
   const rows = rowsOf(trip, plan);
   if (!rows.length)
-    return (
-      <section className="card">
-        {trip.stops ? "This trip has no stops yet." : "Your access doesn't include a trip's stops."}
-      </section>
-    );
+    return <section className="card">{trip.stops ? "No stops." : "You don't have access to stops."}</section>;
   return (
     <section className="card list" aria-labelledby="progress">
-      <h2 id="progress">Plan and progress</h2>
+      <h2 id="progress">Stops</h2>
       <ol className="steps">
         {rows.map((row) => {
           if (row.kind === "now")
@@ -160,12 +156,12 @@ function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | undefined
                 <span className="time">Now</span>
                 <i />
                 <div>
-                  <strong>On the way</strong>
+                  <strong>En route</strong>
                   {maySee && (
                     <p className="muted">
                       {seen
                         ? `Truck seen ${ago(seen.recordedAt, now)}${seen.speedMph === null ? "" : `, ${Math.round(seen.speedMph)} mph`}`
-                        : "The truck has not reported where it is"}
+                        : "No position reported"}
                     </p>
                   )}
                 </div>
@@ -181,14 +177,19 @@ function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | undefined
                     {RESTS[row.event.type]},{" "}
                     {duration((Date.parse(row.event.to) - Date.parse(row.event.from)) / MINUTE)}
                   </strong>
-                  <p className="muted">Estimated from the hours left</p>
+                  <p className="muted">Estimated</p>
                 </div>
               </li>
             );
           return <StopStep key={row.stop.id} trip={trip} stop={row.stop} planned={row.planned} now={now} />;
         })}
       </ol>
-      {plan && <p className="muted">{plan.notice}</p>}
+      {plan && (
+        <details>
+          <summary>About the estimates</summary>
+          <p className="muted">{plan.notice}</p>
+        </details>
+      )}
     </section>
   );
 }
@@ -232,8 +233,8 @@ function StopStep(props: { trip: Trip; stop: Stop; planned?: HoursPlan["stops"][
             .join(" · ")}
         </p>
         {late && <p className="late">{duration(stop.runningLateMinutes ?? 0)} late</p>}
-        {planLate > 0 && <p className="late">About {duration(planLate)} late with the hours left</p>}
-        {doubt && <p className="late">With the hours left, about {when(planned.arriveAt, zone, now)}</p>}
+        {planLate > 0 && <p className="late">About {duration(planLate)} late at current hours</p>}
+        {doubt && <p className="late">Projected {when(planned.arriveAt, zone, now)}</p>}
         {stop.load?.specialInstructions && !stop.actualDeparture && <p>{stop.load.specialInstructions}</p>}
         <Skip trip={trip} stop={stop} />
       </div>
@@ -252,13 +253,12 @@ function Skip({ trip, stop }: { trip: Trip; stop: Stop }) {
   const last =
     others.length > 0 && others.every((s) => s.actualDeparture) && others.at(-1)?.type !== "waypoint";
   const words = skipped
-    ? `The truck is to go there after all.${trip.status === "delivered" ? " The trip is under way again. A next trip that was sent out stays sent out." : ""}`
+    ? `Restores the stop.${trip.status === "delivered" ? " The trip returns to in transit. A dispatched next trip stays dispatched." : ""}`
     : [
-        "The truck drives past it. Miles that were entered, which pay goes by, stay as they are.",
-        stop.load &&
-          `Load ${stop.load.loadNumber} still needs it, unless the load is off: put the stop on another trip.`,
+        "The stop is skipped. Entered miles don't change.",
+        stop.load && `Load ${stop.load.loadNumber} still needs this stop: add it to another trip.`,
         last &&
-          "It is the last one left, so the trip then counts as delivered, and the next one planned for the truck or driver is sent out.",
+          "This is the last stop: the trip is marked delivered and the next planned trip is dispatched.",
       ]
         .filter(Boolean)
         .join(" ");
@@ -267,11 +267,11 @@ function Skip({ trip, stop }: { trip: Trip; stop: Stop }) {
       about={at}
       sheet={(close) => (
         <Sure
-          title={skipped ? `Go to ${at} after all?` : `Skip ${at}?`}
-          submit={skipped ? "Put it back" : "Skip it"}
+          title={skipped ? `Restore stop ${at}?` : `Skip ${at}?`}
+          submit={skipped ? "Restore" : "Skip"}
           dismiss="Cancel"
           words={words}
-          done={skipped ? `${at} is back on the trip.` : `${at} is skipped.`}
+          done={skipped ? `${at} restored.` : `${at} is skipped.`}
           change={(idempotencyKey) =>
             client.trips.updateStop(trip.id, stop.id, { skipped: !skipped }, { idempotencyKey })
           }
@@ -280,12 +280,12 @@ function Skip({ trip, stop }: { trip: Trip; stop: Stop }) {
         />
       )}
     >
-      {skipped ? "Don't skip" : "Skip"}
+      {skipped ? "Restore" : "Skip"}
     </Opens>
   );
 }
 
-function Hours({ trip, plan }: { trip: Trip; plan: HoursPlan | undefined }) {
+export function Hours({ trip, plan }: { trip: Trip; plan: HoursPlan | undefined }) {
   const hours = useHours();
   const may = useCan();
   if (!isOpen(trip) || !trip.drivers.length || !may("hos.available")) return null;
@@ -299,22 +299,18 @@ function Hours({ trip, plan }: { trip: Trip; plan: HoursPlan | undefined }) {
             {trip.drivers.length > 1 && <h3>{driver.name}</h3>}
             {left ? (
               <dl className="facts">
-                <dt>Can still drive</dt>
+                <dt>Drive time left</dt>
                 <dd>{duration(beforeRest(left))}</dd>
-                <dt>Before a break</dt>
+                <dt>Until break</dt>
                 <dd>{duration(left.breakMinutes)}</dd>
-                <dt>Working window closes</dt>
-                <dd>{left.windowMinutes > 0 ? `in ${duration(left.windowMinutes)}` : "Closed"}</dd>
-                <dt>Left this week</dt>
+                <dt>Shift window left</dt>
+                <dd>{left.windowMinutes > 0 ? `${duration(left.windowMinutes)}` : "None"}</dd>
+                <dt>Cycle left</dt>
                 <dd>{duration(left.cycleMinutes)}</dd>
               </dl>
             ) : (
               <p className="muted">
-                {hours.data
-                  ? "No usable hours are entered."
-                  : hours.error
-                    ? "Hours can't be read right now."
-                    : "Reading hours…"}
+                {hours.data ? "No hours entered." : hours.error ? "Hours unavailable." : "Loading hours…"}
               </p>
             )}
           </div>
@@ -322,7 +318,7 @@ function Hours({ trip, plan }: { trip: Trip; plan: HoursPlan | undefined }) {
       })}
       {plan?.splitSuggestion?.verdict === "on_time" && (
         <p>
-          <strong>A split sleeper rest would make every appointment:</strong>{" "}
+          <strong>A split sleeper rest would keep it on time:</strong>{" "}
           {plan.splitSuggestion.rests
             .map(
               (rest) =>
@@ -332,7 +328,7 @@ function Hours({ trip, plan }: { trip: Trip; plan: HoursPlan | undefined }) {
           .
           {plan.splitSuggestion.owes.map(
             (owed) =>
-              ` ${plan.drivers[owed.driver]?.name ?? "The driver"} still owes ${duration(owed.minutes)}${owed.sleeper ? " in the sleeper" : ""} after it.`,
+              ` ${plan.drivers[owed.driver]?.name ?? "Driver"} then owes ${duration(owed.minutes)}${owed.sleeper ? " in the sleeper" : ""}.`,
           )}
         </p>
       )}
@@ -341,7 +337,7 @@ function Hours({ trip, plan }: { trip: Trip; plan: HoursPlan | undefined }) {
           {warning.message}
         </p>
       ))}
-      <p className="muted">A planning estimate. The driver's log decides.</p>
+      <p className="muted">Planning estimate only. The driver's log governs.</p>
     </section>
   );
 }
@@ -351,7 +347,7 @@ function Running({ trip }: { trip: Trip }) {
   const next = open.data?.trips.find((t) => t.previousTripId === trip.id);
   return (
     <section className="card">
-      <h2>Running it</h2>
+      <h2>Assignment</h2>
       <dl className="facts">
         <dt>{trip.drivers.length > 1 ? "Drivers" : "Driver"}</dt>
         <dd>
@@ -389,9 +385,9 @@ function Running({ trip }: { trip: Trip }) {
         </dd>
         {trip.previousTripId && (
           <>
-            <dt>Trip before</dt>
+            <dt>Previous trip</dt>
             <dd>
-              <Link to={`/trips/${trip.previousTripId}`}>Open it</Link>
+              <Link to={`/trips/${trip.previousTripId}`}>Open</Link>
             </dd>
           </>
         )}
@@ -409,13 +405,13 @@ function Running({ trip }: { trip: Trip }) {
       <TripMiles trip={trip} />
       {trip.notes && (
         <>
-          <h3>For the driver</h3>
+          <h3>Driver notes</h3>
           <p className="notes">{trip.notes}</p>
         </>
       )}
       {trip.internalNotes && (
         <>
-          <h3>For the office</h3>
+          <h3>Office notes</h3>
           <p className="notes">{trip.internalNotes}</p>
         </>
       )}
@@ -439,17 +435,17 @@ function OnBoard({ trip }: { trip: Trip }) {
           ))}
         </ul>
       ) : (
-        <p className="muted">This trip carries no load.</p>
+        <p className="muted">No loads.</p>
       )}
     </section>
   );
 }
 
 const CALL = {
-  en_route: "On the way",
+  en_route: "En route",
   at_stop: "At the stop",
   delayed: "Delayed",
-  issue: "Has a problem",
+  issue: "Issue",
   other: "Check call",
 };
 
@@ -493,7 +489,7 @@ function CheckCalls({ trip, now }: { trip: Trip; now: number }) {
   );
 }
 
-function TripMap({ trip, now }: { trip: Trip; now: number }) {
+export function TripMap({ trip, now }: { trip: Trip; now: number }) {
   const { client } = useInstall().session;
   const may = useCan();
   const places = useFacilities(trip);
@@ -566,9 +562,9 @@ function TripMap({ trip, now }: { trip: Trip; now: number }) {
         fit={fit}
         fitKey={`${scene.places.length}:${scene.trucks.length}`}
       />
-      {longer && <p className="muted">The solid line is the last 24 hours.</p>}
+      {longer && <p className="muted">Solid line: last 24 hours.</p>}
       {may("positions.latest") && running && trip.truck && (
-        <Link to={`/map?truck=${trip.truck.id}`}>Open the live map</Link>
+        <Link to={`/map?truck=${trip.truck.id}`}>Live map</Link>
       )}
     </div>
   );

@@ -46,7 +46,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
       <header className="top">
         <h1>Billing</h1>
         <div className="actions">
-          <nav ref={tabs} className="views" aria-label="What to look at">
+          <nav ref={tabs} className="views" aria-label="Views">
             <NavLink to="/billing" end>
               {VIEWS.today}
             </NavLink>
@@ -61,7 +61,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
           </nav>
           {view !== "factoring" && may("payments.create") && may("customers.list") && (
             <Link className="button" to="/billing/payments/new">
-              <Glyph>Record a payment</Glyph>
+              <Glyph>Record payment</Glyph>
             </Link>
           )}
         </div>
@@ -83,9 +83,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
 
 const SOON = 7;
 
-const OnlyNewest = () => (
-  <p className="old">There are more payments than this page can show. These are the newest.</p>
-);
+const OnlyNewest = () => <p className="old">Showing the newest payments.</p>;
 
 function Today() {
   const now = useNow();
@@ -105,12 +103,12 @@ function Today() {
         <section className="card list" aria-labelledby="needs">
           <h2 id="needs">
             {!attention.data
-              ? "What needs you"
+              ? "Needs attention"
               : items.length
-                ? `${items.length} need${items.length === 1 ? "s" : ""} you`
-                : "Nothing needs you"}
+                ? `${items.length} need${items.length === 1 ? "s" : ""} attention`
+                : "Nothing needs attention"}
           </h2>
-          <Reading query={attention} what="What needs you">
+          <Reading query={attention} what="Needs attention">
             <ul>
               {items.map((item) => {
                 const { title, tone, more } = billingWords(item, today, now);
@@ -140,12 +138,12 @@ function Today() {
         <Aging />
         {owed.isEnabled && (
           <Reading query={owed} what="Invoices">
-            {owed.data?.more && <p className="old">There are more invoices than this page can show.</p>}
+            {owed.data?.more && <p className="old">Not all invoices are shown.</p>}
             <InvoiceRows
               title="Not sent yet"
               invoices={unsent.filter((invoice) => !never.has(invoice.customerId))}
               today={today}
-              empty="Every invoice still owed has been sent."
+              empty="All open invoices are sent."
             />
             <InvoiceRows
               title={`Due in the next ${SOON} days`}
@@ -157,9 +155,14 @@ function Today() {
           </Reading>
         )}
         {credit.isEnabled && (
-          <Reading query={credit} what="Money on account">
+          <Reading query={credit} what="Unapplied payments">
             {credit.data?.more && <OnlyNewest />}
-            <PaymentRows title="Money on account" payments={credit.data?.payments ?? []} today={today} left />
+            <PaymentRows
+              title="Unapplied payments"
+              payments={credit.data?.payments ?? []}
+              today={today}
+              left
+            />
           </Reading>
         )}
       </div>
@@ -185,7 +188,7 @@ function Together({ items }: { items: Item[] }) {
   if (!several.length) return null;
   return (
     <section className="card list">
-      <h2>Bill several loads together</h2>
+      <h2>Bill several loads</h2>
       <ul>
         {several.map(([id, { label, loads }]) => (
           <li key={id}>
@@ -219,7 +222,7 @@ function Aging() {
   });
   if (!allowed) return null;
   return (
-    <Reading query={query} what="What is owed">
+    <Reading query={query} what="Aging">
       {query.data && <Ages totals={query.data.totals} />}
     </Reading>
   );
@@ -289,9 +292,9 @@ function Month() {
       </nav>
       <h2>{monthName(month)}</h2>
       <Reading query={owed} what="Invoices">
-        {owed.data?.more && <p className="old">There are more invoices than this page can show.</p>}
+        {owed.data?.more && <p className="old">Not all invoices are shown.</p>}
         <InvoiceRows
-          title="Still owed from before"
+          title={`Due before ${monthName(month)}`}
           invoices={invoices.filter(({ dueOn }) => dueOn < `${month}-01`)}
           today={today}
         />
@@ -301,7 +304,7 @@ function Month() {
             title={`Due ${dayFull(from, today)}${from === to ? "" : ` to ${dayFull(to, today)}`}`}
             invoices={invoices.filter(({ dueOn }) => dueOn >= from && dueOn <= to)}
             today={today}
-            empty="Nothing still owed is due then."
+            empty="Nothing due."
           />
         ))}
       </Reading>
@@ -309,7 +312,7 @@ function Month() {
         <Reading query={payments} what="Payments">
           {payments.data?.more && <OnlyNewest />}
           <PaymentRows
-            title={`Came in, ${monthName(month)}`}
+            title={`Received, ${monthName(month)}`}
             payments={payments.data?.payments ?? []}
             today={today}
           />
@@ -365,7 +368,7 @@ function AllInvoices() {
           title="Invoices shown, oldest first"
           invoices={pages.data?.pages.flatMap((page) => page.items) ?? []}
           today={today}
-          empty="There are no such invoices."
+          empty="No invoices found."
         />
         {pages.hasNextPage && (
           <button
@@ -374,7 +377,7 @@ function AllInvoices() {
             disabled={pages.isFetchingNextPage}
             onClick={() => pages.fetchNextPage()}
           >
-            {pages.isFetchingNextPage ? "Reading…" : "Show more"}
+            {pages.isFetchingNextPage ? "Loading…" : "Show more"}
           </button>
         )}
       </Reading>
@@ -401,7 +404,7 @@ function Payments() {
           <input type="search" maxLength={100} placeholder="Check number, reference or notes" {...box} />
         </label>
         <label className="field">
-          Received since
+          Received from
           <input
             type="date"
             value={typed}
@@ -418,7 +421,7 @@ function Payments() {
           title="Payments"
           payments={payments.data?.payments ?? []}
           today={today}
-          empty="There are no such payments."
+          empty="No payments found."
         />
       </Reading>
     </>

@@ -24,7 +24,7 @@ export function ZoneAsked(props: { place: Choice | undefined; value: string; set
   if (props.place?.zone !== null) return null;
   return (
     <label className="field">
-      Time zone there, not known yet
+      Time zone
       <select required value={props.value} onChange={(e) => props.set(e.target.value)}>
         <option value="">Choose one</option>
         {ZONES.map(([zone, name]) => (
@@ -67,8 +67,8 @@ export function AddPlace({ done, close }: { done: (place: Choice) => void; close
   );
   return (
     <Sheet
-      title="Add a place"
-      submit="Add it"
+      title="Add place"
+      submit="Add"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}

@@ -36,7 +36,7 @@ const sameCrew = (a: string[], b: string[]) => same([...a].sort(), [...b].sort()
 function Since({ value, set }: { value: string; set: (value: string) => void }) {
   return (
     <label className="field">
-      Since when, if not now
+      Effective (default: now)
       <input type="datetime-local" value={value} onChange={(e) => set(e.target.value)} />
     </label>
   );
@@ -82,8 +82,8 @@ function Seat({ truck: given, close }: { truck: Truck; close: () => void }) {
                 const names = chosen.map((id) => list.find((driver) => driver.id === id)?.name);
                 say(
                   names.length
-                    ? `${names.join(" and ")} ${names.length > 1 ? "are" : "is"} in truck ${truck.unitNumber}.`
-                    : `Truck ${truck.unitNumber} has no driver.`,
+                    ? `${names.join(" and ")} ${names.length > 1 ? "are" : "is"} assigned to truck ${truck.unitNumber}.`
+                    : `Truck ${truck.unitNumber} unassigned.`,
                 );
                 close();
               },
@@ -102,7 +102,7 @@ function Seat({ truck: given, close }: { truck: Truck; close: () => void }) {
                   setIds(CREW.map((_, n) => (n === i ? e.target.value : (ids[n] ?? ""))).filter(Boolean))
                 }
               >
-                <option value="">{i ? "None, driving alone" : "Nobody"}</option>
+                <option value="">{i ? "None (solo)" : "None"}</option>
                 {list
                   .filter(({ id }) => id === ids[i] || !ids.includes(id))
                   .map((driver) => (
@@ -117,7 +117,7 @@ function Seat({ truck: given, close }: { truck: Truck; close: () => void }) {
             </label>
           ),
         )}
-        <p className="muted">A driver who is in another truck leaves it for this one.</p>
+        <p className="muted">Drivers are moved from their current truck.</p>
         <Since value={since} set={setSince} />
       </Sheet>
     </ReadingSheet>
@@ -151,7 +151,7 @@ function PutInTruck({ driver, close }: { driver: Driver; close: () => void }) {
   return (
     <ReadingSheet query={trucks} what="Trucks" close={close}>
       <Sheet
-        title={`Put ${driver.name} in a truck`}
+        title={`Assign truck: ${driver.name}`}
         submit="Save"
         busy={save.isPending}
         problem={save.error?.message}
@@ -166,7 +166,7 @@ function PutInTruck({ driver, close }: { driver: Driver; close: () => void }) {
             },
             {
               onSuccess: () => {
-                say(`${driver.name} is in truck ${truck.unitNumber}.`);
+                say(`${driver.name} assigned to truck ${truck.unitNumber}.`);
                 close();
               },
             },
@@ -197,10 +197,10 @@ function PutInTruck({ driver, close }: { driver: Driver; close: () => void }) {
         </label>
         {truck?.driverIds.length === 1 && (
           <label className="field">
-            What about {crew(truck)}?
+            Current driver: {crew(truck)}
             <select value={team ? "team" : ""} onChange={(e) => setTeam(!!e.target.value)}>
-              <option value="">Leaves the truck</option>
-              <option value="team">Stays, driving as a team</option>
+              <option value="">Remove from truck</option>
+              <option value="team">Keep as team driver</option>
             </select>
           </label>
         )}
@@ -290,7 +290,7 @@ function Hook({ truck: given, close }: { truck: Truck; close: () => void }) {
         )}
         {drops && may("facilities.list") && (
           <Pick
-            label="Where the trailer was left, if known"
+            label="Drop location"
             of="facilities"
             optional
             value={where}
@@ -314,8 +314,8 @@ function OutOfService(props: { kind: "truck" | "trailer"; unit: Truck | Trailer;
   });
   return (
     <Sheet
-      title={`Take ${nameOf(kind, unit).toLowerCase()} out of service`}
-      submit="Take it out"
+      title={`Take ${nameOf(kind, unit).toLowerCase()} out of service?`}
+      submit="Take out of service"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -328,9 +328,9 @@ function OutOfService(props: { kind: "truck" | "trailer"; unit: Truck | Trailer;
         })
       }
     >
-      <p className="muted">No trip can be dispatched with it until it is back in service.</p>
+      <p className="muted">Blocks dispatch until returned to service.</p>
       <label className="field">
-        Why?
+        Reason
         <input required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
     </Sheet>
@@ -348,23 +348,20 @@ function Archive({ kind, thing, close }: { kind: Kind; thing: Thing; close: () =
     <Sheet
       title={`Archive ${name}?`}
       submit="Archive"
-      dismiss="Keep"
+      dismiss="Cancel"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
       onSubmit={() =>
         save.mutate(null, {
           onSuccess: () => {
-            say(`${name} is archived.`);
+            say(`${name} archived.`);
             close();
           },
         })
       }
     >
-      <p>
-        {name} goes from the lists and can't be put on a trip. What is on record stays, and it can be brought
-        back.
-      </p>
+      <p>{name} can't be assigned to trips. You can restore it later.</p>
     </Sheet>
   );
 }
@@ -378,7 +375,7 @@ function SignsIn({ driver, close }: { driver: Driver; close: () => void }) {
   return (
     <Sheet
       title={`${driver.name}'s sign-in`}
-      submit="Link it"
+      submit="Link"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -386,18 +383,15 @@ function SignsIn({ driver, close }: { driver: Driver; close: () => void }) {
         user &&
         save.mutate(user.id, {
           onSuccess: () => {
-            say(`${driver.name} signs in as ${user.label}.`);
+            say(`${driver.name} linked to ${user.label}.`);
             close();
           },
         })
       }
     >
-      <p className="muted">
-        Whoever signs in with the account sees this driver's own trips, papers and pay, as far as the account
-        allows.
-      </p>
+      <p className="muted">The user can see this driver's trips, documents and pay.</p>
       <Pick
-        label="User name"
+        label="Username"
         of="users"
         value={user}
         onChange={setUser}
@@ -425,22 +419,22 @@ function Unlink({ driver, close }: { driver: Driver; close: () => void }) {
   );
   return (
     <Sheet
-      title={`Unlink ${driver.name}'s sign-in?`}
-      submit="Unlink it"
-      dismiss="Keep it"
+      title={`Unlink ${driver.name}'s user account?`}
+      submit="Unlink"
+      dismiss="Cancel"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
       onSubmit={() =>
         save.mutate(null, {
           onSuccess: () => {
-            say(`${driver.name}'s sign-in is unlinked.`);
+            say(`${driver.name}'s user account unlinked.`);
             close();
           },
         })
       }
     >
-      <p>Whoever signs in with it no longer sees this driver's trips, papers and pay.</p>
+      <p>The user no longer sees this driver's trips, documents and pay.</p>
     </Sheet>
   );
 }
@@ -470,13 +464,14 @@ export function QuickAction(props: { kind: Kind; thing: Thing; does: "seat" | "b
       );
     else
       patch.mutate(does === "back" ? { outOfService: false } : { needsReview: false }, {
-        onSuccess: () => say(`${nameOf(kind, thing)} is ${does === "back" ? "back in service" : "checked"}.`),
+        onSuccess: () =>
+          say(`${nameOf(kind, thing)} is ${does === "back" ? "back in service" : "confirmed"}.`),
       });
   };
   const words = {
-    seat: kind === "driver" ? "Put in a truck" : "Choose a driver",
+    seat: kind === "driver" ? "Assign truck" : "Choose a driver",
     back: "Back in service",
-    checked: "It is right",
+    checked: "Confirm",
   }[does];
   return (
     <>
@@ -528,7 +523,7 @@ export function FleetActions({ kind, thing }: { kind: Kind; thing: Thing }) {
   if (thing.archived)
     return (
       <div className="actions">
-        {change && button("Bring back", () => tell({ archived: false }, "is back"), false)}
+        {change && button("Restore", () => tell({ archived: false }, "restored"), false)}
         <Problem error={patch.error} />
       </div>
     );
@@ -549,7 +544,7 @@ export function FleetActions({ kind, thing }: { kind: Kind; thing: Thing }) {
         {kind === "driver" &&
           seats &&
           works(thing as Driver, dayOf(Date.now())) &&
-          sheet((thing as Driver).truckId ? "Change truck" : "Put in a truck", (close) => (
+          sheet((thing as Driver).truckId ? "Change truck" : "Assign truck", (close) => (
             <PutInTruck driver={thing as Driver} close={close} />
           ))}
         {change && (
@@ -567,14 +562,14 @@ export function FleetActions({ kind, thing }: { kind: Kind; thing: Thing }) {
         {change &&
           "needsReview" in thing &&
           thing.needsReview &&
-          button("It is right", () => tell({ needsReview: false }, "is checked"), false)}
+          button("Confirm", () => tell({ needsReview: false }, "confirmed"), false)}
         {change &&
           kind === "driver" &&
           // Only for somebody who could link it again.
           may("idp.users.list") &&
           ((thing as Driver).principalId
-            ? sheet("Unlink the sign-in", (close) => <Unlink driver={thing as Driver} close={close} />)
-            : sheet("Link a sign-in", (close) => <SignsIn driver={thing as Driver} close={close} />))}
+            ? sheet("Unlink user account", (close) => <Unlink driver={thing as Driver} close={close} />)
+            : sheet("Link user account", (close) => <SignsIn driver={thing as Driver} close={close} />))}
         {change && sheet("Archive", (close) => <Archive kind={kind} thing={thing} close={close} />)}
       </div>
       <Problem error={patch.error} />

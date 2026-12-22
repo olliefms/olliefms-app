@@ -31,7 +31,7 @@ test("Trips opens on what needs a dispatcher, and dispatches from there", async 
     "35 min late to Memphis",
   );
   await expect(needs.getByRole("listitem").filter({ hasText: `T-2296-${world.tag}` })).toContainText(
-    "Held in Wichita for 2h",
+    "At Wichita for 2h",
   );
   // On its way and on time, or not leaving for hours: not on the list.
   await expect(needs).not.toContainText(`T-2294-${world.tag}`);
@@ -49,13 +49,13 @@ test("Trips opens on what needs a dispatcher, and dispatches from there", async 
 test("one trip shows its stops, miles and hours, and no money", async ({ page }) => {
   await signIn(page, await someone("owner"), `/trips/${world.trips.late}`);
   await heading(page, "35 min late to Memphis");
-  const steps = page.getByRole("region", { name: "Plan and progress" }).getByRole("listitem");
+  const steps = page.getByRole("region", { name: "Stops" }).getByRole("listitem");
   await expect(steps.nth(0)).toContainText("Picked up, Northgate Dallas");
   await expect(steps.nth(1)).toContainText("Fueled, Texarkana");
   await expect(steps.nth(2)).toContainText("Truck seen");
   await expect(steps.filter({ hasText: "Break, 30 min" })).toBeVisible();
-  await expect(steps.last()).toContainText("With the hours left");
-  await expect(page.locator("main")).toContainText("The driver's log decides.");
+  await expect(steps.last()).toContainText("Projected");
+  await expect(page.locator("main")).toContainText("The driver's log governs.");
   await expect(page.getByRole("link", { name: /T-2305/ })).toBeVisible();
   await expect(page.locator("main")).not.toContainText(/\$|2,?345|rate|revenue|\bpay\b/i);
 });
@@ -63,27 +63,27 @@ test("one trip shows its stops, miles and hours, and no money", async ({ page })
 test("a trip to the shop needs no load", async ({ page }) => {
   await signIn(page, await someone("dispatcher"), `/trips/${world.trips.shop}`);
   await heading(page, "Not dispatched, Eight drive tires");
-  await expect(page.locator("main")).toContainText("This trip carries no load.");
+  await expect(page.locator("main")).toContainText("No loads.");
 });
 
 test("a check call and an arrival are saved, and every open page follows", async ({ page, context }) => {
   await signIn(page, await someone("dispatcher"), `/trips/${world.trips.rolling}`);
-  await heading(page, "On the way to Amarillo");
+  await heading(page, "En route to Amarillo");
   const other = await context.newPage();
   await other.goto("/trips");
-  await expect(mine(other, "118").first()).toContainText("On the way to Amarillo");
+  await expect(mine(other, "118").first()).toContainText("En route to Amarillo");
 
   await page.getByRole("button", { name: "Log check call" }).click();
-  await page.getByLabel("How is it going?").selectOption("Delayed");
-  await page.getByLabel("Why?").selectOption("Weather");
-  await page.getByLabel("Where is the truck?").fill("Childress, TX");
+  await page.getByRole("combobox", { name: "Status", exact: true }).selectOption("Delayed");
+  await page.getByLabel("Reason").selectOption("Weather");
+  await page.getByLabel("Location").fill("Childress, TX");
   await page.getByRole("button", { name: "Save check call" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator("main")).toContainText("weather, Childress, TX");
 
   await page.getByRole("button", { name: "Arrived in Amarillo" }).click();
   await page.getByRole("button", { name: "Save as arrived" }).click();
-  await heading(page, /^In Amarillo for/);
+  await heading(page, /^At Amarillo for|^In Amarillo for/);
   await expect(mine(other, "118").first()).toContainText("In Amarillo for", { timeout: 15_000 });
 });
 
@@ -94,7 +94,7 @@ test("an arrival recorded meanwhile does not turn the open form into a departure
   await page.getByRole("button", { name: "Arrived in Memphis" }).click();
   const stop = (await client.trips.stops(own.trips.late)).items.at(-1)?.id ?? "";
   await client.trips.updateStop(own.trips.late, stop, { actualArrival: at(-0.5) });
-  await expect(page.getByRole("dialog")).toContainText("Recorded meanwhile", { timeout: 15_000 });
+  await expect(page.getByRole("dialog")).toContainText("Recorded in the meantime", { timeout: 15_000 });
   await page.getByRole("button", { name: "Save as arrived" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const after = (await client.trips.stops(own.trips.late)).items.at(-1);
@@ -119,7 +119,7 @@ test("the map says so when trips can't be read, and doesn't call trucks idle", a
     }),
   );
   await signIn(page, await someone("dispatcher"), "/map");
-  await expect(page.getByText("Trips can't be read right now")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Trips unavailable: showing positions only.")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(/Not rolling|No driver/)).toHaveCount(0);
 });
 
@@ -138,12 +138,12 @@ test("a change made elsewhere shows without a reload", async ({ page }) => {
 test("a check call can carry the driver's hours, which the page then goes by", async ({ page }) => {
   await signIn(page, await someone("dispatcher"), `/trips/${world.trips.loading}`);
   await page.getByRole("button", { name: "Log check call" }).click();
-  await page.getByText("Hours the driver has left").click();
+  await page.getByText("Driver hours remaining").click();
   // Saying only what the log shows isn't enough, and is never dropped without a word.
-  await page.getByLabel("On the log now").selectOption("In the sleeper");
+  await page.getByLabel("Duty status").selectOption("Sleeper berth");
   await page.getByRole("button", { name: "Save check call" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  await page.getByLabel("On the log now").selectOption("On duty");
+  await page.getByLabel("Duty status").selectOption("On duty");
   await page.getByLabel("Driving", { exact: true }).fill("12");
   expect(
     await page.getByLabel("Driving", { exact: true }).evaluate((e: HTMLInputElement) => e.validationMessage),
@@ -163,7 +163,7 @@ test("the menu counts what waits, and the page lists as many", async ({ page }) 
   const count = page.getByRole("link", { name: /^Trips \d+\+? to look at$/ }).filter({ visible: true });
   await expect(count).toBeVisible();
   // The menu's number, less than 100 in a world this size, is the page's.
-  const needs = page.getByRole("heading", { name: /^\d+ needs? you$/ });
+  const needs = page.getByRole("heading", { name: /^\d+ needs? attention$/ });
   await expect(needs).toBeVisible();
   await expect(async () => {
     const [inMenu, onPage] = [await count.innerText(), await needs.innerText()].map(
@@ -183,7 +183,7 @@ test("all trips can be searched, and the address keeps the search", async ({ pag
   await expect(page.getByLabel("Search")).toHaveValue(`L-10485-${world.tag}`);
   await expect(page.getByRole("row")).toHaveCount(2);
   await page.getByLabel("Search").fill("no such thing anywhere");
-  await expect(page.getByText("There are no such trips.")).toBeVisible();
+  await expect(page.getByText("No trips found.")).toBeVisible();
   // The tab clears the search, and it stays cleared.
   await page.getByRole("link", { name: "All trips" }).click();
   await expect(page.getByLabel("Search")).toHaveValue("");
@@ -201,7 +201,7 @@ test("the week and all trips look further", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Earlier" })).toBeFocused();
   await expect(page.getByRole("columnheader")).toHaveCount(8);
   await page.getByRole("link", { name: "All trips" }).click();
-  await page.getByLabel("Status").selectOption("Not dispatched");
+  await page.getByRole("combobox", { name: "Status", exact: true }).selectOption("Not dispatched");
   await expect(page).toHaveURL(/status=assigned/);
   await expect(page.getByRole("table")).toContainText("Not dispatched");
 });
@@ -211,7 +211,7 @@ test("the map lists trucks by what needs attention, and places them", async ({ p
   page.on("console", (m) => /Content Security|Map:/.test(m.text()) && problems.push(m.text()));
   await signIn(page, await someone("dispatcher"), "/map");
   const row = page
-    .getByRole("region", { name: "Needs you" })
+    .getByRole("region", { name: "Needs attention" })
     .getByRole("button", { name: `114-${world.tag}` });
   await row.click();
   await expect(row).toHaveAttribute("aria-pressed", "true");
@@ -219,7 +219,7 @@ test("the map lists trucks by what needs attention, and places them", async ({ p
   await expect(map.getByRole("button", { name: new RegExp(`^Truck 114-${world.tag},`) })).toBeVisible();
   await expect(map.getByRole("img", { name: "Memphis" })).toBeVisible();
   await expect(map.locator("canvas")).toBeVisible();
-  await expect(page.getByText("background can't be read")).toHaveCount(0);
+  await expect(page.getByText("Map background unavailable.")).toHaveCount(0);
   await page.getByRole("link", { name: /Open trip/ }).click();
   await expect(page).toHaveURL(new RegExp(`/trips/${world.trips.late}`));
   expect(problems).toEqual([]);
@@ -228,7 +228,7 @@ test("the map lists trucks by what needs attention, and places them", async ({ p
 test("the map still places trucks when its background can't be read", async ({ page, context }) => {
   await context.route("https://tiles.openfreemap.org/**", (route) => route.abort());
   await signIn(page, await someone("dispatcher"), "/map");
-  await expect(page.getByText("background can't be read")).toBeVisible();
+  await expect(page.getByText("Map background unavailable.")).toBeVisible();
   await expect(page.getByRole("button", { name: new RegExp(`^Truck 114-${world.tag},`) })).toBeAttached();
 });
 
@@ -239,8 +239,8 @@ test("someone who only reads trips sees no way to change one, and isn't told all
   await heading(page, /late to Memphis/);
   await expect(page.getByRole("button", { name: /check call|Arrived|Dispatch/ })).toHaveCount(0);
   await page.goto("/trips");
-  await expect(page.getByRole("heading", { name: "To keep an eye on" })).toBeVisible();
-  await expect(page.getByText("No trip is late")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "At risk" })).toBeVisible();
+  await expect(page.getByText("No late, delayed or waiting trips.")).toHaveCount(0);
   await expect(mine(page, "T-2291").first()).toContainText("35 min late to Memphis");
 });
 
@@ -305,4 +305,19 @@ test("shows the trips it last read when it opens offline, and forgets them at si
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await heading(page, "Sign in to OllieFMS");
   expect(await copies()).toBe(0);
+});
+
+test("a driver opens on their own trip, not on the fleet's trucks", async ({ page }) => {
+  const username = await someone("driver", (principalId) =>
+    meanwhile("PATCH", `drivers/${world.driver}`, { principalId }),
+  );
+  await signIn(page, username, "/trips");
+  await heading(page, "Your trips");
+  await expect(page.getByRole("heading", { name: "35 min late to Memphis" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Stops" })).toContainText("Memphis");
+  await expect(page.getByRole("region", { name: "Next" })).toContainText("Memphis to Dallas");
+  await expect(page.getByText("Trucks today")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Week" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Pay", exact: true }).click();
+  await heading(page, "Your pay");
 });

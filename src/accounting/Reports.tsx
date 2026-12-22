@@ -15,10 +15,10 @@ import { use1099, useAging, useBalanceSheet, useChecks, useProfit, useTrialBalan
 const REPORTS = {
   profit: "Profit and loss",
   balance: "Balance sheet",
-  aging: "What you owe vendors",
+  aging: "Accounts payable",
   trial: "Trial balance",
   "1099": "Form 1099 totals",
-  checks: "Books against records",
+  checks: "Reconciliation check",
 };
 type Which = keyof typeof REPORTS;
 
@@ -101,7 +101,7 @@ function Table(props: { title: string; note?: ReactNode; head: string[]; childre
 // ---- profit and loss ----
 
 const BY = {
-  none: "In all",
+  none: "Total",
   month: "By month",
   truck: "By truck",
   driver: "By driver",
@@ -126,7 +126,7 @@ function ProfitReport({ books }: { books: Books }) {
     <>
       <div className="filters">
         <label className="field">
-          Days
+          Period
           <select
             value={own ? "days" : said in all ? said : "year"}
             onChange={(e) => {
@@ -140,7 +140,7 @@ function ProfitReport({ books }: { books: Books }) {
                 {name}
               </option>
             ))}
-            <option value="days">Days of your own</option>
+            <option value="days">Custom</option>
           </select>
         </label>
         <label className="field">
@@ -160,7 +160,7 @@ function ProfitReport({ books }: { books: Books }) {
         {own && <DayBox label="From" value={from} onChange={(day) => set("from", day)} />}
         {own && <DayBox label="To" value={to} onChange={(day) => set("to", day)} />}
       </div>
-      {!good && <p className="old">The first day is after the last.</p>}
+      {!good && <p className="old">Start date is after end date.</p>}
       {good && (
         <Reading query={query} what="Profit and loss">
           {shown && (
@@ -215,17 +215,17 @@ function Groups({ shown }: { shown: Profit }) {
         "Income",
         "Expenses",
         "Profit",
-        ...(miles ? ["Miles", "Income a mile", "Expenses a mile", "Profit a mile"] : []),
+        ...(miles ? ["Miles", "Income per mile", "Expenses per mile", "Profit per mile"] : []),
       ]}
     >
       <tbody>
         {rows.map((group) => {
           const name =
             group.key === null
-              ? "Not tied to one"
+              ? "Unassigned"
               : groupBy === "month"
                 ? monthName(group.key)
-                : (group.name ?? "One without a name");
+                : (group.name ?? "Unnamed");
           return (
             <tr key={group.key ?? ""}>
               <th scope="row">
@@ -238,7 +238,7 @@ function Groups({ shown }: { shown: Profit }) {
       </tbody>
       <tfoot>
         <tr>
-          <th scope="row">In all</th>
+          <th scope="row">Total</th>
           {cells(total)}
         </tr>
       </tfoot>
@@ -311,7 +311,7 @@ function BalanceReport({ books }: { books: Books }) {
       ))}
       {more}
       <tr>
-        <th scope="row">{words}, in all</th>
+        <th scope="row">{words}, total</th>
         <td>
           <strong>{money(total)}</strong>
         </td>
@@ -340,13 +340,13 @@ function BalanceReport({ books }: { books: Books }) {
                 shown.equity.accounts,
                 shown.equity.total,
                 <tr>
-                  <th scope="row">Profit of this fiscal year so far</th>
+                  <th scope="row">Net income, year to date</th>
                   <td>{money(shown.equity.currentEarnings)}</td>
                 </tr>,
               )}
               <tfoot>
                 <tr>
-                  <th scope="row">What you owe and the owners' share</th>
+                  <th scope="row">Liabilities and equity</th>
                   <td>
                     <strong>{money(shown.liabilitiesAndEquity)}</strong>
                   </td>
@@ -376,11 +376,7 @@ function TrialReport({ books }: { books: Books }) {
             <NotPosted count={shown.notPosted} />
             <Table
               title={`On ${dayFull(shown.asOf, today)}`}
-              note={
-                <p className="muted">
-                  {BASES[shown.basis]}. Income and expenses are those since the fiscal year began.
-                </p>
-              }
+              note={<p className="muted">{BASES[shown.basis]}. Income and expenses are year to date.</p>}
               head={["Account", "Debit", "Credit"]}
             >
               <tbody>
@@ -398,7 +394,7 @@ function TrialReport({ books }: { books: Books }) {
               </tbody>
               <tfoot>
                 <tr>
-                  <th scope="row">In all</th>
+                  <th scope="row">Total</th>
                   <td>{money(shown.totals.debit)}</td>
                   <td>{money(shown.totals.credit)}</td>
                 </tr>
@@ -426,12 +422,12 @@ function AgingReport() {
   return (
     <>
       <div className="filters">{box}</div>
-      <Reading query={query} what="What you owe">
+      <Reading query={query} what="Accounts payable">
         {shown &&
           (shown.vendors.length ? (
             <Table
               title={`Owed on ${dayFull(shown.asOf, today)}`}
-              head={["Vendor", ...Object.values(AGES), "In all"]}
+              head={["Vendor", ...Object.values(AGES), "Total"]}
             >
               <tbody>
                 {shown.vendors.map(({ vendorId, vendorName, buckets, total }) => (
@@ -448,7 +444,7 @@ function AgingReport() {
               </tbody>
               <tfoot>
                 <tr>
-                  <th scope="row">In all</th>
+                  <th scope="row">Total</th>
                   {ages.map((age) => (
                     <td key={age}>{money(shown.totals[age])}</td>
                   ))}
@@ -458,7 +454,7 @@ function AgingReport() {
             </Table>
           ) : (
             <section className="card">
-              <p className="muted">Nothing was owed to vendors on {dayFull(shown.asOf, today)}.</p>
+              <p className="muted">No payables as of {dayFull(shown.asOf, today)}.</p>
             </section>
           ))}
       </Reading>
@@ -497,24 +493,21 @@ function Report1099() {
           <>
             {!shown.thresholdFinal && (
               <p className="old">
-                The amount for {year} may still change with inflation. Look it up before you file.
+                The amount for {year} is subject to inflation adjustment. Confirm before filing.
               </p>
             )}
             {missing.length > 0 && (
-              <p className="old">
-                No W-9 is on record for {missing.map(({ name }) => name).join(", ")}. Ask for it before you
-                file.
-              </p>
+              <p className="old">Missing W-9: {missing.map(({ name }) => name).join(", ")}.</p>
             )}
             <Table
               title={`Paid in ${year}`}
               note={
                 <p className="muted">
-                  A form is due from {money(shown.threshold)} a year. You file the forms yourself: these are
-                  the totals for them.
+                  Forms are required from {money(shown.threshold)} a year. Totals only: the forms aren't filed
+                  for you.
                 </p>
               }
-              head={["Who", "Paid", "Form due", "By card, not counted", "Not on bills, not counted"]}
+              head={["Name", "Paid", "Form due", "By card (excluded)", "Unbilled (excluded)"]}
             >
               <tbody>
                 {payees.map((one) => (
@@ -537,11 +530,7 @@ function Report1099() {
                 ))}
               </tbody>
             </Table>
-            {!payees.length && (
-              <p className="muted">
-                Nobody was paid who might need one. Mark a vendor with a Form 1099 to count it.
-              </p>
-            )}
+            {!payees.length && <p className="muted">No 1099 vendors were paid in {year}.</p>}
           </>
         )}
       </Reading>
@@ -557,19 +546,18 @@ function ChecksReport({ books }: { books: Books }) {
   return (
     <>
       <div className="filters">{box}</div>
-      <Reading query={query} what="Books against records">
+      <Reading query={query} what="Reconciliation check">
         {shown && (
           <>
             <NotPosted count={shown.notPosted} />
             <Table
-              title={off ? `${off} of them differ` : "The books agree with your records"}
+              title={off ? `${off} account${off === 1 ? " differs" : "s differ"}` : "Books match records"}
               note={
                 <p className="muted">
-                  What each account says on {dayFull(shown.asOf, today)}, against your invoices, payments,
-                  expenses and driver statements added up again.
+                  Account balances on {dayFull(shown.asOf, today)} compared with the underlying records.
                 </p>
               }
-              head={["Account", "Your records", "The books", "Difference"]}
+              head={["Account", "Records", "Books", "Difference"]}
             >
               <tbody>
                 {shown.items.map((one) => (
@@ -579,9 +567,7 @@ function ChecksReport({ books }: { books: Books }) {
                         {one.number} {one.name}
                       </Link>
                       {one.postedLater !== 0 && (
-                        <p className="muted">
-                          {money(one.postedLater)} counts later, because the month was closed when it changed.
-                        </p>
+                        <p className="muted">{money(one.postedLater)} posted later (month closed).</p>
                       )}
                     </th>
                     <td>{money(one.records)}</td>
@@ -591,7 +577,7 @@ function ChecksReport({ books }: { books: Books }) {
                 ))}
               </tbody>
             </Table>
-            {asOf < books.startsOn && <p className="old">That is before the books start.</p>}
+            {asOf < books.startsOn && <p className="old">Before the accounting start date.</p>}
           </>
         )}
       </Reading>

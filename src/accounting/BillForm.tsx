@@ -82,7 +82,7 @@ export function EditBill() {
   return (
     <Reading query={{ ...query, data }} what="Bill">
       {data && (
-        <Reading query={payments} what="Its payments">
+        <Reading query={payments} what="Payments">
           {payments.data && <BillForm key={id} bill={data} paid={everPaid(id, payments.data.items)} />}
         </Reading>
       )}
@@ -126,7 +126,7 @@ export function BillForm({ bill, paid = false }: { bill?: Bill; paid?: boolean }
   const [problem, setProblem] = useState("");
   // What was paid was paid for these lines, so they stay.
   const [fixed] = useState(paid || !!given?.payments.length);
-  const title = given ? `Change bill ${given.billNumber}` : "Enter a bill";
+  const title = given ? `Edit bill ${given.billNumber}` : "New bill";
   useTitle(title);
   const total = add([...rows.rows.map(({ amount }) => Number(amount)), ...taken.map(({ amount }) => amount)]);
   const [guard] = useState(() => openedOn("bill"));
@@ -156,9 +156,9 @@ export function BillForm({ bill, paid = false }: { bill?: Bill; paid?: boolean }
     const lines = linesOf(rows.rows, taken);
     const wrong = !fixed
       ? !lines.length
-        ? "Say what the bill is for: add a cost, or an expense."
+        ? "Add a cost or an expense."
         : total <= 0
-          ? "A bill has to come to more than nothing."
+          ? "The total must be more than zero."
           : ""
       : "";
     setProblem(wrong);
@@ -176,7 +176,7 @@ export function BillForm({ bill, paid = false }: { bill?: Bill; paid?: boolean }
       { body, files: fileNames(files) },
       {
         onSuccess: (saved) => {
-          say(given ? "The bill is changed." : `Bill ${saved.billNumber} is entered, ${money(saved.total)}.`);
+          say(given ? "Bill saved." : `Bill ${saved.billNumber} saved, ${money(saved.total)}.`);
           go(`/accounting/bills/${saved.id}`);
         },
       },
@@ -189,7 +189,7 @@ export function BillForm({ bill, paid = false }: { bill?: Bill; paid?: boolean }
       <h1>{title}</h1>
       <form className="form" onSubmit={send}>
         <fieldset className="card">
-          <legend>The bill</legend>
+          <legend>Bill details</legend>
           {given ? (
             <p>From {given.vendorName}</p>
           ) : (
@@ -211,7 +211,7 @@ export function BillForm({ bill, paid = false }: { bill?: Bill; paid?: boolean }
                   ))
                 }
               >
-                Add a vendor
+                Add vendor
               </button>
             </>
           )}
@@ -221,34 +221,30 @@ export function BillForm({ bill, paid = false }: { bill?: Bill; paid?: boolean }
             {boxes.day("dueOn", "Due", { required: !!given, min: typed("billedOn") })}
           </div>
           {!given && due && !typed("dueOn") && (
-            <p className="muted">Left empty, it is due {dayFull(due, today)}, by the vendor's terms.</p>
+            <p className="muted">Default: {dayFull(due, today)} (vendor terms)</p>
           )}
           {boxes.line("memo", "Note", { most: 500 })}
           {may("documents.create") && (
             <ScanBox
-              label={
-                given?.documentId
-                  ? "Another copy of the bill, in place of the one on file"
-                  : "Copy of the bill"
-              }
+              label={given?.documentId ? "Replace the copy on file" : "Bill document"}
               onChange={setFiles}
             />
           )}
         </fieldset>
         {fixed ? (
           <p className="muted">
-            What the bill is for can't change once something was paid on it, even where that payment is void
-            now. To change it, void its payments and the bill, and enter it again.
+            Costs can't change after a payment. To correct them, void the payments and the bill, then enter it
+            again.
           </p>
         ) : (
           <fieldset className="card">
-            <legend>What it is for</legend>
+            <legend>Costs</legend>
             {rows.rows.map((row, i) => (
               <fieldset key={row.key} id={rowId(row.key)} tabIndex={-1} className="stop">
                 <legend>Cost {i + 1}</legend>
                 <AccountBox
                   label="Account"
-                  {...(usual ? { none: "The vendor's usual account" } : {})}
+                  {...(usual ? { none: "Vendor default" } : {})}
                   value={row.accountId}
                   onChange={(accountId) => rows.set(row.key, { accountId })}
                 />
@@ -265,7 +261,7 @@ export function BillForm({ bill, paid = false }: { bill?: Bill; paid?: boolean }
                     />
                   </label>
                   <label className="field">
-                    What for
+                    Description
                     <input
                       maxLength={500}
                       value={row.description}
@@ -275,7 +271,7 @@ export function BillForm({ bill, paid = false }: { bill?: Bill; paid?: boolean }
                 </div>
                 {may("trucks.list") && (
                   <Pick
-                    label="Truck, if it is for one"
+                    label="Truck"
                     of="trucks"
                     optional
                     value={row.truck}
@@ -289,15 +285,15 @@ export function BillForm({ bill, paid = false }: { bill?: Bill; paid?: boolean }
               </fieldset>
             ))}
             <button type="button" id="add-line" className="button quiet" onClick={() => rows.add(fresh())}>
-              Add a cost
+              Add cost
             </button>
-            <p className="muted">Give something taken off the bill a minus.</p>
+            <p className="muted">Use a negative amount for credits.</p>
           </fieldset>
         )}
         {!fixed && vendor && <Expenses vendor={vendor.label} taken={taken} setTaken={setTaken} />}
         {!fixed && (
           <p role="status">
-            <strong>The bill comes to {money(total)}</strong>
+            <strong>Total {money(total)}</strong>
           </p>
         )}
         {(problem || save.error) && (
@@ -307,7 +303,7 @@ export function BillForm({ bill, paid = false }: { bill?: Bill; paid?: boolean }
         )}
         <div className="actions">
           <button type="submit" className="button" disabled={save.isPending || !online}>
-            {save.isPending ? "Saving…" : given ? "Save changes" : "Enter the bill"}
+            {save.isPending ? "Saving…" : given ? "Save changes" : "Save bill"}
           </button>
           <Link className="button quiet" to={given ? `/accounting/bills/${given.id}` : "/accounting/bills"}>
             Cancel
@@ -347,11 +343,8 @@ function Expenses(props: { vendor: string; taken: Taken[]; setTaken: (taken: Tak
   const on = new Set(taken.map(({ id }) => id));
   return (
     <fieldset className="card">
-      <legend>Expenses it covers</legend>
-      <p className="muted">
-        Tick what drivers or the shop recorded already, so that it isn't counted twice. Each has to be
-        approved first.
-      </p>
+      <legend>Covered expenses</legend>
+      <p className="muted">Select approved expenses this bill covers, so they aren't counted twice.</p>
       <Reading query={query} what="Expenses">
         {shown.length ? (
           <>
@@ -366,7 +359,7 @@ function Expenses(props: { vendor: string; taken: Taken[]; setTaken: (taken: Tak
                   ])
                 }
               >
-                {found.every(({ id }) => on.has(id)) ? "Untick all" : `Tick all ${found.length}`}
+                {found.every(({ id }) => on.has(id)) ? "Clear all" : `Select all ${found.length}`}
               </button>
             )}
             <div className="ticks">
@@ -388,18 +381,18 @@ function Expenses(props: { vendor: string; taken: Taken[]; setTaken: (taken: Tak
                 </label>
               ))}
             </div>
-            {query.data?.more && <p className="old">There are more expenses than are shown here.</p>}
+            {query.data?.more && <p className="old">Not all expenses are shown.</p>}
           </>
         ) : (
           <p className="muted">
-            {everyone ? "Every expense is on a bill." : `None are waiting under the name ${vendor}.`}
+            {everyone ? "No unbilled expenses." : `No unbilled expenses for ${vendor}.`}
           </p>
         )}
       </Reading>
       <div className="ticks">
         <label>
           <input type="checkbox" checked={everyone} onChange={(e) => setEveryone(e.target.checked)} />
-          Show those of other names too, such as a fuel card's truck stops
+          Include other merchants
         </label>
       </div>
     </fieldset>

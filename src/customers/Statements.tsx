@@ -44,14 +44,14 @@ export function Statements({ customer }: { customer: Customer }) {
     try {
       await download(client.customers.statementPdf(customer.id, statement.id), nameOf(customer, statement));
     } catch (e) {
-      setProblem(plain(e, "It can't be downloaded."));
+      setProblem(plain(e, "Download failed."));
     }
   };
   return (
     <section className="card list">
       <h2>Statements</h2>
       <Reading query={query} what="Statements">
-        {!statements.length && <p className="muted">None was made yet.</p>}
+        {!statements.length && <p className="muted">None yet.</p>}
         <ul>
           {(all ? statements : statements.slice(0, FEW)).map((statement) => (
             <li key={statement.id}>
@@ -88,9 +88,7 @@ export function Statements({ customer }: { customer: Customer }) {
       )}
       {may("customers.createStatement") && (
         <div className="actions">
-          <Opens sheet={(close) => <NewStatement customer={customer} close={close} />}>
-            Make a statement
-          </Opens>
+          <Opens sheet={(close) => <NewStatement customer={customer} close={close} />}>New statement</Opens>
         </div>
       )}
     </section>
@@ -109,7 +107,7 @@ function NewStatement({ customer, close }: { customer: Customer; close: () => vo
   return (
     <Sheet
       title={`Statement for ${customer.name}`}
-      submit={send ? "Make it and email it" : "Make it"}
+      submit={send ? "Create and email" : "Create"}
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -132,22 +130,20 @@ function NewStatement({ customer, close }: { customer: Customer; close: () => vo
           },
           {
             onSuccess: () => {
-              say(send ? "The statement is on its way." : "The statement is made. Download it below.");
+              say(send ? "Statement queued to send." : "Statement created.");
               close();
             },
           },
         )
       }
     >
-      <p className="muted">
-        It lists every invoice still owed, how late each one is, and any money on account.
-      </p>
-      {day("asOf", "As of the end of, empty for today", { max: today })}
+      <p className="muted">Lists open invoices, aging and unapplied payments.</p>
+      {day("asOf", "As of (default: today)", { max: today })}
       <label>
         <input type="checkbox" checked={send} onChange={(e) => setSend(e.target.checked)} />
-        Email it
+        Email
       </label>
-      {send && line("to", "To, separated by commas", { required: true, most: 2000 })}
+      {send && line("to", "To (comma-separated)", { required: true, most: 2000 })}
     </Sheet>
   );
 }

@@ -71,7 +71,7 @@ function PayForm(props: { vendor: Choice | undefined; first: string }) {
     ? add(sent.body.applications.map(({ amount = 0 }) => amount))
     : add(applications.map(({ amount }) => amount));
   const credit = typed("method") === "vendor_credit";
-  useTitle("Record a payment to a vendor");
+  useTitle("Record vendor payment");
   const save = useBooksSave((body: Sent["body"], idempotencyKey) =>
     client.accounting.createBillPayment(body, { idempotencyKey }),
   );
@@ -90,7 +90,7 @@ function PayForm(props: { vendor: Choice | undefined; first: string }) {
     setSent({ body, bills });
     save.mutate(body, {
       onSuccess: (payment) => {
-        say(`${money(payment.amount)} to ${payment.vendorName} is recorded.`);
+        say(`${money(payment.amount)} to ${payment.vendorName} recorded.`);
         go(`/accounting/bills/payments/${payment.id}`);
       },
       onError: (e) => {
@@ -105,11 +105,11 @@ function PayForm(props: { vendor: Choice | undefined; first: string }) {
     .at(-1);
   return (
     <>
-      <h1>Record a payment to a vendor</h1>
-      <p className="muted">This keeps your books right. It doesn't send any money.</p>
+      <h1>Record vendor payment</h1>
+      <p className="muted">Records the payment only. No money is sent.</p>
       <form className="form" onSubmit={send}>
         <fieldset className="card" disabled={!!sent}>
-          <legend>What was paid</legend>
+          <legend>Payment</legend>
           <Pick
             label="Vendor"
             of="vendors"
@@ -125,11 +125,11 @@ function PayForm(props: { vendor: Choice | undefined; first: string }) {
               required: true,
               ...(latest ? { min: latest } : {}),
             })}
-            {boxes.choice("method", "How", PAID_BY)}
+            {boxes.choice("method", "Method", PAID_BY)}
           </div>
           <AccountBox
-            label={credit ? "What the credit takes money off" : "Paid from"}
-            {...(credit ? {} : { none: "The usual bank account", types: PAYS })}
+            label={credit ? "Credit applies to" : "Paid from"}
+            {...(credit ? {} : { none: "Default bank account", types: PAYS })}
             value={now.account ?? ""}
             onChange={(id) => set("account", id)}
           />
@@ -138,9 +138,9 @@ function PayForm(props: { vendor: Choice | undefined; first: string }) {
         </fieldset>
         {vendor && (
           <fieldset className="card" disabled={!!sent}>
-            <legend>Which bills it pays</legend>
+            <legend>Bills</legend>
             <Reading query={sent ? { ...open, data: sent } : open} what="Bills">
-              {!bills.length && <p className="muted">Nothing is owed to {vendor.label}.</p>}
+              {!bills.length && <p className="muted">No open bills for {vendor.label}.</p>}
               {bills.length > 1 && (
                 <button
                   type="button"
@@ -149,7 +149,7 @@ function PayForm(props: { vendor: Choice | undefined; first: string }) {
                     setSaid(Object.fromEntries(bills.map(({ id, balance }) => [id, balance.toFixed(2)])))
                   }
                 >
-                  Pay all of them
+                  Pay all
                 </button>
               )}
               {bills.map((bill) => (
@@ -170,18 +170,16 @@ function PayForm(props: { vendor: Choice | undefined; first: string }) {
                   </span>
                 </label>
               ))}
-              {open.data?.more && <p className="old">There are more bills than are shown here.</p>}
+              {open.data?.more && <p className="old">Not all bills are shown.</p>}
             </Reading>
             <p role="status">
-              <strong>{total > 0 ? `${money(total)} in all` : ""}</strong>
+              <strong>{total > 0 ? `Total ${money(total)}` : ""}</strong>
             </p>
           </fieldset>
         )}
         {save.error && (
           <p className="problem" role="alert">
-            {sent
-              ? "No answer came, so it may be saved already. Save it again to be sure: it is counted only once."
-              : save.error.message}
+            {sent ? "No response. Save again: it won't be duplicated." : save.error.message}
           </p>
         )}
         <div className="actions">
@@ -190,7 +188,7 @@ function PayForm(props: { vendor: Choice | undefined; first: string }) {
             className="button"
             disabled={save.isPending || !online || (!sent && !applications.length)}
           >
-            {save.isPending ? "Saving…" : "Record the payment"}
+            {save.isPending ? "Saving…" : "Record payment"}
           </button>
           <button
             type="button"

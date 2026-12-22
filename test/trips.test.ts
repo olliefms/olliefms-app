@@ -68,10 +68,10 @@ describe("a trip's headline", () => {
     trip("in_transit", [stop("pickup", "Dallas", done(-6, -5)), stop("delivery", "Memphis", more)]);
   it.each([
     [run({ eta: h(2), runningLateMinutes: 35 }), "35 min late to Memphis", "bad"],
-    [run({ eta: h(2) }), "On the way to Memphis", "good"],
-    [run({ appointmentStart: h(-1) }), "At least 1h late to Memphis", "bad"],
-    [run({ appointmentStart: h(-3), eta: h(-3.1) }), "At least 3h late to Memphis", "bad"],
-    [run({ appointmentStart: h(2), eta: h(-1) }), "Expected in Memphis 1h ago", "watch"],
+    [run({ eta: h(2) }), "En route to Memphis", "good"],
+    [run({ appointmentStart: h(-1) }), "1h+ late to Memphis", "bad"],
+    [run({ appointmentStart: h(-3), eta: h(-3.1) }), "3h+ late to Memphis", "bad"],
+    [run({ appointmentStart: h(2), eta: h(-1) }), "ETA to Memphis passed 1h ago", "watch"],
     [
       trip("dispatched", [stop("pickup", "Dallas", { appointmentStart: h(72) }), stop("delivery", "Waco")]),
       "Dispatched, Dallas to Waco",
@@ -93,7 +93,7 @@ describe("a trip's headline", () => {
     ],
     [
       trip("planned", [stop("pickup", "Dallas"), stop("delivery", "Waco")], { truck: null }),
-      "No truck yet, Dallas to Waco",
+      "No truck, Dallas to Waco",
       "quiet",
     ],
   ])("%#: %s", (t, title, tone) => {
@@ -104,7 +104,7 @@ describe("a trip's headline", () => {
     const t = run({ appointmentStart: h(2) });
     const plan = { verdict: "late", stops: [{ tripStopId: t.stops?.[1]?.id, lateMinutes: 421 }] };
     expect(headline(t, NOW, plan as unknown as HoursPlan)).toEqual({
-      title: "Short of hours, about 7h 1m late to Memphis",
+      title: "Short on hours, about 7h 1m late to Memphis",
       tone: "bad",
     });
   });

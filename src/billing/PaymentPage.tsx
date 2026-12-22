@@ -78,11 +78,11 @@ function Detail({ payment }: { payment: Payment }) {
         <div className="actions">
           {payment.unapplied > 0 && may("payments.apply") && (
             <Link className="button" to={`/billing/payments/${payment.id}/use`}>
-              <Glyph>Use what is left</Glyph>
+              <Glyph>Apply payment</Glyph>
             </Link>
           )}
           {payment.unapplied > 0 && may("payments.refund") && (
-            <Opens sheet={(close) => <PayBack payment={payment} close={close} />}>Pay some back</Opens>
+            <Opens sheet={(close) => <PayBack payment={payment} close={close} />}>Refund</Opens>
           )}
           {!payment.voided && !refunds.length && may("payments.void") && (
             <button
@@ -93,7 +93,7 @@ function Detail({ payment }: { payment: Payment }) {
                 show((close) => (
                   <Void
                     what={`the payment of ${money(payment.amount)}`}
-                    more="For a check that bounced or a payment entered twice. What it paid is owed again."
+                    more="Its invoices become owed again."
                     change={(reason, idempotencyKey) =>
                       client.payments.void(payment.id, { reason }, { idempotencyKey })
                     }
@@ -113,7 +113,7 @@ function Detail({ payment }: { payment: Payment }) {
         </p>
       )}
       <section className="card">
-        <h2>What it paid</h2>
+        <h2>Applied to</h2>
         <dl className="facts">
           {applications.map((entry) => (
             <div key={entry.id}>
@@ -127,9 +127,9 @@ function Detail({ payment }: { payment: Payment }) {
                     about={`from ${entry.invoiceNumber}`}
                     sheet={(close) => (
                       <Void
-                        title={`Take ${money(entry.amount)} back from ${entry.invoiceNumber}`}
-                        submit="Take it back"
-                        more="The invoice owes it again, and the money is on account to put against another."
+                        title={`Unapply ${money(entry.amount)} from ${entry.invoiceNumber}`}
+                        submit="Unapply"
+                        more="The amount becomes unapplied and the invoice is owed again."
                         change={(reason, idempotencyKey) =>
                           client.payments.unapply(payment.id, entry.id, { reason }, { idempotencyKey })
                         }
@@ -137,7 +137,7 @@ function Detail({ payment }: { payment: Payment }) {
                       />
                     )}
                   >
-                    Take back
+                    Unapply
                   </Opens>
                 )}
               </dd>
@@ -146,7 +146,7 @@ function Detail({ payment }: { payment: Payment }) {
           {refunds.map((entry) => (
             <div key={entry.id}>
               <dt>
-                Paid back {dayFull(entry.refundedOn, today)}
+                Refunded {dayFull(entry.refundedOn, today)}
                 {entry.reference && `, ${entry.reference}`}
                 {entry.note && `. ${entry.note}`}
               </dt>
@@ -154,14 +154,14 @@ function Detail({ payment }: { payment: Payment }) {
                 {money(entry.amount)}
                 {may("payments.reverseRefund") && (
                   <Opens
-                    about={`the ${money(entry.amount)} paid back`}
+                    about={`${money(entry.amount)} refund`}
                     sheet={(close) => (
                       <Sure
-                        title={`Undo the ${money(entry.amount)} paid back`}
-                        submit="Undo it"
-                        dismiss="Keep it"
-                        words="For one entered by mistake. The money is on account again."
-                        done="It is on account again."
+                        title={`Undo ${money(entry.amount)} refund`}
+                        submit="Undo"
+                        dismiss="Cancel"
+                        words="The amount becomes unapplied again."
+                        done="Refund undone."
                         reads={BILLING_READS}
                         change={(idempotencyKey) =>
                           client.payments.reverseRefund(payment.id, entry.id, { idempotencyKey })
@@ -178,7 +178,7 @@ function Detail({ payment }: { payment: Payment }) {
           ))}
           {!payment.voided && (
             <div className="total">
-              <dt>Left on account</dt>
+              <dt>Unapplied</dt>
               <dd>{money(payment.unapplied)}</dd>
             </div>
           )}
@@ -212,8 +212,8 @@ function PayBack({ payment, close }: { payment: Payment; close: () => void }) {
   const { held, problem, send } = useHeld(save);
   return (
     <Sheet
-      title={`Pay money back to ${payment.customerName}`}
-      submit="Record it"
+      title={`Refund ${payment.customerName}`}
+      submit="Record refund"
       busy={save.isPending}
       problem={problem}
       close={close}
@@ -226,22 +226,20 @@ function PayBack({ payment, close }: { payment: Payment; close: () => void }) {
             note: typed("note") || null,
           },
           () => {
-            say(`${money(Number(typed("amount")))} is recorded as paid back.`);
+            say(`${money(Number(typed("amount")))} refund recorded.`);
             close();
           },
         )
       }
     >
       <fieldset className="held" disabled={held}>
-        <p className="muted">
-          This only records it. Send the money from your bank, or write the check, yourself.
-        </p>
+        <p className="muted">Records the refund only. No money is sent.</p>
         <div className="pair">
           {dollars("amount", "Amount, $", { required: true, most: payment.unapplied })}
-          {day("refundedOn", "Paid back on", { required: true, min: payment.receivedOn, max: today })}
+          {day("refundedOn", "Refund date", { required: true, min: payment.receivedOn, max: today })}
         </div>
         {line("reference", "Check number or reference", { most: 100 })}
-        {line("note", "Why", { most: 500 })}
+        {line("note", "Reason", { most: 500 })}
       </fieldset>
     </Sheet>
   );

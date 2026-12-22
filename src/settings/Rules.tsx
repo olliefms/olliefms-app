@@ -1,6 +1,5 @@
 import type { Body } from "@olliefms/sdk";
 import { useState } from "react";
-import { Link } from "react-router";
 import { useInstall, useTitle } from "../app.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
@@ -10,26 +9,19 @@ import { isRange, type Rule, rulesOf, type Setting, valueSays } from "./model.js
 import { useRules, useSettingsSave } from "./queries.js";
 
 type Row = { setting: Setting; rule: Rule | undefined };
-type Group = { title: string; about: string; rows: Row[] };
+type Group = { title: string; about?: string; rows: Row[] };
 
 export function Rules() {
   const query = useRules();
-  useTitle("How the fleet is run");
+  useTitle("Fleet rules");
   return (
     <>
-      <p>
-        <Link to="/settings">Settings</Link>
-      </p>
-      <h1>How the fleet is run</h1>
-      <p className="lead">
-        Each of these follows your server until you choose otherwise. A change counts for everybody within
-        seconds.
-      </p>
-      <Reading query={query} what="The settings">
+      <h1>Fleet rules</h1>
+      <Reading query={query} what="Fleet rules">
         {rulesOf(query.data ?? []).map((group) => (
           <section key={group.title} className="card">
             <h2>{group.title}</h2>
-            <p className="muted">{group.about}</p>
+            {group.about && <p className="muted">{group.about}</p>}
             <dl className="facts rules">
               {group.rows.map(({ setting, rule }) => (
                 <div key={setting.name}>
@@ -37,9 +29,7 @@ export function Rules() {
                   <dd>
                     {valueSays(rule, setting.effective)}
                     {setting.own !== null && (
-                      <span className="muted">
-                        Your choice. The server says {valueSays(rule, setting.server)}
-                      </span>
+                      <span className="muted">Custom. Default: {valueSays(rule, setting.server)}</span>
                     )}
                   </dd>
                 </div>
@@ -50,7 +40,7 @@ export function Rules() {
                 about={group.title.toLowerCase()}
                 sheet={(close) => <RulesForm group={group} close={close} />}
               >
-                Change
+                Edit
               </Opens>
             </div>
           </section>
@@ -89,7 +79,7 @@ function RulesForm({ group, close }: { group: Group; close: () => void }) {
         });
       }}
     >
-      <p className="muted">{about} Left empty, a box follows your server.</p>
+      <p className="muted">{about} Blank uses the default.</p>
       {rows.map(({ setting, rule }) => (
         <Box
           key={setting.name}
@@ -111,7 +101,7 @@ function Box({ setting, rule, value, set }: Row & { value: string; set: (value: 
       <label className="field">
         {label}
         <select value={value} onChange={(e) => set(e.target.value)}>
-          <option value="">As the server has it: {servers}</option>
+          <option value="">Default: {servers}</option>
           {Object.entries(rule.takes).map(([word, says]) => (
             <option key={word} value={word}>
               {says}
@@ -133,7 +123,7 @@ function Box({ setting, rule, value, set }: Row & { value: string; set: (value: 
         {...(range
           ? { type: "number", inputMode: "numeric", min: range.from, max: range.to, step: 1 }
           : { maxLength: 200 })}
-        placeholder={`The server's: ${rule?.takes === "days" ? setting.server : Number(setting.server).toString() === setting.server ? setting.server : servers}`}
+        placeholder={`Default: ${rule?.takes === "days" ? setting.server : Number(setting.server).toString() === setting.server ? setting.server : servers}`}
         value={value}
         onChange={(e) => set(e.target.value)}
       />

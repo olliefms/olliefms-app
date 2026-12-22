@@ -65,9 +65,9 @@ export function BooksForm({ books, close }: { books?: Books; close: () => void }
           say(
             given
               ? moved
-                ? "The set-up is changed. Everything is being posted again from the new first day."
-                : "The set-up is changed."
-              : "The books are open. Your invoices, payments, expenses and driver pay are being posted now, which can take a few minutes.",
+                ? "Setup saved. Reposting all records."
+                : "Setup saved."
+              : "Accounting is on. Posting existing records, which can take a few minutes.",
           );
           close();
         },
@@ -76,32 +76,29 @@ export function BooksForm({ books, close }: { books?: Books; close: () => void }
   };
   return (
     <Sheet
-      title={given ? "Change the books' set-up" : "Open the books"}
-      submit={given ? "Save changes" : "Open the books"}
+      title={given ? "Edit accounting setup" : "Set up accounting"}
+      submit={given ? "Save changes" : "Set up accounting"}
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
       onSubmit={send}
     >
       {given?.closedThrough ? (
-        <p className="muted">
-          The books start on {dayFull(given.startsOn, today)}. That can't move while a month is closed.
-        </p>
+        <p className="muted">Start date {dayFull(given.startsOn, today)}. Locked while a month is closed.</p>
       ) : (
         <>
-          {boxes.day("startsOn", "The first day the books cover", { required: true, max: today })}
+          {boxes.day("startsOn", "Start date", { required: true, max: today })}
           <p className="muted">
-            Best the first day of a fiscal year or a month. What happened before it only makes the opening
-            balances.
+            Use the start of a fiscal year or month. Earlier activity goes into opening balances.
           </p>
         </>
       )}
-      {boxes.choice("month", "The fiscal year starts in", MONTHS)}
-      {boxes.choice("basis", "Reports count money", BASES)}
+      {boxes.choice("month", "Fiscal year starts", MONTHS)}
+      {boxes.choice("basis", "Report basis", BASES)}
       <fieldset className="ticks">
-        <legend>When a month is closed, count in it</legend>
-        {tick("revenue", "Loads delivered and not invoiced yet")}
-        {tick("pay", "Driver pay earned and not on a statement yet")}
+        <legend>Accrue at month close</legend>
+        {tick("revenue", "Delivered, uninvoiced loads")}
+        {tick("pay", "Earned, unsettled driver pay")}
       </fieldset>
     </Sheet>
   );
@@ -112,7 +109,7 @@ export function ChangeBooks({ close }: { close: () => void }) {
   const query = useBooks(true);
   const data = query.isFetchedAfterMount ? (query.data ?? undefined) : undefined;
   return (
-    <ReadingSheet query={{ ...query, data }} what="The books' set-up" close={close}>
+    <ReadingSheet query={{ ...query, data }} what="Accounting setup" close={close}>
       <BooksForm books={data} close={close} />
     </ReadingSheet>
   );
@@ -122,22 +119,18 @@ export function NotOpen() {
   const writes = useWritesBooks();
   return (
     <section className="card">
-      <h2>The books aren't open yet</h2>
+      <h2>Accounting isn't set up</h2>
       <p>
-        Once they are, every invoice, payment, expense and driver statement is posted to a set of accounts
-        made for trucking, those there are already and each one from then on. You can then enter vendor bills,
-        prove your bank statements and see what you made by truck, driver and customer.
+        Posts invoices, payments, expenses and driver pay to a trucking chart of accounts, and adds vendor
+        bills, bank reconciliation and profit by truck, driver and customer.
       </p>
-      <p>
-        If your accountant keeps the books in another program, you can still open these and send them the
-        entries each month.
-      </p>
+      <p>Entries can be exported to other accounting software.</p>
       {writes ? (
         <Opens main sheet={(close) => <BooksForm close={close} />}>
-          Open the books
+          Set up accounting
         </Opens>
       ) : (
-        <p className="muted">Ask whoever keeps your accounts to open them.</p>
+        <p className="muted">An accounting user must set it up.</p>
       )}
     </section>
   );

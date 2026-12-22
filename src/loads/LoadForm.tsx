@@ -125,8 +125,8 @@ const NUMBERS = [
   ["cargoValue", "Cargo value, $", 0.01],
 ] as const;
 const WORDS = [
-  ["specialInstructions", "Instructions for the driver"],
-  ["notes", "Notes for the office only"],
+  ["specialInstructions", "Driver instructions"],
+  ["notes", "Office notes"],
 ] as const;
 
 type Fields = Record<
@@ -258,11 +258,7 @@ export function LoadForm({ load: given }: { load?: Load }) {
   return (
     <>
       <h1>{load ? `Edit ${load.loadNumber}` : "New load"}</h1>
-      {locked && (
-        <p className="old">
-          This load is invoiced, so only its office notes and charges not yet billed can change.
-        </p>
-      )}
+      {locked && <p className="old">Invoiced: only office notes and unbilled charges can change.</p>}
       <form className="form" onSubmit={send}>
         <fieldset className="card" disabled={locked}>
           <legend>Order</legend>
@@ -290,13 +286,13 @@ export function LoadForm({ load: given }: { load?: Load }) {
               <input
                 maxLength={64}
                 required={!!load}
-                placeholder={load ? undefined : "Left empty, the next one"}
+                placeholder={load ? undefined : "Assigned automatically"}
                 value={fields.loadNumber}
                 onChange={set("loadNumber")}
               />
             </label>
             <label className="field">
-              Customer's reference
+              Customer reference
               <input maxLength={100} value={fields.customerRef} onChange={set("customerRef")} />
             </label>
           </div>
@@ -307,7 +303,7 @@ export function LoadForm({ load: given }: { load?: Load }) {
                 checked={billingOnly}
                 onChange={(e) => setBillingOnly(e.target.checked)}
               />
-              Billing only, with nothing to move
+              Billing only (no stops)
             </label>
           )}
         </fieldset>
@@ -332,21 +328,21 @@ export function LoadForm({ load: given }: { load?: Load }) {
                 className="button quiet"
                 onClick={() => stopRows.add(freshStop("pickup"))}
               >
-                Add a pickup
+                Add pickup
               </button>
               <button
                 type="button"
                 className="button quiet"
                 onClick={() => stopRows.add(freshStop("delivery"))}
               >
-                Add a delivery
+                Add delivery
               </button>
             </div>
           </fieldset>
         )}
         {rates && (
           <fieldset className="card">
-            <legend>What the customer pays</legend>
+            <legend>Charges</legend>
             {lines.map((line, i) => (
               <div key={line.key} id={rowId(line.key)} tabIndex={-1} className="rate">
                 <label className="field">
@@ -407,7 +403,7 @@ export function LoadForm({ load: given }: { load?: Load }) {
                 })
               }
             >
-              Add a charge
+              Add charge
             </button>
           </fieldset>
         )}
@@ -428,7 +424,7 @@ export function LoadForm({ load: given }: { load?: Load }) {
                 <label className="field">
                   Equipment
                   <select disabled={locked} value={fields.equipmentType} onChange={set("equipmentType")}>
-                    <option value="">Not said</option>
+                    <option value="">Not set</option>
                     {Object.entries(EQUIPMENT).map(([value, label]) => (
                       <option key={value} value={value}>
                         {label}
@@ -457,7 +453,7 @@ export function LoadForm({ load: given }: { load?: Load }) {
                   checked={hazmat}
                   onChange={(e) => setHazmat(e.target.checked)}
                 />
-                Placarded hazardous materials
+                Placarded hazmat
               </label>
             </>
           )}
@@ -483,7 +479,7 @@ export function LoadForm({ load: given }: { load?: Load }) {
         )}
         <div className="actions">
           <button type="submit" className="button" disabled={save.isPending || !online}>
-            {save.isPending ? "Saving…" : load ? "Save changes" : "Make the load"}
+            {save.isPending ? "Saving…" : load ? "Save changes" : "Create load"}
           </button>
           <button
             type="button"
@@ -525,7 +521,7 @@ function StopBoxes(props: {
       </legend>
       <div className="pair">
         <label className="field">
-          Does
+          Type
           <select value={stop.type} onChange={(e) => set({ type: e.target.value as StopDraft["type"] })}>
             <option value="pickup">Pick up</option>
             <option value="delivery">Deliver</option>
@@ -545,7 +541,7 @@ function StopBoxes(props: {
           <select value={stop.kind} onChange={(e) => set({ kind: e.target.value as StopDraft["kind"] })}>
             <option value="appointment">Appointment</option>
             <option value="fcfs">First come, first served</option>
-            <option value="to_schedule">Not booked yet</option>
+            <option value="to_schedule">Not scheduled</option>
           </select>
         </label>
         <label className="field">
@@ -559,7 +555,7 @@ function StopBoxes(props: {
         {stop.kind !== "to_schedule" && (
           <>
             <label className="field">
-              {stop.kind === "fcfs" ? "Opens, local time there" : "At, local time there"}
+              {stop.kind === "fcfs" ? "Opens (local)" : "Time (local)"}
               <input
                 type="datetime-local"
                 required
@@ -568,7 +564,7 @@ function StopBoxes(props: {
               />
             </label>
             <label className="field">
-              {stop.kind === "fcfs" ? "Closes" : "Until, for a window"}
+              {stop.kind === "fcfs" ? "Closes" : "Window end"}
               <input
                 type="datetime-local"
                 required={stop.kind === "fcfs"}
@@ -581,7 +577,7 @@ function StopBoxes(props: {
         )}
       </div>
       <label className="field">
-        Notes for this stop
+        Stop notes
         <textarea
           rows={2}
           maxLength={10_000}
@@ -592,7 +588,7 @@ function StopBoxes(props: {
       <div className="actions">
         {addPlace && (
           <button type="button" className="button quiet" onClick={addPlace}>
-            The place isn't listed
+            Add place
           </button>
         )}
         {up && (

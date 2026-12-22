@@ -24,15 +24,15 @@ export function Choices() {
   return (
     <>
       {may("push.subscribe") && may("push.list") && <Devices />}
-      <Reading query={fresh} what="What you hear about">
+      <Reading query={fresh} what="Notification preferences">
         {fresh.data && <ChoicesForm was={fresh.data} />}
       </Reading>
       {may("webhooks.list") && (
         <section className="card">
-          <h2>In another program</h2>
+          <h2>Webhooks</h2>
           <p>
-            <Link to="/notifications/webhooks">Webhooks</Link> send what you hear about to a chat channel or
-            to software of your own.
+            <Link to="/notifications/webhooks">Webhooks</Link> send notifications to a chat channel or other
+            software.
           </p>
         </section>
       )}
@@ -41,13 +41,11 @@ export function Choices() {
 }
 
 const WORDS: Record<PushState, string> = {
-  on: "This device shows your notifications, also while the app is closed.",
-  off: "This device can show your notifications while the app is closed.",
-  blocked:
-    "This browser was told not to show notifications from this app. Allow them in the browser's settings for this site, then come back.",
-  install:
-    "On an iPhone or iPad, add the app to your Home Screen first: press Share, then Add to Home Screen. Open it from there, and turn them on here.",
-  unable: "This browser can't show notifications while the app is closed.",
+  on: "On for this device.",
+  off: "Show notifications when the app is closed.",
+  blocked: "Blocked by the browser. Allow notifications for this site in its settings.",
+  install: "On iPhone or iPad, first use Share > Add to Home Screen and open the app from there.",
+  unable: "Not supported by this browser.",
 };
 
 function Devices() {
@@ -71,9 +69,7 @@ function Devices() {
     try {
       await what();
     } catch {
-      setProblem(
-        "That didn't work. The browser's push service, or the server, may be out of reach. Try again.",
-      );
+      setProblem("Couldn't turn on push. Try again.");
     }
     setBusy(false);
     queries.invalidateQueries({ queryKey: ["notices", "push"] });
@@ -81,12 +77,10 @@ function Devices() {
   const publicKey = key.data;
   return (
     <section className="card">
-      <h2>While the app is closed</h2>
+      <h2>Push notifications</h2>
       <Reading query={key.data === undefined ? key : state} what="This device">
         {publicKey === null ? (
-          <p>
-            Not turned on for your server. Whoever runs it can do that: the app's self-hosting guide says how.
-          </p>
+          <p>Not enabled on your server. See the self-hosting guide.</p>
         ) : (
           state.data && (
             <>
@@ -103,7 +97,7 @@ function Devices() {
                   disabled={busy || !online}
                   onClick={() => change(() => turnOn(client, me.id, publicKey))}
                 >
-                  <Glyph>Show them on this device</Glyph>
+                  <Glyph>Turn on for this device</Glyph>
                 </button>
               )}
               {state.data === "on" && (
@@ -113,7 +107,7 @@ function Devices() {
                   disabled={busy || !online}
                   onClick={() => change(() => turnOff(client))}
                 >
-                  <Glyph>Stop on this device</Glyph>
+                  <Glyph>Turn off on this device</Glyph>
                 </button>
               )}
             </>
@@ -133,9 +127,7 @@ function Devices() {
                   </p>
                   <p className="muted">
                     Since {when(device.createdAt)}.{" "}
-                    {device.lastSuccessAt
-                      ? `Last reached ${when(device.lastSuccessAt)}.`
-                      : "Nothing sent yet."}
+                    {device.lastSuccessAt ? `Last reached ${when(device.lastSuccessAt)}.` : "Nothing sent."}
                   </p>
                 </div>
                 <button
@@ -210,23 +202,20 @@ function ChoicesForm({ was: first }: { was: Choice[] }) {
       className="card"
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
-        save.mutate(changed, { onSuccess: () => say("Your choices are saved.") });
+        save.mutate(changed, { onSuccess: () => say("Preferences saved.") });
       }}
     >
-      <h2>What you hear about</h2>
-      <p className="muted">
-        With a tick under In the app, it counts as unread until you look at it. Without one it still stands
-        under All.
-      </p>
+      <h2>Notification preferences</h2>
+      <p className="muted">In app: counts as unread. When off, still listed under All.</p>
       <table className="hears">
         <thead>
           <tr>
             <th scope="col">
-              <span className="hidden">What happens</span>
+              <span className="hidden">Event</span>
             </th>
-            <th scope="col">In the app</th>
-            <th scope="col">On your devices</th>
-            {!!hooks?.length && <th scope="col">By webhook</th>}
+            <th scope="col">In app</th>
+            <th scope="col">Push</th>
+            {!!hooks?.length && <th scope="col">Webhook</th>}
           </tr>
         </thead>
         {kindsOf(now).map(([group, kinds]) => (

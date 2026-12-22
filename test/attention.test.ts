@@ -30,31 +30,31 @@ const words = (kind: Item["kind"], facts: Item["facts"], about: Trip | null = tr
 
 it.each<[Item["kind"], Item["facts"], string, string, string]>([
   ["trip_late", { basis: "eta", minutesLate: 35 }, "35 min late to Memphis", "bad", ""],
-  ["trip_late", { basis: "passed", minutesLate: 70 }, "At least 1h 10m late to Memphis", "bad", ""],
+  ["trip_late", { basis: "passed", minutesLate: 70 }, "1h 10m+ late to Memphis", "bad", ""],
   [
     "trip_late",
     { basis: "plan", minutesLate: 70 },
-    "Can't make Memphis on time, about 1h 10m late",
+    "Projected 1h 10m late to Memphis",
     "bad",
-    "Worked out from driving time.",
+    "Based on driving time.",
   ],
   [
     "trip_late",
     { basis: "eta", opensAt: h(20) },
     "Memphis is closed at the ETA",
     "bad",
-    "It opens Wed, Dec 23, 8:00 am CST.",
+    "Opens Wed, Dec 23, 8:00 am CST.",
   ],
   [
     "trip_hours_short",
     { minutesLate: 600, rest: "rest", splitHelps: true },
-    "Short of hours, about 10h late to Memphis",
+    "Short on hours, about 10h late to Memphis",
     "bad",
-    "A 10-hour rest comes first. A split sleeper rest would make every appointment.",
+    "10-hour rest comes first. A split sleeper rest would keep it on time.",
   ],
-  ["trip_silent", { minutesSilent: 250 }, "No word for 4h 10m", "watch", "Next is Memphis."],
-  ["trip_silent", {}, "No word lately", "watch", "Next is Memphis."],
-  ["trip_held", { minutesHeld: 164 }, "Held in Memphis for 2h 44m", "watch", ""],
+  ["trip_silent", { minutesSilent: 250 }, "No contact for 4h 10m", "watch", "Next: Memphis."],
+  ["trip_silent", {}, "No recent contact", "watch", "Next: Memphis."],
+  ["trip_held", { minutesHeld: 164 }, "At Memphis for 2h 44m", "watch", ""],
   ["trip_unassigned", { missing: ["truck", "driver"] }, "No truck or driver yet for Memphis", "watch", ""],
 ])("says %s %j as a dispatcher would", (kind, facts, ...said) => {
   expect(words(kind, facts)).toEqual(said);
@@ -69,9 +69,9 @@ it("names the stop as the server does when the trip isn't at hand", () => {
 it("says how late a trip is even where the gate is closed, and no opening time that has passed", () => {
   const facts = { basis: "passed" as const, minutesLate: 360 };
   expect(words("trip_late", { ...facts, opensAt: h(12) })).toEqual([
-    "At least 6h late to Memphis",
+    "6h+ late to Memphis",
     "bad",
-    "It opens Wed, Dec 23, 12:00 am CST.",
+    "Opens Wed, Dec 23, 12:00 am CST.",
   ]);
   expect(words("trip_late", { ...facts, opensAt: h(-1) })[2]).toBe("");
 });
@@ -81,12 +81,12 @@ it("lets the trip's own newer state win over an item read before it", () => {
     ({ ...trip, drivers: [], stops: [{ ...trip.stops?.[0], ...stop }], ...more }) as Trip;
   const late = item("trip_late", { basis: "passed", minutesLate: 1800 });
   const title = (of: Trip, about = late) => tripSays(of, about, NOW).title;
-  expect(title(trip)).toBe("At least 30h late to Memphis");
-  expect(title(with_({ status: "cancelled" }))).toBe("Cancelled");
+  expect(title(trip)).toBe("30h+ late to Memphis");
+  expect(title(with_({ status: "cancelled" }))).toBe("Canceled");
   expect(title(with_({ status: "completed" }))).toContain("Closed");
   expect(title(with_({}, { actualArrival: h(-1) }))).toBe("In Memphis for 1h");
   const held = item("trip_held", { minutesHeld: 200 });
-  expect(title(with_({}, { actualArrival: h(-4) }), held)).toContain("Held in Memphis");
+  expect(title(with_({}, { actualArrival: h(-4) }), held)).toContain("At Memphis for");
   expect(
     title(with_({ status: "delivered" }, { actualArrival: h(-4), actualDeparture: h(0) }), held),
   ).toContain("Done");

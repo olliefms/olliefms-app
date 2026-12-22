@@ -1,12 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
 import { equipment } from "./fleet.js";
-import { heading, meanwhile, signIn, someone } from "./people.js";
+import { button, heading, meanwhile, signIn, someone } from "./people.js";
 
 // The small headless browser never shows a notification; the full one does.
 test.use({ channel: "chromium" });
 
-const press = (page: Page, name: string | RegExp) =>
-  page.getByRole("button", { name, exact: typeof name === "string" }).click();
+const press = (page: Page, name: string | RegExp) => button(page, name, typeof name === "string").click();
 const row = (page: Page, words: string | RegExp) => page.getByRole("listitem").filter({ hasText: words });
 const said = (page: Page, words: string) =>
   expect(page.getByRole("status").filter({ hasText: words }).first()).toBeVisible();
@@ -67,7 +66,7 @@ const listens = (page: Page) => page.evaluate(() => navigator.serviceWorker.read
 test("what happened is counted, opens its page, and is read then", async ({ page }) => {
   await signIn(page, await someone("safety"), "/notifications");
   await heading(page, "Notifications");
-  await expect(page.getByText("You're up to date.")).toBeVisible();
+  await expect(page.getByText("No unread notifications.")).toBeVisible();
   const one = await defect(true);
   await expect(row(page, one.words)).toContainText("Urgent: Unsafe", SOON);
   await expect(page.getByText(/^\d+ unread$/).first()).toBeAttached();
@@ -98,18 +97,16 @@ test("all are marked read at once, and the newest stands first", async ({ page }
 
 test("somebody chooses what counts as unread", async ({ page }) => {
   await signIn(page, await someone("safety"), "/notifications/choices");
-  const box = page.getByRole("checkbox", { name: "A driver reports a defect, in the app" });
+  const box = page.getByRole("checkbox", { name: "Defect reported, in the app" });
   await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
   await box.uncheck();
   await press(page, "Save");
-  await said(page, "Your choices are saved.");
+  await said(page, "Preferences saved.");
   await page.reload();
   await expect(box).not.toBeChecked();
-  await expect(
-    page.getByRole("checkbox", { name: "A driver reports a defect, on your devices" }),
-  ).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Defect reported, on your devices" })).toBeChecked();
   // What a safety person never gets isn't offered.
-  await expect(page.getByRole("checkbox", { name: /unpaid invoice/ })).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: /Invoice follow-up/ })).toHaveCount(0);
   const one = await defect();
   await page.goto("/notifications/all");
   await expect(row(page, one.words)).toBeVisible(SOON);
@@ -125,11 +122,11 @@ test("a device is turned on, comes back after signing out only if asked, and sto
   await heading(page, "Notifications");
   await listens(page);
   await page.reload();
-  await press(page, "Show them on this device");
-  await expect(page.getByText("This device shows your notifications")).toBeVisible();
-  await expect(row(page, "Nothing sent yet")).toHaveCount(1);
+  await press(page, "Turn on for this device");
+  await expect(page.getByText("On for this device.")).toBeVisible();
+  await expect(row(page, "Nothing sent.")).toHaveCount(1);
   await page.reload();
-  await expect(page.getByText("This device shows your notifications")).toBeVisible();
+  await expect(page.getByText("On for this device.")).toBeVisible();
 
   // Signing out leaves nothing that would show this person's news to the next.
   await page.goto("/account");
@@ -140,14 +137,14 @@ test("a device is turned on, comes back after signing out only if asked, and sto
     0,
   ]);
   await signIn(page, username, "/notifications/choices");
-  await expect(page.getByRole("button", { name: "Show them on this device" })).toBeVisible();
-  await expect(row(page, "Nothing sent yet")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Turn on for this device" })).toBeVisible();
+  await expect(row(page, "Nothing sent.")).toHaveCount(0);
 
-  await press(page, "Show them on this device");
-  await row(page, "Nothing sent yet").getByRole("button", { name: /^Stop/ }).click();
-  await expect(row(page, "Nothing sent yet")).toHaveCount(0);
+  await press(page, "Turn on for this device");
+  await row(page, "Nothing sent.").getByRole("button", { name: /^Stop/ }).click();
+  await expect(row(page, "Nothing sent.")).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("button", { name: "Show them on this device" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Turn on for this device" })).toBeVisible();
 });
 
 test("a pressed notification opens its page, but never takes a form away", async ({ page }) => {
@@ -214,12 +211,12 @@ test("a pressed notification opens its page, but never takes a form away", async
 
 test("times follow the zone somebody chose", async ({ page }) => {
   await signIn(page, await someone("dispatcher"), "/account");
-  await expect(page.getByText("this device's clock")).toBeVisible();
-  await press(page, "Change your time zone");
-  await page.getByLabel("Show times on").selectOption({ label: "Hawaii" });
+  await expect(page.getByText(/this device's/)).toBeVisible();
+  await press(page, "Edit time zone");
+  await page.getByRole("combobox", { name: "Time zone" }).selectOption({ label: "Hawaii" });
   await press(page, "Save");
-  await expect(page.getByText("Hawaii time")).toBeVisible();
+  await expect(page.getByText(/Time zone: Hawaii/)).toBeVisible();
   await page.goto("/notifications/choices");
   await page.goto("/account");
-  await expect(page.getByText("Hawaii time")).toBeVisible();
+  await expect(page.getByText(/Time zone: Hawaii/)).toBeVisible();
 });

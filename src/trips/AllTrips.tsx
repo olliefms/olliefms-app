@@ -5,10 +5,12 @@ import { when } from "../time.js";
 import { useAsked } from "../ui/asked.js";
 import { Reading } from "../ui/Reading.js";
 import { arrival, crew, routeName, STATUS, type Status } from "./model.js";
+import { useOwnTrips } from "./queries.js";
 
 /** Every trip there has been, a page at a time, to search and narrow. The address keeps what was asked. */
 export function AllTrips() {
   const { client } = useInstall().session;
+  const own = useOwnTrips();
   const { params, q, set, box } = useAsked();
   const asked = params.get("status") ?? "";
   const status = asked in STATUS ? (asked as Status) : undefined;
@@ -36,7 +38,12 @@ export function AllTrips() {
       <search className="filters">
         <label className="field">
           Search
-          <input type="search" maxLength={200} placeholder="Trip, load, driver, truck or place" {...box} />
+          <input
+            type="search"
+            maxLength={200}
+            placeholder={own ? "Trip, load or place" : "Trip, load, driver, truck or place"}
+            {...box}
+          />
         </label>
         <label className="field">
           Status
@@ -66,7 +73,7 @@ export function AllTrips() {
                 <th scope="col">Trip</th>
                 <th scope="col">Route</th>
                 <th scope="col">Starts</th>
-                <th scope="col">Driver</th>
+                {!own && <th scope="col">Driver</th>}
                 <th scope="col">Truck</th>
                 <th scope="col">Status</th>
               </tr>
@@ -82,7 +89,7 @@ export function AllTrips() {
                     </th>
                     <td>{routeName(trip)}</td>
                     <td>{starts ? when(starts, first.timezone) : "Not set"}</td>
-                    <td>{crew(trip.drivers)}</td>
+                    {!own && <td>{crew(trip.drivers)}</td>}
                     <td>{trip.truck?.unitNumber ?? "None"}</td>
                     <td>{STATUS[trip.status]}</td>
                   </tr>
@@ -92,7 +99,7 @@ export function AllTrips() {
           </table>
           {!rows.length && (
             <p className="muted" role="status">
-              There are no such trips.
+              No trips found.
             </p>
           )}
         </div>
@@ -103,7 +110,7 @@ export function AllTrips() {
             disabled={trips.isFetchingNextPage}
             onClick={() => trips.fetchNextPage()}
           >
-            {trips.isFetchingNextPage ? "Reading…" : "Show more"}
+            {trips.isFetchingNextPage ? "Loading…" : "Show more"}
           </button>
         )}
       </Reading>

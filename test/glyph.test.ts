@@ -3,28 +3,27 @@ import { lookOf } from "../src/ui/Glyph.js";
 
 describe("a button's icon", () => {
   it("goes by how its words begin, the longest match first", () => {
-    expect(lookOf("Change")).toBe("edit");
-    expect(lookOf("Change rates")).toBe("edit");
-    expect(lookOf("Change roles")).toBe("key");
-    expect(lookOf("Record a payment")).toBe("money");
-    expect(lookOf("Record it done")).toBe("check");
+    expect(lookOf("Edit")).toBe("edit");
+    expect(lookOf("Edit rates")).toBe("edit");
+    expect(lookOf("Edit roles")).toBe("key");
+    expect(lookOf("Record payment")).toBe("money");
+    expect(lookOf("Mark done")).toBe("check");
     expect(lookOf("Arrived in Dallas, TX")).toBe("pin");
   });
   it("is left out where the words say more than an icon could", () => {
-    expect(lookOf("Match the 4 ticked")).toBeUndefined();
-    expect(lookOf("Usual papers")).toBeUndefined();
-    expect(lookOf("Records for an audit")).toBeUndefined();
+    expect(lookOf("Default documents")).toBeUndefined();
+    expect(lookOf("Audit records")).toBeUndefined();
     expect(lookOf("Close September 2026")).toBeUndefined();
-    expect(lookOf("Open the books")).toBeUndefined();
-    expect(lookOf("Record its filing")).toBeUndefined();
+    expect(lookOf("Set up accounting")).toBeUndefined();
+    expect(lookOf("Record filing")).toBeUndefined();
   });
   it.each([
     [["New trip", "Change drivers", "Change trailers", "Edit", "Take out of service", "Archive"]],
-    [["Change truck", "Edit", "Link a sign-in", "Archive"]],
-    [["Put in a truck", "Edit", "Unlink the sign-in", "Archive"]],
-    [["Use what is left", "Pay some back", "Void"]],
-    [["Approve", "Add an adjustment", "Dates and notes", "Download", "Delete"]],
-    [["Fill in what is missing", "Hold for the next one"]],
+    [["Change truck", "Edit", "Link user account", "Archive"]],
+    [["Assign truck", "Edit", "Unlink user account", "Archive"]],
+    [["Apply payment", "Refund", "Void"]],
+    [["Approve", "Add adjustment", "Dates and notes", "Download", "Delete"]],
+    [["Complete pay details", "Hold for next statement"]],
   ])("differs between neighbours: %j", (words) => {
     const icons = words.map(lookOf).filter(Boolean);
     expect(new Set(icons).size).toBe(icons.length);

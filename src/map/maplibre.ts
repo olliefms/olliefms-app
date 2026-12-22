@@ -30,7 +30,7 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
     style: EMPTY,
     ...START,
     interactive: !still,
-    attributionControl: { compact: true },
+    attributionControl: { compact: false },
     dragRotate: false,
     pitchWithRotate: false,
   });

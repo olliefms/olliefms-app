@@ -48,7 +48,7 @@ describe("what runs out", () => {
     const papers = papersOf({ records: [record({})], drivers: [driver({})], trucks: [truck] }, TODAY);
     expect(running(papers).map(({ holder, what }) => `${holder.name}: ${what}`)).toEqual([
       "Ruben Ortega: Medical card",
-      "The company: UCR registration",
+      "Company: UCR registration",
       "Truck 121: Registration",
     ]);
     expect(papers.filter(({ on }) => on === undefined).map(({ what }) => what)).toEqual([
@@ -90,9 +90,9 @@ describe("what runs out", () => {
   });
   it("tells no date from one that never comes", () => {
     expect(leftSays(undefined, TODAY).title).toBe("No date on record");
-    expect(leftSays(null, TODAY).title).toBe("Doesn't run out");
-    expect(leftSays("2026-12-21", TODAY).title).toBe("Ran out 1 day ago");
-    expect(leftSays(TODAY, TODAY).title).toBe("Runs out today");
+    expect(leftSays(null, TODAY).title).toBe("No expiration");
+    expect(leftSays("2026-12-21", TODAY).title).toBe("Expired 1 day ago");
+    expect(leftSays(TODAY, TODAY).title).toBe("Expires today");
   });
 });
 
@@ -110,7 +110,7 @@ describe("words", () => {
         TODAY,
       ),
     ).toEqual({
-      title: "Ruben Ortega's medical card runs out Thu, Dec 31",
+      title: "Ruben Ortega's medical card expires Thu, Dec 31",
       tone: "watch",
       more: "9 days left.",
     });
@@ -124,7 +124,7 @@ describe("words", () => {
         ),
         TODAY,
       ),
-    ).toMatchObject({ title: "Truck 114: Fuel permit ran out Sun, Dec 20", tone: "bad" });
+    ).toMatchObject({ title: "Truck 114: Fuel permit expired Sun, Dec 20", tone: "bad" });
     expect(
       complianceWords(
         item("ifta_return_due", { type: "ifta_return", label: "2026-Q3" }, { dueOn: "2026-10-31" }),

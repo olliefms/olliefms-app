@@ -11,9 +11,9 @@ export function fitting(width: number, height: number, side = SIDE) {
 
 /** The picture itself where it serves everywhere, else a PNG of it, drawn smaller if it has to be. */
 export async function smaller(picture: File): Promise<Blob> {
-  if (!TAKEN.includes(picture.type)) throw new Error("A logo has to be a PNG, JPEG or WebP picture.");
+  if (!TAKEN.includes(picture.type)) throw new Error("Use a PNG, JPEG or WebP image.");
   const drawn = await createImageBitmap(picture).catch(() => {
-    throw new Error("This picture can't be opened. Try another one.");
+    throw new Error("This image can't be opened.");
   });
   const { width, height } = drawn;
   // Invoices are PDFs, which hold no WebP.
@@ -27,5 +27,5 @@ export async function smaller(picture: File): Promise<Blob> {
     const made = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
     if (made && made.size <= BYTES) return made;
   }
-  throw new Error("This picture is too big, even made smaller. Try a simpler one.");
+  throw new Error("This image is too large.");
 }

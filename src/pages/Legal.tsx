@@ -16,10 +16,10 @@ export function Legal() {
       </p>
       <p>It comes with no warranty, to the extent the law allows.</p>
       <p>
-        <a href={__SOURCE_URL__}>Get the source code of this version</a>
+        <a href={__SOURCE_URL__}>Source code for this version</a>
       </p>
       <p>
-        <a href="/licenses/third-party.txt">Licences of the software it's built with</a>
+        <a href="/licenses/third-party.txt">Third-party licenses</a>
       </p>
     </section>
   );

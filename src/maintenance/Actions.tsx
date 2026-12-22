@@ -86,7 +86,7 @@ function useUnread(intervals: Parameters<typeof unread>[0] | undefined, done: Do
   const told = !!missing && warned === missing;
   return {
     told,
-    problem: told ? `${missing} Add it, or record the work without it.` : undefined,
+    problem: told ? `${missing} Add it, or save without it.` : undefined,
     /** Whether to stop and say so first. */
     stop: () => {
       if (!missing || told) return false;
@@ -101,7 +101,7 @@ function DoneBoxes(props: { done: Done; annual: boolean; set: (change: Partial<D
   return (
     <div className="pair">
       <label className="field">
-        Done on, empty for today
+        Completed (default: today)
         <input
           type="date"
           max={addDays(dayOf(Date.now()), 1)}
@@ -112,7 +112,7 @@ function DoneBoxes(props: { done: Done; annual: boolean; set: (change: Partial<D
       <Readings readings={done} set={set} />
       {annual && (
         <label className="field">
-          Next inspection due, empty for a year on
+          Next inspection due (default: 1 year)
           <input
             type="date"
             value={done.nextInspectionDueOn}
@@ -125,7 +125,7 @@ function DoneBoxes(props: { done: Done; annual: boolean; set: (change: Partial<D
 }
 
 const heldAlready = (unit: string) =>
-  `${unit} was out of service already, so this job doesn't keep it there: it goes back once that reason is gone.`;
+  `${unit} was already out of service for another reason, so completing this job won't return it to service.`;
 
 /** What a new job starts from: the service it does, or the defects it repairs. */
 export interface Start {
@@ -259,8 +259,8 @@ function JobForm({ job: given, start = {}, close }: { job?: Job; start?: Start; 
   };
   return (
     <Sheet
-      title={job ? `Change ${job.description}` : unit ? `Work on ${unitName(unit)}` : "Add work"}
-      submit={job ? "Save" : !isDone ? "Add it" : reads.told ? "Record it without" : "Record it"}
+      title={job ? `Edit ${job.description}` : unit ? `Work on ${unitName(unit)}` : "Add work"}
+      submit={job ? "Save" : !isDone ? "Add" : reads.told ? "Save without it" : "Record"}
       busy={save.isPending}
       problem={save.error?.message ?? reads.problem}
       close={close}
@@ -280,9 +280,9 @@ function JobForm({ job: given, start = {}, close }: { job?: Job; start?: Start; 
       )}
       {!job && (
         <fieldset>
-          <legend>Has it been done?</legend>
+          <legend>Status</legend>
           <label>
-            <input type="radio" name="done" checked={!isDone} onChange={() => setIsDone(false)} /> Not yet
+            <input type="radio" name="done" checked={!isDone} onChange={() => setIsDone(false)} /> Open
           </label>
           <label>
             <input type="radio" name="done" checked={isDone} onChange={() => setIsDone(true)} /> Yes
@@ -290,7 +290,7 @@ function JobForm({ job: given, start = {}, close }: { job?: Job; start?: Start; 
         </fieldset>
       )}
       <label className="field">
-        What is to be done
+        Description
         <input
           required
           maxLength={500}
@@ -315,7 +315,7 @@ function JobForm({ job: given, start = {}, close }: { job?: Job; start?: Start; 
             checked={form.annualInspection}
             onChange={(e) => set({ annualInspection: e.target.checked })}
           />
-          It is the annual inspection
+          Annual inspection
         </label>
       )}
       {isDone ? (
@@ -324,7 +324,7 @@ function JobForm({ job: given, start = {}, close }: { job?: Job; start?: Start; 
         !over && (
           <>
             <label className="field">
-              Booked for, empty if it isn't yet
+              Scheduled for
               <input
                 type="date"
                 value={form.scheduledFor}
@@ -337,7 +337,7 @@ function JobForm({ job: given, start = {}, close }: { job?: Job; start?: Start; 
                 checked={form.outOfService}
                 onChange={(e) => set({ outOfService: e.target.checked })}
               />
-              Keep it out of service until this is done
+              Out of service until completed
             </label>
           </>
         )
@@ -353,7 +353,7 @@ function JobForm({ job: given, start = {}, close }: { job?: Job; start?: Start; 
           <input maxLength={200} value={form.vendor} onChange={(e) => set({ vendor: e.target.value })} />
         </label>
         <label className="field">
-          Its work order number
+          Work order number
           <input
             maxLength={100}
             value={form.workOrderRef}
@@ -378,9 +378,7 @@ function JobForm({ job: given, start = {}, close }: { job?: Job; start?: Start; 
           onChange={(e) => set({ notes: e.target.value })}
         />
       </label>
-      {!job && may("documents.create") && (
-        <ScanBox label="Its work order or report, if you have one" onChange={setFiles} />
-      )}
+      {!job && may("documents.create") && <ScanBox label="Work order or report" onChange={setFiles} />}
     </Sheet>
   );
 }
@@ -399,7 +397,7 @@ function DefectBoxes(props: {
   if (!defects.length) return null;
   return (
     <fieldset>
-      <legend>Defects it puts right</legend>
+      <legend>Linked defects</legend>
       {defects.map((defect) => (
         <label key={defect.id}>
           <input
@@ -442,7 +440,7 @@ function Complete({ job, close }: { job: Job; close: () => void }) {
   return (
     <Sheet
       title={`${job.description} is done`}
-      submit={reads.told ? "Record it without" : "Record it"}
+      submit={reads.told ? "Save without it" : "Record"}
       busy={save.isPending}
       problem={save.error?.message ?? reads.problem}
       close={close}
@@ -452,7 +450,7 @@ function Complete({ job, close }: { job: Job; close: () => void }) {
           { body: doneBody(done, job.annualInspection), names: fileNames(files) },
           {
             onSuccess: (wrong) => {
-              say(`${job.description} for ${unitName(unitOf(job))} is recorded as done.${wrong}`, !!wrong);
+              say(`${job.description} for ${unitName(unitOf(job))} completed.${wrong}`, !!wrong);
               close();
             },
           },
@@ -461,17 +459,15 @@ function Complete({ job, close }: { job: Job; close: () => void }) {
     >
       <p className="muted">
         {unitName(unitOf(job))}.
-        {job.outOfService && " It goes back in service, unless somebody has kept it out for another reason."}
-        {job.defectIds.length > 0 && " The defects this job repairs are closed with it."}
+        {job.outOfService && " Returns the unit to service, unless it's held for another reason."}
+        {job.defectIds.length > 0 && " Also closes the linked defects."}
       </p>
       <DoneBoxes
         done={done}
         annual={job.annualInspection}
         set={(change) => setDone((now) => ({ ...now, ...change }))}
       />
-      {may("documents.create") && (
-        <ScanBox label="Its work order or report, if you have one" onChange={setFiles} />
-      )}
+      {may("documents.create") && <ScanBox label="Work order or report" onChange={setFiles} />}
     </Sheet>
   );
 }
@@ -549,7 +545,7 @@ function AddDocument({ job, close }: { job: Job; close: () => void }) {
   );
   return (
     <Sheet
-      title={`Add a document to ${job.description}`}
+      title={`Add document: ${job.description}`}
       submit="Add"
       busy={save.isPending}
       problem={save.error?.message}
@@ -557,7 +553,7 @@ function AddDocument({ job, close }: { job: Job; close: () => void }) {
       onSubmit={() => save.mutate([title, ...fileNames(files)].join("\n"), { onSuccess: close })}
     >
       <label className="field">
-        What is it?
+        Document type
         <input
           maxLength={200}
           placeholder="Such as Work order"
@@ -565,7 +561,7 @@ function AddDocument({ job, close }: { job: Job; close: () => void }) {
           onChange={(e) => setTitle(e.target.value)}
         />
       </label>
-      <ScanBox label="PDF, or pictures of its pages in order" required onChange={setFiles} />
+      <ScanBox label="PDF or page images" required onChange={setFiles} />
     </Sheet>
   );
 }
@@ -613,7 +609,7 @@ export function JobActions({ job }: { job: Job }) {
             disabled={!online}
             onClick={() => show((close) => <Complete job={job} close={close} />)}
           >
-            <Glyph>Record it done</Glyph>
+            <Glyph>Mark done</Glyph>
           </button>
         )}
         {job.status === "open" && may("maintenance.update") && (
@@ -623,7 +619,7 @@ export function JobActions({ job }: { job: Job }) {
             disabled={!online || starting.isPending}
             onClick={() => starting.mutate(new Date().toISOString())}
           >
-            <Glyph>Work has started</Glyph>
+            <Glyph>Mark started</Glyph>
           </button>
         )}
         {may("maintenance.update") && (
@@ -643,7 +639,7 @@ export function JobActions({ job }: { job: Job }) {
             disabled={!online}
             onClick={() => show((close) => <AddDocument job={job} close={close} />)}
           >
-            <Glyph>Add a document</Glyph>
+            <Glyph>Add document</Glyph>
           </button>
         )}
         {open && may("maintenance.cancel") && (
@@ -655,9 +651,9 @@ export function JobActions({ job }: { job: Job }) {
               show((close) => (
                 <Why
                   title={`Cancel ${job.description}`}
-                  submit="Cancel the job"
+                  submit="Cancel job"
                   dismiss="Keep it"
-                  label="Why?"
+                  label="Reason"
                   oneLine
                   of="job"
                   over={async () => !isOpenJob(await client.maintenance.get(job.id))}
@@ -666,14 +662,12 @@ export function JobActions({ job }: { job: Job }) {
                   }
                   close={close}
                 >
-                  {job.defectIds.length > 0 && (
-                    <p className="muted">The defects it was to repair are open again.</p>
-                  )}
+                  {job.defectIds.length > 0 && <p className="muted">Its defects are reopened.</p>}
                 </Why>
               ))
             }
           >
-            <Glyph>Cancel it</Glyph>
+            <Glyph>Cancel job</Glyph>
           </button>
         )}
         {!open && may("maintenance.reopen") && (
@@ -683,7 +677,7 @@ export function JobActions({ job }: { job: Job }) {
             disabled={!online || reopening.isPending}
             onClick={() => reopening.mutate(job.updatedAt)}
           >
-            <Glyph>Open it again</Glyph>
+            <Glyph>Reopen</Glyph>
           </button>
         )}
       </div>
@@ -732,9 +726,9 @@ function CloseDefect({ id, name }: { id: string; name: string }) {
       onClick={() =>
         show((close) => (
           <Why
-            title={`No repair for ${name}`}
-            submit="Close the defect"
-            label="Why does it need no repair?"
+            title={`No repair needed: ${name}`}
+            submit="Close defect"
+            label="Reason"
             of="defect"
             over={async () => (await client.maintenance.defects.get(id)).status !== "open"}
             save={(note, idempotencyKey) =>
@@ -742,9 +736,7 @@ function CloseDefect({ id, name }: { id: string; name: string }) {
             }
             close={close}
           >
-            <p className="muted">
-              Federal rules ask you to keep who decided this and why, so both stay on record.
-            </p>
+            <p className="muted">Your name and reason are kept, as federal rules require.</p>
           </Why>
         ))
       }
@@ -758,7 +750,7 @@ export function DefectActions({ defect }: { defect: Defect }) {
   if (defect.status !== "open") return null;
   return (
     <div className="actions">
-      <AddWork start={repair(defect, unitOf(defect))} label="Plan a repair" />
+      <AddWork start={repair(defect, unitOf(defect))} label="Plan repair" />
       <CloseDefect id={defect.id} name={unitName(unitOf(defect))} />
     </div>
   );
@@ -776,7 +768,7 @@ export function ReportDefect({ unit }: { unit?: Unit }) {
       disabled={!online}
       onClick={() => show((close) => <Report {...(unit ? { unit } : {})} close={close} />)}
     >
-      <Glyph>Report a defect</Glyph>
+      <Glyph>Report defect</Glyph>
     </button>
   );
 }
@@ -790,8 +782,8 @@ function Report({ unit: given, close }: { unit?: Unit; close: () => void }) {
   const chosen = picked && holderOf(picked);
   return (
     <Sheet
-      title={given ? `A defect on ${unitName(given)}` : "Report a defect"}
-      submit="Report it"
+      title={given ? `Defect on ${unitName(given)}` : "Report defect"}
+      submit="Report"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -806,9 +798,7 @@ function Report({ unit: given, close }: { unit?: Unit; close: () => void }) {
           {
             onSuccess: (defect) => {
               const name = unitName(unitOf(defect));
-              say(
-                `The defect on ${name} is reported.${defect.outOfService ? ` ${name} is out of service.` : ""}`,
-              );
+              say(`Defect reported on ${name}.${defect.outOfService ? ` ${name} is out of service.` : ""}`);
               close();
             },
           },
@@ -825,7 +815,7 @@ function Report({ unit: given, close }: { unit?: Unit; close: () => void }) {
         />
       )}
       <label className="field">
-        What is wrong
+        Problem
         <textarea
           rows={3}
           required
@@ -835,7 +825,7 @@ function Report({ unit: given, close }: { unit?: Unit; close: () => void }) {
         />
       </label>
       <label className="field">
-        What it is about
+        Area
         <select
           value={form.category}
           onChange={(e) => setForm({ ...form, category: e.target.value as Category })}
@@ -853,7 +843,7 @@ function Report({ unit: given, close }: { unit?: Unit; close: () => void }) {
           checked={form.unsafe}
           onChange={(e) => setForm({ ...form, unsafe: e.target.checked })}
         />
-        It is unsafe to drive. This takes it out of service now
+        Unsafe to drive (places it out of service)
       </label>
     </Sheet>
   );
@@ -873,7 +863,7 @@ export function ItemActions({ item }: { item: Item }) {
     return (
       <div className="actions">
         {operations.includes("maintenance.create") && (
-          <AddWork start={repair({ id: subject.id, category, description }, unit)} label="Plan a repair" />
+          <AddWork start={repair({ id: subject.id, category, description }, unit)} label="Plan repair" />
         )}
         {operations.includes("maintenance.defects.close") && (
           <CloseDefect id={subject.id} name={unitName(unit)} />
@@ -897,11 +887,11 @@ export function ItemActions({ item }: { item: Item }) {
             disabled={!online}
             onClick={() => show((close) => <CompleteById id={job} close={close} />)}
           >
-            <Glyph>Record it done</Glyph>
+            <Glyph>Mark done</Glyph>
           </button>
         )}
         <Link className="button quiet" to={`/maintenance/jobs/${job}`}>
-          <Glyph>See the job</Glyph>
+          <Glyph>View job</Glyph>
         </Link>
       </div>
     );
@@ -913,8 +903,8 @@ export function ItemActions({ item }: { item: Item }) {
   };
   return (
     <div className="actions">
-      <AddWork start={{ unit, service }} label="Book it" />
-      <AddWork start={{ unit, service, done: true }} label="Record it done" quiet />
+      <AddWork start={{ unit, service }} label="Schedule" />
+      <AddWork start={{ unit, service, done: true }} label="Mark done" quiet />
     </div>
   );
 }

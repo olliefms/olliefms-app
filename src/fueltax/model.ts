@@ -58,7 +58,7 @@ export const whole = (n: number): string => count(Math.round(n));
 
 /** What a sum on a return comes to for the fleet. */
 export const dueSays = (due: number): string =>
-  due > 0 ? `${money(due)} to pay` : due < 0 ? `${money(-due)} to get back` : "Nothing to pay";
+  due > 0 ? `${money(due)} to pay` : due < 0 ? `${money(-due)} credit` : "Nothing to pay";
 
 /** How a quarter's return stands, in a few words. */
 export function returnSays(
@@ -76,7 +76,7 @@ export function returnSays(
       tone: "watch",
     };
   }
-  if (today <= quarterDays(quarter).to) return { title: "Under way", tone: "quiet" };
+  if (today <= quarterDays(quarter).to) return { title: "In progress", tone: "quiet" };
   // One from before then was filed, or not, elsewhere. The server asks for last quarter's all the same.
   const { to } = quarterDays(quarter);
   if (!since || (to < since && quarter !== quarterBefore(quarterOf(today))))
@@ -106,13 +106,12 @@ export const quartersKept = (today: string): string[] =>
 /** Why a filing can't be recorded for a return as it is, if it can't. */
 export function cannotFile({ quarter, draft, recomputing }: Return, today: string): string | undefined {
   const { to } = quarterDays(quarter);
-  if (today <= to) return `It can be filed once the quarter is over, from ${dayFull(addDays(to, 1), today)}.`;
-  if (to < keptFrom(today)) return "It is older than IFTA keeps records for.";
-  if (!draft.baseJurisdiction) return "It can be recorded as filed once fuel tax is set up.";
-  if (recomputing)
-    return "Its miles are being worked out again, so the figures may still move. It can be filed once that is done.";
+  if (today <= to) return `Can be filed from ${dayFull(addDays(to, 1), today)}.`;
+  if (to < keptFrom(today)) return "Past the IFTA retention period.";
+  if (!draft.baseJurisdiction) return "Set up fuel tax to record a filing.";
+  if (recomputing) return "Recalculating miles. File when finished.";
   if (draft.warnings.some(({ code }) => code === "missing_rate"))
-    return "A tax rate is missing, so the sum isn't complete. It can be filed once the rate is there.";
+    return "A tax rate is missing. File once it's loaded.";
   return undefined;
 }
 
@@ -150,74 +149,71 @@ interface Kind {
   tone: Tone;
 }
 const many = (one: string, more: string) => (n: number) => (n === 1 ? `1 ${one}` : `${n} ${more}`);
-const uncounted = (n: number) => (n === 1 ? "It isn't counted." : "They aren't counted.");
+const UNCOUNTED = "Not included in the return.";
 const KINDS: Record<string, Kind> = {
   missing_rate: {
     title: many("tax rate is missing", "tax rates are missing"),
-    help: "The tax there is left out, and the return can't be filed. Whoever runs your server loads each quarter's rates.",
+    help: "The return can't be filed until your server operator loads the rates.",
     tone: "bad",
   },
   miles_without_fuel: {
     title: () => "Miles, but no fuel",
-    help: "Without fuel there are no miles to the gallon, so no tax can be worked out. Record the fuel as expenses, with the truck, state and gallons.",
+    help: "Record fuel expenses with truck, state and gallons.",
     tone: "bad",
   },
   fuel_without_truck: {
-    title: many("fuel purchase names no truck", "fuel purchases name no truck"),
-    help: uncounted,
+    title: many("fuel purchase without a truck", "fuel purchases without a truck"),
+    help: UNCOUNTED,
     tone: "bad",
   },
   fuel_without_quantity: {
-    title: many("fuel purchase has no gallons", "fuel purchases have no gallons"),
-    help: uncounted,
+    title: many("fuel purchase without gallons", "fuel purchases without gallons"),
+    help: UNCOUNTED,
     tone: "bad",
   },
   fuel_without_jurisdiction: {
-    title: many("fuel purchase names no state", "fuel purchases name no state"),
-    help: "The tax paid at the pump isn't taken off.",
+    title: many("fuel purchase without a state", "fuel purchases without a state"),
+    help: "No credit for tax paid.",
     tone: "bad",
   },
   fuel_unknown_jurisdiction: {
-    title: many(
-      "fuel purchase names a state that doesn't exist",
-      "fuel purchases name a state that doesn't exist",
-    ),
-    help: "The tax paid at the pump isn't taken off.",
+    title: many("fuel purchase with an invalid state", "fuel purchases with an invalid state"),
+    help: "No credit for tax paid.",
     tone: "bad",
   },
   fuel_where_truck_was_not: {
-    title: many("fuel purchase where the truck wasn't", "fuel purchases where the truck wasn't"),
-    help: "The state may be mistyped, or the card used for another truck.",
+    title: many("fuel purchase away from the truck", "fuel purchases away from the truck"),
+    help: "Check the state and the truck.",
     tone: "watch",
   },
   mixed_fuel: {
     title: many("purchase of the wrong fuel for its truck", "purchases of the wrong fuel for their trucks"),
-    help: uncounted,
+    help: UNCOUNTED,
     tone: "watch",
   },
   fuel_without_type: {
-    title: many("fuel purchase doesn't say which fuel", "fuel purchases don't say which fuel"),
-    help: (n) => (n === 1 ? "It counts as diesel." : "They count as diesel."),
+    title: many("fuel purchase without a fuel type", "fuel purchases without a fuel type"),
+    help: "Treated as diesel.",
     tone: "watch",
   },
   fuel_without_miles: {
-    title: many("truck bought fuel but has no miles", "trucks bought fuel but have no miles"),
-    help: "Enter a trip sheet if the truck ran, or name the right truck on the expense.",
+    title: many("truck with fuel but no miles", "trucks with fuel but no miles"),
+    help: "Add a trip sheet, or correct the truck on the expense.",
     tone: "bad",
   },
   estimated_miles: {
     title: many("truck has estimated miles", "trucks have estimated miles"),
-    help: "The positions stopped for a while, so the server drew a straight line. Check those days, and enter a trip sheet where they are wrong.",
+    help: "Position gap: straight-line miles used. Check, and add a trip sheet if wrong.",
     tone: "watch",
   },
   jumps: {
     title: many("truck's track jumped", "trucks' tracks jumped"),
-    help: "The miles in between aren't counted. Enter a trip sheet for those days, and they leave this list.",
+    help: "Miles missing. Add a trip sheet.",
     tone: "watch",
   },
   not_qualified: {
     title: many("truck may not belong on the return", "trucks may not belong on the return"),
-    help: "A truck this light needs no IFTA licence unless it weighs over 26,000 lb together with a trailer.",
+    help: "IFTA applies over 26,000 lb, alone or with its trailer, or with three or more axles.",
     tone: "watch",
   },
 };
@@ -235,7 +231,7 @@ export function worries(warnings: Warning[]): Worry[] {
   return [...kinds]
     .map(([code, of]) => ({
       ...(KINDS[code] ?? {
-        title: many("other thing to check", "other things to check"),
+        title: many("other issue", "other issues"),
         help: "",
         tone: "watch" as const,
       }),
@@ -356,14 +352,13 @@ export const milesOf = (lines: Pick<LineDraft, "miles">[]): number =>
 
 /** What keeps a trip sheet from being taken, before the server is asked. */
 export function sheetProblem(startOn: string, endOn: string, lines: LineDraft[]): string | undefined {
-  if (startOn > endOn) return "The last day is before the first.";
-  if (quarterOf(startOn) !== quarterOf(endOn))
-    return "A trip sheet stays within one quarter. Enter one for each side of the quarter's end.";
+  if (startOn > endOn) return "End date is before start date.";
+  if (quarterOf(startOn) !== quarterOf(endOn)) return "A trip sheet can't span quarters. Add one for each.";
   const states = lines.map((line) => line.jurisdiction);
   const twice = states.find((state, i) => states.indexOf(state) !== i);
-  if (twice) return `${twice} is there twice. Add its miles up on one line.`;
+  if (twice) return `${twice} is listed twice. Combine the lines.`;
   const over = lines.find((line) => Number(line.exemptMiles || 0) > Number(line.miles || 0));
-  if (over) return `${over.jurisdiction} has more miles not taxed than miles.`;
+  if (over) return `${over.jurisdiction}: non-taxable miles exceed total miles.`;
   return undefined;
 }
 
@@ -374,6 +369,6 @@ export function odometerGap(start: string, end: string, lines: LineDraft[]): str
   if (driven < 0) return "The odometer goes backwards.";
   const sum = milesOf(lines);
   return Math.abs(driven - sum) >= 1
-    ? `The odometer says ${driven.toLocaleString("en-US")} miles, and the states add up to ${sum.toLocaleString("en-US")}.`
+    ? `Odometer: ${driven.toLocaleString("en-US")} miles. State total: ${sum.toLocaleString("en-US")}.`
     : undefined;
 }

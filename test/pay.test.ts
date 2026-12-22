@@ -61,7 +61,7 @@ describe("what a trip's pay is made of", () => {
         { revenuePercent: rate(72) },
       ),
     );
-    expect(load?.share).toBe("This trip carried 50% of it");
+    expect(load?.share).toBe("50% of load");
     expect(load?.rows).toEqual(["72% of $1,000.00 line haul", "No percentage set of $80.00 extras"]);
   });
 });
@@ -114,16 +114,16 @@ describe("a statement", () => {
       ),
     ).toEqual([
       ["Trips", 1],
-      ["Added", 1],
-      ["Taken off", 1],
+      ["Additions", 1],
+      ["Deductions", 1],
     ]));
   it("says what it waits for", () => {
     const says = (more: object) => statementSays(statement(more), "2026-12-22").title;
-    expect(says({ incompleteTripIds: ["t", "t"] })).toBe("1 trip's pay isn't known");
-    expect(says({ incompleteTripIds: ["t", "u"] })).toBe("2 trips' pay isn't known");
-    expect(says({ status: "approved" })).toBe("To be paid today");
-    expect(says({ status: "approved", payDate: "2026-12-21" })).toMatch(/^Was to be paid/);
-    expect(says({ status: "approved", netPay: 0 })).toBe("Approved, nothing to pay");
+    expect(says({ incompleteTripIds: ["t", "t"] })).toBe("Pay incomplete for 1 trip");
+    expect(says({ incompleteTripIds: ["t", "u"] })).toBe("Pay incomplete for 2 trips");
+    expect(says({ status: "approved" })).toBe("Pay date today");
+    expect(says({ status: "approved", payDate: "2026-12-21" })).toMatch(/^Pay date was/);
+    expect(says({ status: "approved", netPay: 0 })).toBe("Approved, zero pay");
   });
   it("is another one once a line is, even where the sum is the same", () => {
     expect(sameStatement(statement(), statement({ driverNotes: "Thanks" }))).toBe(true);

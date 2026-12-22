@@ -24,11 +24,10 @@ export function Miles(props: { entered: number | null; suggested: number | null 
 }
 
 const WHY = {
-  no_previous_trip:
-    "Empty miles can't be suggested until the trip says which one it follows, as they start where that one ended.",
-  no_coordinates: "Some miles can't be suggested, because a stop hasn't been found on the map.",
-  no_route: "Some miles can't be suggested, because no road was found between two stops.",
-  no_delivery: "Miles can't be suggested until the load has a delivery.",
+  no_previous_trip: "No empty-mile suggestion: previous trip not set.",
+  no_coordinates: "Incomplete suggestion: a stop has no map location.",
+  no_route: "Incomplete suggestion: no route between two stops.",
+  no_delivery: "No suggestion: load has no delivery.",
 };
 
 interface Offer {
@@ -46,7 +45,7 @@ function About(props: {
   const online = useOnline();
   return (
     <>
-      {suggested.status === "pending" && <p className="muted">Working out the road miles…</p>}
+      {suggested.status === "pending" && <p className="muted">Calculating miles…</p>}
       {suggested.issues.map((issue) => (
         <p key={issue} className="muted">
           {WHY[issue]}
@@ -79,8 +78,7 @@ function About(props: {
 const replaces = (entered: number, suggested: number, what: string) =>
   `Replace ${count(entered)} with ${count(suggested)} ${what}`;
 /** Miles are pay, so what somebody entered since this was shown is never written over. */
-const changedMeanwhile = () =>
-  new Error("Somebody else entered other miles meanwhile. Nothing is saved. Look at them first.");
+const changedMeanwhile = () => new Error("Someone else changed the miles. Not saved.");
 
 type Entered = Pick<Trip, "loadedMiles" | "deadheadMiles">;
 type Take = Partial<{ [K in keyof Entered]: number }>;
@@ -120,10 +118,10 @@ export function TripMiles({ trip }: { trip: Trip }) {
   const use = (take: Take) => () =>
     save.mutate(
       { take, shown: { loadedMiles, deadheadMiles } },
-      { onSuccess: () => say(`The suggested miles are entered on ${trip.tripNumber}.`) },
+      { onSuccess: () => say(`Suggested miles saved on ${trip.tripNumber}.`) },
     );
   const offers = [
-    ...(Object.keys(fill).length ? [{ words: "Use the suggested miles", take: use(fill) }] : []),
+    ...(Object.keys(fill).length ? [{ words: "Use suggested miles", take: use(fill) }] : []),
     ...replace.map((take) => ({
       words:
         take.loadedMiles === undefined
@@ -162,11 +160,11 @@ export function LoadMiles({ load }: { load: Load }) {
     may && miles !== null && miles !== entered
       ? [
           {
-            words: entered === null ? "Use the suggested miles" : replaces(entered, miles, "loaded miles"),
+            words: entered === null ? "Use suggested miles" : replaces(entered, miles, "loaded miles"),
             take: () =>
               save.mutate(
                 { miles, shown: entered },
-                { onSuccess: () => say(`The suggested miles are entered on ${load.loadNumber}.`) },
+                { onSuccess: () => say(`Suggested miles saved on ${load.loadNumber}.`) },
               ),
           },
         ]

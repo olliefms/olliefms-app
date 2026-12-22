@@ -32,18 +32,16 @@ export function DocumentList(props: {
       } else window.location.assign(url);
     } catch (e) {
       tab?.close();
-      setProblem(plain(e, "It can't be opened."));
+      setProblem(plain(e, "Couldn't open it."));
     }
   };
   return (
     <section className="card list">
       <h2>Documents</h2>
-      {!documents.length && (
-        <p className="muted">{pending ? "Reading documents…" : error ? "" : "None are on file."}</p>
-      )}
+      {!documents.length && <p className="muted">{pending ? "Loading…" : error ? "" : "None."}</p>}
       {(error || problem) && (
         <p className="problem" role="alert">
-          {problem || `Some documents can't be shown. ${error?.message}`}
+          {problem || `Some documents couldn't be loaded. ${error?.message}`}
         </p>
       )}
       <ul>
@@ -132,7 +130,7 @@ export async function fileScan(client: OllieClient, metadata: Metadata, pages: F
     return "";
   } catch (e) {
     if (e instanceof Error && !refused(e))
-      return " The connection failed while its document was sent, so look whether it is there before you add it again.";
-    return ` Its document wasn't filed, so add it again. ${plain(e, "")}`;
+      return " Connection lost during upload. Check whether the document was added before trying again.";
+    return ` The document wasn't saved. Add it again. ${plain(e, "")}`;
   }
 }

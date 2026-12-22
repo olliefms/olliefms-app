@@ -108,11 +108,11 @@ describe("when a service is due", () => {
     expect(dueSays(due({ needsReading: true, intervals: byMiles })).title).toBe("Needs an odometer reading");
     const never = { on: "2026-11-22", odometer: null, engineHours: null, maintenanceId: null };
     expect(dueSays(due({ needsReading: true, intervals: byMiles, lastDone: never })).title).toBe(
-      "Not counted: no odometer for the last time",
+      "Not tracked: no odometer at last service",
     );
     const byHours = { everyMiles: null, everyEngineHours: 500, everyDays: null };
     expect(dueSays(due({ needsReading: true, intervals: byHours, lastDone: never })).title).toBe(
-      "Not counted: no engine hours for the last time",
+      "Not tracked: no engine hours at last service",
     );
   });
   it("says what is lost without the reading a service is counted by", () => {
@@ -199,7 +199,7 @@ describe("words", () => {
     ).toEqual({
       title: "Truck 109 is overdue: Brake check",
       tone: "bad",
-      more: "Due Sat, Dec 19, 3 days ago. A job for it is open.",
+      more: "Due Sat, Dec 19, 3 days ago. Job open.",
     });
     const on = { related: [{ type: "trailer", id: "x", label: "5318" }] };
     expect(
@@ -214,8 +214,8 @@ describe("words", () => {
     ).toEqual({ title: "Trailer 5318 has a defect", tone: "watch", more: "Marker light out" });
   });
   it("says how a job stands", () => {
-    expect(jobSays(job({ scheduledFor: "2026-12-20" }), TODAY).title).toBe("Was booked for Sun, Dec 20");
-    expect(jobSays(job({}), TODAY).title).toBe("Not booked yet");
+    expect(jobSays(job({ scheduledFor: "2026-12-20" }), TODAY).title).toBe("Was scheduled Sun, Dec 20");
+    expect(jobSays(job({}), TODAY).title).toBe("Not scheduled");
     expect(jobSays(job({ status: "completed", completed: { on: TODAY, by: "" } }), TODAY).title).toBe(
       "Done Tue, Dec 22",
     );

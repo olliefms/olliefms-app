@@ -36,7 +36,7 @@ export function Worries({ warnings, quarter }: { warnings: Warning[]; quarter: s
             <div>
               <h3>{title(of.length)}</h3>
               {help && <p className="muted">{typeof help === "string" ? help : help(of.length)}</p>}
-              {elsewhere && <p className="muted">Somebody who can see your expenses can put this right.</p>}
+              {elsewhere && <p className="muted">Requires a user with expense access.</p>}
               <ul className="plain">{rows.slice(0, SHOWN)}</ul>
               {rows.length > SHOWN && <More rows={rows.slice(SHOWN)} />}
             </div>
@@ -90,24 +90,24 @@ function Row({ message, warning, quarter }: { message: string; warning: Warning;
       <div className="actions">
         {expenseId && writes && may("expenses.review") && (
           <Opens about={`, ${message}`} sheet={(close) => <ChangeById id={expenseId} close={close} />}>
-            Change the expense
+            Edit expense
           </Opens>
         )}
         {expenseId && may("expenses.get") && (
           <Link className="button quiet" to={`/expenses/${expenseId}`}>
-            <Glyph>See the expense</Glyph>
+            <Glyph>View expense</Glyph>
             <span className="hidden">, {message}</span>
           </Link>
         )}
         {truckId && !expenseId && code !== "not_qualified" && (
           <Link className="button quiet" to={`/fuel-tax/trucks/${truckId}?quarter=${quarter}`}>
-            <Glyph>See its miles</Glyph>
+            <Glyph>View miles</Glyph>
             <span className="hidden">, {message}</span>
           </Link>
         )}
         {truckId && code === "not_qualified" && may("trucks.get") && (
           <Link className="button quiet" to={`/fleet/trucks/${truckId}`}>
-            <Glyph>See the truck</Glyph>
+            <Glyph>View truck</Glyph>
             <span className="hidden">, {message}</span>
           </Link>
         )}

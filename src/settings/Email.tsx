@@ -20,9 +20,6 @@ export function Email() {
   useTitle("Email");
   return (
     <>
-      <p>
-        <Link to="/settings">Settings</Link>
-      </p>
       <h1>Email</h1>
       <Reading query={query} what="Email">
         {query.data && <Sending settings={query.data} />}
@@ -38,18 +35,16 @@ function Sending({ settings }: { settings: Settings }) {
   const { available, own, server, sendsAs, tenantSmtpAllowed } = settings;
   return (
     <section className="card">
-      <h2>{available ? "How your email goes out" : "Email isn't set up"}</h2>
+      <h2>{available ? "Sending" : "Email isn't set up"}</h2>
       {!available && (
         <p className="old">
-          Invoices, statements and tracking links can't be emailed yet.{" "}
+          Invoices, statements and tracking links can't be emailed.{" "}
           {tenantSmtpAllowed
-            ? "Set up a mail server of your own below, or ask whoever runs your OllieFMS server."
-            : "Ask whoever runs your OllieFMS server to set it up."}
+            ? "Add a mail server below, or ask your server operator."
+            : "Ask your server operator to set it up."}
         </p>
       )}
-      {available && server.provider === "log" && !own && (
-        <p className="old">Your server only writes emails to its log. Nobody receives them.</p>
-      )}
+      {available && server.provider === "log" && !own && <p className="old">Emails are logged, not sent.</p>}
       {available && (
         <dl className="facts">
           <div>
@@ -59,45 +54,45 @@ function Sending({ settings }: { settings: Settings }) {
             </dd>
           </div>
           <div>
-            <dt>Replies go to</dt>
+            <dt>Reply-to</dt>
             <dd>{sendsAs.replyTo ?? sendsAs.address}</dd>
           </div>
           <div>
-            <dt>Through</dt>
-            <dd>{own && tenantSmtpAllowed ? own.host : "Your OllieFMS server's mail server"}</dd>
+            <dt>Mail server</dt>
+            <dd>{own && tenantSmtpAllowed ? own.host : "Server default"}</dd>
           </div>
         </dl>
       )}
       <p className="muted">
-        The name and the address for replies are set under <Link to="/settings/company">Company</Link>.
+        Name and reply-to are set in <Link to="/settings/company">Company</Link>.
       </p>
       <div className="actions">
-        {available && <Opens sheet={(close) => <TestForm close={close} />}>Send a test</Opens>}
+        {available && <Opens sheet={(close) => <TestForm close={close} />}>Send test</Opens>}
         {tenantSmtpAllowed && (
           <Opens sheet={(close) => <OwnServer close={close} />}>
-            {own ? "Change your mail server" : "Use your own mail server"}
+            {own ? "Edit mail server" : "Add mail server"}
           </Opens>
         )}
         {own && (
           <Opens
             sheet={(close) => (
               <Sure
-                title="Stop using your own mail server?"
-                submit="Stop using it"
-                dismiss="Keep it"
+                title="Remove your mail server?"
+                submit="Remove mail server"
+                dismiss="Cancel"
                 words={
                   server.provider === "off"
-                    ? "Your OllieFMS server has none of its own, so nothing can be emailed after this."
-                    : `Email goes out through your OllieFMS server's again, from ${server.fromAddress}.`
+                    ? "Your server has no default, so email will stop."
+                    : `Email will be sent by the server default, from ${server.fromAddress}.`
                 }
-                done="Your own mail server is no longer used."
+                done="Mail server removed."
                 change={() => client.email.smtpUnset()}
                 reads={READS}
                 close={close}
               />
             )}
           >
-            Stop using it
+            Remove mail server
           </Opens>
         )}
       </div>
@@ -112,15 +107,15 @@ function TestForm({ close }: { close: () => void }) {
   const save = useSettingsSave((address: string) => client.email.test({ to: address }));
   return (
     <Sheet
-      title="Send a test"
-      submit="Send it"
+      title="Send test"
+      submit="Send"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
       onSubmit={() =>
         save.mutate(to.trim(), {
           onSuccess: () => {
-            say("The test is on its way. How it goes shows in the list below.");
+            say("Test queued. See Recent email for the result.");
             close();
           },
         })
@@ -136,7 +131,7 @@ function TestForm({ close }: { close: () => void }) {
 
 const PORTS = {
   "587": "587, the usual one",
-  "465": "465, encrypted from the start",
+  "465": "465 (TLS)",
   "2525": "2525",
   "25": "25",
 };
@@ -145,7 +140,7 @@ function OwnServer({ close }: { close: () => void }) {
   const query = useEmail(true);
   const fresh = query.isFetchedAfterMount ? query : { ...query, data: undefined };
   return (
-    <ReadingSheet query={fresh} what="Your own mail server" close={close}>
+    <ReadingSheet query={fresh} what="Mail server" close={close}>
       {fresh.data && <OwnServerForm own={fresh.data.own} close={close} />}
     </ReadingSheet>
   );
@@ -172,7 +167,7 @@ function OwnServerForm({ own, close }: { own: Settings["own"]; close: () => void
   });
   return (
     <Sheet
-      title="Your own mail server"
+      title="Mail server"
       submit="Save"
       busy={save.isPending}
       problem={save.error?.message}
@@ -189,24 +184,21 @@ function OwnServerForm({ own, close }: { own: Settings["own"]; close: () => void
           },
           {
             onSuccess: () => {
-              say("Your mail server is saved. Send a test to see that it works.");
+              say("Mail server saved. Send a test to verify it.");
               close();
             },
           },
         )
       }
     >
-      <p className="muted">
-        The email service you already use has a page with these, often called SMTP settings. The connection is
-        always encrypted.
-      </p>
+      <p className="muted">SMTP settings from your email provider.</p>
       <div className="pair">
         {boxes.line("host", "Server, such as smtp.example.com", { required: true })}
         {boxes.choice("port", "Port", PORTS)}
       </div>
       <div className="pair">
         <label className="field">
-          User name, if it asks for one
+          Username
           <input
             autoComplete="off"
             maxLength={254}
@@ -222,14 +214,14 @@ function OwnServerForm({ own, close }: { own: Settings["own"]; close: () => void
             maxLength={1000}
             disabled={!typed("user")}
             required={!!typed("user") && !keeps}
-            placeholder={keeps ? "Leave empty to keep it" : ""}
+            placeholder={keeps ? "Unchanged if blank" : ""}
             value={typed("user") ? password : ""}
             onChange={(e) => setPassword(e.target.value)}
           />
         </label>
       </div>
       <label className="field">
-        Send from the address
+        From address
         <input
           type="email"
           required
@@ -243,11 +235,11 @@ function OwnServerForm({ own, close }: { own: Settings["own"]; close: () => void
 }
 
 const STATUS: Record<MessageStatus, string> = {
-  queued: "On its way",
+  queued: "Sending",
   sent: "Sent",
   failed: "Failed",
-  suppressed: "Not sent, the address is on the list below",
-  cancelled: "Cancelled",
+  suppressed: "Not sent (suppressed)",
+  cancelled: "Canceled",
 };
 
 function Messages() {
@@ -258,12 +250,12 @@ function Messages() {
   const rows = query.data?.pages.flatMap(({ items }) => items) ?? [];
   return (
     <section className="card list" aria-labelledby="messages">
-      <h2 id="messages">What was sent lately</h2>
+      <h2 id="messages">Recent email</h2>
       <search className="filters">
         <label className="field">
           Show
           <select value={status} onChange={(e) => set("status", e.target.value)}>
-            <option value="">Everything</option>
+            <option value="">All</option>
             {Object.entries(STATUS).map(([key, words]) => (
               <option key={key} value={key}>
                 {words}
@@ -287,7 +279,7 @@ function Messages() {
                 className={message.status === "failed" || message.status === "suppressed" ? "late" : "muted"}
               >
                 {STATUS[message.status]}
-                {message.status === "queued" && message.attempts > 0 && ", to be tried again"}
+                {message.status === "queued" && message.attempts > 0 && ", retrying"}
               </span>
               <span />
               <span className="muted">{when(message.sentAt ?? message.createdAt)}</span>
@@ -296,7 +288,7 @@ function Messages() {
         </ul>
         {!rows.length && (
           <p className="muted" role="status">
-            Nothing.
+            None.
           </p>
         )}
         {query.hasNextPage && (
@@ -306,7 +298,7 @@ function Messages() {
             disabled={query.isFetchingNextPage}
             onClick={() => query.fetchNextPage()}
           >
-            {query.isFetchingNextPage ? "Reading…" : "Show more"}
+            {query.isFetchingNextPage ? "Loading…" : "Show more"}
           </button>
         )}
       </Reading>
@@ -315,9 +307,9 @@ function Messages() {
 }
 
 const WHY = {
-  rejected: "Its mail server turned an email away for good",
-  unsubscribed: "Whoever reads it asked for no more",
-  manual: "Somebody put it here",
+  rejected: "Rejected by the mail server",
+  unsubscribed: "Unsubscribed",
+  manual: "Added manually",
 };
 
 function Refusals() {
@@ -327,7 +319,7 @@ function Refusals() {
   if (query.data && !rows.length) return null;
   return (
     <section className="card list" aria-labelledby="refusals">
-      <h2 id="refusals">Addresses nothing is sent to</h2>
+      <h2 id="refusals">Suppressed addresses</h2>
       <Reading query={query} what="Addresses">
         <ul>
           {rows.map(({ address, reason, detail, createdAt }) => (
@@ -342,22 +334,22 @@ function Refusals() {
                 about={address}
                 sheet={(close) => (
                   <Sure
-                    title={`Send to ${address} again?`}
-                    submit="Send to it again"
+                    title={`Unsuppress ${address}?`}
+                    submit="Unsuppress"
                     dismiss="Cancel"
                     words={
                       reason === "unsubscribed"
-                        ? "Its reader asked for no more email. Only do this if they have told you they want it after all."
-                        : "What wasn't sent meanwhile isn't sent now. If its mail server still turns email away, it comes back here."
+                        ? "They unsubscribed. Only continue if they asked to receive email again."
+                        : "Earlier emails won't be sent. If the server rejects the address again, it returns to this list."
                     }
-                    done={`Email goes to ${address} again.`}
+                    done={`${address} can receive email again.`}
                     change={() => client.email.unsuppress(address)}
                     reads={READS}
                     close={close}
                   />
                 )}
               >
-                Send again
+                Unsuppress
               </Opens>
             </li>
           ))}

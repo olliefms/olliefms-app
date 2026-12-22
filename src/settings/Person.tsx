@@ -32,9 +32,9 @@ export function Person() {
   return (
     <>
       <p>
-        <Link to="/settings/people">People</Link>
+        <Link to="/settings/people">Users</Link>
       </p>
-      <Reading query={query} what="This person">
+      <Reading query={query} what="This user">
         {query.data && <Detail account={query.data} />}
       </Reading>
     </>
@@ -63,25 +63,23 @@ function Detail({ account }: { account: Account }) {
         {change && !off && (
           <div className="actions">
             <Opens main sheet={(close) => <LinkForm account={account} close={close} />}>
-              Make a sign-in link
+              Create sign-in link
             </Opens>
           </div>
         )}
       </header>
-      {off && <p className="old">This account is turned off, so {name} can't sign in.</p>}
+      {off && <p className="old">Deactivated: {name} can't sign in.</p>}
       {!theirs && may("idp.users.setRoles") && (
-        <p className="muted">
-          {name} can do more here than you can, so only somebody who can as well may change this.
-        </p>
+        <p className="muted">{name} has more access than you, so you can't edit this account.</p>
       )}
       <div className="trip">
         <div>
           <section className="card">
-            <h2>What {mine ? "you" : "they"} can do</h2>
+            <h2>Access</h2>
             <p>{account.roles.map(roleName).join(", ") || "No role"}</p>
             {extra.length > 0 && (
               <p className="muted">
-                And besides:{" "}
+                Extra access:{" "}
                 {extra
                   .map((area) => `${area.label.toLowerCase()} (${areaSays(area).toLowerCase()})`)
                   .join("; ")}
@@ -89,13 +87,13 @@ function Detail({ account }: { account: Account }) {
             )}
             {change && (
               <div className="actions">
-                <Opens sheet={(close) => <RolesForm account={account} close={close} />}>Change roles</Opens>
+                <Opens sheet={(close) => <RolesForm account={account} close={close} />}>Edit roles</Opens>
                 <Opens sheet={(close) => <ExtraForm account={account} close={close} />}>
-                  Give more access
+                  Edit extra access
                 </Opens>
               </div>
             )}
-            <h3>All of it</h3>
+            <h3>Permissions</h3>
             <dl className="facts">
               {areas.map((area) => (
                 <div key={area.key}>
@@ -104,15 +102,15 @@ function Detail({ account }: { account: Account }) {
                 </div>
               ))}
             </dl>
-            {!areas.length && <p className="muted">Nothing but their own account.</p>}
+            {!areas.length && <p className="muted">Own account only.</p>}
           </section>
         </div>
         <div>
           <section className="card">
-            <h2>Signing in</h2>
+            <h2>Sign-in</h2>
             <dl className="facts">
               <div>
-                <dt>User name</dt>
+                <dt>Username</dt>
                 <dd>{account.username ?? "None"}</dd>
               </div>
               <div>
@@ -127,17 +125,17 @@ function Detail({ account }: { account: Account }) {
               )}
               {signIns !== undefined && (
                 <div>
-                  <dt>Signed in</dt>
+                  <dt>Sessions</dt>
                   <dd>
                     {signIns
                       ? `In ${signIns} ${signIns === 1 ? "browser or app" : "browsers and apps"}`
-                      : "Nowhere"}
+                      : "None"}
                   </dd>
                 </div>
               )}
               <div>
                 <dt>Password</dt>
-                <dd>{account.hasPassword ? "Chosen" : "None yet"}</dd>
+                <dd>{account.hasPassword ? "Set" : "Not set"}</dd>
               </div>
             </dl>
             <Passkeys account={account} change={change || mine} mine={mine} />
@@ -147,42 +145,42 @@ function Detail({ account }: { account: Account }) {
                   sheet={(close) => (
                     <Sure
                       title={`Sign ${name} out everywhere?`}
-                      submit="Sign them out"
+                      submit="Sign out"
                       dismiss="Cancel"
-                      words="For a lost phone or computer. Every browser and app is signed out, which can take up to a quarter of an hour, and links you made for them stop working. They can sign in again. If somebody else may know the password or hold a passkey, change those first, or turn the account off, which works at once."
-                      done={`${name} is being signed out everywhere. It can take a quarter of an hour.`}
+                      words="Ends all sessions within 15 minutes and cancels sign-in links. They can sign in again. If the password or a passkey is compromised, deactivate the account instead."
+                      done={`${name} will be signed out everywhere within 15 minutes.`}
                       change={(idempotencyKey) => client.idp.users.signOut(account.id, { idempotencyKey })}
                       reads={READS}
                       close={close}
                     />
                   )}
                 >
-                  Sign them out everywhere
+                  Sign out everywhere
                 </Opens>
               </div>
             )}
           </section>
           {change && !mine && (
             <section className="card">
-              <h2>{off ? "Let them back in" : "When they leave"}</h2>
+              <h2>{off ? "Restore access" : "Account status"}</h2>
               <p>
                 {off
-                  ? "They can sign in again, with the roles and the access they had."
-                  : "They are signed out everywhere and can't sign in. What they did stays, and you can turn it on again."}
+                  ? "Restores sign-in with the same roles."
+                  : "Signs them out and blocks sign-in. You can reactivate it later."}
               </p>
               <div className="actions">
                 <Opens
                   sheet={(close) => (
                     <Sure
-                      title={off ? `Turn ${name}'s account on again?` : `Turn off ${name}'s account?`}
-                      submit={off ? "Turn it on" : "Turn it off"}
+                      title={off ? `Reactivate ${name}?` : `Deactivate ${name}?`}
+                      submit={off ? "Reactivate" : "Deactivate"}
                       dismiss="Cancel"
                       words={
                         off
-                          ? "They sign in as before."
-                          : "They are signed out of everything at once, in the app and wherever else they use it."
+                          ? "Restores sign-in with the same roles."
+                          : "Signs them out and blocks sign-in immediately."
                       }
-                      done={off ? `${name} can sign in again.` : `${name}'s account is turned off.`}
+                      done={off ? `${name} reactivated.` : `${name} deactivated.`}
                       change={(idempotencyKey) =>
                         off
                           ? client.idp.users.enable(account.id, { idempotencyKey })
@@ -193,7 +191,7 @@ function Detail({ account }: { account: Account }) {
                     />
                   )}
                 >
-                  {off ? "Turn the account on" : "Turn the account off"}
+                  {off ? "Reactivate" : "Deactivate"}
                 </Opens>
               </div>
             </section>
@@ -225,11 +223,11 @@ function Passkeys({ account, change, mine }: { account: Account; change: boolean
                     about={name}
                     sheet={(close) => (
                       <Sure
-                        title={`Remove the passkey ${name}?`}
-                        submit="Remove it"
-                        dismiss="Keep it"
-                        words={`Nobody can sign in with it any more. A device that is signed in now stays signed in. If it is lost, ${mine ? "sign out everywhere on your own account's page" : "sign them out everywhere"} too.`}
-                        done="The passkey is removed."
+                        title={`Remove passkey ${name}?`}
+                        submit="Remove"
+                        dismiss="Cancel"
+                        words={`It can no longer be used to sign in. Existing sessions continue. For a lost device, ${mine ? "sign out everywhere on your own account's page" : "sign them out everywhere"} too.`}
+                        done="Passkey removed."
                         change={() => client.users.deleteCredential(account.id, id)}
                         reads={READS}
                         close={close}
@@ -267,7 +265,7 @@ function RolesForm({ account, close }: { account: Account; close: () => void }) 
       submit="Save"
       busy={save.isPending}
       problem={
-        none ? "Tick at least one. To keep somebody out, turn their account off." : givingSays(save.error)
+        none ? "Select at least one role. To block access, deactivate the account." : givingSays(save.error)
       }
       close={close}
       onSubmit={() => {
@@ -278,7 +276,7 @@ function RolesForm({ account, close }: { account: Account; close: () => void }) 
           { roles: roles as Role[] },
           {
             onSuccess: () => {
-              say(`${account.displayName}'s roles are saved. New access shows once they sign in again.`);
+              say(`Roles saved for ${account.displayName}. New access applies at next sign-in.`);
               close();
             },
           },
@@ -288,7 +286,7 @@ function RolesForm({ account, close }: { account: Account; close: () => void }) 
       <RoleBoxes roles={roles} set={setRoles} />
       {mine && was.some((role) => !roles.includes(role)) && (
         <p className="old" role="status">
-          You are taking this away from yourself, and may not be able to give it back.
+          This removes your own access. You may not be able to restore it.
         </p>
       )}
     </Sheet>
@@ -325,7 +323,7 @@ function ExtraForm({ account, close }: { account: Account; close: () => void }) 
   });
   return (
     <Sheet
-      title={`More access for ${account.displayName}`}
+      title={`Extra access for ${account.displayName}`}
       submit="Save"
       busy={save.isPending}
       problem={givingSays(save.error)}
@@ -334,13 +332,13 @@ function ExtraForm({ account, close }: { account: Account; close: () => void }) 
         if (sameList(extra, was)) return close();
         save.mutate(extra, {
           onSuccess: () => {
-            say(`${account.displayName}'s access is saved. New access shows once they sign in again.`);
+            say(`Access saved for ${account.displayName}. New access applies at next sign-in.`);
             close();
           },
         });
       }}
     >
-      <p className="muted">What is ticked and can't be changed comes with a role.</p>
+      <p className="muted">Locked items come from a role.</p>
       {areas.map((area) => (
         <fieldset key={area.key} className="access">
           <legend>{area.label}</legend>
@@ -361,14 +359,14 @@ function ExtraForm({ account, close }: { account: Account; close: () => void }) 
                   }
                 />
                 {capital(verb)}
-                {own && " their own"}
+                {own && " (own only)"}
               </label>
             );
           })}
           {area.can.some(({ scope }) => scope === people) && (
             <p className="muted">
-              With change they can make a sign-in link for anybody who can do no more than they can, and so
-              get into that account.
+              Edit access to users lets them create sign-in links for, and so sign in as, users with no more
+              access than theirs.
             </p>
           )}
         </fieldset>
@@ -392,8 +390,8 @@ export function LinkForm(props: { account: Account; first?: boolean; close: () =
   const { displayName: name } = account;
   return (
     <Sheet
-      title={first ? `How will ${name} sign in?` : `A sign-in link for ${name}`}
-      submit="Make the link"
+      title={first ? `Sign-in for ${name}` : `Sign-in link for ${name}`}
+      submit="Create link"
       dismiss={first ? "Later" : "Cancel"}
       busy={save.isPending}
       problem={save.error?.message}
@@ -406,7 +404,7 @@ export function LinkForm(props: { account: Account; first?: boolean; close: () =
               <Once
                 title={`${name}'s link`}
                 items={[["Link", url]]}
-                words={`Give this to ${name} yourself, and to nobody else: whoever opens it gets into the account. It works once, until ${when(expiresAt)}, and isn't shown again.`}
+                words={`Give this only to ${name}: anyone who opens it can access the account. Works once, until ${when(expiresAt)}. It won't be shown again.`}
                 close={shut}
               />
             ));
@@ -414,12 +412,9 @@ export function LinkForm(props: { account: Account; first?: boolean; close: () =
         })
       }
     >
-      <p className="muted">
-        You get a link to pass on. Nothing changes on the account until it is used, and it takes the place of
-        an earlier one of its kind.
-      </p>
+      <p className="muted">Replaces any earlier link of the same kind.</p>
       <fieldset>
-        <legend>With it they</legend>
+        <legend>Method</legend>
         <label>
           <input
             type="radio"
@@ -427,7 +422,7 @@ export function LinkForm(props: { account: Account; first?: boolean; close: () =
             checked={purpose === "password-reset"}
             onChange={() => setPurpose("password-reset")}
           />
-          Choose a password
+          Set a password
         </label>
         <label>
           <input
@@ -438,12 +433,12 @@ export function LinkForm(props: { account: Account; first?: boolean; close: () =
           />
           <span>
             Set up a passkey
-            <span className="muted">Signs in with a fingerprint, a face or the device's own code</span>
+            <span className="muted">Fingerprint, face or device PIN</span>
           </span>
         </label>
       </fieldset>
       <label className="field">
-        It works for
+        Valid for
         <select value={ttl} onChange={(e) => setTtl(e.target.value)}>
           {Object.entries(LASTING).map(([seconds, words]) => (
             <option key={seconds} value={seconds}>

@@ -54,13 +54,9 @@ async function start() {
     const passing = e instanceof HostUnreachable;
     root.render(
       <main className="notice wide">
-        <h1>{passing ? "The app can't open right now" : "The app isn't set up yet"}</h1>
+        <h1>{passing ? "The app can't open" : "The app isn't set up yet"}</h1>
         <p>{message(e)}</p>
-        <p>
-          {passing
-            ? "This usually passes. Try again in a moment."
-            : "If you run this install, the self-hosting guide explains every setting."}
-        </p>
+        <p>{passing ? "Try again in a moment." : "See the self-hosting guide for configuration."}</p>
         <button type="button" className="button" onClick={() => location.reload()}>
           Try again
         </button>

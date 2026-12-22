@@ -25,12 +25,7 @@ export function Programs() {
     <Reading query={query} what="Service plans">
       <section className="card list">
         <h2>Service plans</h2>
-        {!query.data?.length && (
-          <p className="muted">
-            There are none yet. A service plan lists what is to be done and how often, by miles, engine hours
-            or days, and the trucks or trailers it is for.
-          </p>
-        )}
+        {!query.data?.length && <p className="muted">No service plans.</p>}
         <ul>
           {query.data?.map((program) => (
             <li key={program.id}>
@@ -38,8 +33,9 @@ export function Programs() {
                 <strong>{program.name}</strong>
               </Link>
               <p className="muted">
-                {FOR[program.appliesTo]}. {program.services.map(({ name }) => name).join(", ")}. On{" "}
-                {program.units.length} of them.{program.archived && " Archived, so nothing in it comes due."}
+                {FOR[program.appliesTo]}. {program.services.map(({ name }) => name).join(", ")}.{" "}
+                {program.units.length} {program.units.length === 1 ? "unit" : "units"}.
+                {program.archived && " Archived."}
               </p>
             </li>
           ))}
@@ -93,7 +89,7 @@ function Detail({ program }: { program: Program }) {
               disabled={!online || archive.isPending}
               onClick={() => archive.mutate(!program.archived)}
             >
-              <Glyph>{program.archived ? "Use it again" : "Archive"}</Glyph>
+              <Glyph>{program.archived ? "Restore" : "Archive"}</Glyph>
             </button>
           </div>
         )}
@@ -103,11 +99,11 @@ function Detail({ program }: { program: Program }) {
           {archive.error.message}
         </p>
       )}
-      {program.archived && <p className="old">It is archived, so nothing in it comes due.</p>}
+      {program.archived && <p className="old">Archived: nothing comes due.</p>}
       {program.notes && <p className="notes">{program.notes}</p>}
       <div className="trip">
         <section className="card list">
-          <h2>What is to be done</h2>
+          <h2>Services</h2>
           <ul>
             {program.services.map((service) => (
               <li key={service.id}>
@@ -119,7 +115,7 @@ function Detail({ program }: { program: Program }) {
         </section>
         <section className="card list">
           <div className="split">
-            <h2>On {program.appliesTo === "truck" ? "these trucks" : "these trailers"}</h2>
+            <h2>{program.appliesTo === "truck" ? "Trucks" : "Trailers"}</h2>
             {may("maintenance.programs.units.add") && !program.archived && (
               <button
                 type="button"
@@ -131,7 +127,7 @@ function Detail({ program }: { program: Program }) {
               </button>
             )}
           </div>
-          {!program.units.length && <p className="muted">None yet, so nothing in it comes due.</p>}
+          {!program.units.length && <p className="muted">None yet.</p>}
           <ul>
             {program.units.map((unit) => {
               const own = program.services.filter((service) => service.id in unit.overrides);
@@ -141,8 +137,8 @@ function Detail({ program }: { program: Program }) {
                   <div>
                     <UnitLink unit={it} />
                     <p className="muted">
-                      Counted from {dayFull(unit.startedOn, today)}
-                      {own.length > 0 && `. Has its own times for ${own.map(({ name }) => name).join(", ")}`}
+                      Starting point {dayFull(unit.startedOn, today)}
+                      {own.length > 0 && `. Custom intervals for ${own.map(({ name }) => name).join(", ")}`}
                     </p>
                   </div>
                   <div className="actions">
@@ -155,7 +151,7 @@ function Detail({ program }: { program: Program }) {
                           show((close) => <ChangeStart program={program} unit={unit} close={close} />)
                         }
                       >
-                        <Glyph>Change start</Glyph>
+                        <Glyph>Edit starting point</Glyph>
                         <span className="hidden"> of {unit.unitNumber}</span>
                       </button>
                     )}
@@ -175,7 +171,7 @@ function Detail({ program }: { program: Program }) {
                           ))
                         }
                       >
-                        <Glyph>Take off</Glyph>
+                        <Glyph>Remove</Glyph>
                         <span className="hidden"> {unit.unitNumber}</span>
                       </button>
                     )}
@@ -198,13 +194,10 @@ function StartBoxes(props: { start: Start; required?: boolean; set: (change: Par
   const { start, required = false, set } = props;
   return (
     <>
-      <p className="muted">
-        Say when its services were last done, and the readings then, so the next ones come due on time. Each
-        is counted from there until you record it done.
-      </p>
+      <p className="muted">Enter when each service was last done and the readings then.</p>
       <div className="pair">
         <label className="field">
-          {required ? "Last done on" : "Last done on, empty for today"}
+          {required ? "Last done" : "Last done (default: today)"}
           <input
             type="date"
             required={required}
@@ -228,8 +221,8 @@ function AddUnit({ program, close }: { program: Program; close: () => void }) {
   const truck = program.appliesTo === "truck";
   return (
     <Sheet
-      title={`Put ${truck ? "a truck" : "a trailer"} on ${program.name}`}
-      submit="Add it"
+      title={`Add ${truck ? "a truck" : "a trailer"} to ${program.name}`}
+      submit="Add"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -286,7 +279,7 @@ function ChangeStart({ program, unit, close }: { program: Program; unit: Counted
   const reading = (typed: string) => (typed ? Number(typed) : null);
   return (
     <Sheet
-      title={`Where ${unit.unitNumber} is counted from`}
+      title={`Starting point: ${unit.unitNumber}`}
       submit="Save"
       busy={save.isPending}
       problem={save.error?.message}
@@ -314,15 +307,15 @@ function RemoveUnit(props: { program: Program; id: string; number: string; close
   );
   return (
     <Sheet
-      title={`Take ${number} off ${program.name}?`}
-      submit="Take it off"
-      dismiss="Keep it"
+      title={`Remove ${number} from ${program.name}?`}
+      submit="Remove"
+      dismiss="Cancel"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
       onSubmit={() => save.mutate(id, { onSuccess: close })}
     >
-      <p className="muted">Its services stop coming due. What was done stays on record.</p>
+      <p className="muted">Its services will no longer come due. History is kept.</p>
     </Sheet>
   );
 }
@@ -481,7 +474,7 @@ function Form({ program: given }: { program?: Program }) {
           </label>
           {!program && (
             <label className="field">
-              It is for
+              Applies to
               <select
                 value={form.appliesTo}
                 onChange={(e) => setForm({ ...form, appliesTo: e.target.value as UnitKind })}
@@ -509,7 +502,7 @@ function Form({ program: given }: { program?: Program }) {
             <legend>Service {i + 1}</legend>
             <div className="pair">
               <label className="field">
-                What is to be done
+                Service
                 <input
                   required
                   maxLength={100}
@@ -518,7 +511,7 @@ function Form({ program: given }: { program?: Program }) {
                 />
               </label>
               <label className="field">
-                Kind of work
+                Type
                 <select
                   value={service.category}
                   onChange={(e) => change(service.key, { category: e.target.value as Category })}
@@ -532,9 +525,9 @@ function Form({ program: given }: { program?: Program }) {
               </label>
             </div>
             <div className="three">
-              {box(service, "everyMiles", "Every so many miles")}
-              {box(service, "everyEngineHours", "Or engine hours")}
-              {box(service, "everyDays", "Or days")}
+              {box(service, "everyMiles", "Every (miles)")}
+              {box(service, "everyEngineHours", "Every (engine hours)")}
+              {box(service, "everyDays", "Every (days)")}
             </div>
             {form.services.length > 1 && (
               <button
@@ -558,12 +551,12 @@ function Form({ program: given }: { program?: Program }) {
             className="button quiet"
             onClick={() => setForm({ ...form, services: [...form.services, newService()] })}
           >
-            <Glyph>Add another service</Glyph>
+            <Glyph>Add service</Glyph>
           </button>
         </p>
         {asked && bare && (
           <p className="problem" role="alert">
-            Say how often each service is due, by miles, engine hours or days.
+            Set an interval in miles, engine hours or days.
           </p>
         )}
         {save.error && (
@@ -573,7 +566,7 @@ function Form({ program: given }: { program?: Program }) {
         )}
         <div className="actions">
           <button type="submit" className="button" disabled={save.isPending || !online}>
-            {save.isPending ? "Saving…" : program ? "Save changes" : "Add the service plan"}
+            {save.isPending ? "Saving…" : program ? "Save changes" : "Add service plan"}
           </button>
           <button type="button" className="button quiet" onClick={() => go(back)}>
             Cancel

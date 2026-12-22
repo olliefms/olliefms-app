@@ -18,7 +18,7 @@ import { ExpenseRows, whose } from "./Rows.js";
 
 const VIEWS = { today: "Today", all: "All expenses", totals: "Totals" };
 const LATELY = 30;
-const Some = () => <p className="old">There are more than this page can show. These are the newest.</p>;
+const Some = () => <p className="old">Showing the newest.</p>;
 
 function Views({ view }: { view: keyof typeof VIEWS }) {
   const writes = useWrites();
@@ -28,7 +28,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
       <header className="top">
         <h1>Expenses</h1>
         <div className="actions">
-          <nav className="views" aria-label="What to look at">
+          <nav className="views" aria-label="Views">
             <NavLink to="/expenses" end>
               {VIEWS.today}
             </NavLink>
@@ -37,7 +37,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
           </nav>
           {writes && (
             <Opens main sheet={(close) => <ExpenseForm close={close} />}>
-              Record an expense
+              Add expense
             </Opens>
           )}
         </div>
@@ -69,15 +69,11 @@ function Today() {
               ? "To review"
               : open.length
                 ? `${waiting.data.more ? "More than " : ""}${open.length} expense${open.length === 1 ? "" : "s"} ${review ? "to review" : "waiting for review"}`
-                : "No expense waits for review"}
+                : "No expenses to review"}
           </h2>
           <Reading query={waiting} what="Expenses">
             {waiting.data?.more && <Some />}
-            {(lately.data?.more || lately.error) && (
-              <p className="old">
-                Not every expense could be compared, so one entered twice may not be marked.
-              </p>
-            )}
+            {(lately.data?.more || lately.error) && <p className="old">Duplicate check incomplete.</p>}
             <ul>
               {open.map((expense) => (
                 <Waiting
@@ -96,7 +92,7 @@ function Today() {
         <Reading query={rejected} what="Rejected expenses">
           {rejected.data?.more && <Some />}
           <ExpenseRows
-            title="Rejected, and not sent again"
+            title="Rejected, not resubmitted"
             expenses={sentBack}
             today={today}
             names={names}
@@ -120,12 +116,12 @@ function Waiting(props: { expense: Expense; twice: boolean; names: Map<string, s
       title={`${CATEGORIES[expense.category]}, ${money(expense.amount)}`}
       tone={twice ? "bad" : "watch"}
       facts={[
-        twice && "It may be entered twice.",
-        expense.resubmission && "Sent again after it was rejected.",
+        twice && "Possible duplicate.",
+        expense.resubmission && "Resubmitted.",
         who && `${who}.`,
         `${expense.vendor ? `${expense.vendor}, ` : ""}${dayFull(expense.incurredOn, today)}.`,
-        expense.paidBy === "driver" && "Paid with the driver's own money.",
-        !paper && "No receipt is on file.",
+        expense.paidBy === "driver" && "Paid by driver.",
+        !paper && "No receipt.",
       ]}
     >
       {may("expenses.review") && (
@@ -175,12 +171,12 @@ function Month({ today }: { today: string }) {
               </div>
             ))}
             <div className="total">
-              <dt>In all</dt>
+              <dt>Total</dt>
               <dd>{money(sum(groups.map(({ approved }) => approved)))}</dd>
             </div>
           </dl>
         ) : (
-          <p className="muted">Nothing yet.</p>
+          <p className="muted">None yet.</p>
         )}
       </section>
     </Reading>
@@ -188,16 +184,16 @@ function Month({ today }: { today: string }) {
 }
 
 const BY: Record<By, string> = {
-  category: "What for",
+  category: "Category",
   truck: "Truck",
   trailer: "Trailer",
   driver: "Driver",
 };
 const NAMELESS: Record<By, string> = {
-  category: "Something else",
-  truck: "No truck named",
-  trailer: "No trailer named",
-  driver: "No driver named",
+  category: "Other",
+  truck: "No truck",
+  trailer: "No trailer",
+  driver: "No driver",
 };
 
 /** The days a list or a sum covers, kept in the page's address: this month unless others are asked for. */
@@ -240,7 +236,7 @@ function Totals() {
     <>
       <search className="filters">
         <label className="field">
-          Added up by
+          Group by
           <select value={by} onChange={(e) => set("by", e.target.value)}>
             {kinds.map((kind) => (
               <option key={kind} value={kind}>
@@ -251,7 +247,7 @@ function Totals() {
         </label>
         {boxes}
       </search>
-      {from > to && <p className="old">The first day is after the last.</p>}
+      {from > to && <p className="old">Start date is after end date.</p>}
       <Reading query={totals} what="Totals">
         {totals.data && (
           <section className="card scroll">
@@ -265,7 +261,7 @@ function Totals() {
                     <th scope="col">{BY[shown ?? by]}</th>
                     <th scope="col">Reviewed</th>
                     <th scope="col">Approved</th>
-                    {pay && <th scope="col">Paid back to drivers</th>}
+                    {pay && <th scope="col">Reimbursed to drivers</th>}
                     {pay && <th scope="col">Charged to drivers</th>}
                   </tr>
                 </thead>
@@ -292,7 +288,7 @@ function Totals() {
                 </tbody>
                 <tfoot>
                   <tr>
-                    <th scope="row">In all</th>
+                    <th scope="row">Total</th>
                     <td>{groups.reduce((n, { count }) => n + count, 0)}</td>
                     <td>{money(sum(groups.map(({ approved }) => approved)))}</td>
                     {pay && <td>{money(sum(groups.map((g) => g.reimbursements ?? 0)))}</td>}
@@ -301,11 +297,11 @@ function Totals() {
                 </tfoot>
               </table>
             ) : (
-              <p className="muted">Nothing was reviewed for those days.</p>
+              <p className="muted">Nothing reviewed in this period.</p>
             )}
             <p className="muted">
-              What still waits for review isn't counted. A cost the driver carries is.
-              {pay && " What was refused with no driver named counts as charged, though nobody is."}
+              Excludes expenses pending review. Includes costs charged to drivers.
+              {pay && " Rejected expenses without a driver count as charged."}
             </p>
           </section>
         )}
@@ -367,21 +363,21 @@ function All() {
       <search className="filters">
         <label className="field">
           Search
-          <input type="search" maxLength={100} placeholder="Place, driver, truck or amount" {...box} />
+          <input type="search" maxLength={100} placeholder="Merchant, driver, truck or amount" {...box} />
         </label>
         {choice("status", "Status", status, STATUS)}
-        {choice("category", "What for", category, CATEGORIES)}
+        {choice("category", "Category", category, CATEGORIES)}
         {boxes}
       </search>
       {holder && (
         <p>
-          Only for {names.get(holderId) ?? `one ${holder}`}.{" "}
+          Filtered by {names.get(holderId) ?? `one ${holder}`}.{" "}
           <button type="button" className="button quiet" onClick={() => set(holder, "")}>
-            <Glyph>Show everybody's</Glyph>
+            <Glyph>Show all</Glyph>
           </button>
         </p>
       )}
-      {from > to && <p className="old">The first day is after the last.</p>}
+      {from > to && <p className="old">Start date is after end date.</p>}
       <Reading query={query} what="Expenses">
         {query.data?.more && <Some />}
         <ExpenseRows
@@ -389,7 +385,7 @@ function All() {
           expenses={found}
           today={today}
           names={names}
-          empty="There are no such expenses."
+          empty="No expenses found."
         />
       </Reading>
     </>
@@ -412,9 +408,7 @@ function Mine() {
         <header className="top">
           <h1>Your expenses</h1>
         </header>
-        <p className="muted">
-          Your sign-in isn't linked to a driver yet, so you can't add expenses. Ask your office to link it.
-        </p>
+        <p className="muted">Your account isn't linked to a driver. Ask your office to link it.</p>
       </>
     );
   return (
@@ -423,7 +417,7 @@ function Mine() {
         <h1>Your expenses</h1>
         {writes && (
           <Opens main sheet={(close) => <ExpenseForm close={close} />}>
-            Add an expense
+            Add expense
           </Opens>
         )}
       </header>
@@ -443,26 +437,20 @@ function Mine() {
                     about={` ${CATEGORIES[expense.category]}, ${money(expense.amount)}`}
                     sheet={(close) => <SendAgain expense={expense} close={close} />}
                   >
-                    Send it again
+                    Resubmit
                   </Opens>
                   <Opens
                     about={` ${CATEGORIES[expense.category]}, ${money(expense.amount)}`}
                     sheet={(close) => <ChangeById id={expense.id} close={close} />}
                   >
-                    Change it
+                    Edit
                   </Opens>
                 </div>
               )}
             </>
           )}
         />
-        <ExpenseRows
-          title="Waiting for the office"
-          expenses={of("submitted")}
-          today={today}
-          names={names}
-          empty="Nothing waits for review."
-        />
+        <ExpenseRows title="Submitted" expenses={of("submitted")} today={today} names={names} empty="None." />
         <ExpenseRows title="Approved" expenses={of("approved")} today={today} names={names} />
         <ExpenseRows title="Voided" expenses={of("voided")} today={today} names={names} />
       </Reading>

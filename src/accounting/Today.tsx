@@ -66,7 +66,7 @@ function Posting({ books }: { books: Books }) {
           <h2 id="failed">
             {failed} record{failed === 1 ? "" : "s"} couldn't be posted
           </h2>
-          <p className="muted">They are tried again every hour, and as soon as the record changes.</p>
+          <p className="muted">Retried hourly and when the record changes.</p>
           <ul>
             {failures.map(({ source, error, at }) => {
               const to = recordPath(source);
@@ -76,7 +76,7 @@ function Posting({ books }: { books: Books }) {
                     {to ? <Link to={to}>{recordName(source.kind)}</Link> : recordName(source.kind)}
                   </strong>
                   <p className="muted">
-                    {error} Last tried {when(at)}.
+                    {error} Last attempt {when(at)}.
                   </p>
                 </li>
               );
@@ -101,7 +101,7 @@ function BillsDue() {
         {due.length
           ? `${due.length} bill${due.length === 1 ? "" : "s"} to pay: ${money(add(due.map(({ balance }) => balance)))}`
           : query.data
-            ? `No bills due in the next ${SOON} days`
+            ? `No bills due within ${SOON} days`
             : "Bills to pay"}
       </h2>
       <Reading query={query} what="Bills">
@@ -119,7 +119,7 @@ function BillsDue() {
                 {writes && (
                   <div className="actions">
                     <Link className="button quiet" to={`/accounting/bills/pay?bill=${bill.id}`}>
-                      <Glyph>Record a payment</Glyph>
+                      <Glyph>Record payment</Glyph>
                       <span className="hidden"> of bill {bill.billNumber}</span>
                     </Link>
                   </div>
@@ -128,7 +128,7 @@ function BillsDue() {
             );
           })}
         </ul>
-        {query.data?.more && <p className="old">There are more bills than are counted here.</p>}
+        {query.data?.more && <p className="old">Not all bills are counted.</p>}
         {later > 0 && (
           <p>
             <Link to="/accounting/bills">
@@ -198,21 +198,19 @@ function ToClose({ books }: { books: Books }) {
   const stopped = list ? otherBlockers(list) : [];
   return (
     <section className="card">
-      <h2>
-        {!list ? "The month to close" : over ? `Close ${monthName(list.through)}` : "No month to close"}
-      </h2>
-      <Reading query={query} what="The month to close">
+      <h2>{!list ? "Month close" : over ? `Close ${monthName(list.through)}` : "No month to close"}</h2>
+      <Reading query={query} what="Month close">
         {list && !over && (
           <p className="muted">
-            {monthName(list.through)} can be closed once it is over.
-            {books.closedThrough && ` The books are closed through ${dayFull(books.closedThrough, today)}.`}
+            {monthName(list.through)} can be closed after it ends.
+            {books.closedThrough && ` Closed through ${dayFull(books.closedThrough, today)}.`}
           </p>
         )}
         {list && over && (
           <>
             {looks.length ? (
               <>
-                <p>Worth a look first. None of it stops you.</p>
+                <p>Warnings (you can still close):</p>
                 <ul className="plain">
                   {looks.map(({ key, says, to }) => (
                     <li key={key}>{to ? <Link to={to}>{says}</Link> : says}</li>
@@ -220,12 +218,12 @@ function ToClose({ books }: { books: Books }) {
                 </ul>
               </>
             ) : (
-              <p>Everything is in order for {monthName(list.through)}.</p>
+              <p>No issues for {monthName(list.through)}.</p>
             )}
             {(stopped.length > 0 || list.posting.failed > 0) && (
               <p className="problem">
                 {[
-                  list.posting.failed > 0 && "It can't be closed until every record is posted.",
+                  list.posting.failed > 0 && "All records must be posted first.",
                   ...stopped.map((said) => `${said}.`),
                 ]
                   .filter(Boolean)
@@ -253,32 +251,32 @@ function CloseMonth(props: { list: Checklist; books: Books; close: () => void })
     client.accounting.close({ through: list.through, ...(note ? { note } : {}) }, { idempotencyKey }),
   );
   const counted = [
-    books.accrueRevenue && list.unbilled.amount > 0 && `${money(list.unbilled.amount)} of loads not invoiced`,
+    books.accrueRevenue && list.unbilled.amount > 0 && `${money(list.unbilled.amount)} uninvoiced loads`,
     books.accrueDriverPay &&
       list.unsettled.amount > 0 &&
-      `${money(list.unsettled.amount)} of driver pay not on a statement`,
+      `${money(list.unsettled.amount)} unsettled driver pay`,
   ].filter(Boolean);
   return (
     <Sheet
       title={`Close ${month}`}
-      submit="Close the month"
+      submit="Close month"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
       onSubmit={() =>
         save.mutate(boxes.typed("note"), {
           onSuccess: () => {
-            say(`${month} is closed.`);
+            say(`${month} closed.`);
             close();
           },
         })
       }
     >
       <p>
-        Nothing more is dated in {month} once it is closed. A later change to one of its records counts from
-        the first open day, and you can open the month again from Books.
+        No more postings to {month} after close. Later changes post to the next open day. You can reopen the
+        month under Books.
       </p>
-      {counted.length > 0 && <p>It counts {counted.join(" and ")}, and takes that back out the day after.</p>}
+      {counted.length > 0 && <p>Accrues {counted.join(" and ")}, reversed the next day.</p>}
       {boxes.line("note", "Note", { most: 500 })}
     </Sheet>
   );
@@ -291,7 +289,7 @@ function SoFar() {
   const before = useProfit({ from: monthStart(last), to: last });
   return (
     <section className="card scroll">
-      <h2>What you made</h2>
+      <h2>Profit</h2>
       <Reading query={month} what="This month">
         <NotPosted count={Math.max(month.data?.notPosted ?? 0, before.data?.notPosted ?? 0)} />
         {month.data && (
@@ -299,7 +297,7 @@ function SoFar() {
             <thead>
               <tr>
                 <th scope="col">
-                  <span className="hidden">What</span>
+                  <span className="hidden">Item</span>
                 </th>
                 <th scope="col">{monthName(today).split(" ")[0]} so far</th>
                 <th scope="col">{monthName(last).split(" ")[0]}</th>
@@ -318,7 +316,7 @@ function SoFar() {
         )}
       </Reading>
       <p>
-        <Link to="/accounting/reports">See it by account, truck, driver or customer</Link>
+        <Link to="/accounting/reports">Full report</Link>
       </p>
     </section>
   );

@@ -156,7 +156,7 @@ export function remittanceLines(text: string): {
       continue;
     }
     if (!names.length) {
-      if (sum !== undefined) left.push(`"${says}" has a sum and names no invoice.`);
+      if (sum !== undefined) left.push(`"${says}": amount without an invoice.`);
       continue;
     }
     let { amount, unclear } = amountOf(numbers, names[0]);
@@ -208,18 +208,18 @@ export function byRemittance(lines: RemittanceLine[], items: Matched[], said?: n
     if (!match || other) {
       left.push(
         other
-          ? `"${text}" could be ${invoices.map((m) => m.invoiceNumber).join(" or ")}. Nothing is put against them.`
-          : `"${text}" names no invoice that is still owed.`,
+          ? `"${text}": could be ${invoices.map((m) => m.invoiceNumber).join(" or ")}. Not applied.`
+          : `"${text}": no open invoice.`,
       );
       if (amount !== undefined && amount < 0) taken -= cents(amount);
       continue;
     }
     if (line.unclear) {
-      left.push(`"${text}": it isn't clear what was paid. Enter it for ${match.invoiceNumber} yourself.`);
+      left.push(`"${text}": amount unclear. Enter it for ${match.invoiceNumber}.`);
       continue;
     }
     if (amount === undefined && priced) {
-      left.push(`"${text}" has no amount, so nothing is put against ${match.invoiceNumber}.`);
+      left.push(`"${text}": no amount, so not applied to ${match.invoiceNumber}.`);
       continue;
     }
     const before = paid.get(match.invoiceId);
@@ -232,26 +232,24 @@ export function byRemittance(lines: RemittanceLine[], items: Matched[], said?: n
   for (const [id, { amount, match }] of paid) {
     if (amount < 0) {
       taken -= amount;
-      left.push(`${match.invoiceNumber}: ${money(-amount / 100)} is taken back.`);
+      left.push(`${match.invoiceNumber}: ${money(-amount / 100)} deducted.`);
       continue;
     }
     total += amount;
     const balance = cents(match.balance);
     if (amount > balance)
       left.push(
-        `${match.invoiceNumber} is paid ${money((amount - balance) / 100)} more than it owes, which stays on account.`,
+        `${match.invoiceNumber} overpaid by ${money((amount - balance) / 100)}. The excess stays unapplied.`,
       );
     shares[id] = { ...NO_SHARE, amount: (Math.min(amount, balance) / 100).toFixed(2) };
   }
   if (taken)
-    left.push(
-      `${money(taken / 100)} in all was taken back from other invoices. Put that much less against the invoices it is for.`,
-    );
-  if (placed.length && !priced) left.push("No line gives an amount, so each invoice is paid in full.");
+    left.push(`${money(taken / 100)} deducted for other invoices. Reduce the amounts applied to match.`);
+  if (placed.length && !priced) left.push("No amounts given: paying each invoice in full.");
   total = Math.max(0, total - taken);
   if (said !== undefined && cents(said) !== total)
     left.push(
-      `The remittance comes to ${money(said)}, and what could be read to ${money(total / 100)}. Go by what reached your bank.`,
+      `Remittance total ${money(said)}, lines total ${money(total / 100)}. Check against your deposit.`,
     );
   return {
     shares,

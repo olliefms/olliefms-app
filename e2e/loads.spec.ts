@@ -18,44 +18,44 @@ test("Loads opens on what needs somebody, and where every load stands", async ({
   await heading(page, "Loads");
   const needs = page.getByRole("region", { name: /need/ });
   await expect(needs.getByRole("listitem").filter({ hasText: `L-10499-${world.tag}` })).toContainText(
-    "Dallas to Fort Worth, no trip for the pickup",
+    "Dallas to Fort Worth, pickup unassigned",
   );
   await expect(needs.getByRole("listitem").filter({ hasText: `L-10478-${world.tag}` })).toContainText(
-    "needs its proof of delivery",
+    "needs proof of delivery",
   );
-  await expect(row(page, "10499").and(group(page, /^Not on a trip/).getByRole("listitem"))).toBeVisible();
-  await expect(row(page, "10482").and(group(page, /^Moving/).getByRole("listitem"))).toContainText(
+  await expect(row(page, "10499").and(group(page, /^Unassigned/).getByRole("listitem"))).toBeVisible();
+  await expect(row(page, "10482").and(group(page, /^In transit/).getByRole("listitem"))).toContainText(
     `T-2291-${world.tag}`,
   );
   await expect(row(page, "10478").and(group(page, /^Delivered/).getByRole("listitem"))).toContainText(
     "Needs Proof of delivery",
   );
-  await expect(row(page, "10503").and(group(page, /^On a trip/).getByRole("listitem"))).toContainText(
+  await expect(row(page, "10503").and(group(page, /^Awaiting pickup/).getByRole("listitem"))).toContainText(
     "$2,345.00",
   );
 });
 
 test("a load without a trip is put on the nearest truck that is free", async ({ page }) => {
   await signIn(page, await someone("dispatcher"), `/loads/${world.loads.uncovered}`);
-  await page.getByRole("button", { name: "Plan a trip" }).last().click();
+  await page.getByRole("button", { name: "Plan trip" }).last().click();
   const dialog = page.getByRole("dialog");
   const more = dialog.getByRole("button", { name: /^Show \d+ more$/ });
   await expect(dialog.getByRole("radio").nth(1)).toBeVisible();
   if (await more.isVisible()) await more.click();
   // Grace's truck stands in Dallas, and Marcus's is on the road then.
   const grace = dialog.locator("label").filter({ hasText: `112-${world.tag}` });
-  await expect(grace).toContainText(/Free now, about \d+ miles away/, { timeout: 15_000 });
+  await expect(grace).toContainText(/Free now, ~\d+ mi away/, { timeout: 15_000 });
   await expect(dialog.locator("label").filter({ hasText: `130-${world.tag}` })).toContainText(
     `On T-2299-${world.tag} at that time`,
   );
   await grace.getByRole("radio").check();
   // Nobody is seated in it, so the driver is named.
   await dialog.getByLabel("Driver").selectOption(`Grace Kim ${world.tag}`);
-  await dialog.getByRole("button", { name: "Make the trip" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "is made, with truck" })).toContainText(
+  await dialog.getByRole("button", { name: "Create trip" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "created, with truck" })).toContainText(
     `truck 112-${world.tag} and Grace Kim ${world.tag}`,
   );
-  await expect(group(page, "Carried by").getByRole("listitem")).toContainText(`truck 112-${world.tag}`);
+  await expect(group(page, "Trip").getByRole("listitem")).toContainText(`truck 112-${world.tag}`);
 });
 
 test("one load shows the order, the money and its trip, and takes a paper", async ({ page, context }) => {
@@ -63,14 +63,14 @@ test("one load shows the order, the money and its trip, and takes a paper", asyn
   await heading(page, "Fort Worth to Dallas, $2,345.00");
   await expect(page.getByText(`T-2288-${world.tag}`).first()).toBeVisible();
   await page.getByRole("button", { name: "Add proof of delivery" }).click();
-  await page.getByLabel("PDF, or pictures").setInputFiles({
+  await page.getByLabel("PDF or page images").setInputFiles({
     name: "pod.pdf",
     mimeType: "application/pdf",
     buffer: Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"),
   });
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(group(page, "Documents").getByRole("listitem")).toContainText("Proof of delivery");
-  await expect(page.getByRole("heading", { name: "Do next" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Next steps" })).toHaveCount(0);
   const answered = context.waitForEvent("request", (r) => r.url().includes("/v1/document-links/"));
   await group(page, "Documents").getByRole("button", { name: /^Open/ }).click();
   expect((await (await answered).response())?.status()).toBe(200);
@@ -88,13 +88,13 @@ test("a load is made, then only what changed is sent", async ({ page }) => {
   await page.getByLabel("Load number").fill(`L-NEW-${test.info().project.name}-${world.tag}`);
   await pick("Place", `Northgate Dallas ${world.tag}`, 0);
   await pick("Place", `Northgate Memphis ${world.tag}`, 1);
-  await page.getByLabel("At, local time there").nth(0).fill("2031-03-04T08:00");
-  await page.getByRole("combobox", { name: "Time" }).nth(1).selectOption("Not booked yet");
+  await page.getByLabel("Time (local)").nth(0).fill("2031-03-04T08:00");
+  await page.getByRole("combobox", { name: "Time" }).nth(1).selectOption("Not scheduled");
   await page.getByLabel("Amount, $").fill("1500.5");
-  await page.getByRole("button", { name: "Make the load" }).click();
+  await page.getByRole("button", { name: "Create load" }).click();
   await heading(page, "Dallas to Memphis, $1,500.50");
   await expect(page.getByText("Tue, Mar 4 2031, 8:00 am")).toBeVisible();
-  await expect(page.getByText("No appointment yet")).toBeVisible();
+  await expect(page.getByText("No appointment")).toBeVisible();
 
   await page.getByRole("link", { name: "Edit" }).click();
   await page.getByLabel("Commodity").fill("Paper");
@@ -104,10 +104,10 @@ test("a load is made, then only what changed is sent", async ({ page }) => {
   await expect(page.getByText("Paper", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Cancel load" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Cancel the load" }).click();
-  await expect(page.getByRole("heading", { name: /^Cancelled/ })).toBeVisible();
-  await page.getByRole("button", { name: "Put it back" }).click();
-  await expect(page.getByRole("heading", { name: /^Cancelled/ })).toHaveCount(0);
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel load" }).click();
+  await expect(page.getByRole("heading", { name: /^Canceled/ })).toBeVisible();
+  await page.getByRole("button", { name: "Restore" }).click();
+  await expect(page.getByRole("heading", { name: /^Canceled/ })).toHaveCount(0);
 });
 
 const newLoad = (number: string, more: object = {}) =>
@@ -126,12 +126,12 @@ test("a change somebody else made is not written over, and one that meets no oth
   // Changed after the page read it: the form opens on how it is now.
   await meanwhile("PATCH", `loads/${id}`, { notes: "The gate moved" });
   await page.getByRole("link", { name: "Edit" }).click();
-  const notes = page.getByLabel("Notes for the office only");
+  const notes = page.getByLabel("Office notes");
   await expect(notes).toHaveValue("The gate moved");
   await notes.fill("The gate moved, and mine");
   await meanwhile("PATCH", `loads/${id}`, { notes: "The gate moved twice" });
   await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("alert")).toContainText("Somebody else changed the same part of this load");
+  await expect(page.getByRole("alert")).toContainText("Someone else changed this load");
   await expect(notes).toHaveValue("The gate moved, and mine");
   await notes.fill("The gate moved");
   await page.getByLabel("Commodity").fill("Paper");
@@ -163,10 +163,10 @@ test("saving again after a lost answer is the same save", async ({ page }) => {
 test("a customer's page doesn't write over others either", async ({ page }) => {
   const { id } = await meanwhile("POST", "customers", { name: `Shared ${crypto.randomUUID().slice(0, 8)}` });
   await signIn(page, await someone("owner"), `/customers/${id}/edit`);
-  await page.getByRole("textbox", { name: "Email invoices to" }).fill("mine@example.com");
+  await page.getByRole("textbox", { name: /^Invoice emails/ }).fill("mine@example.com");
   await meanwhile("PATCH", `customers/${id}`, { invoiceEmails: ["theirs@example.com"] });
   await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("alert")).toContainText("Somebody else changed the same part of this customer");
+  await expect(page.getByRole("alert")).toContainText("Someone else changed this customer");
 
   // Papers others asked for meanwhile stay when only the phone is changed here.
   await page.goto(`/customers/${id}/edit`);
@@ -241,14 +241,14 @@ test("a form over the page stays when others settle what it was about", async ({
     ),
   });
   await signIn(page, await someone("dispatcher"), `/loads/${id}`);
-  const next = page.locator("section").filter({ has: page.getByRole("heading", { name: "Do next" }) });
-  await next.getByRole("button", { name: "Plan a trip" }).click();
+  const next = page.locator("section").filter({ has: page.getByRole("heading", { name: "Next steps" }) });
+  await next.getByRole("button", { name: "Plan trip" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("heading")).toHaveText(`Plan a trip for ${loadNumber}`);
+  await expect(dialog.getByRole("heading")).toHaveText(`Plan trip: ${loadNumber}`);
   await meanwhile("POST", "trips", { stops: stops.map((s: { id: string }) => ({ loadStopId: s.id })) });
   await expect(next).toHaveCount(0);
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Make the trip" }).click();
+  await dialog.getByRole("button", { name: "Create trip" }).click();
   await expect(dialog.getByRole("alert")).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("main")).toBeFocused();
@@ -276,22 +276,22 @@ test("the fee of a cancelled load can be put right, and billing-only loads are l
 
 test("a place whose time zone isn't known asks for it", async ({ page }) => {
   await signIn(page, await someone("dispatcher"), "/loads/new");
-  await page.getByRole("button", { name: "The place isn't listed" }).first().click();
+  await page.getByRole("button", { name: "Add place" }).first().click();
   const dialog = page.getByRole("dialog");
   const name = `Tennessee Mill ${crypto.randomUUID().slice(0, 8)}`;
   await dialog.getByLabel("Name").fill(name);
   await dialog.getByLabel("Address").fill("1 Mill Road");
   await dialog.getByLabel("City").fill("Nowhere");
   await dialog.getByLabel("State or province").fill("TN");
-  await dialog.getByRole("button", { name: "Add it" }).click();
-  await page.getByLabel("Time zone there").selectOption("Central");
+  await dialog.getByRole("button", { name: "Add" }).click();
+  await page.getByLabel("Time zone").selectOption("Central");
   await page.getByRole("button", { name: "Remove stop" }).last().click();
   await expect(page.getByRole("group", { name: "Stop 1, pickup" })).toBeFocused();
-  await page.getByLabel("At, local time there").fill("2031-03-04T08:00");
+  await page.getByLabel("Time (local)").fill("2031-03-04T08:00");
   const box = page.getByRole("combobox", { name: "Customer" });
   await box.fill(`Northgate Foods ${world.tag}`);
   await page.getByRole("option", { name: `Northgate Foods ${world.tag}` }).click();
-  await page.getByRole("button", { name: "Make the load" }).click();
+  await page.getByRole("button", { name: "Create load" }).click();
   await expect(page.getByText("Tue, Mar 4 2031, 8:00 am")).toBeVisible();
 });
 
@@ -313,7 +313,7 @@ test("a customer shows what it owes and its loads, and can be changed", async ({
   await page.getByRole("link", { name: `Northgate Foods ${world.tag}` }).click();
   await heading(page, `Northgate Foods ${world.tag}`);
   await expect(page.getByText("Net 30")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "What it owes" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Receivables" })).toBeVisible();
   await expect(row(page, "10482")).toBeVisible();
   await page.getByRole("link", { name: "Edit" }).click();
   await page.getByRole("textbox", { name: "Phone" }).fill("555-0199");

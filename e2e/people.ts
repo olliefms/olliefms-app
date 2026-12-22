@@ -47,6 +47,12 @@ export async function signIn(page: Page, username: string, at = "/") {
 export const heading = (page: Page, name: string | RegExp) =>
   expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 
+/** A button that can be pressed now. While a sheet is open, that is one of the sheet's. */
+export const button = (page: Page, name: string | RegExp, exact = false) =>
+  page
+    .getByRole("button", { name, exact })
+    .and(page.locator("dialog[open] button, body:not(:has(dialog[open])) button"));
+
 /** Does something to the server as another person would meanwhile. */
 export const meanwhile = async (method: string, path: string, body?: unknown) => {
   const answer = await fetch(`${SERVER}/v1/${path}`, {

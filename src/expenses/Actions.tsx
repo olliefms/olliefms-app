@@ -48,8 +48,7 @@ import {
 } from "./queries.js";
 
 const MOST = 1_000_000;
-const CHANGED =
-  "Somebody else changed this expense while it was open here. Nothing is saved. Open it again to see how it is now.";
+const CHANGED = "Someone else changed this expense. Not saved. Reopen it to see the changes.";
 const lacksReceipt = (e: unknown): boolean => e instanceof OllieApiError && e.code === "documents-missing";
 
 /**
@@ -78,13 +77,13 @@ const receiptOf = ({ id, category }: Expense) => ({
 function Waive(props: { value: string; set: (reason: string) => void }) {
   return (
     <label className="field">
-      Why there is no receipt
+      Reason for no receipt
       <input required maxLength={500} value={props.value} onChange={(e) => props.set(e.target.value)} />
     </label>
   );
 }
 
-const DECIDES = { all: "Approve all of it", part: "Approve part of it", none: "Reject it" };
+const DECIDES = { all: "Approve in full", part: "Approve in part", none: "Reject" };
 
 function ReviewSheet({ expense: given, close }: { expense: Expense; close: () => void }) {
   const { client } = useInstall().session;
@@ -108,7 +107,7 @@ function ReviewSheet({ expense: given, close }: { expense: Expense; close: () =>
   const [billable, setBillable] = useState(expense.billable);
   // Kept, because trying again clears the refusal that asked for a reason.
   const [asks, setAsks] = useState(false);
-  const driver = expense.driverId ? (names.get(expense.driverId) ?? "The driver") : undefined;
+  const driver = expense.driverId ? (names.get(expense.driverId) ?? "Driver") : undefined;
   const approved = decision === "none" ? null : decision === "all" ? expense.amount : Number(typed("amount"));
   const chargeTo = now.chargeTo as Expense["chargeTo"];
   const change = payChange({ ...expense, chargeTo }, approved);
@@ -130,8 +129,8 @@ function ReviewSheet({ expense: given, close }: { expense: Expense; close: () =>
   return (
     <Sheet
       title={`Review ${nameSays(expense)}`}
-      submit={decision === "none" ? "Reject it" : "Approve it"}
-      dismiss="Not yet"
+      submit={decision === "none" ? "Reject" : "Approve"}
+      dismiss="Cancel"
       busy={save.isPending}
       problem={lacksReceipt(save.error) ? undefined : save.error?.message}
       close={close}
@@ -149,7 +148,7 @@ function ReviewSheet({ expense: given, close }: { expense: Expense; close: () =>
             onSuccess: (now) => {
               if (now.amount !== expense.amount)
                 say(
-                  `This expense was changed to ${money(now.amount)} at that moment, not the ${money(expense.amount)} shown. Check it, and review it again if that is wrong.`,
+                  `The amount changed to ${money(now.amount)} (was ${money(expense.amount)}) as you saved. Check it and review again if wrong.`,
                   true,
                 );
               else
@@ -175,7 +174,7 @@ function ReviewSheet({ expense: given, close }: { expense: Expense; close: () =>
         ]
           .filter(Boolean)
           .join(", ")}
-        . {expense.paidBy === "driver" ? "The driver paid it with their own money." : "The company paid it."}
+        . {expense.paidBy === "driver" ? "Paid by driver." : "Paid by company."}
       </p>
       {expense.notes && <p className="notes">{expense.notes}</p>}
       {near.length > 0 && (
@@ -184,7 +183,7 @@ function ReviewSheet({ expense: given, close }: { expense: Expense; close: () =>
           {near
             .map((other) => `${nameSays(other)}, ${dayFull(other.incurredOn, today)}, ${other.status}`)
             .join("; ")}
-          . If it is entered twice, void or delete one of them: rejecting it can charge the driver.
+          . If it's a duplicate, void or delete one. Rejecting can charge the driver.
         </p>
       )}
       <Resent expense={expense} />
@@ -208,16 +207,16 @@ function ReviewSheet({ expense: given, close }: { expense: Expense; close: () =>
           required: true,
           most: Math.round(expense.amount * 100 - 1) / 100,
         })}
-      {boxes.line("note", decision === "all" ? "Note" : "Why, as whoever entered it reads it", {
+      {boxes.line("note", decision === "all" ? "Note" : "Reason (visible to the submitter)", {
         required: decision !== "all",
         most: 1000,
       })}
-      <div className="pair">{boxes.choice("chargeTo", "Who carries the cost", CARRIES)}</div>
+      <div className="pair">{boxes.choice("chargeTo", "Charge to", CARRIES)}</div>
       {expense.loadId && (
         <div className="ticks">
           <label>
             <input type="checkbox" checked={billable} onChange={(e) => setBillable(e.target.checked)} />
-            To be billed to the load's customer
+            Bill to customer
           </label>
         </div>
       )}
@@ -225,10 +224,8 @@ function ReviewSheet({ expense: given, close }: { expense: Expense; close: () =>
       {waives && (
         <>
           <p className="old" role={asks ? "alert" : undefined}>
-            No receipt is on file.{" "}
-            {driver
-              ? "What changes a driver's pay needs one, or a reason why there is none."
-              : "A cost the company paid and doesn't approve needs one, or a reason why there is none."}
+            No receipt.{" "}
+            {driver ? "Required for driver pay changes, or give a reason." : "Required, or give a reason."}
           </p>
           <Waive value={now.waive ?? ""} set={(reason) => set("waive", reason)} />
         </>
@@ -244,11 +241,11 @@ export function Resent({ expense: { status, resubmission } }: { expense: Expense
   return (
     <div className="old">
       <p>
-        Sent again {when(resubmittedAt)}, after it was rejected{rejectionNote ? `: ${rejectionNote}` : "."}
+        Resubmitted {when(resubmittedAt)} after rejection{rejectionNote ? `: ${rejectionNote}` : "."}
       </p>
       {note && (
         <p>
-          <strong>Told the reviewer:</strong> {note}
+          <strong>Note to reviewer:</strong> {note}
         </p>
       )}
     </div>
@@ -379,7 +376,7 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
     [expense?.loadId ?? "-"]: work.load?.loadNumber,
   };
   // Approved as it is entered, it says first what that does to the driver's pay.
-  const driver = typed("driverId") && approve ? (names.get(typed("driverId")) ?? "The driver") : undefined;
+  const driver = typed("driverId") && approve ? (names.get(typed("driverId")) ?? "Driver") : undefined;
   const effect =
     driver && typed("amount") && now.chargeTo
       ? payWords(
@@ -407,7 +404,7 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
         of={`expense-${name}`}
         optional
         find={find}
-        value={id ? { id, label: names1[id] ?? names.get(id) ?? worked[id] ?? "The one it has" } : undefined}
+        value={id ? { id, label: names1[id] ?? names.get(id) ?? worked[id] ?? "Current" } : undefined}
         onChange={(choice) => {
           set(name, choice?.id ?? "");
           if (choice) {
@@ -426,8 +423,8 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
       : undefined;
   return (
     <Sheet
-      title={expense ? `Change ${nameSays(expense)}` : own ? "Add an expense" : "Record an expense"}
-      submit={expense ? (expense.status === "rejected" ? "Send it again" : "Save it") : "Record it"}
+      title={expense ? `Edit ${nameSays(expense)}` : "Add expense"}
+      submit={expense ? (expense.status === "rejected" ? "Resubmit" : "Save") : "Record"}
       busy={save.isPending}
       problem={lacksReceipt(save.error) ? undefined : save.error?.message}
       close={close}
@@ -451,8 +448,8 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
               const again = expense && expense.status !== "submitted" && saved.status === "submitted";
               say(
                 expense
-                  ? `It is saved${again ? ", and waits for review again" : ""}.`
-                  : `${nameSays(saved)} is recorded${saved.status === "submitted" ? " and waits for review" : " and approved"}.${effect && ` ${effect}`}${warning}`,
+                  ? `Saved${again ? " and resubmitted" : ""}.`
+                  : `${nameSays(saved)} recorded${saved.status === "submitted" ? ", pending review" : " and approved"}.${effect && ` ${effect}`}${warning}`,
                 !!warning,
               );
               close();
@@ -468,42 +465,37 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
       }}
     >
       {expense?.status === "approved" && (
-        <p className="old">It is approved. A change to anything but the notes sends it back for review.</p>
+        <p className="old">Approved. Any change except notes requires review again.</p>
       )}
       {expense?.status === "rejected" && (
         <p className="old">
-          It was rejected{expense.review?.note ? `: ${expense.review.note}` : "."} Saving it sends it for
-          review again.
+          Rejected{expense.review?.note ? `: ${expense.review.note}` : "."} Saving resubmits it for review.
         </p>
       )}
       <div className="pair">
-        {boxes.choice("category", "What for", CATEGORIES, "Choose one")}
+        {boxes.choice("category", "Category", CATEGORIES, "Choose one")}
         {boxes.dollars("amount", "Amount, $", { required: true, most: MOST })}
       </div>
       <div className="pair">
         {boxes.day("incurredOn", "Day", { required: true, max: clock.known ? today : "" })}
         <label className="field">
-          {zone === here ? "Time, if known" : <Zoned words="Time, if known" zone={zone} />}
+          {zone === here ? "Time" : <Zoned words="Time" zone={zone} />}
           <input type="time" value={now.time ?? ""} onChange={(e) => set("time", e.target.value)} />
         </label>
       </div>
       <div className="pair">
-        {boxes.choice(
-          "paidBy",
-          "Who paid",
-          own ? { driver: "I did, with my own money", company: "The company, by card or check" } : PAID,
-        )}
-        {boxes.line("vendor", "Where it was paid")}
+        {boxes.choice("paidBy", "Paid by", own ? { driver: "Me", company: "Company" } : PAID)}
+        {boxes.line("vendor", "Merchant")}
       </div>
       {fuel && (
         <>
           <div className="pair">
             <Figure label="Quantity" step="0.001" value={now.quantity} set={(v) => set("quantity", v)} />
-            {boxes.choice("unit", "Measured in", UNITS, now.quantity ? "Choose one" : undefined)}
+            {boxes.choice("unit", "Unit", UNITS, now.quantity ? "Choose one" : undefined)}
           </div>
           <div className="pair">
             <Figure
-              label="Price for each, $"
+              label="Unit price, $"
               step="0.0001"
               value={now.unitPrice}
               set={(v) => set("unitPrice", v)}
@@ -511,7 +503,7 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
             <label className="field">
               Fuel
               <select value={now.fuelType ?? ""} onChange={(e) => set("fuelType", e.target.value)}>
-                <option value="">Not said</option>
+                <option value="">Not set</option>
                 {Object.entries(FUELS).map(([value, words]) => (
                   <option key={value} value={value}>
                     {words}
@@ -522,8 +514,7 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
           </div>
           {gap !== undefined && (
             <p className="old">
-              That quantity at that price comes to {money(gap)}, not {money(Number(typed("amount")))}. Check
-              them, unless the receipt has something else on it too.
+              Quantity × price = {money(gap)}, not {money(Number(typed("amount")))}. Check the amount.
             </p>
           )}
         </>
@@ -534,7 +525,7 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
           <input
             maxLength={2}
             pattern="[A-Za-z]{2}"
-            title="Two letters, such as TN"
+            title="Two-letter state, such as TN"
             placeholder="TN"
             value={now.jurisdiction ?? ""}
             onChange={(e) => set("jurisdiction", e.target.value)}
@@ -543,7 +534,7 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
         <Figure label="Odometer" step="1" value={now.odometer} set={(v) => set("odometer", v)} />
       </div>
       {!own && (expense?.maintenanceId || start?.maintenanceId) && (
-        <p className="muted">It pays for a job, so it stays on that job's truck or trailer.</p>
+        <p className="muted">Linked to a job, so the unit can't change.</p>
       )}
       {!own && (
         <>
@@ -575,24 +566,21 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
                 );
                 return items.map((load) => ({
                   id: load.id,
-                  label: load.loadNumber ?? "A load",
+                  label: load.loadNumber ?? "Load",
                   ...(load.customerRef ? { more: load.customerRef } : {}),
                 }));
               })}
             {boxes.choice(
               "chargeTo",
-              "Who carries the cost",
+              "Charge to",
               expense || (approve && typed("driverId"))
                 ? CARRIES
-                : { "": "Whoever usually does", ...CARRIES },
+                : { "": "Default for the driver", ...CARRIES },
               !expense && approve && typed("driverId") ? "Choose one" : undefined,
             )}
           </div>
           {!expense && (
-            <p className="muted">
-              Usually that is the company, or an owner-operator for their own costs. With a driver named, the
-              truck and trip they were on are filled in if the time is known, or it is dated today.
-            </p>
+            <p className="muted">Truck and trip fill in from the driver and time (today if blank).</p>
           )}
           {typed("loadId") && (
             <div className="ticks">
@@ -602,13 +590,13 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
                   checked={!!now.billable}
                   onChange={(e) => set("billable", e.target.checked ? "yes" : "")}
                 />
-                To be billed to the load's customer
+                Bill to customer
               </label>
             </div>
           )}
         </>
       )}
-      {boxes.line("paymentRef", "Card's last four, or check number", { most: 64 })}
+      {boxes.line("paymentRef", "Card last 4 or check number", { most: 64 })}
       <label className="field">
         Notes
         <textarea
@@ -622,7 +610,7 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
         <div className="ticks">
           <label>
             <input type="checkbox" checked={leaves} onChange={(e) => setLeaves(e.target.checked)} />
-            Leave the truck and trailer off it
+            No truck or trailer
           </label>
         </div>
       )}
@@ -631,19 +619,17 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
         <div className="ticks">
           <label>
             <input type="checkbox" checked={approve} onChange={(e) => setApprove(e.target.checked)} />
-            Approve it now, all of it
+            Approve now
           </label>
         </div>
       )}
       {approve && typed("driverId") && (
-        <p>
-          {effect || "Fill in the amount and who carries the cost to see what this does to the driver's pay."}
-        </p>
+        <p>{effect || "Enter the amount and who is charged to see the effect on driver pay."}</p>
       )}
       {approve && asks && (
         <>
           <p className="problem" role="alert">
-            Approving this changes the driver's pay, so it needs a receipt, or a reason why there is none.
+            Affects driver pay: add a receipt or a reason.
           </p>
           {!files.length && <Waive value={waive} set={setWaive} />}
         </>
@@ -687,21 +673,21 @@ function AddReceipt({ expense, close }: { expense: Expense; close: () => void })
   );
   return (
     <Sheet
-      title={`Add a receipt for ${nameSays(expense)}`}
-      submit="Add it"
+      title={`Add receipt: ${nameSays(expense)}`}
+      submit="Add"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
       onSubmit={() =>
         save.mutate(fileNames(files), {
           onSuccess: () => {
-            say("The receipt is on file.");
+            say("Receipt added.");
             close();
           },
         })
       }
     >
-      <ScanBox label="One PDF, or a picture of each page" required onChange={setFiles} />
+      <ScanBox label="PDF or page images" required onChange={setFiles} />
     </Sheet>
   );
 }
@@ -729,31 +715,31 @@ export function SendAgain({ expense, close }: { expense: Expense; close: () => v
   );
   return (
     <Sheet
-      title={`Send ${nameSays(expense)} again`}
-      submit="Send it again"
+      title={`Resubmit ${nameSays(expense)}`}
+      submit="Resubmit"
       busy={save.isPending}
       problem={problem || save.error?.message}
       close={close}
       onSubmit={() => {
         const note = boxes.typed("note");
         const empty = !files.length && !note;
-        setProblem(empty ? "Add what was missing, or say why it should count as it is." : "");
+        setProblem(empty ? "Add a receipt or a note." : "");
         if (empty) return;
         save.mutate(
           { note, papers: fileNames(files) },
           {
             onSuccess: () => {
-              say(`${nameSays(expense)} waits for review again.`);
+              say(`${nameSays(expense)} resubmitted.`);
               close();
             },
           },
         );
       }}
     >
-      <p className="old">It was rejected{expense.review?.note ? `: ${expense.review.note}` : "."}</p>
-      {may("documents.create") && <ScanBox label="A receipt, if one was missing" onChange={setFiles} />}
-      {boxes.line("note", "What to tell whoever reviews it", { most: 1000 })}
-      <p className="muted">If the amount or something else on it was wrong, change that instead.</p>
+      <p className="old">Rejected{expense.review?.note ? `: ${expense.review.note}` : "."}</p>
+      {may("documents.create") && <ScanBox label="Receipt" onChange={setFiles} />}
+      {boxes.line("note", "Note to reviewer", { most: 1000 })}
+      <p className="muted">To correct the expense itself, edit it.</p>
     </Sheet>
   );
 }
@@ -767,22 +753,22 @@ function VoidSheet({ expense, close }: { expense: Expense; close: () => void }) 
   return (
     <Sheet
       title={`Void ${nameSays(expense)}?`}
-      submit="Void it"
-      dismiss="Keep it"
+      submit="Void"
+      dismiss="Cancel"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
       onSubmit={() =>
         save.mutate(boxes.typed("reason"), {
           onSuccess: () => {
-            say("It is voided.");
+            say("Voided.");
             close();
           },
         })
       }
     >
-      <p>It stays on record and counts for nothing. This can't be undone.</p>
-      {boxes.line("reason", "Why", { required: true, most: 500 })}
+      <p>It stays on record but no longer counts. This can't be undone.</p>
+      {boxes.line("reason", "Reason", { required: true, most: 500 })}
     </Sheet>
   );
 }
@@ -815,24 +801,24 @@ export function ExpenseActions({ expense }: { expense: Expense }) {
         <>
           {status === "rejected" && (
             <Opens main={own} sheet={(close) => <SendAgain expense={expense} close={close} />}>
-              Send it again
+              Resubmit
             </Opens>
           )}
-          <Opens sheet={(close) => <ChangeById id={id} close={close} />}>Change</Opens>
+          <Opens sheet={(close) => <ChangeById id={id} close={close} />}>Edit</Opens>
         </>
       )}
       {writes && status !== "rejected" && may("documents.create") && (
-        <Opens sheet={(close) => <AddReceipt expense={expense} close={close} />}>Add a receipt</Opens>
+        <Opens sheet={(close) => <AddReceipt expense={expense} close={close} />}>Add receipt</Opens>
       )}
       {deletes && (
         <Opens
           sheet={(close) => (
             <Sure
               title={`Delete ${nameSays(expense)}?`}
-              submit="Delete it"
-              dismiss="Keep it"
-              words="It goes for good. Its receipts stay on file as documents."
-              done="It is deleted."
+              submit="Delete"
+              dismiss="Cancel"
+              words="This can't be undone. Receipts are kept."
+              done="Deleted."
               reads={READS}
               change={() =>
                 client.expenses.delete(id).catch((e: unknown) => {

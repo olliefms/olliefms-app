@@ -58,17 +58,17 @@ function Detail({ statement }: { statement: Statement }) {
       </header>
       {statement.incompleteTripIds.length > 0 && (
         <p className="old">
-          It can't be approved until the pay for every trip on it is known.{" "}
+          Can't be approved: trip pay is incomplete.{" "}
           {fills
-            ? "Fill in what is missing, or hold the trip for the next statement."
-            : "Ask whoever keeps the rates to fill in what is missing, or hold the trip for the next statement."}
+            ? "Complete it, or hold the trip for the next statement."
+            : "A user with rate access must complete it, or hold the trip for the next statement."}
         </p>
       )}
       <div className="trip">
         <div>
           {!lines.length && (
             <section className="card">
-              <p className="muted">Nothing counts toward this statement yet.</p>
+              <p className="muted">No items.</p>
             </section>
           )}
           {grouped(lines).map((group) => (
@@ -89,7 +89,7 @@ function Detail({ statement }: { statement: Statement }) {
           ))}
           {skipped.length > 0 && (
             <section className="card list">
-              <h2>Not taken, as the pay didn't reach</h2>
+              <h2>Not deducted (insufficient pay)</h2>
               <ul>
                 {skipped.map((line, i) => (
                   <li key={line.itemKey ?? i} className="split">
@@ -102,7 +102,7 @@ function Detail({ statement }: { statement: Statement }) {
           )}
           {held.length > 0 && (
             <section className="card list">
-              <h2>Held for the next statement</h2>
+              <h2>Held for next statement</h2>
               <ul>
                 {held.map((line, i) => (
                   <OneLine
@@ -120,11 +120,11 @@ function Detail({ statement }: { statement: Statement }) {
         </div>
         <div>
           <section className="card">
-            <h2>In all</h2>
+            <h2>Total</h2>
             <Totals statement={statement} />
           </section>
           <section className="card">
-            <h2>About it</h2>
+            <h2>Details</h2>
             <dl className="facts">
               <div>
                 <dt>Driver</dt>
@@ -137,7 +137,7 @@ function Detail({ statement }: { statement: Statement }) {
                 </dd>
               </div>
               <div>
-                <dt>To be paid</dt>
+                <dt>Pay date</dt>
                 <dd>{dayFull(statement.payDate, today)}</dd>
               </div>
               {statement.approved && (
@@ -164,13 +164,13 @@ function Detail({ statement }: { statement: Statement }) {
             </dl>
             {statement.driverNotes && (
               <>
-                <h3>{own ? "Notes" : "For the driver"}</h3>
+                <h3>{own ? "Notes" : "Driver notes"}</h3>
                 <p className="notes">{statement.driverNotes}</p>
               </>
             )}
             {statement.internalNotes && (
               <>
-                <h3>For the office</h3>
+                <h3>Office notes</h3>
                 <p className="notes">{statement.internalNotes}</p>
               </>
             )}
@@ -195,7 +195,7 @@ function OneLine(props: { id: string; line: Line; today: string; draft: boolean;
       <div className="split">
         <strong>{tripId && opens ? <Link to={`/trips/${tripId}`}>{description}</Link> : description}</strong>
         <span className="amount">
-          {amount === null ? <span className="say tone-bad">Not known yet</span> : money(amount)}
+          {amount === null ? <span className="say tone-bad">Pending</span> : money(amount)}
         </span>
       </div>
       <p className="muted">
@@ -207,7 +207,7 @@ function OneLine(props: { id: string; line: Line; today: string; draft: boolean;
           {parts(pay).map((part) => (
             <li key={part.label} className="split">
               <span>{part.label}</span>
-              <span>{part.amount === null ? "Not known" : money(part.amount)}</span>
+              <span>{part.amount === null ? "Unknown" : money(part.amount)}</span>
             </li>
           ))}
           {sharedLoads(pay).map(({ load, share, rows }) => (

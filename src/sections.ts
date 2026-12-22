@@ -1,4 +1,4 @@
-import { can, type OperationId } from "@olliefms/sdk";
+import { can, type OperationId, reach } from "@olliefms/sdk";
 import { LAST_SECTION_KEY, type Me } from "./auth/session.js";
 import type { IconName } from "./ui/Icon.js";
 
@@ -6,6 +6,8 @@ export interface Section {
   id: string;
   label: string;
   icon: IconName;
+  /** What somebody shown only their own calls it. */
+  own?: string;
   /** The section shows for someone who may use any of these. Never a role name. */
   needs: OperationId[];
 }
@@ -20,7 +22,7 @@ export const SECTIONS: Section[] = [
   { id: "fleet", label: "Fleet", icon: "layers", needs: ["drivers.list", "trucks.list"] },
   { id: "maintenance", label: "Maintenance", icon: "wrench", needs: ["maintenance.list"] },
   { id: "compliance", label: "Compliance", icon: "shield", needs: ["compliance.records.list"] },
-  { id: "driver-pay", label: "Driver pay", icon: "wallet", needs: ["settlements.list"] },
+  { id: "driver-pay", label: "Driver pay", own: "Pay", icon: "wallet", needs: ["settlements.list"] },
   { id: "expenses", label: "Expenses", icon: "receipt", needs: ["expenses.list"] },
   { id: "fuel-tax", label: "Fuel tax", icon: "fuel", needs: ["ifta.returns.get"] },
   { id: "accounting", label: "Accounting", icon: "book", needs: ["accounting.closeChecklist"] },
@@ -33,7 +35,11 @@ export const SECTIONS: Section[] = [
 ];
 
 export const sectionsFor = (me: Pick<Me, "scopes" | "scopePrefix">): Section[] =>
-  SECTIONS.filter((section) => section.needs.some((operation) => can(me, operation)));
+  SECTIONS.filter((section) => section.needs.some((operation) => can(me, operation))).map((section) =>
+    section.own && section.needs.every((operation) => reach(me, operation) === "own")
+      ? { ...section, label: section.own }
+      : section,
+  );
 
 export const keepSection = (section: Section) => localStorage.setItem(LAST_SECTION_KEY, section.id);
 

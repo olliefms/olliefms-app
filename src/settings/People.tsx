@@ -19,25 +19,22 @@ export function People() {
   const accounts = useAccounts();
   const people = usePeople();
   const may = useCan();
-  useTitle("People");
+  useTitle("Users");
   return (
     <>
-      <p>
-        <Link to="/settings">Settings</Link>
-      </p>
       <header className="top">
-        <h1>People</h1>
+        <h1>Users</h1>
         {accounts.data && may("idp.users.create") && (
           <Opens main sheet={(close) => <AddPerson close={close} />}>
-            Add somebody
+            Add user
           </Opens>
         )}
       </header>
-      <Reading query={accounts} what="People">
+      <Reading query={accounts} what="Users">
         {accounts.data ? (
           <Accounts accounts={accounts.data} />
         ) : (
-          <Reading query={people} what="People">
+          <Reading query={people} what="Users">
             <Outside people={(people.data ?? []).filter(({ orphaned }) => !orphaned)} />
           </Reading>
         )}
@@ -81,13 +78,13 @@ function Accounts({ accounts }: { accounts: Account[] }) {
             value={status}
             onChange={(e) => set("status", e.target.value === "active" ? "" : e.target.value)}
           >
-            <option value="active">Who can sign in</option>
-            <option value="disabled">Turned off</option>
-            <option value="all">Everybody</option>
+            <option value="active">Active</option>
+            <option value="disabled">Deactivated</option>
+            <option value="all">All</option>
           </select>
         </label>
       </search>
-      <section className="card list" aria-label="People">
+      <section className="card list" aria-label="Users">
         <ul>
           {rows.map((account) => {
             const at = account.lastSeenAt;
@@ -100,7 +97,7 @@ function Accounts({ accounts }: { accounts: Account[] }) {
                   <span className="muted">{account.username}</span>
                 </span>
                 <span>{account.roles.map(roleName).join(", ") || "No role"}</span>
-                <span className="late">{account.status === "disabled" ? "Turned off" : ""}</span>
+                <span className="late">{account.status === "disabled" ? "Deactivated" : ""}</span>
                 <span className="muted">{at && `Seen ${when(at)}`}</span>
               </li>
             );
@@ -108,7 +105,7 @@ function Accounts({ accounts }: { accounts: Account[] }) {
         </ul>
         {!rows.length && (
           <p className="muted" role="status">
-            There is nobody like that.
+            No users found.
           </p>
         )}
       </section>
@@ -123,11 +120,8 @@ function Outside({ people }: { people: Principal[] }) {
   const me = useMe();
   return (
     <>
-      <p className="lead">
-        Your identity provider keeps your people's accounts and what they can do. Here you can only stop
-        somebody from using OllieFMS.
-      </p>
-      <section className="card list" aria-label="People">
+      <p className="lead">Accounts are managed by your identity provider. You can block access here.</p>
+      <section className="card list" aria-label="Users">
         <ul>
           {people.map(({ id, displayName, email, status, lastSeenAt }) => {
             const off = status === "disabled";
@@ -138,21 +132,23 @@ function Outside({ people }: { people: Principal[] }) {
                   <span className="muted">{email}</span>
                 </span>
                 <span className="muted">{lastSeenAt && `Seen ${when(lastSeenAt)}`}</span>
-                <span className="late">{off ? "Turned off" : ""}</span>
+                <span className="late">{off ? "Blocked" : ""}</span>
                 {id !== me.id && may(off ? "principals.enable" : "principals.disable") && (
                   <Opens
                     about={displayName}
                     sheet={(close) => (
                       <Sure
-                        title={off ? `Let ${displayName} back in?` : `Turn off ${displayName}'s access?`}
-                        submit={off ? "Let them in" : "Turn it off"}
+                        title={off ? `Restore ${displayName}'s access?` : `Block ${displayName}'s access?`}
+                        submit={off ? "Restore access" : "Block access"}
                         dismiss="Cancel"
                         words={
                           off
-                            ? "They can use OllieFMS again, as far as your identity provider allows."
-                            : "They are kept out from their next step on. Nothing they did is lost, and you can let them back in."
+                            ? "Restores access allowed by your identity provider."
+                            : "Access is blocked immediately. You can restore it later."
                         }
-                        done={off ? `${displayName} is let back in.` : `${displayName} is kept out.`}
+                        done={
+                          off ? `Access restored for ${displayName}.` : `Access blocked for ${displayName}.`
+                        }
                         change={(idempotencyKey) =>
                           off
                             ? client.principals.enable(id, { idempotencyKey })
@@ -163,14 +159,14 @@ function Outside({ people }: { people: Principal[] }) {
                       />
                     )}
                   >
-                    {off ? "Let back in" : "Turn off"}
+                    {off ? "Restore access" : "Block access"}
                   </Opens>
                 )}
               </li>
             );
           })}
         </ul>
-        {!people.length && <p className="muted">Nobody has signed in yet.</p>}
+        {!people.length && <p className="muted">No users yet.</p>}
       </section>
     </>
   );
@@ -179,7 +175,7 @@ function Outside({ people }: { people: Principal[] }) {
 /** Why somebody couldn't be given access, when that is because the giver lacks it. */
 export const givingSays = (e: Error | null): string | undefined =>
   e instanceof OllieApiError && e.code === "insufficient_scope"
-    ? "This gives access that you don't have yourself, so somebody who has it needs to do this, such as an owner."
+    ? "You can't grant access you don't have. Ask an owner."
     : e?.message;
 
 /** The roles to tick, with what each gives. Only an owner makes another one. */
@@ -187,7 +183,7 @@ export function RoleBoxes({ roles, set }: { roles: string[]; set: (roles: string
   const owner = useHolds()("system:admin");
   return (
     <fieldset>
-      <legend>What they do here</legend>
+      <legend>Roles</legend>
       {(Object.keys(ROLES) as Role[])
         .filter((role) => role !== "owner" || owner || roles.includes("owner"))
         .map((role) => (
@@ -205,7 +201,7 @@ export function RoleBoxes({ roles, set }: { roles: string[]; set: (roles: string
             </span>
           </label>
         ))}
-      <p className="muted">You can only give what you can do yourself.</p>
+      <p className="muted">You can only grant access you have.</p>
     </fieldset>
   );
 }
@@ -222,10 +218,10 @@ function AddPerson({ close }: { close: () => void }) {
   );
   return (
     <Sheet
-      title="Add somebody"
-      submit="Add them"
+      title="Add user"
+      submit="Add user"
       busy={save.isPending}
-      problem={none ? "Tick at least one thing they do here." : givingSays(save.error)}
+      problem={none ? "Select at least one role." : givingSays(save.error)}
       close={close}
       onSubmit={() => {
         setNone(!roles.length);
@@ -239,7 +235,7 @@ function AddPerson({ close }: { close: () => void }) {
           },
           {
             onSuccess: (account) => {
-              say(`${account.displayName} is added.`);
+              say(`${account.displayName} added.`);
               close();
               show((shut) => <LinkForm account={account} first close={shut} />);
             },
@@ -249,13 +245,13 @@ function AddPerson({ close }: { close: () => void }) {
     >
       {boxes.line("displayName", "Name", { required: true })}
       <label className="field">
-        User name, to sign in with
+        Username
         <input
           required
           minLength={3}
           maxLength={64}
           pattern="[A-Za-z0-9._\-]+"
-          title="Letters, digits, dots, dashes and underscores"
+          title="Letters, digits, dots, dashes, underscores"
           autoCapitalize="none"
           autoComplete="off"
           spellCheck={false}
@@ -264,7 +260,7 @@ function AddPerson({ close }: { close: () => void }) {
         />
       </label>
       <label className="field">
-        Email, if they have one
+        Email
         <input
           type="email"
           maxLength={254}
@@ -274,7 +270,7 @@ function AddPerson({ close }: { close: () => void }) {
         />
       </label>
       <RoleBoxes roles={roles} set={setRoles} />
-      <p className="muted">Next you get a link to give them, with which they choose how to sign in.</p>
+      <p className="muted">You'll get a sign-in link to give them.</p>
     </Sheet>
   );
 }

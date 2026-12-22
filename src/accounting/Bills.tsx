@@ -34,7 +34,7 @@ export function Bills({ show }: { show: keyof typeof SHOWS }) {
   return (
     <>
       <div className="top">
-        <nav className="views" aria-label="Bills, vendors or payments">
+        <nav className="views" aria-label="Views">
           <NavLink to="/accounting/bills" end>
             {SHOWS.open}
           </NavLink>
@@ -45,15 +45,15 @@ export function Bills({ show }: { show: keyof typeof SHOWS }) {
           <div className="actions">
             {show === "vendors" ? (
               <Opens main sheet={(close) => <VendorForm close={close} />}>
-                Add a vendor
+                Add vendor
               </Opens>
             ) : (
               <>
                 <Link className="button" to="/accounting/bills/new">
-                  <Glyph>Enter a bill</Glyph>
+                  <Glyph>New bill</Glyph>
                 </Link>
                 <Link className="button quiet" to="/accounting/bills/pay">
-                  <Glyph>Record a payment</Glyph>
+                  <Glyph>Record payment</Glyph>
                 </Link>
               </>
             )}
@@ -107,7 +107,7 @@ function ToPay({ q }: { q: string }) {
       <BillRows
         title={bills.length ? `To pay: ${money(add(bills.map(({ balance }) => balance)))}` : "To pay"}
         bills={bills}
-        empty={q ? "No bill to pay matches." : "Every bill is paid."}
+        empty={q ? "No bills found." : "No open bills."}
       />
     </Reading>
   );
@@ -120,7 +120,7 @@ function Every({ q, which }: { q: string; which: string }) {
   return (
     <Reading query={query} what="Bills">
       {query.data?.more && <Some what="bills" />}
-      <BillRows title="Bills" bills={query.data?.items ?? []} empty="There are no such bills." />
+      <BillRows title="Bills" bills={query.data?.items ?? []} empty="No bills found." />
     </Reading>
   );
 }
@@ -187,27 +187,27 @@ function BillDetail({ bill }: { bill: Bill }) {
           <h1>{title}</h1>
           <p className="muted">
             Dated {dayFull(bill.billedOn, today)}, due {dayFull(bill.dueOn, today)}.{" "}
-            <Link to={`/accounting/bills/vendors/${bill.vendorId}`}>See the vendor</Link>
+            <Link to={`/accounting/bills/vendors/${bill.vendorId}`}>View vendor</Link>
           </p>
         </div>
         {writes && bill.status !== "void" && (
           <div className="actions">
             {owed && (
               <Link className="button" to={`/accounting/bills/pay?bill=${bill.id}`}>
-                <Glyph>Record a payment</Glyph>
+                <Glyph>Record payment</Glyph>
               </Link>
             )}
             <Link className="button quiet" to={`/accounting/bills/${bill.id}/edit`}>
-              <Glyph>Change</Glyph>
+              <Glyph>Edit</Glyph>
             </Link>
             {!bill.payments.length && (
               <Opens
                 sheet={(close) => (
                   <ReasonSheet
                     title={`Void bill ${bill.billNumber}`}
-                    submit="Void the bill"
-                    words="For a bill entered twice or by mistake. It stops counting from today, and its expenses may go on another bill. It can't be brought back."
-                    done="The bill is void."
+                    submit="Void bill"
+                    words="It stops counting as of today. Its expenses can go on another bill. This can't be undone."
+                    done="Bill voided."
                     change={(reason, idempotencyKey) =>
                       client.accounting.voidBill(bill.id, { reason }, { idempotencyKey })
                     }
@@ -227,7 +227,7 @@ function BillDetail({ bill }: { bill: Bill }) {
         </p>
       )}
       <section className="card">
-        <h2>What it is for</h2>
+        <h2>Costs</h2>
         <dl className="facts">
           {bill.lines.map((line, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: a bill's lines have no names and are replaced together
@@ -260,7 +260,7 @@ function BillDetail({ bill }: { bill: Bill }) {
           ))}
           {bill.payments.length > 0 && (
             <div className="total">
-              <dt>Still owed</dt>
+              <dt>Balance</dt>
               <dd>{money(bill.balance)}</dd>
             </div>
           )}
@@ -312,9 +312,7 @@ function VendorList() {
               ))}
             </ul>
           ) : (
-            <p className="muted">
-              {q || archived ? "There are no such vendors." : "There are no vendors yet."}
-            </p>
+            <p className="muted">{q || archived ? "No vendors found." : "No vendors yet."}</p>
           )}
         </section>
       </Reading>
@@ -345,9 +343,9 @@ function VendorDetail({ vendor }: { vendor: Vendor }) {
   useTitle(vendor.name);
   const named = new URLSearchParams({ vendor: vendor.id, name: vendor.name });
   const facts: [string, string | null | undefined][] = [
-    ["Your account number", vendor.accountNumber],
-    ["Bills are due after", `${vendor.termsDays} days`],
-    ["Usually for", vendor.defaultAccountId && accounts.get(vendor.defaultAccountId)],
+    ["Account number", vendor.accountNumber],
+    ["Terms", `${vendor.termsDays} days`],
+    ["Default account", vendor.defaultAccountId && accounts.get(vendor.defaultAccountId)],
     ["Form 1099", vendor.form1099 && BOXES[vendor.form1099]],
     [
       "W-9",
@@ -360,34 +358,34 @@ function VendorDetail({ vendor }: { vendor: Vendor }) {
         <div>
           <h1>{vendor.name}</h1>
           {bills.data && !bills.data.more && (
-            <p className="muted">{owed ? `You owe ${money(owed)}` : "Nothing is owed"}</p>
+            <p className="muted">{owed ? `Balance: ${money(owed)}` : "No balance"}</p>
           )}
         </div>
         {writes && (
           <div className="actions">
             {!vendor.archived && (
               <Link className="button" to={`/accounting/bills/new?${named}`}>
-                <Glyph>Enter a bill</Glyph>
+                <Glyph>New bill</Glyph>
               </Link>
             )}
             {owed > 0 && (
               <Link className="button quiet" to={`/accounting/bills/pay?${named}`}>
-                <Glyph>Record a payment</Glyph>
+                <Glyph>Record payment</Glyph>
               </Link>
             )}
-            <Opens sheet={(close) => <ChangeVendor id={vendor.id} close={close} />}>Change</Opens>
+            <Opens sheet={(close) => <ChangeVendor id={vendor.id} close={close} />}>Edit</Opens>
             <Opens
               sheet={(close) => (
                 <Sure
-                  title={vendor.archived ? `Use ${vendor.name} again` : `Archive ${vendor.name}`}
-                  submit={vendor.archived ? "Use it again" : "Archive"}
+                  title={vendor.archived ? `Restore ${vendor.name}` : `Archive ${vendor.name}`}
+                  submit={vendor.archived ? "Restore" : "Archive"}
                   dismiss="Cancel"
                   words={
                     vendor.archived
-                      ? "New bills can be entered for it again."
-                      : "It takes no new bills. What there is stays, and you can bring it back."
+                      ? "New bills can be entered again."
+                      : "No new bills can be entered. You can restore it later."
                   }
-                  done={vendor.archived ? `${vendor.name} is in use again.` : `${vendor.name} is archived.`}
+                  done={vendor.archived ? `${vendor.name} restored.` : `${vendor.name} archived.`}
                   reads={READS}
                   change={(idempotencyKey) =>
                     client.accounting.updateVendor(
@@ -400,7 +398,7 @@ function VendorDetail({ vendor }: { vendor: Vendor }) {
                 />
               )}
             >
-              {vendor.archived ? "Use it again" : "Archive"}
+              {vendor.archived ? "Restore" : "Archive"}
             </Opens>
           </div>
         )}
@@ -409,7 +407,7 @@ function VendorDetail({ vendor }: { vendor: Vendor }) {
       <div className="today even">
         <div>
           <section className="card">
-            <h2>About them</h2>
+            <h2>Details</h2>
             <dl className="facts">
               {facts.map(
                 ([label, value]) =>
@@ -439,7 +437,7 @@ function VendorDetail({ vendor }: { vendor: Vendor }) {
             </dl>
             {vendor.remitTo && (
               <>
-                <h3>Where payments go</h3>
+                <h3>Remit to</h3>
                 <p className="notes">{vendor.remitTo}</p>
               </>
             )}
@@ -454,7 +452,7 @@ function VendorDetail({ vendor }: { vendor: Vendor }) {
           <Reading query={payments} what="Payments">
             {payments.data && payments.data.items.length > 0 && (
               <>
-                {payments.data.more && <p className="old">These are the latest of their payments.</p>}
+                {payments.data.more && <p className="old">Showing the latest payments.</p>}
                 <PaymentRows payments={payments.data.items} vendor={false} />
               </>
             )}
@@ -469,7 +467,7 @@ function PaymentList() {
   const query = useBillPayments();
   return (
     <Reading query={query} what="Payments">
-      {query.data?.more && <p className="old">These are the latest. A vendor's page has more of its own.</p>}
+      {query.data?.more && <p className="old">Showing the latest. See a vendor for older ones.</p>}
       <PaymentRows payments={query.data?.items ?? []} />
     </Reading>
   );
@@ -501,7 +499,7 @@ function PaymentRows({ payments, vendor = true }: { payments: BillPayment[]; ven
           ))}
         </ul>
       ) : (
-        <p className="muted">Nothing is recorded as paid yet.</p>
+        <p className="muted">No payments yet.</p>
       )}
     </section>
   );
@@ -543,10 +541,10 @@ function PaymentDetail({ payment }: { payment: BillPayment }) {
             <Opens
               sheet={(close) => (
                 <ReasonSheet
-                  title="Void this payment"
-                  submit="Void the payment"
-                  words="For a check that was never cashed or a payment entered twice. Its bills are owed again from today."
-                  done="The payment is void, and its bills are owed again."
+                  title="Void payment"
+                  submit="Void payment"
+                  words="Its bills become owed again as of today."
+                  done="Payment voided."
                   change={(reason, idempotencyKey) =>
                     client.accounting.voidBillPayment(payment.id, { reason }, { idempotencyKey })
                   }
@@ -565,7 +563,7 @@ function PaymentDetail({ payment }: { payment: BillPayment }) {
         </p>
       )}
       <section className="card">
-        <h2>What it paid</h2>
+        <h2>Applied to</h2>
         <dl className="facts">
           {payment.applications.map(({ billId, billNumber, amount }) => (
             <div key={billId}>

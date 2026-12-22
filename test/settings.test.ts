@@ -20,21 +20,21 @@ describe("access in plain words", () => {
       PREFIX,
     );
     expect(areas.map((area) => [area.label, areaSays(area)])).toEqual([
-      ["Loads", "See, change, cancel"],
-      ["Trips", "See, only their own"],
+      ["Loads", "View, edit, cancel"],
+      ["Trips", "View (own only)"],
     ]);
   });
   it("still shows a scope it has no words for", () => {
     const areas = areasOf(scopes("parking:reserve", "loads:audit", "users:read"), PREFIX);
     expect(areas.map((area) => [area.label, areaSays(area)])).toEqual([
-      ["People and their access", "See"],
+      ["Users and access", "View"],
       ["parking:reserve", "Allowed"],
       ["loads:audit", "Allowed"],
     ]);
   });
   it("tells what is for one's own records from what is for all", () => {
     const [trips] = areasOf(scopes("trips:read", "trips:read:self", "trips:write:self"), PREFIX);
-    expect(trips && areaSays(trips)).toBe("See, and change their own");
+    expect(trips && areaSays(trips)).toBe("View; own only: edit");
   });
   it("never gives changing without seeing", () => {
     const [see, change] = scopes("loads:read", "loads:write");

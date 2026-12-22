@@ -26,9 +26,9 @@ export const CATEGORIES: Record<Category, string> = {
 };
 export const JOB_STATUS: Record<Job["status"], string> = {
   open: "To do",
-  in_progress: "Being worked on",
+  in_progress: "In progress",
   completed: "Done",
-  cancelled: "Cancelled",
+  cancelled: "Canceled",
 };
 
 export interface Unit {
@@ -114,7 +114,7 @@ function needs({ intervals, milesLeft, lastDone }: Due): string {
   const byMiles = !!intervals.everyMiles && milesLeft === null;
   const last = byMiles ? lastDone.odometer : lastDone.engineHours;
   const what = byMiles ? "odometer" : "engine hours";
-  return last === null ? `Not counted: no ${what} for the last time` : `Needs an ${what} reading`;
+  return last === null ? `Not tracked: no ${what} at last service` : `Needs an ${what} reading`;
 }
 
 /** What is lost by recording a service without the reading it is counted by. Empty: nothing. */
@@ -123,9 +123,9 @@ export function unread(
   done: { odometer: string; engineHours: string },
 ): string {
   if (intervals.everyMiles && !done.odometer)
-    return "This service is counted in miles. Without the odometer reading, the next one can't come due by miles.";
+    return "The odometer reading is needed to track this service by miles.";
   if (intervals.everyEngineHours && !done.engineHours)
-    return "This service is counted in engine hours. Without their reading, the next one can't come due by them.";
+    return "The engine hours are needed to track this service by hours.";
   return "";
 }
 
@@ -144,10 +144,10 @@ export function jobSays(job: Job, today: string): { title: string; tone: Tone } 
     };
   if (job.status === "cancelled") return { title: JOB_STATUS.cancelled, tone: "quiet" };
   if (job.status === "in_progress") return { title: JOB_STATUS.in_progress, tone: "watch" };
-  if (!job.scheduledFor) return { title: "Not booked yet", tone: "watch" };
+  if (!job.scheduledFor) return { title: "Not scheduled", tone: "watch" };
   return job.scheduledFor < today
-    ? { title: `Was booked for ${dayFull(job.scheduledFor, today)}`, tone: "bad" }
-    : { title: `Booked for ${dayFull(job.scheduledFor, today)}`, tone: "quiet" };
+    ? { title: `Was scheduled ${dayFull(job.scheduledFor, today)}`, tone: "bad" }
+    : { title: `Scheduled ${dayFull(job.scheduledFor, today)}`, tone: "quiet" };
 }
 
 /** An item about service or a defect, in the shop's words. */
@@ -157,7 +157,7 @@ export function maintenanceWords(item: Item, today: string): { title: string; to
     const on = item.related.find(({ type }) => type === "truck" || type === "trailer");
     const unit = unitName({ kind: on?.type === "trailer" ? "trailer" : "truck", number: subject.label });
     return {
-      title: facts.unsafe ? `${unit} was reported unsafe to drive` : `${unit} has a defect`,
+      title: facts.unsafe ? `${unit} reported unsafe to drive` : `${unit} has a defect`,
       tone: facts.unsafe ? "bad" : "watch",
       more: facts.description ?? "",
     };
@@ -169,7 +169,7 @@ export function maintenanceWords(item: Item, today: string): { title: string; to
     return {
       title: `${unit} is overdue: ${service}`,
       tone: "bad",
-      more: [far && `Due ${far}.`, facts.maintenanceId && "A job for it is open."].filter(Boolean).join(" "),
+      more: [far && `Due ${far}.`, facts.maintenanceId && "Job open."].filter(Boolean).join(" "),
     };
   return { title: `${unit} is due soon: ${service}`, tone: "watch", more: far && `Due ${far}.` };
 }
@@ -206,8 +206,8 @@ export interface Entry {
 }
 export const ENTRY: Record<EntryKind, string> = {
   overdue: "Overdue",
-  working: "Being worked on",
-  booked: "Booked",
+  working: "In progress",
+  booked: "Scheduled",
   due: "Due by date",
   guess: "Due by miles, estimated",
 };

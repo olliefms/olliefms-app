@@ -1,9 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 import { equipment } from "./fleet.js";
-import { heading, meanwhile, PASSWORD, signIn, someone } from "./people.js";
+import { button, heading, meanwhile, PASSWORD, signIn, someone } from "./people.js";
 
-const press = (page: Page, name: string | RegExp) =>
-  page.getByRole("button", { name, exact: typeof name === "string" }).click();
+const press = (page: Page, name: string | RegExp) => button(page, name, typeof name === "string").click();
 const sheet = (page: Page) => page.getByRole("dialog");
 const send = (page: Page, name: string) => sheet(page).getByRole("button", { name, exact: true }).click();
 const said = (page: Page, words: string | RegExp) =>
@@ -17,25 +16,25 @@ const accountOf = async (username: string) =>
 test("somebody new is added, chooses a password by their link, and signs in", async ({ page, browser }) => {
   const id = tag();
   await signIn(page, await someone("owner"), "/settings");
-  await page.getByRole("link", { name: "People" }).click();
-  await press(page, "Add somebody");
+  await page.getByRole("link", { name: "Users" }).click();
+  await press(page, "Add user");
   await sheet(page).getByLabel("Name", { exact: true }).fill(`Dana Whitfield ${id}`);
   await sheet(page)
-    .getByLabel(/^User name/)
+    .getByLabel(/^Username/)
     .fill(`Dana.${id}`);
-  await send(page, "Add them");
-  await expect(sheet(page).getByRole("alert")).toContainText("Tick at least one");
+  await send(page, "Add user");
+  await expect(sheet(page).getByRole("alert")).toContainText("Select at least one");
   await sheet(page)
     .getByRole("checkbox", { name: /^Dispatcher/ })
     .check();
-  await send(page, "Add them");
-  await send(page, "Make the link");
+  await send(page, "Add user");
+  await send(page, "Create link");
   const link = await sheet(page).getByLabel("Link", { exact: true }).inputValue();
   // Escape by mistake doesn't lose it.
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(sheet(page).getByLabel("Link", { exact: true })).toHaveValue(link);
-  await send(page, "I have it, close this");
+  await send(page, "Done");
   await expect(row(page, `Dana Whitfield ${id}`)).toContainText("Dispatcher");
 
   const theirs = await browser.newContext();
@@ -57,37 +56,37 @@ test("roles, more access, and an account turned off and on", async ({ page }) =>
   const { id } = await accountOf(username);
   await signIn(page, await someone("owner"), `/settings/people/${id}`);
   const line = (label: string) => page.locator(".facts > div").filter({ hasText: label });
-  await expect(line("Customers' payments")).toContainText("See, change");
-  await press(page, "Give more access");
+  await expect(line("Customer payments")).toContainText("View, edit");
+  await press(page, "Edit extra access");
   const drivers = sheet(page).getByRole("group", { name: "Drivers", exact: true });
-  await drivers.getByRole("checkbox", { name: "Change" }).check();
-  await expect(drivers.getByRole("checkbox", { name: "See" })).toBeChecked();
-  await drivers.getByRole("checkbox", { name: "Change" }).uncheck();
+  await drivers.getByRole("checkbox", { name: "Edit" }).check();
+  await expect(drivers.getByRole("checkbox", { name: "View" })).toBeChecked();
+  await drivers.getByRole("checkbox", { name: "Edit" }).uncheck();
   // What comes with the role can't be taken away here.
   await expect(
-    sheet(page).getByRole("group", { name: "Loads", exact: true }).getByRole("checkbox", { name: "See" }),
+    sheet(page).getByRole("group", { name: "Loads", exact: true }).getByRole("checkbox", { name: "View" }),
   ).toBeDisabled();
   await send(page, "Save");
-  await said(page, /access is saved/);
-  await expect(page.getByText("And besides: drivers (see)")).toBeVisible();
+  await said(page, /^Access saved/);
+  await expect(page.getByText("Extra access: drivers (view)")).toBeVisible();
 
-  await press(page, "Change roles");
+  await press(page, "Edit roles");
   await sheet(page)
     .getByRole("checkbox", { name: /^Safety/ })
     .check();
   await send(page, "Save");
-  await said(page, /roles are saved/);
+  await said(page, /^Roles saved/);
   await expect(page.getByText("Billing, Safety")).toBeVisible();
   expect((await accountOf(username)).extraScopes).toEqual(["olliefms:drivers:read"]);
 
-  await press(page, "Turn the account off");
-  await send(page, "Turn it off");
-  await said(page, /is turned off/);
-  await expect(page.getByRole("button", { name: "Make a sign-in link" })).toHaveCount(0);
+  await press(page, "Deactivate");
+  await send(page, "Deactivate");
+  await said(page, /deactivated/);
+  await expect(page.getByRole("button", { name: "Create sign-in link" })).toHaveCount(0);
   expect((await accountOf(username)).status).toBe("disabled");
-  await press(page, "Turn the account on");
-  await send(page, "Turn it on");
-  await said(page, /can sign in again/);
+  await press(page, "Reactivate");
+  await send(page, "Reactivate");
+  await said(page, /reactivated/);
   expect((await accountOf(username)).status).toBe("active");
 });
 
@@ -96,13 +95,13 @@ test("a lost phone: somebody is signed out everywhere, and can sign in again", a
   const theirs = await (await browser.newContext()).newPage();
   await signIn(theirs, username, "/billing");
   await signIn(page, await someone("owner"), `/settings/people/${(await accountOf(username)).id}`);
-  const facts = page.locator(".facts").filter({ hasText: "Signed in" });
-  await expect(facts).toContainText(/Signed inIn \d+ browser/);
+  const facts = page.locator(".facts").filter({ hasText: "Sessions" });
+  await expect(facts).toContainText(/SessionsIn \d+ browser/);
   await expect(facts).toContainText("Last seen");
-  await press(page, "Sign them out everywhere");
-  await send(page, "Sign them out");
-  await said(page, /is being signed out everywhere/);
-  await expect(facts).toContainText("Signed inNowhere");
+  await press(page, "Sign out everywhere");
+  await send(page, "Sign out");
+  await said(page, /will be signed out everywhere/);
+  await expect(facts).toContainText("SessionsNone");
   expect((await accountOf(username)).status).toBe("active");
   await theirs.context().close();
 });
@@ -110,13 +109,13 @@ test("a lost phone: somebody is signed out everywhere, and can sign in again", a
 test("roles somebody else changed meanwhile aren't written over", async ({ page }) => {
   const { id } = await accountOf(await someone("billing"));
   await signIn(page, await someone("owner"), `/settings/people/${id}`);
-  await press(page, "Change roles");
+  await press(page, "Edit roles");
   await sheet(page)
     .getByRole("checkbox", { name: /^Safety/ })
     .check();
   await meanwhile("PUT", `idp/users/${id}/roles`, { roles: ["driver"] });
   await send(page, "Save");
-  await expect(sheet(page).getByRole("alert")).toContainText("Somebody else changed");
+  await expect(sheet(page).getByRole("alert")).toContainText("Someone else changed");
   expect((await meanwhile("GET", `idp/users/${id}`)).roles).toEqual(["driver"]);
 });
 
@@ -125,15 +124,15 @@ test("a fleet manager can't touch an owner, nor make one, nor see the company's 
 }) => {
   const owner = await accountOf(await someone("owner"));
   await signIn(page, await someone("fleet_manager"), "/settings");
-  await heading(page, "Settings");
+  await heading(page, "Users");
   await expect(page.getByRole("link", { name: "Truck tablets" })).toBeVisible();
-  for (const name of ["Company", "Email", "How the fleet is run"])
+  for (const name of ["Company", "Email", "Fleet rules"])
     await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
   await page.goto(`/settings/people/${owner.id}`);
-  await expect(page.getByText("can do more here than you can")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Change roles|sign-in link|account off/ })).toHaveCount(0);
+  await expect(page.getByText("has more access than you")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Edit roles|sign-in link|Deactivate/ })).toHaveCount(0);
   await page.goto("/settings/people");
-  await press(page, "Add somebody");
+  await press(page, "Add user");
   await expect(sheet(page).getByRole("checkbox", { name: /^Fleet manager/ })).toBeVisible();
   await expect(sheet(page).getByRole("checkbox", { name: /^Owner/ })).toHaveCount(0);
 });
@@ -141,29 +140,29 @@ test("a fleet manager can't touch an owner, nor make one, nor see the company's 
 test("somebody who may change access can't give what they lack, and is told why", async ({ page }) => {
   const { id } = await accountOf(await someone("driver"));
   await signIn(page, await someone(["users:read", "users:write"]), `/settings/people/${id}`);
-  await press(page, "Change roles");
+  await press(page, "Edit roles");
   await sheet(page)
     .getByRole("checkbox", { name: /^Billing/ })
     .check();
   await send(page, "Save");
-  await expect(sheet(page).getByRole("alert")).toContainText("access that you don't have yourself");
+  await expect(sheet(page).getByRole("alert")).toContainText("access you don't have");
 });
 
 test("someone who gives up their own role is warned", async ({ page }) => {
   const username = await someone("owner");
   await signIn(page, username, `/settings/people/${(await accountOf(username)).id}`);
-  await press(page, "Change roles");
+  await press(page, "Edit roles");
   await sheet(page)
     .getByRole("checkbox", { name: /^Owner/ })
     .uncheck();
-  await expect(sheet(page).getByText("taking this away from yourself")).toBeVisible();
+  await expect(sheet(page).getByText("This removes your own access.")).toBeVisible();
 });
 
 test("nobody turns off their own account", async ({ page }) => {
   const username = await someone("owner");
   await signIn(page, username, `/settings/people/${(await accountOf(username)).id}`);
-  await expect(page.getByRole("heading", { name: "What you can do" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Turn the account off" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Access" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Deactivate" })).toHaveCount(0);
 });
 
 test("where an outside identity provider keeps the accounts, people can only be kept out", async ({
@@ -184,36 +183,34 @@ test("where an outside identity provider keeps the accounts, people can only be 
       }),
   );
   await page.goto("/settings/people");
-  await expect(page.getByText("Your identity provider keeps")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add somebody" })).toHaveCount(0);
-  await press(page, `Turn off ${username}`);
-  await send(page, "Turn it off");
-  await said(page, /is kept out/);
+  await expect(page.getByText("Accounts are managed by your identity provider.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add user" })).toHaveCount(0);
+  await press(page, new RegExp(`^Block access.*${username}`));
+  await send(page, "Block access");
+  await said(page, /Access blocked/);
   expect((await meanwhile("GET", `principals/${principalId}`)).status).toBe("disabled");
 });
 
 test("a truck's tablet is added, given a new secret and retired", async ({ page }) => {
   const { tag: name, truck } = await equipment();
   await signIn(page, await someone("fleet_manager"), "/settings/tablets");
-  await press(page, "Add a tablet");
+  await press(page, "Add tablet");
   await sheet(page).getByRole("combobox", { name: "Truck" }).fill(truck.unitNumber);
   await page.getByRole("option", { name: new RegExp(truck.unitNumber) }).click();
-  await sheet(page)
-    .getByLabel(/^What to call it/)
-    .fill(`Cab ${name}`);
-  await send(page, "Add it");
+  await sheet(page).getByLabel(/^Name/).fill(`Cab ${name}`);
+  await send(page, "Add");
   const secret = sheet(page).getByLabel("Secret", { exact: true });
   const first = await secret.inputValue();
   expect(first.length).toBeGreaterThan(20);
-  await send(page, "I have it, close this");
+  await send(page, "Done");
   await expect(row(page, `Cab ${name}`)).toContainText(`Truck ${truck.unitNumber}`);
-  await expect(row(page, `Cab ${name}`)).toContainText("Not set up yet");
+  await expect(row(page, `Cab ${name}`)).toContainText("Not set up");
   await press(page, `New secret for Cab ${name}`);
-  await send(page, "Make it");
+  await send(page, "Create");
   await expect(secret).not.toHaveValue(first);
-  await send(page, "I have it, close this");
+  await send(page, "Done");
   await press(page, `Retire Cab ${name}`);
-  await send(page, "Retire it");
+  await send(page, "Retire");
   await said(page, /is retired/);
   await expect(row(page, `Cab ${name}`)).toHaveCount(0);
   await page.getByLabel(/^Show/).selectOption("true");
@@ -226,20 +223,20 @@ test("a terminal is added, changed and closed", async ({ page }) => {
   if (!(await meanwhile("GET", "terminals?limit=1")).items.length)
     await meanwhile("POST", "terminals", { name: `First ${tag()}`, timezone: "UTC" });
   await signIn(page, await someone("fleet_manager"), "/settings/terminals");
-  await press(page, "Add a terminal");
+  await press(page, "Add terminal");
   await sheet(page).getByLabel("Name", { exact: true }).fill(name);
   await sheet(page).getByLabel("Time zone").selectOption({ label: "Mountain" });
-  await send(page, "Add it");
-  await said(page, `${name} is added.`);
+  await send(page, "Add");
+  await said(page, `${name} added.`);
   await expect(row(page, name)).toContainText("Mountain time");
   await press(page, `Edit ${name}`);
   await sheet(page).getByLabel("Time zone").selectOption({ label: "Central" });
   await send(page, "Save");
-  await said(page, `${name} is saved.`);
+  await said(page, `${name} saved.`);
   await expect(row(page, name)).toContainText("Central time");
   await press(page, `Close ${name}`);
-  await send(page, "Close it");
-  await said(page, `${name} is closed.`);
+  await send(page, "Close");
+  await said(page, `${name} closed.`);
   await expect(row(page, name)).toHaveCount(0);
 });
 
@@ -247,27 +244,26 @@ test("a fleet setting is the company's own until it goes back to the server's", 
   project,
 }) => {
   // The two sizes run at once, so each has one of its own.
-  const [label, value] =
-    project.name === "phone" ? ["After the load is delivered", 11] : ["At most, whatever happens", 45];
+  const [label, value] = project.name === "phone" ? ["After delivery", 11] : ["Maximum", 45];
   await signIn(page, await someone("owner"), "/settings/rules");
   const line = page.locator(".rules > div").filter({ hasText: label });
-  await press(page, "Change customers' tracking links");
+  await press(page, "Edit customer tracking links");
   const sent: unknown[] = [];
   page.on("request", (request) => request.method() === "PATCH" && sent.push(request.postDataJSON()));
   await sheet(page)
     .getByLabel(new RegExp(`^${label}`))
     .fill(String(value));
   await send(page, "Save");
-  await said(page, "Customers' tracking links: saved.");
+  await said(page, "Customer tracking links: saved.");
   await expect(line).toContainText(`${value} days`);
-  await expect(line).toContainText("Your choice. The server says");
+  await expect(line).toContainText("Custom. Default:");
   expect(Object.values(sent[0] as object)).toEqual([String(value)]);
-  await press(page, "Change customers' tracking links");
+  await press(page, "Edit customer tracking links");
   await sheet(page)
     .getByLabel(new RegExp(`^${label}`))
     .fill("");
   await send(page, "Save");
-  await expect(line).not.toContainText("Your choice");
+  await expect(line).not.toContainText("Custom.");
   expect(Object.values(sent[1] as object)).toEqual([null]);
 });
 
@@ -282,18 +278,18 @@ test("a big logo is made smaller, and the company's name is saved", async ({ pag
     return canvas.toDataURL("image/png").split(",")[1] ?? "";
   });
   await page
-    .getByLabel("A picture of your logo")
+    .getByLabel("Your logo")
     .setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from(picture, "base64") });
-  await said(page, "Your logo is saved.");
+  await said(page, "Logo saved.");
   const logo = page.getByRole("img", { name: /'s logo$/ });
   await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1024);
-  await press(page, "Change");
+  await press(page, "Edit");
   await sheet(page)
-    .getByLabel(/^Name your customers/)
+    .getByLabel(/^Display name/)
     .fill("Blue Mesa Freight");
-  await sheet(page).getByLabel("Send replies to").fill("office@example.com");
+  await sheet(page).getByLabel("Reply-to address").fill("office@example.com");
   await send(page, "Save");
-  await said(page, "Your company's details are saved.");
+  await said(page, "Company details saved.");
   await expect(page.getByText("office@example.com")).toBeVisible();
   // Invoices are PDFs, which can't show a WebP.
   const webp = await page.evaluate(() => {
@@ -303,13 +299,13 @@ test("a big logo is made smaller, and the company's name is saved", async ({ pag
   });
   const kept = page.waitForRequest((asked) => asked.method() === "PUT" && asked.url().endsWith("/logo"));
   await page
-    .getByLabel("A picture of your logo")
+    .getByLabel("Your logo")
     .setInputFiles({ name: "logo.webp", mimeType: "image/webp", buffer: Buffer.from(webp, "base64") });
   expect((await kept).headers()["content-type"]).toContain("image/png");
   await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(300);
   await press(page, "Remove");
-  await send(page, "Remove it");
-  await said(page, "Your logo is removed.");
+  await send(page, "Remove");
+  await said(page, "Logo removed.");
   await meanwhile("PATCH", "system/brand", { displayName: null, replyTo: null });
 });
 
@@ -318,7 +314,7 @@ test("email: what is wrong is said, and a kept password never goes to another se
   const sent: object[] = [];
   const cors = { "access-control-allow-origin": "http://localhost:4173" };
   await signIn(page, await someone("owner"), "/settings");
-  await expect(row(page, "How invoices, statements")).toContainText("Not set up");
+  await expect(page.getByRole("link", { name: "Email" })).toContainText("not set up");
   const settings = await meanwhile("GET", "system/email");
   await page.route(
     (url) => url.pathname === "/v1/system/email",
@@ -339,18 +335,18 @@ test("email: what is wrong is said, and a kept password never goes to another se
     },
   );
   await page.getByRole("link", { name: "Email" }).click();
-  await expect(page.getByText("can't be emailed yet")).toBeVisible();
-  await press(page, "Use your own mail server");
+  await expect(page.getByRole("heading", { name: "Email isn't set up" })).toBeVisible();
+  await press(page, "Add mail server");
   await sheet(page)
     .getByLabel(/^Server/)
     .fill("smtp.example.com");
   await sheet(page)
-    .getByLabel(/^User name/)
+    .getByLabel(/^Username/)
     .fill("bills");
   await sheet(page).getByLabel("Password").fill("s3cret-one");
-  await sheet(page).getByLabel("Send from the address").fill("bills@example.com");
+  await sheet(page).getByLabel("From address").fill("bills@example.com");
   await send(page, "Save");
-  await said(page, /mail server is saved/);
+  await said(page, /^Mail server saved/);
   expect(sent[0]).toEqual({
     host: "smtp.example.com",
     port: 587,
@@ -359,7 +355,7 @@ test("email: what is wrong is said, and a kept password never goes to another se
     fromAddress: "bills@example.com",
     password: "s3cret-one",
   });
-  await press(page, "Change your mail server");
+  await press(page, "Edit mail server");
   const password = sheet(page).getByLabel("Password");
   await expect(password).not.toHaveAttribute("required");
   await sheet(page)
@@ -376,11 +372,11 @@ test("email: what is wrong is said, and a kept password never goes to another se
   expect((sent[1] as { password?: string }).password).toBeUndefined();
 
   // Somebody else moves to another service while the form is open: its password must not come here.
-  await press(page, "Change your mail server");
-  await sheet(page).getByLabel("Send from the address").fill("office@example.com");
+  await press(page, "Edit mail server");
+  await sheet(page).getByLabel("From address").fill("office@example.com");
   own = { ...(own ?? {}), host: "smtp.other.example", updatedAt: new Date(Date.now() + 1000).toISOString() };
   await send(page, "Save");
-  await expect(sheet(page).getByRole("alert")).toContainText("Somebody else changed");
+  await expect(sheet(page).getByRole("alert")).toContainText("Someone else changed");
   expect(sent.length).toBe(2);
 });
 
@@ -395,17 +391,17 @@ test("with an outside identity provider, the account page says where to go", asy
   );
   await signIn(page, await someone("dispatcher"), "/account");
   await expect(page.getByText("login.example.com")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Change your name|Sign out everywhere/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Edit name|Sign out everywhere/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
 });
 
 test("a name is changed, and one signs out everywhere", async ({ page, browser }) => {
   const username = await someone("dispatcher");
   await signIn(page, username, "/account");
-  await press(page, "Change your name");
+  await press(page, "Edit name");
   await sheet(page).getByLabel(/^Name/).fill("Sam Okafor");
   await send(page, "Save");
-  await said(page, "Your name is saved.");
+  await said(page, "Name saved.");
   await expect(page.getByRole("heading", { name: "Sam Okafor" })).toBeVisible();
   const other = await browser.newContext();
   const tab = await other.newPage();
@@ -424,13 +420,23 @@ test("the usual papers go to a new customer", async ({ page }, { project }) => {
   test.skip(project.name === "phone", "The company has one list, so only one of the two sizes changes it.");
   const was = await meanwhile("GET", "settings/required-documents");
   await signIn(page, await someone("billing"), "/customers");
-  await press(page, "Usual papers");
+  await press(page, "Default documents");
   const scale = sheet(page).getByRole("checkbox", { name: "Scale ticket" });
   await expect(scale).not.toBeChecked();
   await scale.check();
   await send(page, "Save");
-  await said(page, "The usual papers are saved.");
+  await said(page, "Default documents saved.");
   const made = await meanwhile("POST", "customers", { name: `Papers ${tag()}` });
   expect(made.requiredDocuments).toContain("scale_ticket");
   await meanwhile("PUT", "settings/required-documents", was);
+});
+
+test("the settings menu shows the page it is on, and never widens the screen", async ({ page }) => {
+  await signIn(page, await someone("owner"), "/settings/modules");
+  const menu = page.getByRole("navigation", { name: "Settings" });
+  await expect(menu.getByRole("link", { name: /^Modules/ })).toBeInViewport({ ratio: 0.95 });
+  await menu.getByRole("link", { name: "Company" }).click();
+  await heading(page, "Company");
+  await expect(menu.getByRole("link", { name: "Company" })).toBeInViewport({ ratio: 0.95 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });

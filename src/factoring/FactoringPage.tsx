@@ -40,15 +40,11 @@ export function FactoringPage() {
     <Reading query={factors} what="Factors">
       {!factors.data?.length && !schedules.data?.length ? (
         <section className="card">
-          <h2>Sell invoices to a factor</h2>
-          <p>
-            A factor pays you for an invoice now and collects it from the customer. Add yours, and invoices to
-            the customers it buys carry its address, go to it on schedules, and are matched to the cent when
-            it pays.
-          </p>
+          <h2>Factoring</h2>
+          <p>Add your factor to put its remit-to on invoices, send schedules and reconcile funding.</p>
           {may("factors.create") && (
             <Link className="button" to="/billing/factoring/factors/new">
-              <Glyph>Add your factor</Glyph>
+              <Glyph>Add factor</Glyph>
             </Link>
           )}
         </section>
@@ -71,17 +67,13 @@ export function FactoringPage() {
                 />
               ))}
               {(owed.data?.more || (schedules.data?.length ?? 0) >= SCHEDULES_MOST) && (
-                <p className="old">
-                  There is more than this page can look through, so an invoice can be missing here, or be on
-                  an old schedule already. Each invoice's own page is right.
-                </p>
+                <p className="old">Not all invoices could be checked. See the invoice page for its status.</p>
               )}
               {owed.data && !owed.data.more && !offer.size && (
                 <section className="card">
                   <h2>Nothing to sell</h2>
                   <p className="muted">
-                    Every invoice for a factor is on a schedule. Set which customers it buys on each
-                    customer's page.
+                    All factored invoices are scheduled. Choose factored customers on the customer page.
                   </p>
                 </section>
               )}
@@ -89,8 +81,8 @@ export function FactoringPage() {
           </div>
           <div>
             <Reading query={schedules} what="Schedules">
-              <Rows title="Under way" schedules={open} today={today} empty="No schedule is under way." />
-              <Rows title="Done" schedules={all ? over : over.slice(0, FEW)} today={today} />
+              <Rows title="Open" schedules={open} today={today} empty="No open schedules." />
+              <Rows title="Closed" schedules={all ? over : over.slice(0, FEW)} today={today} />
               {!all && over.length > FEW && (
                 <button type="button" className="button quiet" onClick={() => setAll(true)}>
                   <Glyph>Show the {over.length - FEW} before these</Glyph>
@@ -115,7 +107,7 @@ export function FactoringPage() {
               <div className="actions">
                 {may("factors.create") && (
                   <Link className="button quiet" to="/billing/factoring/factors/new">
-                    <Glyph>Add a factor</Glyph>
+                    <Glyph>Add factor</Glyph>
                   </Link>
                 )}
               </div>
@@ -146,7 +138,7 @@ function Offer(props: {
       </div>
       {factor && priced && (
         <p className="muted">
-          By its terms it would pay you{" "}
+          Expected advance{" "}
           {money(
             expected(
               factor,
@@ -177,12 +169,12 @@ function Offer(props: {
             main={!draft}
             sheet={(close) => <NewSchedule factor={factor} invoices={invoices} close={close} />}
           >
-            Start a schedule
+            New schedule
           </Opens>
         )}
         {factor && draft && may("factoringSchedules.addInvoices") && (
           <Opens main sheet={(close) => <PutOn schedule={draft} invoices={invoices} close={close} />}>
-            Put them on schedule {draft.number}
+            Add to schedule {draft.number}
           </Opens>
         )}
       </div>
@@ -268,12 +260,12 @@ function NewSchedule(props: { factor: Factor; invoices: Invoice[]; close: () => 
   return (
     <Sheet
       title={`New schedule for ${factor.name}`}
-      submit="Start it"
+      submit="Start"
       busy={save.isPending}
       problem={problem || save.error?.message}
       close={close}
       onSubmit={() => {
-        if (!chosen.length) return setProblem("Tick at least one invoice.");
+        if (!chosen.length) return setProblem("Select an invoice.");
         setProblem("");
         save.mutate(
           {
@@ -283,7 +275,7 @@ function NewSchedule(props: { factor: Factor; invoices: Invoice[]; close: () => 
           },
           {
             onSuccess: (schedule) => {
-              say(`Schedule ${schedule.number} is started. Look it over, then send it.`);
+              say(`Schedule ${schedule.number} created.`);
               close();
               go(`/billing/factoring/${schedule.id}`);
             },
@@ -293,7 +285,7 @@ function NewSchedule(props: { factor: Factor; invoices: Invoice[]; close: () => 
     >
       <Ticks invoices={invoices} left={left} set={setLeft} />
       <label className="field">
-        Notes for the office
+        Office notes
         <textarea rows={2} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </label>
     </Sheet>
@@ -314,13 +306,13 @@ export function PutOn(props: { schedule: Schedule; invoices: Invoice[]; close: (
   );
   return (
     <Sheet
-      title={`Put more on schedule ${schedule.number}`}
-      submit="Put them on"
+      title={`Add to schedule ${schedule.number}`}
+      submit="Add"
       busy={save.isPending}
       problem={problem || save.error?.message}
       close={close}
       onSubmit={() => {
-        if (!chosen.length) return setProblem("Tick at least one invoice.");
+        if (!chosen.length) return setProblem("Select an invoice.");
         setProblem("");
         save.mutate(
           chosen.map(({ id }) => id),

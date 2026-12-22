@@ -57,7 +57,7 @@ function Detail({ record }: { record: ComplianceRecord }) {
         <div>
           <p>
             <Link to={holderPath({ kind: holder.kind, id: holder.id ?? "company" })}>
-              {holder.kind === "company" ? "The company" : holder.label}
+              {holder.kind === "company" ? "Company" : holder.label}
             </Link>
           </p>
           <h1>{record.label}</h1>
@@ -70,31 +70,29 @@ function Detail({ record }: { record: ComplianceRecord }) {
       </header>
       {record.renewedById && (
         <p className="old">
-          <Link to={`/compliance/records/${record.renewedById}`}>Its next term</Link> is on record.
+          <Link to={`/compliance/records/${record.renewedById}`}>Next term</Link> added.
         </p>
       )}
       <div className="trip">
         <div>
           <section className="card">
-            <h2>About it</h2>
+            <h2>Details</h2>
             <dl className="facts">
               <Row name="Kind">{KINDS[record.kind]}</Row>
               <Row name={insurance ? "Policy number" : "Number"}>{record.number}</Row>
               <Row name={insurance ? "Insurer" : "Issued by"}>{record.issuer}</Row>
-              <Row name="Good in">{record.jurisdictions.join(", ")}</Row>
-              <Row name="Good from">{record.validFrom && dayFull(record.validFrom, today)}</Row>
-              <Row name="Runs out">
-                {record.expiresOn ? dayFull(record.expiresOn, today) : "It doesn't run out"}
+              <Row name="Valid in">{record.jurisdictions.join(", ")}</Row>
+              <Row name="Effective">{record.validFrom && dayFull(record.validFrom, today)}</Row>
+              <Row name="Expires">
+                {record.expiresOn ? dayFull(record.expiresOn, today) : "No expiration"}
               </Row>
-              <Row name="In the cab">{record.carryInCab ? "The driver carries it" : "Not needed"}</Row>
-              <Row name="Once it runs out">
-                {record.enforcement === "block"
-                  ? "Trucks that need it can't be dispatched"
-                  : "Whoever dispatches is warned"}
+              <Row name="Kept in cab">{record.carryInCab ? "Yes" : "Not needed"}</Row>
+              <Row name="When expired">
+                {record.enforcement === "block" ? "Blocks dispatch" : "Warns at dispatch"}
               </Row>
-              <Row name="Before this">
+              <Row name="Previous">
                 {record.renewedFromId && (
-                  <Link to={`/compliance/records/${record.renewedFromId}`}>The term before</Link>
+                  <Link to={`/compliance/records/${record.renewedFromId}`}>Previous term</Link>
                 )}
               </Row>
             </dl>
@@ -103,7 +101,7 @@ function Detail({ record }: { record: ComplianceRecord }) {
           {insurance && <Covered record={record} />}
           {insurance && (
             <section className="card">
-              <h2>The policy</h2>
+              <h2>Policy</h2>
               <dl className="facts">
                 <Row name="Named insured">{insurance.namedInsured}</Row>
                 <Row name="Agent">{insurance.agentName}</Row>
@@ -114,7 +112,7 @@ function Detail({ record }: { record: ComplianceRecord }) {
                 <Row name="Premium">{insurance.premium !== null && money(insurance.premium)}</Row>
                 <Row name="FMCSA filing">
                   {insurance.fmcsaFiling === null
-                    ? "Not known"
+                    ? "Unknown"
                     : insurance.fmcsaFiling
                       ? "In place"
                       : "Missing"}
@@ -137,14 +135,14 @@ function Covered({ record }: { record: ComplianceRecord }) {
   const sum = (amount: number | null) => (amount === null ? "" : money(amount));
   return (
     <section className="card scroll">
-      <h2>What it covers</h2>
+      <h2>Coverages</h2>
       {coverages.length ? (
         <table>
           <thead>
             <tr>
               <th scope="col">Coverage</th>
               <th scope="col">Limit</th>
-              <th scope="col">Whole term</th>
+              <th scope="col">Aggregate</th>
               <th scope="col">Deductible</th>
             </tr>
           </thead>
@@ -160,7 +158,7 @@ function Covered({ record }: { record: ComplianceRecord }) {
           </tbody>
         </table>
       ) : (
-        <p className="muted">No coverages are on record.</p>
+        <p className="muted">No coverages.</p>
       )}
     </section>
   );
@@ -183,7 +181,7 @@ function Listed({ record }: { record: ComplianceRecord }) {
   return (
     <section className="card list">
       <div className="split">
-        <h2>Listed on it</h2>
+        <h2>Listed equipment and drivers</h2>
         {live && may("compliance.schedule.add") && (
           <button
             type="button"
@@ -191,16 +189,16 @@ function Listed({ record }: { record: ComplianceRecord }) {
             disabled={!online}
             onClick={() => show((close) => <AddToPolicy record={record} close={close} />)}
           >
-            <Glyph>Add to it</Glyph>
+            <Glyph>Add</Glyph>
           </button>
         )}
       </div>
-      <Reading query={query} what="What is listed">
+      <Reading query={query} what="Listed">
         {!items.length && (
           <p className="muted">
             {record.insurance?.schedulesUnits
-              ? "Nothing is listed, so dispatch warns about every truck."
-              : "Nobody is listed, so dispatch warns about every driver."}
+              ? "No equipment listed: dispatch warns for every truck."
+              : "No drivers listed: dispatch warns for every driver."}
           </p>
         )}
         <ul>
@@ -232,7 +230,7 @@ function Listed({ record }: { record: ComplianceRecord }) {
                     ))
                   }
                 >
-                  <Glyph>Take off</Glyph>
+                  <Glyph>Remove</Glyph>
                   <span className="hidden"> {entry.holder.label}</span>
                 </button>
               )}

@@ -49,7 +49,7 @@ export function StatementRows(props: {
               </span>
               <span className={`say tone-${tone}`}>{says}</span>
               <span className="muted">to {dayFull(statement.periodEnd, today)}</span>
-              <span className="amount">{stuck(statement) ? "Not known yet" : money(statement.netPay)}</span>
+              <span className="amount">{stuck(statement) ? "Pending" : money(statement.netPay)}</span>
             </li>
           );
         })}
@@ -75,15 +75,11 @@ export function AdjustmentRows(props: {
   return (
     <section className="card list">
       <h2>
-        Adjustments waiting
+        Pending adjustments
         {adjustments.length > 0 && ` (${adjustments.length})`}
       </h2>
-      {more && <p className="old">There are more than this page can show.</p>}
-      <p className="muted">
-        {adjustments.length
-          ? "Each counts on the driver's next statement, and waits until it is approved."
-          : empty}
-      </p>
+      {more && <p className="old">Not all are shown.</p>}
+      <p className="muted">{adjustments.length ? "Included on the driver's next statement." : empty}</p>
       <ul>
         {adjustments.map((adjustment) => {
           const about = `, ${ADJUSTS[adjustment.kind]}, ${adjustment.note}`;
@@ -97,7 +93,7 @@ export function AdjustmentRows(props: {
                 {names && (
                   <>
                     <Link to={`/driver-pay/drivers/${adjustment.driverId}`}>
-                      {names.get(adjustment.driverId) ?? "A driver"}
+                      {names.get(adjustment.driverId) ?? "Driver"}
                     </Link>
                     .{" "}
                   </>
@@ -110,7 +106,7 @@ export function AdjustmentRows(props: {
                     about={about}
                     sheet={(close) => <EditAdjustment adjustment={adjustment} close={close} />}
                   >
-                    Change
+                    Edit
                   </Opens>
                 )}
                 {may("payAdjustments.void") && (

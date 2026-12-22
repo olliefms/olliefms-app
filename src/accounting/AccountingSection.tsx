@@ -22,7 +22,7 @@ function View({ view, children }: { view: keyof typeof VIEWS; children: ReactNod
     <>
       <header className="top">
         <h1>Accounting</h1>
-        <nav className="views" aria-label="What to look at">
+        <nav className="views" aria-label="Views">
           {Object.entries(VIEWS).map(([key, words]) => (
             <NavLink key={key} to={key ? `/accounting/${key}` : "/accounting"} end={!key}>
               {words}
@@ -44,7 +44,7 @@ export function AccountingSection() {
         <header className="top">
           <h1>Accounting</h1>
         </header>
-        <Reading query={query} what="The books">
+        <Reading query={query} what="Accounting">
           <NotOpen />
         </Reading>
       </>

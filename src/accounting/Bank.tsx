@@ -68,15 +68,12 @@ export function Banks() {
             ))}
           </ul>
         ) : (
-          <p>
-            Add the accounts your money moves through. Then load each statement as a file from your bank's
-            site, and match its lines to your books.
-          </p>
+          <p>Add your bank and card accounts, then import statements and match them.</p>
         )}
         {writes && (
           <div className="actions">
             <Opens main sheet={(close) => <AddBank banks={all} close={close} />}>
-              Add an account
+              Add account
             </Opens>
           </div>
         )}
@@ -97,7 +94,7 @@ export function Banks() {
   );
 }
 
-const KINDS = { bank: "A bank account", card: "A credit or fuel card" };
+const KINDS = { bank: "Bank account", card: "Credit or fuel card" };
 function AddBank({ banks, close }: { banks: BankAccount[]; close: () => void }) {
   const { client } = useInstall().session;
   const accounts = useAccounts();
@@ -113,8 +110,8 @@ function AddBank({ banks, close }: { banks: BankAccount[]; close: () => void }) 
   );
   return (
     <Sheet
-      title="Add a bank or card account"
-      submit="Add it"
+      title="Add bank or card account"
+      submit="Add"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -128,7 +125,7 @@ function AddBank({ banks, close }: { banks: BankAccount[]; close: () => void }) 
           },
           {
             onSuccess: ({ name }) => {
-              say(`${name} is added. Load its latest statement next.`);
+              say(`${name} added.`);
               close();
             },
           },
@@ -136,7 +133,7 @@ function AddBank({ banks, close }: { banks: BankAccount[]; close: () => void }) 
       }
     >
       <label className="field">
-        What it is
+        Type
         <select
           value={now.kind}
           onChange={(e) => {
@@ -152,12 +149,12 @@ function AddBank({ banks, close }: { banks: BankAccount[]; close: () => void }) 
         </select>
       </label>
       <AccountBox
-        label="Its account in the books"
+        label="Ledger account"
         among={among}
         value={now.account ?? ""}
         onChange={(id) => set("account", id)}
       />
-      <p className="muted">If it isn't there, add an account for it under Books first.</p>
+      <p className="muted">Missing? Add it under Books first.</p>
       {boxes.line("institution", "Bank", { most: 100 })}
       <Last4 value={now.last4 ?? ""} onChange={(last4) => set("last4", last4)} />
     </Sheet>
@@ -165,7 +162,7 @@ function AddBank({ banks, close }: { banks: BankAccount[]; close: () => void }) 
 }
 const Last4 = ({ value, onChange }: { value: string; onChange: (last4: string) => void }) => (
   <label className="field">
-    Last four digits
+    Last 4 digits
     <input
       inputMode="numeric"
       pattern="[0-9]{4}"
@@ -190,21 +187,21 @@ function ChangeBank({ account, close }: { account: BankAccount; close: () => voi
     if (!Object.keys(body).length) return close();
     save.mutate(body, {
       onSuccess: () => {
-        say(`${account.name} is changed.`);
+        say(`${account.name} saved.`);
         close();
       },
     });
   };
   return (
     <Sheet
-      title={`Change ${account.name}`}
+      title={`Edit ${account.name}`}
       submit="Save changes"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
       onSubmit={send}
     >
-      <p className="muted">Its name is that of its account, which you can change under Books.</p>
+      <p className="muted">The name comes from the ledger account.</p>
       {boxes.line("institution", "Bank", { most: 100 })}
       <Last4 value={now.last4 ?? ""} onChange={(last4) => set("last4", last4)} />
     </Sheet>
@@ -227,7 +224,7 @@ export function BankPage({ part }: { part: keyof typeof PARTS }) {
         found.account ? (
           <BankDetail account={found.account} part={part} />
         ) : (
-          <p className="muted">There is no such account.</p>
+          <p className="muted">Account not found.</p>
         )
       }
     </RecordPage>
@@ -260,24 +257,22 @@ function BankDetail({ account, part }: { account: BankAccount; part: keyof typeo
           <div className="actions">
             {!account.archived && (
               <Opens main sheet={(close) => <LoadStatement account={account} close={close} />}>
-                Load a statement
+                Import statement
               </Opens>
             )}
-            <Opens sheet={(close) => <ChangeBank account={account} close={close} />}>Change</Opens>
+            <Opens sheet={(close) => <ChangeBank account={account} close={close} />}>Edit</Opens>
             <Opens
               sheet={(close) => (
                 <Sure
-                  title={account.archived ? `Use ${account.name} again` : `Archive ${account.name}`}
-                  submit={account.archived ? "Use it again" : "Archive"}
+                  title={account.archived ? `Restore ${account.name}` : `Archive ${account.name}`}
+                  submit={account.archived ? "Restore" : "Archive"}
                   dismiss="Cancel"
                   words={
                     account.archived
-                      ? "Statements can be loaded for it again."
-                      : "For an account that is closed. It takes no new statements, and what there is stays."
+                      ? "Statements can be imported again."
+                      : "No new statements can be imported. History is kept."
                   }
-                  done={
-                    account.archived ? `${account.name} is in use again.` : `${account.name} is archived.`
-                  }
+                  done={account.archived ? `${account.name} restored.` : `${account.name} archived.`}
                   reads={READS}
                   change={(idempotencyKey) =>
                     client.accounting.updateBankAccount(
@@ -290,7 +285,7 @@ function BankDetail({ account, part }: { account: BankAccount; part: keyof typeo
                 />
               )}
             >
-              {account.archived ? "Use it again" : "Archive"}
+              {account.archived ? "Restore" : "Archive"}
             </Opens>
           </div>
         )}
@@ -345,14 +340,6 @@ function ToMatch({ account }: { account: BankAccount }) {
               ? "No later lines are left to match"
               : "Every line is matched"}
         </h2>
-        {items.length ? (
-          <p className="muted">
-            Each line of the statement is shown with what it most likely is in your books. Nothing is matched
-            until you say so.
-          </p>
-        ) : cursor ? null : (
-          <p className="muted">Load the next statement when it is ready, or reconcile the last one.</p>
-        )}
         {writes && ticked.length > 0 && (
           <button
             type="button"
@@ -367,14 +354,14 @@ function ToMatch({ account }: { account: BankAccount }) {
               })
             }
           >
-            <Glyph>{save.isPending ? "Matching…" : `Match the ${ticked.length} ticked`}</Glyph>
+            <Glyph>{save.isPending ? "Matching…" : `Match ${ticked.length} selected`}</Glyph>
           </button>
         )}
         {save.error && (
           <p className="problem" role="alert">
             {refused(save.error)
-              ? `Nothing was matched. ${save.error.message}`
-              : "No answer came, so they may be matched already. What is still below isn't."}
+              ? `Not matched. ${save.error.message}`
+              : "No response. Lines still listed below aren't matched."}
           </p>
         )}
         <ul>
@@ -389,7 +376,7 @@ function ToMatch({ account }: { account: BankAccount }) {
             />
           ))}
         </ul>
-        {query.data?.nextCursor && <p className="muted">There are more than these {SUGGESTED}.</p>}
+        {query.data?.nextCursor && <p className="muted">Showing {SUGGESTED}. More lines remain.</p>}
         {(query.data?.nextCursor || cursor) && (
           <div className="actions pager">
             {query.data?.nextCursor && (
@@ -401,12 +388,12 @@ function ToMatch({ account }: { account: BankAccount }) {
                   scrollTo(0, 0);
                 }}
               >
-                <Glyph>Pass over these</Glyph>
+                <Glyph>Skip these</Glyph>
               </button>
             )}
             {cursor && (
               <button type="button" className="button quiet" onClick={() => setCursor("")}>
-                <Glyph>Back to the first</Glyph>
+                <Glyph>Back to start</Glyph>
               </button>
             )}
           </div>
@@ -467,23 +454,23 @@ function SuggestedLine(props: {
         ) : (
           <p>{says}</p>
         ))}
-      {!proposal && <p className="muted">Nothing in your books looks like it.</p>}
+      {!proposal && <p className="muted">No likely match.</p>}
       {writes && (
         <div className="actions">
           <Opens
             about={line.description}
             sheet={(close) => <MatchLine account={account} line={line} close={close} />}
           >
-            {proposal ? "Match something else" : "Match it"}
+            {proposal ? "Find another match" : "Match"}
           </Opens>
           <Opens
             about={line.description}
             sheet={(close) => (
               <ReasonSheet
-                title="Leave this line out"
-                submit="Leave it out"
-                words="Only for a line the bank sent twice. Anything that really moved money has to be matched."
-                done="The line is left out."
+                title="Exclude line"
+                submit="Exclude"
+                words="Only for duplicate lines. Match anything that moved money."
+                done="Line excluded."
                 change={(ignoreReason, idempotencyKey) =>
                   client.accounting.updateBankLine(line.id, { ignoreReason }, { idempotencyKey })
                 }
@@ -491,7 +478,7 @@ function SuggestedLine(props: {
               />
             )}
           >
-            Leave out
+            Exclude
           </Opens>
         </div>
       )}
@@ -544,7 +531,7 @@ function MatchLine(props: {
   return (
     <Sheet
       title={`${moved(line.amount)}: ${line.description}`}
-      submit="Match it"
+      submit="Match"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -564,51 +551,44 @@ function MatchLine(props: {
           },
           {
             onSuccess: () => {
-              say("The line is matched.");
+              say("Line matched.");
               close();
             },
           },
         )
       }
     >
-      <Reading query={query} what="What is outstanding">
+      <Reading query={query} what="Outstanding">
         <fieldset>
-          <legend>What it is in your books</legend>
+          <legend>Match to</legend>
           <div className="ticks">{picked.map((item) => row(item, true))}</div>
           <label className="field">
             Search
             <input type="search" maxLength={100} value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
           <div className="ticks">{found.slice(0, SHOWN).map((item) => row(item, false))}</div>
-          {found.length > SHOWN && (
-            <p className="muted">{found.length - SHOWN} more. Search to find the right one.</p>
-          )}
+          {found.length > SHOWN && <p className="muted">{found.length - SHOWN} more. Search to narrow.</p>}
           {!found.length && !picked.length && (
-            <p className="muted">{q ? "Nothing outstanding matches." : "Nothing is outstanding."}</p>
+            <p className="muted">{q ? "Nothing outstanding matches." : "Nothing outstanding."}</p>
           )}
         </fieldset>
       </Reading>
-      {part !== 0 && (
-        <p role="status">The bank had only part of this. {money(Math.abs(part))} of it stays outstanding.</p>
-      )}
+      {part !== 0 && <p role="status">Partial match: {money(Math.abs(part))} stays outstanding.</p>}
       {rest !== 0 && (
         <fieldset>
-          <legend>
-            {picked.length ? `The other ${moved(rest)}` : "Or nothing there: write it in the books now"}
-          </legend>
+          <legend>{picked.length ? `The other ${moved(rest)}` : "Or create an entry"}</legend>
           {line.amount < 0 && purchases && (
             <p className="muted">
-              Fuel, tolls and other expenses recorded here already wait in {purchases}. Choose that for them:
-              under their own account they would count twice.
+              Recorded expenses are in {purchases}. Use it for them to avoid double counting.
             </p>
           )}
           <AccountBox
-            label="What it was for"
+            label="Account"
             except={account.accountId}
             value={boxes.now.account ?? ""}
             onChange={(id) => boxes.set("account", id)}
           />
-          {boxes.line("memo", "Note, in place of the bank's words", { most: 500 })}
+          {boxes.line("memo", "Note (replaces the bank description)", { most: 500 })}
         </fieldset>
       )}
     </Sheet>
@@ -617,7 +597,7 @@ function MatchLine(props: {
 
 // ---- lines ----
 
-const LINES = { open: "To match", matched: "Matched", ignored: "Left out" };
+const LINES = { open: "To match", matched: "Matched", ignored: "Excluded" };
 function Lines({ account }: { account: BankAccount }) {
   const { params, q, set, box } = useAsked();
   const asked = params.get("status") ?? "";
@@ -644,7 +624,7 @@ function Lines({ account }: { account: BankAccount }) {
       <search className="filters">
         <label className="field">
           Search
-          <input type="search" maxLength={100} placeholder="The bank's words" {...box} />
+          <input type="search" maxLength={100} placeholder="Bank description" {...box} />
         </label>
         <label className="field">
           Show
@@ -660,14 +640,14 @@ function Lines({ account }: { account: BankAccount }) {
         <DayBox label="From" value={from} max={to} onChange={(day) => set("from", day)} />
         <DayBox label="To" value={to} min={from} onChange={(day) => set("to", day)} />
       </search>
-      {!good && <p className="old">The first day is after the last.</p>}
+      {!good && <p className="old">Start date is after end date.</p>}
       {good && (
         <Reading query={query} what="Lines">
           {query.data?.more && (
-            <p className="old">These are the oldest that fit. Choose a first day to see later ones.</p>
+            <p className="old">Showing the oldest matches. Set a start date to see later ones.</p>
           )}
           <section className="card list" aria-label="Lines">
-            <h2>Lines of the statements</h2>
+            <h2>Statement lines</h2>
             {lines.length ? (
               <ul>
                 {lines.map((line) => (
@@ -676,7 +656,7 @@ function Lines({ account }: { account: BankAccount }) {
               </ul>
             ) : (
               <p className="muted">
-                {q || status || from || to ? "There are no such lines." : "No statement is loaded yet."}
+                {q || status || from || to ? "No lines found." : "No statements imported."}
               </p>
             )}
           </section>
@@ -709,7 +689,7 @@ function OneLine({ account, line }: { account: BankAccount; line: BankLine }) {
             <>
               {match.items.length > 0 && ". "}
               <Link to={`/accounting/books/entries/${match.entryId}`}>
-                {match.items.length > 0 ? "The entry for the rest" : "The entry written for it"}
+                {match.items.length > 0 ? "Entry for the difference" : "Entry created"}
               </Link>
             </>
           )}
@@ -717,7 +697,7 @@ function OneLine({ account, line }: { account: BankAccount; line: BankLine }) {
       )}
       {ignored && (
         <p>
-          Left out {when(ignored.at)}: {ignored.reason}
+          Excluded {when(ignored.at)}: {ignored.reason}
         </p>
       )}
       {writes && !account.archived && line.status === "open" && (
@@ -725,7 +705,7 @@ function OneLine({ account, line }: { account: BankAccount; line: BankLine }) {
           about={line.description}
           sheet={(close) => <MatchLine account={account} line={line} close={close} />}
         >
-          Match it
+          Match
         </Opens>
       )}
       {writes && match && !fixed && (
@@ -733,11 +713,11 @@ function OneLine({ account, line }: { account: BankAccount; line: BankLine }) {
           about={`the match of ${line.description}`}
           sheet={(close) => (
             <Sure
-              title="Undo this match"
-              submit="Undo it"
-              dismiss="Keep it"
-              words={`The line has to be matched again.${match.entryId ? " The entry written for the difference is reversed." : ""}`}
-              done="The match is undone."
+              title="Undo match"
+              submit="Undo"
+              dismiss="Cancel"
+              words={`The line becomes unmatched.${match.entryId ? " The difference entry is reversed." : ""}`}
+              done="Match undone."
               reads={READS}
               change={(idempotencyKey) => client.accounting.undoBankMatch(match.id, { idempotencyKey })}
               close={close}
@@ -752,11 +732,11 @@ function OneLine({ account, line }: { account: BankAccount; line: BankLine }) {
           about={line.description}
           sheet={(close) => (
             <Sure
-              title="Count this line again"
-              submit="Count it"
+              title="Include this line"
+              submit="Include"
               dismiss="Cancel"
-              words="It then has to be matched before its statement can be reconciled."
-              done="The line counts again."
+              words="It must be matched before the statement can be reconciled."
+              done="Line included."
               reads={READS}
               change={(idempotencyKey) =>
                 client.accounting.updateBankLine(line.id, { ignoreReason: null }, { idempotencyKey })
@@ -765,7 +745,7 @@ function OneLine({ account, line }: { account: BankAccount; line: BankLine }) {
             />
           )}
         >
-          Count it again
+          Include
         </Opens>
       )}
     </li>
@@ -813,24 +793,21 @@ function Reconcile({ account }: { account: BankAccount }) {
               ...(typed("note") ? { note: typed("note") } : {}),
             },
             {
-              onSuccess: () =>
-                say(
-                  `${account.name} is reconciled through ${dayFull(through, today)}. Its books and the bank agree.`,
-                ),
+              onSuccess: () => say(`${account.name} reconciled through ${dayFull(through, today)}.`),
             },
           );
         }}
       >
         <fieldset className="card">
-          <legend>The statement</legend>
+          <legend>Statement</legend>
           <div className="pair">
-            {boxes.day("through", "Its last day", {
+            {boxes.day("through", "Closing date", {
               required: true,
               max: today,
               ...(after ? { min: after } : {}),
             })}
             <label className="field">
-              {card ? "What it says you owe, $" : "Its closing balance, $"}
+              {card ? "Statement balance owed, $" : "Closing balance, $"}
               <input
                 type="number"
                 inputMode="decimal"
@@ -842,35 +819,35 @@ function Reconcile({ account }: { account: BankAccount }) {
             </label>
           </div>
           {good ? (
-            <Reading query={query} what="The worksheet">
+            <Reading query={query} what="Worksheet">
               {sheet && (
                 <>
                   <NotPosted count={sheet.notPosted} />
                   <dl className="facts">
                     <div>
-                      <dt>In your books</dt>
+                      <dt>Book balance</dt>
                       <dd>{money(sheet.bookBalance)}</dd>
                     </div>
                     <div>
-                      <dt>Of that, matched or ticked off</dt>
+                      <dt>Cleared</dt>
                       <dd>{money(sheet.clearedBalance)}</dd>
                     </div>
                     {off !== undefined && (
                       <div className="total">
-                        <dt>Still to explain</dt>
+                        <dt>Difference</dt>
                         <dd>{money(off)}</dd>
                       </div>
                     )}
                   </dl>
                   <p role="status" className={off === 0 && !open ? "say tone-good" : "muted"}>
                     {open
-                      ? `${open} line${open === 1 ? " is" : "s are"} still to match, ${moved(sheet.openLines.amount)}.`
+                      ? `${open} unmatched line${open === 1 ? "" : "s"}, ${moved(sheet.openLines.amount)}.`
                       : off === undefined
-                        ? "Type the statement's balance to compare."
+                        ? "Enter the closing balance."
                         : off === 0
-                          ? "It comes out exactly."
-                          : "Tick off below what the bank had, or look for a line that is missing or matched wrongly."}{" "}
-                    {open > 0 && <Link to={`/accounting/bank/${account.id}`}>Match them</Link>}
+                          ? "Balanced."
+                          : "Clear items below, or check for missing or wrong matches."}{" "}
+                    {open > 0 && <Link to={`/accounting/bank/${account.id}`}>Match lines</Link>}
                   </p>
                 </>
               )}
@@ -893,7 +870,7 @@ function Reconcile({ account }: { account: BankAccount }) {
               className="button"
               disabled={save.isPending || !online || !good || off !== 0 || open > 0}
             >
-              {save.isPending ? "Saving…" : "Reconcile it"}
+              {save.isPending ? "Saving…" : "Reconcile"}
             </button>
           )}
         </fieldset>
@@ -922,18 +899,17 @@ function Outstanding(props: { account: BankAccount; sheet: Worksheet; open: numb
   const on = free.filter(({ item }) => ticked.has(item)).slice(0, AT_ONCE);
   const all = free.length > 0 && on.length === Math.min(free.length, AT_ONCE);
   return (
-    <section className="card list" aria-label="Not at the bank yet">
+    <section className="card list" aria-label="Outstanding">
       <h2>
         {items.length
-          ? `${items.length} in your books that the bank hasn't had: ${money(add(items.map(({ left }) => left)))}`
-          : "The bank has had everything in your books"}
+          ? `${items.length} outstanding: ${money(add(items.map(({ left }) => left)))}`
+          : "Nothing outstanding"}
       </h2>
       {items.length > 0 && (
         <>
           <p className="muted">
-            Checks not cashed yet and deposits on their way belong here.
-            {writes &&
-              " For a paper statement, or for what came before your first file, tick what the bank had."}
+            Uncashed checks and deposits in transit.
+            {writes && " For paper statements or items before your first import, select what has cleared."}
           </p>
           {writes && free.length > 0 && (
             <div className="actions">
@@ -942,18 +918,18 @@ function Outstanding(props: { account: BankAccount; sheet: Worksheet; open: numb
                 className="button quiet"
                 onClick={() => setTicked(new Set(all ? [] : free.map(({ item }) => item)))}
               >
-                {all ? "Untick all" : "Tick all"}
+                {all ? "Clear all" : "Select all"}
               </button>
               {on.length > 0 && (
                 <Opens
                   main
                   sheet={(close) => (
                     <Sure
-                      title={`Tick off ${on.length}, ${moved(add(on.map(({ left }) => left)))}`}
-                      submit="The bank had them"
+                      title={`Clear ${on.length}, ${moved(add(on.map(({ left }) => left)))}`}
+                      submit="Mark cleared"
                       dismiss="Cancel"
-                      words={`They count as at the bank by ${dayFull(sheet.through, today)}.${open ? " Lines of a file are still to match: tick off nothing here that is one of those, or it is counted twice." : ""}`}
-                      done={`${on.length} ${on.length === 1 ? "is" : "are"} ticked off.`}
+                      words={`Cleared as of ${dayFull(sheet.through, today)}.${open ? " Don't clear items that match an unmatched imported line: they would count twice." : ""}`}
+                      done={`${on.length} item${on.length === 1 ? "" : "s"} cleared.`}
                       reads={READS}
                       change={(idempotencyKey) =>
                         client.accounting.clearBankItems(
@@ -970,7 +946,7 @@ function Outstanding(props: { account: BankAccount; sheet: Worksheet; open: numb
                     />
                   )}
                 >
-                  Tick off {on.length}
+                  Mark cleared {on.length}
                 </Opens>
               )}
             </div>
@@ -1028,10 +1004,9 @@ function ItemRow(props: {
       </div>
       <p className="muted">
         {dayFull(item.on, today)}
-        {item.cleared !== 0 && `. The bank had ${money(Math.abs(item.cleared))} of it`}
-        {item.changedBy !== 0 &&
-          `. The record changed by ${money(Math.abs(item.changedBy))} after it was matched`}
-        {later && ". The bank had it later"}. {to && <Link to={to}>See it</Link>}
+        {item.cleared !== 0 && `. Bank amount: ${money(Math.abs(item.cleared))}`}
+        {item.changedBy !== 0 && `. Changed by ${money(Math.abs(item.changedBy))} since matching`}
+        {later && ". Cleared later"}. {to && <Link to={to}>View</Link>}
       </p>
     </>
   );
@@ -1064,7 +1039,7 @@ function History({ account }: { account: BankAccount }) {
                     </h3>
                     <span className="amount">{money(one.statementBalance)}</span>
                   </div>
-                  {one.reopened && <p className="say tone-quiet">Opened again</p>}
+                  {one.reopened && <p className="say tone-quiet">Reopened</p>}
                 </li>
               ))}
             </ul>
@@ -1073,29 +1048,29 @@ function History({ account }: { account: BankAccount }) {
           )}
         </Reading>
       </section>
-      <section className="card list" aria-label="Files loaded">
-        <h2>Files loaded</h2>
+      <section className="card list" aria-label="Imported files">
+        <h2>Imported files</h2>
         <Reading query={imports} what="Files">
           {imports.data?.items.length ? (
             <ul>
               {imports.data.items.map(({ id, name, added, known, reconciled, createdAt }) => (
                 <li key={id}>
-                  <h3>{name ?? "A file"}</h3>
+                  <h3>{name ?? "File"}</h3>
                   <p className="muted">
                     {when(createdAt)}. {added} line{added === 1 ? "" : "s"} added
                     {known > 0 && `, ${known} there already`}
-                    {reconciled > 0 && `, ${reconciled} left out because those days are reconciled`}.
+                    {reconciled > 0 && `, ${reconciled} skipped (already reconciled)`}.
                   </p>
                   {writes && added > 0 && (
                     <Opens
                       about={name ?? "this file"}
                       sheet={(close) => (
                         <Sure
-                          title={`Take ${name ?? "this file"} out`}
-                          submit="Take it out"
-                          dismiss="Keep it"
-                          words="For the wrong file or the wrong account. Its lines go, also those that a later file held too, so load that one again. It can't be done once a line is matched or reconciled."
-                          done="The file is taken out."
+                          title={`Remove ${name ?? "this file"}`}
+                          submit="Remove"
+                          dismiss="Cancel"
+                          words="Removes the file's lines. Re-import any later file that overlapped it. Not possible once a line is matched or reconciled."
+                          done="File removed."
                           reads={READS}
                           change={(idempotencyKey) =>
                             client.accounting.undoBankImport(id, { idempotencyKey })
@@ -1104,7 +1079,7 @@ function History({ account }: { account: BankAccount }) {
                         />
                       )}
                     >
-                      Take it out
+                      Remove
                     </Opens>
                   )}
                 </li>
@@ -1117,14 +1092,14 @@ function History({ account }: { account: BankAccount }) {
         </Reading>
       </section>
       {hand.error && !hand.data && (
-        <Reading query={hand} what="What was ticked off by hand">
+        <Reading query={hand} what="Items cleared manually">
           {null}
         </Reading>
       )}
-      {hand.data?.more && <p className="old">More was ticked off by hand than is shown here.</p>}
+      {hand.data?.more && <p className="old">Showing the latest only.</p>}
       {byHand.length > 0 && (
-        <section className="card list" aria-label="Ticked off by hand">
-          <h2>Ticked off by hand</h2>
+        <section className="card list" aria-label="Cleared manually">
+          <h2>Cleared manually</h2>
           <ul>
             {byHand.map((match) => (
               <li key={match.id}>
@@ -1141,14 +1116,14 @@ function History({ account }: { account: BankAccount }) {
                 </p>
                 {writes && !match.reconciliationId && (
                   <Opens
-                    about={`what was ticked off by ${dayFull(match.clearedOn, today)}`}
+                    about={`items cleared as of ${dayFull(match.clearedOn, today)}`}
                     sheet={(close) => (
                       <Sure
-                        title="Undo these ticks"
-                        submit="Undo them"
-                        dismiss="Keep them"
+                        title="Undo cleared items"
+                        submit="Undo"
+                        dismiss="Cancel"
                         words={`${match.items.length} ${match.items.length === 1 ? "item is" : "items are"} outstanding again.`}
-                        done="They are outstanding again."
+                        done="Items are outstanding again."
                         reads={READS}
                         change={(idempotencyKey) =>
                           client.accounting.undoBankMatch(match.id, { idempotencyKey })
@@ -1199,7 +1174,7 @@ function ReconciliationDetail({ done }: { done: NonNullable<ReturnType<typeof us
             Reconciled {when(done.closedAt)}
             {account && (
               <>
-                . <Link to={`/accounting/bank/${account.id}`}>See the account</Link>
+                . <Link to={`/accounting/bank/${account.id}`}>View account</Link>
               </>
             )}
           </p>
@@ -1209,10 +1184,10 @@ function ReconciliationDetail({ done }: { done: NonNullable<ReturnType<typeof us
             <Opens
               sheet={(close) => (
                 <ReasonSheet
-                  title="Open this statement again"
-                  submit="Open it again"
-                  words="Its matches can be changed again, and it has to be reconciled anew. That it was reconciled stays on record."
-                  done="The statement is open again."
+                  title="Reopen statement"
+                  submit="Reopen"
+                  words="Matches can be edited, and the statement must be reconciled again."
+                  done="Statement reopened."
                   change={(reason, idempotencyKey) =>
                     client.accounting.reopenBankReconciliation(done.id, { reason }, { idempotencyKey })
                   }
@@ -1220,45 +1195,42 @@ function ReconciliationDetail({ done }: { done: NonNullable<ReturnType<typeof us
                 />
               )}
             >
-              Open it again
+              Reopen
             </Opens>
           </div>
         )}
       </header>
       {done.reopened && (
         <p className="old">
-          Opened again {when(done.reopened.at)}. {done.reopened.reason}
+          Reopened {when(done.reopened.at)}. {done.reopened.reason}
         </p>
       )}
       <section className="card">
-        <h2>How it came out</h2>
+        <h2>Summary</h2>
         <dl className="facts">
           <div>
-            <dt>The statement</dt>
+            <dt>Statement</dt>
             <dd>{money(done.statementBalance)}</dd>
           </div>
           {done.outstanding.map(({ item, memo, on, amount }) => (
             <div key={item}>
               <dt>
-                Not at the bank yet: {memo}, {dayFull(on, today)}
+                Outstanding: {memo}, {dayFull(on, today)}
               </dt>
               <dd>{money(amount)}</dd>
             </div>
           ))}
           <div className="total">
-            <dt>The books</dt>
+            <dt>Book balance</dt>
             <dd>{money(done.bookBalance)}</dd>
           </div>
         </dl>
         {done.note && <p className="notes">{done.note}</p>}
       </section>
       {done.changed.length > 0 && (
-        <section className="card list" aria-label="Changed since">
-          <h2>Changed since</h2>
-          <p className="muted">
-            These records were changed after the bank had them. What changed is outstanding now, and this
-            statement stands.
-          </p>
+        <section className="card list" aria-label="Changed since reconciling">
+          <h2>Changed since reconciling</h2>
+          <p className="muted">Changed after reconciling. The changes are now outstanding.</p>
           <ul>
             {done.changed.map((item) => (
               <li key={item.item}>

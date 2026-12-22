@@ -26,27 +26,27 @@ test("a late service is booked from the list, done, and counts from then", async
   await heading(page, "Maintenance");
   const need = page.getByRole("listitem").filter({ hasText: `Truck 9-${tag} is overdue: Oil change ${tag}` });
   await expect(need).toContainText("10 days ago");
-  await need.getByRole("button", { name: "Book it" }).click();
+  await need.getByRole("button", { name: "Schedule" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Booked for, empty if it isn't yet").fill(day(0));
+  await dialog.getByLabel("Scheduled for").fill(day(0));
   await dialog.getByLabel("Shop").fill("Lone Star Oil");
-  await dialog.getByRole("button", { name: "Add it" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "is added" })).toBeVisible();
-  await expect(need).toContainText("A job for it is open.");
+  await dialog.getByRole("button", { name: "Add" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "added" })).toBeVisible();
+  await expect(need).toContainText("Job open.");
   await expect(
     group(page, "The next 5 weeks").getByRole("link", { name: new RegExp(`9-${tag} Oil change`) }),
-  ).toContainText("Booked");
+  ).toContainText("Scheduled");
 
-  await need.getByRole("button", { name: "Record it done" }).click();
+  await need.getByRole("button", { name: "Mark done" }).click();
   await dialog.getByLabel("Odometer, miles").fill("412000");
-  await dialog.getByLabel("Its work order or report").setInputFiles(pdf);
-  await dialog.getByRole("button", { name: "Record it" }).click();
+  await dialog.getByLabel("Work order or report").setInputFiles(pdf);
+  await dialog.getByRole("button", { name: "Record" }).click();
   await expect(need).toHaveCount(0);
 
   await page.goto(`/maintenance/trucks/${truck.id}`);
   await heading(page, `Truck 9-${tag}`);
   await expect(group(page, "Service")).toContainText("Not due yet");
-  await group(page, "What was done")
+  await group(page, "History")
     .getByRole("link", { name: `Oil change ${tag}` })
     .click();
   await expect(page.getByText("412,000 mi")).toBeVisible();
@@ -74,31 +74,31 @@ test("an unsafe defect takes a trailer off the road until its repair is done", a
   const { trailer, tag } = await equipment();
   const name = `Trailer 53-${tag}`;
   await signIn(page, await someone("fleet_manager"), "/maintenance");
-  await page.getByRole("button", { name: "Report a defect" }).click();
+  await page.getByRole("button", { name: "Report defect" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("combobox", { name: "Truck or trailer" }).fill(`53-${tag}`);
   await dialog.getByRole("option", { name }).click();
-  await dialog.getByLabel("What is wrong").fill(`Cracked frame ${tag}`);
-  await dialog.getByLabel(/It is unsafe to drive/).check();
-  await dialog.getByRole("button", { name: "Report it" }).click();
+  await dialog.getByLabel("Problem").fill(`Cracked frame ${tag}`);
+  await dialog.getByLabel(/Unsafe to drive/).check();
+  await dialog.getByRole("button", { name: "Report" }).click();
   await expect(page.getByRole("status").filter({ hasText: `${name} is out of service` })).toBeVisible();
   await expect(group(page, "Out of service").getByRole("link", { name })).toBeVisible();
 
-  const need = page.getByRole("listitem").filter({ hasText: `${name} was reported unsafe to drive` });
-  await need.getByRole("button", { name: "Plan a repair" }).click();
+  const need = page.getByRole("listitem").filter({ hasText: `${name} reported unsafe to drive` });
+  await need.getByRole("button", { name: "Plan repair" }).click();
   await expect(dialog.getByRole("checkbox", { name: `Cracked frame ${tag}` })).toBeChecked();
-  await dialog.getByRole("button", { name: "Add it" }).click();
+  await dialog.getByRole("button", { name: "Add" }).click();
   await expect(need).toHaveCount(0);
 
   await page.goto(`/maintenance/trailers/${trailer.id}`);
-  await group(page, "Work to do")
+  await group(page, "Open work")
     .getByRole("link", { name: `Cracked frame ${tag}` })
     .click();
-  await page.getByRole("button", { name: "Work has started" }).click();
-  await expect(page.getByText("Being worked on")).toBeVisible();
-  await page.getByRole("button", { name: "Record it done" }).click();
-  await dialog.getByRole("button", { name: "Record it" }).click();
-  await expect(page.getByRole("button", { name: "Open it again" })).toBeVisible();
+  await page.getByRole("button", { name: "Mark started" }).click();
+  await expect(page.getByText("In progress")).toBeVisible();
+  await page.getByRole("button", { name: "Mark done" }).click();
+  await dialog.getByRole("button", { name: "Record" }).click();
+  await expect(page.getByRole("button", { name: "Reopen" })).toBeVisible();
   const now = await meanwhile("GET", `trailers/${trailer.id}`);
   expect(now.outOfService).toBe(false);
 });
@@ -113,8 +113,8 @@ test("a defect that needs no repair is closed with a reason", async ({ page }) =
   await signIn(page, await someone("fleet_manager"), `/maintenance/defects/${defect.id}`);
   await heading(page, `Defect on Truck 9-${tag}`);
   await page.getByRole("button", { name: "No repair needed" }).click();
-  await page.getByLabel("Why does it need no repair?").fill("It was a loose plug");
-  await page.getByRole("button", { name: "Close the defect" }).click();
+  await page.getByLabel("Reason").fill("It was a loose plug");
+  await page.getByRole("button", { name: "Close defect" }).click();
   await expect(page.getByText("It was a loose plug")).toBeVisible();
   await expect(page.getByRole("button", { name: "No repair needed" })).toHaveCount(0);
 });
@@ -133,7 +133,7 @@ test("a job is changed, but not over what another changed", async ({ page }) => 
   await dialog.getByLabel("Shop").fill("Panhandle Tire");
   await meanwhile("PATCH", `maintenance/${job.id}`, { vendor: "Third shop" });
   await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Somebody else changed");
+  await expect(dialog.getByRole("alert")).toContainText("Someone else changed");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "Edit" }).click();
   await expect(dialog.getByLabel("Shop")).toHaveValue("Third shop");
@@ -143,9 +143,9 @@ test("a job is changed, but not over what another changed", async ({ page }) => 
   expect((await sent).postDataJSON()).toEqual({ notes: "Ask for Ana" });
   await expect(dialog).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Cancel it" }).click();
-  await dialog.getByLabel("Why?").fill("Sold the truck");
-  await dialog.getByRole("button", { name: "Cancel the job" }).click();
+  await page.getByRole("button", { name: "Cancel job" }).click();
+  await dialog.getByLabel("Reason").fill("Sold the truck");
+  await dialog.getByRole("button", { name: "Cancel job" }).click();
   await expect(page.getByText("Sold the truck")).toBeVisible();
 });
 
@@ -154,15 +154,15 @@ test("a service plan is made, put on a truck and changed", async ({ page }) => {
   await signIn(page, await someone("fleet_manager"), "/maintenance/programs");
   await page.getByRole("link", { name: "New service plan" }).click();
   await page.getByLabel("Name").fill(`Tractors ${tag}`);
-  await page.getByLabel("What is to be done").fill("Grease");
-  await page.getByRole("button", { name: "Add the service plan" }).click();
-  await expect(page.getByRole("alert")).toContainText("Say how often");
-  await page.getByLabel("Every so many miles").fill("15000");
-  await page.getByRole("button", { name: "Add another service" }).click();
+  await page.getByLabel("Service", { exact: true }).fill("Grease");
+  await page.getByRole("button", { name: "Add service plan" }).click();
+  await expect(page.getByRole("alert")).toContainText("Set an interval");
+  await page.getByLabel("Every (miles)").fill("15000");
+  await page.getByRole("button", { name: "Add service", exact: true }).click();
   const second = page.getByRole("group", { name: "Service 2" });
-  await second.getByLabel("What is to be done").fill("Fan belt");
-  await second.getByLabel("Or days").fill("180");
-  await page.getByRole("button", { name: "Add the service plan" }).click();
+  await second.getByLabel("Service", { exact: true }).fill("Fan belt");
+  await second.getByLabel("Every (days)").fill("180");
+  await page.getByRole("button", { name: "Add service plan" }).click();
   await heading(page, `Tractors ${tag}`);
 
   await page.getByRole("button", { name: "Add a truck" }).click();
@@ -170,7 +170,7 @@ test("a service plan is made, put on a truck and changed", async ({ page }) => {
   await dialog.getByRole("combobox", { name: "Truck" }).fill(`9-${tag}`);
   await dialog.getByRole("option", { name: `Truck 9-${tag}` }).click();
   await dialog.getByLabel("Odometer, miles").fill("5000");
-  await dialog.getByRole("button", { name: "Add it" }).click();
+  await dialog.getByRole("button", { name: "Add" }).click();
   await expect(page.getByRole("link", { name: `Truck 9-${tag}` })).toBeVisible();
 
   await page.getByRole("link", { name: "Edit" }).click();
@@ -185,7 +185,7 @@ test("a service plan is made, put on a truck and changed", async ({ page }) => {
 
 test("the shop's work isn't shown to who has no part in it", async ({ page }) => {
   await signIn(page, await someone("billing"), "/maintenance");
-  await heading(page, "You don't have access to this section");
+  await heading(page, "No access");
   await expect(page.getByRole("link", { name: "Maintenance" })).toHaveCount(0);
 });
 
@@ -216,16 +216,16 @@ test("a service counted in miles isn't recorded without its reading unawares", a
   const { truck, tag } = await equipment();
   await plan(truck, tag, { everyMiles: 10_000 }, -30, 100_000);
   await signIn(page, await someone("fleet_manager"), `/maintenance/trucks/${truck.id}`);
-  await group(page, "Service").getByRole("button", { name: "Book it" }).click();
+  await group(page, "Service").getByRole("button", { name: "Schedule" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Yes").check();
-  await dialog.getByRole("button", { name: "Record it" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("the next one can't come due by miles");
-  await dialog.getByRole("button", { name: "Record it without" }).click();
-  await expect(group(page, "Service")).toContainText("Not counted: no odometer for the last time");
+  await dialog.getByRole("button", { name: "Record" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("needed to track this service by miles");
+  await dialog.getByRole("button", { name: "Save without it" }).click();
+  await expect(group(page, "Service")).toContainText("Not tracked: no odometer at last service");
 
   // The reading can still be added, and the service counts again.
-  await group(page, "What was done")
+  await group(page, "History")
     .getByRole("link", { name: `Oil change ${tag}` })
     .click();
   await page.getByRole("button", { name: "Edit" }).click();
@@ -251,7 +251,7 @@ test("a trailer's service is counted in miles too, from a start that can be put 
     complete: { odometer: 52_000 },
   });
   await signIn(page, await someone("fleet_manager"), `/maintenance/programs/${program.id}`);
-  await page.getByRole("button", { name: "Change start" }).click();
+  await page.getByRole("button", { name: "Edit starting point" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Odometer, miles").fill("50000");
   await dialog.getByRole("button", { name: "Save" }).click();
@@ -270,14 +270,14 @@ test("a defect told in several lines is planned, and cancelling its repair opens
     description: "Left brake drags\nand squeals",
   });
   await signIn(page, await someone("fleet_manager"), `/maintenance/trucks/${truck.id}`);
-  await page.getByRole("button", { name: "Plan a repair" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Add it" }).click();
-  await group(page, "Work to do")
+  await page.getByRole("button", { name: "Plan repair" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Add" }).click();
+  await group(page, "Open work")
     .getByRole("link", { name: "Left brake drags and squeals", exact: true })
     .click();
-  await page.getByRole("button", { name: "Cancel it" }).click();
-  await page.getByRole("dialog").getByLabel("Why?").fill("Wrong truck");
-  await page.getByRole("dialog").getByRole("button", { name: "Cancel the job" }).click();
+  await page.getByRole("button", { name: "Cancel job" }).click();
+  await page.getByRole("dialog").getByLabel("Reason").fill("Wrong truck");
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel job" }).click();
   await expect(page.getByText("Wrong truck")).toBeVisible();
 });
 
@@ -289,12 +289,12 @@ test("work another finished meanwhile isn't recorded over", async ({ page }) => 
     description: "Two steers",
   });
   await signIn(page, await someone("fleet_manager"), `/maintenance/jobs/${job.id}`);
-  await page.getByRole("button", { name: "Record it done" }).click();
+  await page.getByRole("button", { name: "Mark done" }).click();
   await meanwhile("POST", `maintenance/${job.id}/complete`, {});
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Odometer, miles").fill("54321");
-  await dialog.getByRole("button", { name: "Record it" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Somebody else changed");
+  await dialog.getByRole("button", { name: "Record" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Someone else changed");
 });
 
 test("nothing is claimed of trailers that can't be read", async ({ page }) => {
@@ -310,8 +310,8 @@ test("nothing is claimed of trailers that can't be read", async ({ page }) => {
   await expect(group(page, "Out of service").getByRole("alert")).toContainText("Trailers can't be shown", {
     timeout: 15_000,
   });
-  await expect(page.getByText("Every truck and trailer can be dispatched")).toHaveCount(0);
-  await expect(page.getByText("Some annual inspections are missing here")).toBeVisible();
+  await expect(page.getByText("None.")).toHaveCount(0);
+  await expect(page.getByText("Some annual inspections couldn't be loaded.")).toBeVisible();
 });
 
 test("a word too long for the screen doesn't widen the page", async ({ page }) => {

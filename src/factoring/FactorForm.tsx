@@ -135,16 +135,16 @@ export function FactorForm({ factor }: { factor?: Factor }) {
               checked={typed("isDefault") === "yes"}
               onChange={(e) => set("isDefault", e.target.checked ? "yes" : "")}
             />
-            The usual one, for customers that name no other
+            Default factor
           </label>
         </fieldset>
         <fieldset className="card">
-          <legend>Its terms</legend>
+          <legend>Terms</legend>
           <div className="pair">
-            {dollars("advanceRate", "Advances, %", { required: true, zero: true, most: 100 })}
-            {dollars("feePercent", "Its fee, %", { required: true, zero: true, most: 100 })}
-            {dollars("reservePercent", "Holds in reserve, %", { required: true, zero: true, most: 100 })}
-            {box("recourseDays", "Can charge back after, days, empty for never", {
+            {dollars("advanceRate", "Advance, %", { required: true, zero: true, most: 100 })}
+            {dollars("feePercent", "Fee, %", { required: true, zero: true, most: 100 })}
+            {dollars("reservePercent", "Reserve, %", { required: true, zero: true, most: 100 })}
+            {box("recourseDays", "Recourse, days (blank: non-recourse)", {
               type: "number",
               min: 1,
               max: 365,
@@ -152,15 +152,15 @@ export function FactorForm({ factor }: { factor?: Factor }) {
           </div>
           <p className="muted" role="status">
             {PERCENTS.every(typed) &&
-              `For an invoice of $1,000.00 it pays you ${money(expected(terms, [1000]))} at first${before ? ", because its fee comes out of the advance" : ""}.`}
+              `On a $1,000.00 invoice: ${money(expected(terms, [1000]))} advance${before ? " (fee deducted)" : ""}.`}
           </p>
         </fieldset>
         <fieldset className="card">
-          <legend>Where customers pay it</legend>
-          <p className="muted">Printed on every invoice it buys.</p>
-          {line("payee", "Pay to, if not its name")}
+          <legend>Remittance address</legend>
+          <p className="muted">Printed on factored invoices.</p>
+          {line("payee", "Pay to (if different)")}
           {line("line1", "Address", { required: true })}
-          {line("line2", "Second line")}
+          {line("line2", "Address line 2")}
           <div className="pair">
             {line("city", "City", { required: true, most: 100 })}
             {line("state", "State or province, such as TX", { required: true, most: 50 })}
@@ -174,22 +174,22 @@ export function FactorForm({ factor }: { factor?: Factor }) {
           </div>
         </fieldset>
         <fieldset className="card">
-          <legend>How you work with it</legend>
+          <legend>Submission</legend>
           <div className="pair">
             {box("email", "Email schedules to", { type: "email", maxLength: 254 })}
             {box("phone", "Phone", { type: "tel", maxLength: 40 })}
           </div>
-          {box("portalUrl", "Its site, if you upload there", {
+          {box("portalUrl", "Portal URL", {
             type: "url",
             pattern: "https://.*",
-            title: "An address that starts with https://",
+            title: "Must start with https://",
             maxLength: 500,
             placeholder: "https://",
           })}
-          {choice("sends", "Who sends its invoices to customers", SENDS)}
+          {choice("sends", "Invoices sent by", SENDS)}
           {(Object.keys(connected).length > 0 || typed("module")) &&
             choice("module", "Connected by", {
-              "": "Nothing, sent by hand",
+              "": "None (send manually)",
               ...(typed("module") ? { [typed("module")]: typed("module") } : {}),
               ...connected,
             })}
@@ -210,7 +210,7 @@ export function FactorForm({ factor }: { factor?: Factor }) {
         )}
         <div className="actions">
           <button type="submit" className="button" disabled={save.isPending || !online}>
-            {save.isPending ? "Saving…" : factor ? "Save changes" : "Add the factor"}
+            {save.isPending ? "Saving…" : factor ? "Save changes" : "Add factor"}
           </button>
           <button type="button" className="button quiet" onClick={() => go(back)}>
             Cancel

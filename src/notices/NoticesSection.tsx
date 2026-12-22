@@ -12,7 +12,7 @@ import { type Notice, pageOf } from "./model.js";
 import { useMarkRead, useUnread } from "./queries.js";
 import { WebhookPage, Webhooks } from "./Webhooks.js";
 
-const VIEWS = { unread: "Unread", all: "All", choices: "Choices" };
+const VIEWS = { unread: "Unread", all: "All", choices: "Settings" };
 
 function Views({ view, children }: { view: keyof typeof VIEWS; children: ReactNode }) {
   useTitle("Notifications");
@@ -26,7 +26,7 @@ function Views({ view, children }: { view: keyof typeof VIEWS; children: ReactNo
       <header className="top">
         <h1>Notifications</h1>
         <div className="actions">
-          <nav className="views" aria-label="What to look at">
+          <nav className="views" aria-label="Views">
             <NavLink to="/notifications" end>
               {VIEWS.unread}
             </NavLink>
@@ -92,8 +92,8 @@ function List({ unread }: { unread: boolean }) {
       ))}
       {!days.size && (
         <p className="card">
-          {unread ? "You're up to date." : "Nothing yet."} What you hear about is under{" "}
-          <Link to="/notifications/choices">Choices</Link>.
+          {unread ? "No unread notifications." : "None yet."} Change what you receive in{" "}
+          <Link to="/notifications/choices">Settings</Link>.
         </p>
       )}
       {query.hasNextPage && (
@@ -103,7 +103,7 @@ function List({ unread }: { unread: boolean }) {
           disabled={query.isFetchingNextPage}
           onClick={() => query.fetchNextPage()}
         >
-          {query.isFetchingNextPage ? "Reading…" : "Show older ones"}
+          {query.isFetchingNextPage ? "Loading…" : "Show older"}
         </button>
       )}
     </Reading>

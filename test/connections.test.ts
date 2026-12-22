@@ -59,7 +59,7 @@ describe("a module's settings", () => {
 it("says what a program may do that everybody else has anyway", () => {
   const scopes = ["olliefms:webhooks:write", "olliefms:gone.thing:read"];
   expect(areasOf(scopes, "olliefms:", true).map(({ label }) => label)).toEqual([
-    "Its own webhooks",
+    "Own webhooks",
     "gone.thing:read",
   ]);
   expect(areasOf(scopes, "olliefms:")).toHaveLength(1);
@@ -70,6 +70,6 @@ it("makes a setting's name readable", () => {
 });
 
 it("names what a webhook sends as the choices do", () => {
-  expect(kindSays("stop.running_late")).toBe("A trip is running late");
+  expect(kindSays("stop.running_late")).toBe("Trip running late");
   expect(kindSays("hello.greeted")).toBe("Hello greeted");
 });

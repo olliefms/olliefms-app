@@ -73,11 +73,11 @@ export function useTripItems(): Map<string, Item> {
 }
 
 const REST = {
-  break: "A 30-minute break",
-  split_rest: "Part of a split rest",
-  rest: "A 10-hour rest",
-  recap: "A wait for hours to come back",
-  restart: "A 34-hour restart",
+  break: "30-minute break",
+  split_rest: "Split rest period",
+  rest: "10-hour rest",
+  recap: "Recap wait",
+  restart: "34-hour restart",
 };
 
 /** An item about a trip in a dispatcher's words. The trip, where it was read, names the city. */
@@ -94,46 +94,46 @@ export function tripWords(
   switch (item.kind) {
     case "trip_late":
       if (facts.opensAt && Date.parse(facts.opensAt) > now) {
-        const opens = `It opens ${when(facts.opensAt, stop?.timezone, now)}.`;
-        if (facts.basis === "passed") return say(`At least ${late} late to ${where}`, "bad", opens);
+        const opens = `Opens ${when(facts.opensAt, stop?.timezone, now)}.`;
+        if (facts.basis === "passed") return say(`${late}+ late to ${where}`, "bad", opens);
         return say(
           `${facts.minutesLate ? `${late} late to ${where}, which` : where} is closed at the ETA`,
           "bad",
           opens,
         );
       }
-      if (facts.basis === "passed") return say(`At least ${late} late to ${where}`, "bad");
+      if (facts.basis === "passed") return say(`${late}+ late to ${where}`, "bad");
       if (facts.basis === "plan")
-        return say(`Can't make ${where} on time, about ${late} late`, "bad", "Worked out from driving time.");
+        return say(`Projected ${late} late to ${where}`, "bad", "Based on driving time.");
       return say(`${late} late to ${where}`, "bad");
     case "trip_hours_short":
       return say(
-        `Short of hours, about ${late} late to ${where}`,
+        `Short on hours, about ${late} late to ${where}`,
         "bad",
         [
           facts.rest && `${REST[facts.rest]} comes first.`,
-          facts.splitHelps && "A split sleeper rest would make every appointment.",
+          facts.splitHelps && "A split sleeper rest would keep it on time.",
         ]
           .filter(Boolean)
           .join(" "),
       );
     case "trip_silent":
       return say(
-        facts.minutesSilent === undefined ? "No word lately" : `No word for ${duration(facts.minutesSilent)}`,
+        facts.minutesSilent === undefined
+          ? "No recent contact"
+          : `No contact for ${duration(facts.minutesSilent)}`,
         "watch",
-        `Next is ${where}.`,
+        `Next: ${where}.`,
       );
     case "trip_held":
-      return say(`Held in ${where} for ${duration(facts.minutesHeld ?? 0)}`, "watch");
+      return say(`At ${where} for ${duration(facts.minutesHeld ?? 0)}`, "watch");
     case "trip_unassigned":
       return say(
-        facts.missing?.length
-          ? `No ${facts.missing.join(" or ")} yet for ${where}`
-          : `Not assigned yet, ${where}`,
+        facts.missing?.length ? `No ${facts.missing.join(" or ")} yet for ${where}` : `Unassigned, ${where}`,
         "watch",
       );
     default:
-      return say("Needs a look", "watch");
+      return say("Needs review", "watch");
   }
 }
 

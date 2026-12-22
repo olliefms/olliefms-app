@@ -45,22 +45,19 @@ export function Account({ me }: { me: Me }) {
       <h1>Your account</h1>
       <section className="card">
         <h2>{me.displayName}</h2>
-        {me.username && <p className="muted">Signs in as {me.username}</p>}
+        {me.username && <p className="muted">Username: {me.username}</p>}
         {unreached && (
           <p className="problem" role="alert">
-            The server can't be reached, so you're still signed in. Try again when you're connected.{" "}
-            {ONLY_HERE}
+            Couldn't reach the server. You're still signed in. {ONLY_HERE}
           </p>
         )}
         <p className="muted">
-          Times are shown on{" "}
-          {me.preferences.timeZone ? `${zoneName(me.preferences.timeZone)} time` : "this device's clock"}, and
-          what you hear about is under <Link to="/notifications/choices">Notifications</Link>.
+          Time zone: {me.preferences.timeZone ? `${zoneName(me.preferences.timeZone)}` : "this device's"} ·{" "}
+          <Link to="/notifications/choices">Notifications</Link>.
         </p>
         {!here && me.issuer && (
           <p className="muted">
-            Your name, and signing out of a device you lost, are looked after where you sign in:{" "}
-            {new URL(me.issuer).host}.
+            Your name and other sessions are managed by your sign-in provider: {new URL(me.issuer).host}.
           </p>
         )}
         <div className="actions">
@@ -68,10 +65,10 @@ export function Account({ me }: { me: Me }) {
             {busy ? "Signing out…" : "Sign out"}
           </button>
           {here && may("me.update") && (
-            <Opens sheet={(close) => <NameForm me={me} close={close} />}>Change your name</Opens>
+            <Opens sheet={(close) => <NameForm me={me} close={close} />}>Edit name</Opens>
           )}
           {may("me.update") && (
-            <Opens sheet={(close) => <ZoneForm me={me} close={close} />}>Change your time zone</Opens>
+            <Opens sheet={(close) => <ZoneForm me={me} close={close} />}>Edit time zone</Opens>
           )}
           {here && may("me.signOutEverywhere") && (
             <Opens
@@ -80,8 +77,8 @@ export function Account({ me }: { me: Me }) {
                   title="Sign out everywhere?"
                   submit="Sign out everywhere"
                   dismiss="Cancel"
-                  words="You are signed out here and on every other device, within a quarter of an hour. Do this when a device of yours is lost."
-                  done="You are signed out everywhere."
+                  words="Signs you out on every device within 15 minutes."
+                  done="Signed out everywhere."
                   change={() => session.client.me.signOutEverywhere()}
                   after={() => session.forget()}
                   reads={[]}
@@ -101,7 +98,7 @@ export function Account({ me }: { me: Me }) {
       </section>
       {theme.colors.light && theme.colors.dark && (
         <fieldset className="card">
-          <legend>Appearance on this device</legend>
+          <legend>Appearance</legend>
           {CHOICES.map(([value, label]) => (
             <label key={value}>
               <input
@@ -146,16 +143,16 @@ function ZoneForm({ me, close }: { me: Me; close: () => void }) {
           ? close()
           : save.mutate(zone || null, {
               onSuccess: () => {
-                say("Your time zone is saved.");
+                say("Time zone saved.");
                 close();
               },
             })
       }
     >
       <label className="field">
-        Show times on
+        Time zone
         <select value={zone} onChange={(e) => setZone(e.target.value)}>
-          <option value="">This device's clock ({zoneName(device)})</option>
+          <option value="">Device time zone ({zoneName(device)})</option>
           {zones.map(([id, name]) => (
             <option key={id} value={id}>
               {name}
@@ -163,9 +160,7 @@ function ZoneForm({ me, close }: { me: Me; close: () => void }) {
           ))}
         </select>
       </label>
-      <p className="muted">
-        Stops are always shown on their own clock, and hours of service go by the driver's home terminal.
-      </p>
+      <p className="muted">Stops use local time. Hours of service use the driver's home terminal.</p>
     </Sheet>
   );
 }
@@ -189,14 +184,14 @@ function NameForm({ me, close }: { me: Me; close: () => void }) {
         boxes.changed("name")
           ? save.mutate(boxes.typed("name"), {
               onSuccess: () => {
-                say("Your name is saved.");
+                say("Name saved.");
                 close();
               },
             })
           : close()
       }
     >
-      {boxes.line("name", "Name, as others see it", { required: true })}
+      {boxes.line("name", "Name", { required: true })}
     </Sheet>
   );
 }

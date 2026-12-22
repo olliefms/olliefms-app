@@ -71,15 +71,17 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
   const start = (trip: Trip) => span(trip, now)?.from ?? 0;
   return (
     <>
-      {more && <p className="old">There are more open trips than this page can show.</p>}
+      {more && <p className="old">Not all open trips are shown.</p>}
       <div className="today">
         <section className="card list" aria-labelledby="needs">
           <h2 id="needs">
-            {!attention.data || items.length
-              ? `${attention.data ? `${items.length} need${items.length === 1 ? "s" : ""}` : "What needs"} you`
-              : "Nothing needs you"}
+            {items.length
+              ? `${items.length} need${items.length === 1 ? "s" : ""} attention`
+              : !attention.data
+                ? "Needs attention"
+                : "Nothing needs attention"}
           </h2>
-          <Reading query={attention} what="What needs you">
+          <Reading query={attention} what="Needs attention">
             <ul>
               {items.map((item) => {
                 const trip = byId.get(item.subject.id);
@@ -99,12 +101,8 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
                 );
               })}
             </ul>
-            {!items.length && (
-              <p className="muted">
-                {others.length || dueOut.length
-                  ? "The trips below may still be worth knowing about."
-                  : "No trip is late, held up or waiting to leave."}
-              </p>
+            {!items.length && !others.length && !dueOut.length && (
+              <p className="muted">No late, delayed or waiting trips.</p>
             )}
           </Reading>
           {dueOut.length > 0 && (
@@ -121,7 +119,7 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
           )}
           {others.length > 0 && (
             <>
-              <h2 className="next">To keep an eye on</h2>
+              <h2 className="next">At risk</h2>
               <ul>
                 {others.map((trip) => (
                   <Need key={trip.id} id={trip.id} {...headline(trip, now)} now={now} trip={trip} />
@@ -142,7 +140,7 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
                 <LaneRow key={lane.id} lane={lane} from={from} to={to} now={now} />
               ))}
             </ul>
-            {!today.length && <p className="muted">No trip runs in these hours.</p>}
+            {!today.length && <p className="muted">No trips.</p>}
           </section>
           <NothingNext trips={trips} />
         </div>
@@ -166,7 +164,7 @@ function Need(props: {
     ? [
         `${trip.tripNumber}, ${crew(trip.drivers)}${trip.truck ? ` in truck ${trip.truck.unitNumber}` : ""}.`,
         stop?.actualArrival
-          ? `There since ${when(stop.actualArrival, stop.timezone, now)}.`
+          ? `Arrived ${when(stop.actualArrival, stop.timezone, now)}.`
           : stop?.eta && `ETA ${when(stop.eta, stop.timezone, now)}.`,
         stop && appointment(stop, now) && `${appointment(stop, now)}.`,
         why,

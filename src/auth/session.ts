@@ -124,7 +124,7 @@ export function createSession(config: AppConfig): Session {
     async finishSignIn() {
       const kept = sessionStorage.getItem(requestKey);
       sessionStorage.removeItem(requestKey);
-      if (!kept) throw new OllieAuthError("This sign-in was started in another tab, or already used");
+      if (!kept) throw new OllieAuthError("This sign-in was already used or started in another tab");
       const { request, returnTo } = JSON.parse(kept);
       const tokens = await completeAuthorization({ ...app, request, callbackUrl: location.href });
       clear();

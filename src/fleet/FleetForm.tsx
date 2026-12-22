@@ -91,10 +91,8 @@ export function FleetForm({ kind, thing: given }: { kind: Kind; thing?: Thing })
                   <label className="field">
                     Home terminal
                     <select value={home} onChange={(e) => set("terminalId", e.target.value)}>
-                      <option value="">{thing ? "None" : "The usual one"}</option>
-                      {home && !bases.some(({ id }) => id === home) && (
-                        <option value={home}>As it is now</option>
-                      )}
+                      <option value="">{thing ? "None" : "Default"}</option>
+                      {home && !bases.some(({ id }) => id === home) && <option value={home}>Current</option>}
                       {bases.map(({ id, name, archived }) => (
                         <option key={id} value={id}>
                           {name}
@@ -115,7 +113,7 @@ export function FleetForm({ kind, thing: given }: { kind: Kind; thing?: Thing })
         )}
         <div className="actions">
           <button type="submit" className="button" disabled={save.isPending || !online}>
-            {save.isPending ? "Saving…" : thing ? "Save changes" : `Add the ${kind}`}
+            {save.isPending ? "Saving…" : thing ? "Save changes" : `Add ${kind}`}
           </button>
           <button type="button" className="button quiet" onClick={() => go(back)}>
             Cancel
@@ -203,7 +201,7 @@ function OneBox(props: { box: Box; value: string; needed: boolean; set: (value: 
   );
 }
 const YES_NO = [
-  ["", "Not said"],
+  ["", "Not set"],
   ["yes", "Yes"],
   ["no", "No"],
 ] as const;

@@ -79,8 +79,8 @@ function PlanTrip({ load, close }: { load: Load; close: () => void }) {
   const whole = stops.length === load.stops?.length;
   return (
     <Sheet
-      title={`Plan a trip for ${load.loadNumber}`}
-      submit="Make the trip"
+      title={`Plan trip: ${load.loadNumber}`}
+      submit="Create trip"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -99,7 +99,7 @@ function PlanTrip({ load, close }: { load: Load; close: () => void }) {
                 ...trip.drivers.map((driver) => driver.name),
               ].filter(Boolean);
               say(
-                `${trip.tripNumber} is made${with_.length ? `, with ${with_.join(" and ")}` : ", with no truck yet"}.`,
+                `${trip.tripNumber} created${with_.length ? `, with ${with_.join(" and ")}` : ", no truck"}.`,
               );
               close();
             },
@@ -109,7 +109,7 @@ function PlanTrip({ load, close }: { load: Load; close: () => void }) {
     >
       <p className="muted">
         {loadRoute(load)}
-        {!whole && `, only the ${stops.length === 1 ? "stop" : `${stops.length} stops`} no trip works yet`}.
+        {!whole && `, unassigned ${stops.length === 1 ? "stop" : `${stops.length} stops`} only`}.
       </p>
       {may("trucks.list") && (
         <Reading query={trucks} what="Trucks">
@@ -117,7 +117,7 @@ function PlanTrip({ load, close }: { load: Load; close: () => void }) {
             <legend>Truck</legend>
             <label>
               <input type="radio" name="truck" checked={!truckId} onChange={() => setTruckId("")} />
-              <span>Not decided yet</span>
+              <span>Unassigned</span>
             </label>
             {(all ? ranked : ranked.slice(0, FIRST)).map((c) => (
               <label key={c.truck.id}>
@@ -149,7 +149,7 @@ function PlanTrip({ load, close }: { load: Load; close: () => void }) {
           Driver
           <select value={driverId} onChange={(e) => setDriverId(e.target.value)}>
             <option value="">
-              {chosen?.driverIds.length ? `${seated(chosen.driverIds)}, from the truck` : "Not decided yet"}
+              {chosen?.driverIds.length ? `${seated(chosen.driverIds)}, from the truck` : "Unassigned"}
             </option>
             {[...drivers.data]
               .sort((a, b) => a.name.localeCompare(b.name))
@@ -178,7 +178,7 @@ function AddPaper(props: { id: string; number: string; type?: PaperType | undefi
   );
   return (
     <Sheet
-      title={`Add a document to ${props.number}`}
+      title={`Add document: ${props.number}`}
       submit="Add"
       busy={save.isPending}
       problem={save.error?.message}
@@ -186,14 +186,14 @@ function AddPaper(props: { id: string; number: string; type?: PaperType | undefi
       onSubmit={() =>
         save.mutate([type, ...files.map((f) => `${f.name} ${f.size} ${f.lastModified}`)].join("\n"), {
           onSuccess: () => {
-            say(`${PAPERS[type]} is added to ${props.number}.`);
+            say(`${PAPERS[type]} added to ${props.number}.`);
             props.close();
           },
         })
       }
     >
       <label className="field">
-        What is it?
+        Document type
         <select value={type} onChange={(e) => setType(e.target.value as PaperType)}>
           {Object.entries(PAPERS).map(([value, label]) => (
             <option key={value} value={value}>
@@ -203,7 +203,7 @@ function AddPaper(props: { id: string; number: string; type?: PaperType | undefi
         </select>
       </label>
       <label className="field">
-        PDF, or pictures of its pages in order
+        PDF or page images
         <input
           type="file"
           required
@@ -217,12 +217,12 @@ function AddPaper(props: { id: string; number: string; type?: PaperType | undefi
 }
 
 const CANCELLED: [Body<"loads.cancel">["reason"], string][] = [
-  ["customer_cancelled", "The customer cancelled it"],
-  ["tonu", "A truck was ordered and not used"],
-  ["no_driver_available", "No driver was available"],
+  ["customer_cancelled", "Customer canceled"],
+  ["tonu", "TONU (truck ordered, not used)"],
+  ["no_driver_available", "No driver available"],
   ["equipment_failure", "Equipment failed"],
   ["weather", "Weather"],
-  ["other", "Something else"],
+  ["other", "Other"],
 ];
 
 function Cancel({ id, number, close }: { id: string; number: string; close: () => void }) {
@@ -234,7 +234,7 @@ function Cancel({ id, number, close }: { id: string; number: string; close: () =
   return (
     <Sheet
       title={`Cancel ${number}`}
-      submit="Cancel the load"
+      submit="Cancel load"
       dismiss="Keep it"
       busy={save.isPending}
       problem={save.error?.message}
@@ -242,7 +242,7 @@ function Cancel({ id, number, close }: { id: string; number: string; close: () =
       onSubmit={() => save.mutate(form, { onSuccess: close })}
     >
       <label className="field">
-        Why?
+        Reason
         <select
           value={form.reason}
           onChange={(e) => setForm({ ...form, reason: e.target.value as typeof form.reason })}
@@ -308,14 +308,14 @@ export function LoadActions(props: { id: string; number: string; load?: Load | u
   return (
     <>
       <div className="actions">
-        {plan && button("Plan a trip", (close) => <PlanLoad id={id} load={load} close={close} />, !!about)}
+        {plan && button("Plan trip", (close) => <PlanLoad id={id} load={load} close={close} />, !!about)}
         {add &&
           button(wanted ? `Add ${PAPERS[wanted].toLowerCase()}` : "Add document", (close) => (
             <AddPaper id={id} number={number} type={wanted} close={close} />
           ))}
         {edit && (
           <Link className="button quiet" to={`/loads/${id}/edit`}>
-            <Glyph>{about ? "Enter the rate" : "Edit"}</Glyph>
+            <Glyph>{about ? "Enter rate" : "Edit"}</Glyph>
           </Link>
         )}
         {cancel &&
@@ -329,7 +329,7 @@ export function LoadActions(props: { id: string; number: string; load?: Load | u
             disabled={!online || reinstate.isPending}
             onClick={() => reinstate.mutate(null)}
           >
-            <Glyph>Put it back</Glyph>
+            <Glyph>Restore</Glyph>
           </button>
         )}
       </div>

@@ -85,7 +85,7 @@ export function useTitle(title: string) {
 
 /** What signing out without the server leaves behind. */
 export const ONLY_HERE =
-  "Signing out on this device only may leave you signed in on the sign-in page, so avoid it on a shared computer.";
+  "Signing out on this device only can leave your sign-in session active, so avoid it on a shared computer.";
 
 const overBecause = (e: unknown) =>
   (e instanceof OllieAuthError && e.signedOut) || (e instanceof OllieApiError && e.status === 401);
@@ -174,7 +174,9 @@ function SignedIn({ me, stale, retry }: { me: Me; stale: boolean; retry: () => v
             <Route
               key={section.id}
               path={`/${section.id}/*`}
-              element={theirs.includes(section) ? <Section section={section} /> : <NotYours />}
+              element={
+                theirs.some(({ id }) => id === section.id) ? <Section section={section} /> : <NotYours />
+              }
             />
           ))}
           {can(me, "notifications.list") && <Route path="/notifications/*" element={<NoticesSection />} />}
@@ -216,18 +218,11 @@ function Plain({ title, children }: { title: string; children: ReactNode }) {
 }
 const NothingYet = () => (
   <Plain title="Nothing to show yet">
-    Your account doesn't have access to any section. Ask whoever manages your company's users to give you
-    access, then sign in again.
+    Your account has no access yet. Ask your administrator, then sign in again.
   </Plain>
 );
-const NotYours = () => (
-  <Plain title="You don't have access to this section">
-    Ask whoever manages your company's users if you need it.
-  </Plain>
-);
-export const NotFound = () => (
-  <Plain title="There's nothing at this address">Pick a section from the menu.</Plain>
-);
+const NotYours = () => <Plain title="No access">Ask your administrator for access.</Plain>;
+export const NotFound = () => <Plain title="Page not found">Choose a section from the menu.</Plain>;
 
 export function App(props: {
   install: Install;

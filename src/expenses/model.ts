@@ -20,19 +20,19 @@ export const CATEGORIES: Record<Category, string> = {
   insurance: "Insurance",
   wash: "Wash",
   fuel_tax: "Fuel tax",
-  other: "Something else",
+  other: "Other",
 };
 export const STATUS: Record<Expense["status"], string> = {
-  submitted: "Waiting for review",
+  submitted: "Pending review",
   approved: "Approved",
   rejected: "Rejected",
   voided: "Voided",
 };
 export const PAID: Record<Expense["paidBy"], string> = {
-  company: "The company",
-  driver: "The driver, with their own money",
+  company: "Company",
+  driver: "Driver",
 };
-export const CARRIES: Record<Expense["chargeTo"], string> = { fleet: "The company", driver: "The driver" };
+export const CARRIES: Record<Expense["chargeTo"], string> = { fleet: "Company", driver: "Driver" };
 export const FUELS: Record<NonNullable<Expense["fuelType"]>, string> = {
   diesel: "Diesel",
   def: "DEF",
@@ -70,23 +70,23 @@ export function payChange({ paidBy, chargeTo, amount }: Judged, approved: number
 
 /** That in words, for whoever decides. `before` is what an earlier decision did already. */
 export function payWords(change: number, driver: string | undefined, before = 0): string {
-  if (!driver) return "No driver is named, so nobody's pay changes.";
+  if (!driver) return "No driver: no pay change.";
   if (!change)
     return before > 0
-      ? `${driver} is no longer paid back ${money(before)}.`
+      ? `${driver} is no longer reimbursed ${money(before)}.`
       : before < 0
-        ? `${money(-before)} is no longer taken off ${driver}'s pay.`
+        ? `${money(-before)} is no longer deducted from ${driver}.`
         : `${driver}'s pay doesn't change.`;
   const was = !before
     ? ""
     : before === change
       ? ", as before"
       : before > 0
-        ? `, not paid back ${money(before)} as before`
-        : `, not charged ${money(-before)} as before`;
+        ? ` (was reimbursed ${money(before)})`
+        : ` (was charged ${money(-before)})`;
   return change > 0
-    ? `${driver} is paid back ${money(change)} on their next statement${was}.`
-    : `${money(-change)} is taken off ${driver}'s next statement${was}.`;
+    ? `${driver}: reimbursed ${money(change)} on next statement${was}.`
+    : `${money(-change)} deducted on ${driver}'s next statement${was}.`;
 }
 
 /** What the decision an expense has now does to the driver's pay. */

@@ -1,9 +1,10 @@
-import { Link, NavLink, Route, Routes, useNavigate, useParams } from "react-router";
+import { Link, Navigate, NavLink, Route, Routes, useNavigate, useParams } from "react-router";
 import { NotFound, useTitle } from "../app.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { AllTrips } from "./AllTrips.js";
-import { useCan, useMakesTrips, useTrip } from "./queries.js";
+import { Mine } from "./Mine.js";
+import { useCan, useMakesTrips, useOwnTrips, useTrip } from "./queries.js";
 import { Today } from "./Today.js";
 import { TripForm } from "./TripForm.js";
 import { TripPage } from "./TripPage.js";
@@ -13,17 +14,20 @@ const VIEWS = { today: "Today", week: "Week", all: "All trips" };
 
 function Views({ view }: { view: keyof typeof VIEWS }) {
   const makes = useMakesTrips();
-  useTitle(view === "today" ? "Trips" : `Trips, ${VIEWS[view].toLowerCase()}`);
+  const own = useOwnTrips();
+  useTitle(own ? "Your trips" : view === "today" ? "Trips" : `Trips, ${VIEWS[view].toLowerCase()}`);
+  // A week is laid out by truck, and a driver has one.
+  if (own && view === "week") return <Navigate to="/trips" replace />;
   return (
     <>
       <header className="top">
-        <h1>Trips</h1>
+        <h1>{own ? "Your trips" : "Trips"}</h1>
         <div className="actions">
-          <nav className="views" aria-label="How far to look">
+          <nav className="views" aria-label="Views">
             <NavLink to="/trips" end>
-              {VIEWS.today}
+              {own ? "Current" : VIEWS.today}
             </NavLink>
-            <NavLink to="/trips/week">{VIEWS.week}</NavLink>
+            {!own && <NavLink to="/trips/week">{VIEWS.week}</NavLink>}
             <NavLink to="/trips/all">{VIEWS.all}</NavLink>
           </nav>
           {makes && (
@@ -33,7 +37,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
           )}
         </div>
       </header>
-      {view === "today" ? <Today /> : view === "week" ? <Week /> : <AllTrips />}
+      {view === "today" ? own ? <Mine /> : <Today /> : view === "week" ? <Week /> : <AllTrips />}
     </>
   );
 }

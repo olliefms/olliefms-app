@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { day, equipment } from "./fleet.js";
-import { heading, meanwhile, signIn, someone } from "./people.js";
+import { button, heading, meanwhile, signIn, someone } from "./people.js";
 
 test.beforeEach(({ context }) =>
   context.route("https://tiles.openfreemap.org/**", (route) =>
@@ -37,9 +37,9 @@ async function freight(tag: string) {
   return { load, fuel, from };
 }
 const bring = async (page: Page, number: string) => {
-  await page.getByRole("combobox", { name: "Bring in a load" }).fill(number);
+  await page.getByRole("combobox", { name: "Add load" }).fill(number);
   await page.getByRole("option", { name: number }).click();
-  await expect(page.getByText(`${number} is on the trip, at its end.`)).toBeVisible();
+  await expect(page.getByText(`${number} added to the end of the trip.`)).toBeVisible();
 };
 
 test("a trip is made from a truck's page, with a load, a fuel stop and the truck's crew", async ({
@@ -56,15 +56,15 @@ test("a trip is made from a truck's page, with a load, a fuel stop and the truck
   await expect(page.getByRole("combobox", { name: "Driver", exact: true })).toHaveValue(driver.id);
   await expect(page.getByRole("combobox", { name: "Trailer", exact: true })).toHaveValue(trailer.id);
   await bring(page, load.loadNumber);
-  await page.getByRole("button", { name: "Add another stop" }).click();
+  await page.getByRole("button", { name: "Add stop" }).click();
   await page.getByRole("combobox", { name: "Place" }).fill(fuel.name);
   await page.getByRole("option", { name: fuel.name }).click();
   await page.getByRole("button", { name: "Move up" }).last().click();
   await expect(page.locator("fieldset.stop").nth(1)).toBeFocused();
-  await page.getByLabel("Notes for the driver", { exact: true }).fill("Use the north gate");
-  await page.getByRole("button", { name: "Make the trip" }).click();
+  await page.getByRole("group", { name: "Details" }).getByLabel("Driver notes").fill("Use the north gate");
+  await page.getByRole("button", { name: "Create trip" }).click();
   await heading(page, "Not dispatched, Dallas to Memphis");
-  const steps = page.getByRole("region", { name: "Plan and progress" }).getByRole("listitem");
+  const steps = page.getByRole("region", { name: "Stops" }).getByRole("listitem");
   await expect(steps.nth(1)).toContainText("Fuel, Truck Stop");
   await expect(page.locator("main")).toContainText("Use the north gate");
   await expect(page.getByRole("link", { name: driver.name })).toBeVisible();
@@ -77,34 +77,34 @@ test("a trip to the shop has no load, and is edited, cancelled, brought back and
   const { from } = await freight(tag);
   await signIn(page, await someone("fleet_manager"), "/trips");
   await page.getByRole("link", { name: "New trip" }).click();
-  await page.getByRole("button", { name: "Add another stop" }).click();
-  await page.getByRole("combobox", { name: "What for", exact: true }).selectOption({ label: "Shop visit" });
+  await page.getByRole("button", { name: "Add stop" }).click();
+  await page.getByRole("combobox", { name: "Type", exact: true }).selectOption({ label: "Shop visit" });
   await page.getByRole("combobox", { name: "Place" }).fill(from.name);
   await page.getByRole("option", { name: from.name }).click();
-  await page.getByRole("button", { name: "Make the trip" }).click();
-  await heading(page, /No truck yet/);
-  await expect(page.locator("main")).toContainText("This trip carries no load.");
+  await page.getByRole("button", { name: "Create trip" }).click();
+  await heading(page, /No truck/);
+  await expect(page.locator("main")).toContainText("No loads.");
 
   await page.getByRole("link", { name: "Edit" }).click();
   await page.getByRole("combobox", { name: "Truck", exact: true }).selectOption(truck.id);
   await page.getByLabel("Loaded miles").fill("0");
   await page.getByLabel("Empty miles").fill("12.5");
   await page.getByRole("button", { name: "Save changes" }).click();
-  await heading(page, /No driver yet/);
+  await heading(page, /No driver/);
   await expect(page.locator("main")).toContainText("Empty miles12.5");
 
   await page.getByRole("button", { name: "Cancel trip" }).click();
   // Never dispatched, so no truck was ordered and not used.
-  await expect(page.getByRole("option", { name: /ordered and not used/ })).toHaveCount(0);
-  await page.getByRole("combobox", { name: "Why?", exact: true }).selectOption({ label: "Weather" });
-  await page.getByRole("button", { name: "Cancel the trip" }).click();
-  await heading(page, "Cancelled");
-  await page.getByRole("button", { name: "Bring back" }).click();
-  await heading(page, /No driver yet/);
-  await page.getByRole("button", { name: "Delete" }).click();
-  await page.getByRole("button", { name: "Delete it" }).click();
+  await expect(page.getByRole("option", { name: /not used/ })).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Reason", exact: true }).selectOption({ label: "Weather" });
+  await button(page, "Cancel trip").click();
+  await heading(page, "Canceled");
+  await page.getByRole("button", { name: "Restore" }).click();
+  await heading(page, /No driver/);
+  await button(page, "Delete", true).click();
+  await button(page, "Delete", true).click();
   await heading(page, "Trips");
-  await expect(page.getByText(/is deleted\./)).toBeVisible();
+  await expect(page.getByText(/ deleted\./)).toBeVisible();
 });
 
 test("a stop is skipped and put back, and skipping the last one left ends the trip", async ({ page }) => {
@@ -120,7 +120,7 @@ test("a stop is skipped and put back, and skipping the last one left ends the tr
     ],
   });
   await signIn(page, await someone("dispatcher"), `/trips/${trip.id}`);
-  const steps = page.getByRole("region", { name: "Plan and progress" }).getByRole("listitem");
+  const steps = page.getByRole("region", { name: "Stops" }).getByRole("listitem");
   const fuelling = steps.filter({ hasText: "Texarkana" });
   const press = (name: string) => page.getByRole("dialog").getByRole("button", { name }).click();
   await expect(fuelling).toBeVisible();
@@ -129,11 +129,11 @@ test("a stop is skipped and put back, and skipping the last one left ends the tr
   await expect(fuelling.getByRole("button", { name: /^Skip/ })).toBeVisible({ timeout: 15_000 });
 
   await fuelling.getByRole("button", { name: /^Skip/ }).click();
-  await expect(page.getByRole("dialog")).not.toContainText("still needs it");
-  await press("Skip it");
+  await expect(page.getByRole("dialog")).not.toContainText("still needs this stop");
+  await press("Skip");
   await expect(fuelling).toContainText("Skipped");
-  await fuelling.getByRole("button", { name: /^Don't skip/ }).click();
-  await press("Put it back");
+  await fuelling.getByRole("button", { name: /^Restore/ }).click();
+  await press("Restore");
   await expect(fuelling).not.toContainText("Skipped");
 
   const now = Date.now();
@@ -146,9 +146,9 @@ test("a stop is skipped and put back, and skipping the last one left ends the tr
   // What the truck has reached is not skipped any more.
   await expect(fuelling.getByRole("button")).toHaveCount(0, { timeout: 15_000 });
   await steps.last().getByRole("button", { name: /^Skip/ }).click();
-  await expect(page.getByRole("dialog")).toContainText(`Load ${load.loadNumber} still needs it`);
-  await expect(page.getByRole("dialog")).toContainText("counts as delivered");
-  await press("Skip it");
+  await expect(page.getByRole("dialog")).toContainText(`Load ${load.loadNumber} still needs this stop`);
+  await expect(page.getByRole("dialog")).toContainText("is marked delivered");
+  await press("Skip");
   await expect(steps.last()).toContainText("Skipped");
   expect((await meanwhile("GET", `trips/${trip.id}`)).status).toBe("delivered");
 });
@@ -162,9 +162,9 @@ test("a load that is on a trip already is said to be, and changes made meanwhile
     stops: load.stops.map(({ id }: { id: string }) => ({ loadStopId: id })),
   });
   await signIn(page, await someone("dispatcher"), `/trips/${trip.id}/edit`);
-  await page.getByRole("combobox", { name: "Bring in a load" }).fill(load.loadNumber);
+  await page.getByRole("combobox", { name: "Add load" }).fill(load.loadNumber);
   await page.getByRole("option", { name: load.loadNumber }).click();
-  await expect(page.getByText(`Every stop of ${load.loadNumber} is on a trip already.`)).toBeVisible();
+  await expect(page.getByText(`All stops of ${load.loadNumber} are already on a trip.`)).toBeVisible();
   await page.getByRole("button", { name: "Remove stop" }).last().click();
   await meanwhile("PATCH", `trips/${trip.id}`, { driverId: driver.id });
   await meanwhile("PATCH", `trips/${trip.id}`, {
@@ -175,7 +175,7 @@ test("a load that is on a trip already is said to be, and changes made meanwhile
     })),
   });
   await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("alert")).toContainText("Somebody else changed the same part of this trip");
+  await expect(page.getByRole("alert")).toContainText("Someone else changed this trip");
   const now = await meanwhile("GET", `trips/${trip.id}`);
   expect(now.stops).toHaveLength(2);
   expect(now.drivers).toMatchObject([{ id: driver.id }]);
@@ -191,7 +191,7 @@ test("a load's stop taken off by mistake is brought back as it was", async ({ pa
   await page.getByRole("button", { name: "Remove stop" }).last().click();
   await bring(page, load.loadNumber);
   await expect(page.getByRole("button", { name: "Remove stop" })).toHaveCount(2);
-  await page.getByLabel("Notes for the driver", { exact: true }).fill("Call ahead");
+  await page.getByRole("group", { name: "Details" }).getByLabel("Driver notes").fill("Call ahead");
   await page.getByRole("button", { name: "Save changes" }).click();
   await page.waitForURL(`**/trips/${trip.id}`);
   const ids = (it: { stops: { id: string }[] }) => it.stops.map(({ id }) => id);
@@ -243,7 +243,7 @@ test("suggested miles are shown as suggestions, and entered only when somebody t
   });
   await signIn(page, await someone("dispatcher"), `/trips/${trip.id}`);
   await expect(page.getByText("Suggested: 452.3")).toBeVisible();
-  await expect(page.getByText(/until the trip says which one it follows/)).toBeVisible();
+  await expect(page.getByText(/previous trip not set/)).toBeVisible();
   await page.getByRole("button", { name: "Replace 440 with 452.3 loaded miles" }).click();
   await expect(page.getByText("Suggested: 452.3")).toHaveCount(0);
   await expect(page.locator("main")).toContainText("Loaded miles452.3");
@@ -253,7 +253,7 @@ test("suggested miles are shown as suggestions, and entered only when somebody t
 
   await page.goto(`/loads/${load.id}`);
   await expect(page.locator("main")).toContainText("Not enteredSuggested: 451");
-  await page.getByRole("button", { name: "Use the suggested miles" }).click();
+  await page.getByRole("button", { name: "Use suggested miles" }).click();
   await expect.poll(async () => (await meanwhile("GET", `loads/${load.id}`)).miles).toBe(451);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
@@ -273,9 +273,9 @@ test("miles somebody entered meanwhile are not written over by a suggestion", as
   await expect(replace).toBeVisible();
   await meanwhile("PATCH", `trips/${trip.id}`, { loadedMiles: 460 });
   await replace.click();
-  await expect(page.getByRole("alert")).toContainText("Somebody else entered other miles meanwhile");
+  await expect(page.getByRole("alert")).toContainText("Someone else changed the miles");
   // The miles nobody entered are still there to take, and take nothing else with them.
-  await page.getByRole("button", { name: "Use the suggested miles" }).click();
+  await page.getByRole("button", { name: "Use suggested miles" }).click();
   await expect
     .poll(async () => {
       const { loadedMiles, deadheadMiles } = await meanwhile("GET", `trips/${trip.id}`);

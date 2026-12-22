@@ -67,7 +67,7 @@ function JobCosts({ job }: { job: Job }) {
       {may("expenses.get") &&
         ids.map((id, i) => (
           <Link key={id} to={`/expenses/${id}`}>
-            {ids.length === 1 ? "The expense" : `Expense ${i + 1}`}
+            {ids.length === 1 ? "Expense" : `Expense ${i + 1}`}
           </Link>
         ))}
       {holds("expenses:write") && !job.cancelled && (
@@ -88,7 +88,7 @@ function JobCosts({ job }: { job: Job }) {
             />
           )}
         >
-          Record what it cost
+          Add cost
         </Opens>
       )}
     </div>
@@ -114,23 +114,23 @@ function JobDetail({ job }: { job: Job }) {
         <JobActions job={job} />
       </header>
       {job.outOfService && !job.completed && !job.cancelled && (
-        <p className="old">{unitName(unit)} is out of service until this is done.</p>
+        <p className="old">{unitName(unit)} is out of service until completed.</p>
       )}
       {job.cancelled && (
         <p className="old">
-          Cancelled {when(job.cancelled.at)}. {job.cancelled.reason}
+          Canceled {when(job.cancelled.at)}. {job.cancelled.reason}
         </p>
       )}
       <div className="trip">
         <div>
           <section className="card">
-            <h2>About it</h2>
+            <h2>Details</h2>
             <dl className="facts">
-              <Row name="Kind of work">
+              <Row name="Type">
                 {CATEGORIES[job.category]}
                 {job.annualInspection && ", the annual inspection"}
               </Row>
-              <Row name="Booked for">{job.scheduledFor && dayFull(job.scheduledFor, today)}</Row>
+              <Row name="Scheduled for">{job.scheduledFor && dayFull(job.scheduledFor, today)}</Row>
               <Row name="Started">{job.startedAt && when(job.startedAt)}</Row>
               <Row name="Done">{job.completed && dayFull(job.completed.on, today)}</Row>
               <Row name="Odometer">{job.odometer !== null && miles(job.odometer)}</Row>
@@ -142,7 +142,7 @@ function JobDetail({ job }: { job: Job }) {
           </section>
           {defects.length > 0 && (
             <section className="card list">
-              <h2>Defects it puts right</h2>
+              <h2>Linked defects</h2>
               <ul>
                 {defects.map((defect) => (
                   <li key={defect.id}>
@@ -156,14 +156,14 @@ function JobDetail({ job }: { job: Job }) {
         <div>
           {job.costs && (
             <section className="card">
-              <h2>What it cost</h2>
+              <h2>Cost</h2>
               {job.costs.expenseIds.length ? (
                 <dl className="facts">
                   <Row name="Approved">{money(job.costs.approved)}</Row>
-                  <Row name="Waiting for review">{job.costs.submitted > 0 && money(job.costs.submitted)}</Row>
+                  <Row name="Pending review">{job.costs.submitted > 0 && money(job.costs.submitted)}</Row>
                 </dl>
               ) : (
-                <p className="muted">No expense names this job yet.</p>
+                <p className="muted">No costs.</p>
               )}
               <JobCosts job={job} />
             </section>
@@ -215,17 +215,15 @@ function DefectDetail({ defect }: { defect: Defect }) {
       )}
       <div className="trip">
         <section className="card">
-          <h2>What was reported</h2>
+          <h2>Description</h2>
           <p className="notes">{defect.description}</p>
           <dl className="facts">
-            <Row name="About">{CATEGORIES[defect.category]}</Row>
+            <Row name="Area">{CATEGORIES[defect.category]}</Row>
             <Row name="Reported">{when(defect.reportedAt)}</Row>
             <Reporters ids={defect.reportedByDriverIds} />
             <Row name="Odometer">{defect.odometer !== null && miles(defect.odometer)}</Row>
             <Row name="Repair">
-              {defect.maintenanceId && (
-                <Link to={`/maintenance/jobs/${defect.maintenanceId}`}>See the job</Link>
-              )}
+              {defect.maintenanceId && <Link to={`/maintenance/jobs/${defect.maintenanceId}`}>View job</Link>}
             </Row>
             <Row name="Closed">
               {defect.resolved &&
@@ -235,7 +233,7 @@ function DefectDetail({ defect }: { defect: Defect }) {
           {defect.resolved?.note && <p className="notes">{defect.resolved.note}</p>}
           {defect.acknowledgements.length > 0 && (
             <p className="muted">
-              Drivers have confirmed{" "}
+              Drivers confirmed{" "}
               {defect.acknowledgements.length === 1 ? "once" : `${defect.acknowledgements.length} times`} that
               they saw it before driving.
             </p>
@@ -305,22 +303,15 @@ export function UnitPage({ kind }: { kind: UnitKind }) {
           </div>
         )}
       </header>
-      {asset.data?.archived && (
-        <p className="old">{name} is archived, so no work or defect can be added to it.</p>
-      )}
+      {asset.data?.archived && <p className="old">{name} is archived.</p>}
       {asset.data?.outOfService && (
         <p className="old">
           Out of service{asset.data.outOfServiceAt && ` since ${when(asset.data.outOfServiceAt)}`}.{" "}
           {asset.data.outOfServiceReason}
         </p>
       )}
-      <Reading query={due} what="What is due">
-        <DueRows
-          title="Service"
-          due={due.data ?? []}
-          today={today}
-          empty="It is in no service plan, so nothing comes due by itself."
-        />
+      <Reading query={due} what="Due">
+        <DueRows title="Service" due={due.data ?? []} today={today} empty="Not in a service plan." />
       </Reading>
       <Reading query={defects} what="Defects">
         <DefectRows
@@ -331,13 +322,13 @@ export function UnitPage({ kind }: { kind: UnitKind }) {
         />
       </Reading>
       <Reading query={jobs} what="Work">
-        <JobRows title="Work to do" jobs={open} today={today} unit={false} />
+        <JobRows title="Open work" jobs={open} today={today} unit={false} />
         <JobRows
-          title="What was done"
+          title="History"
           jobs={all.filter((job) => !open.includes(job))}
           today={today}
           unit={false}
-          empty="Nothing is on record yet."
+          empty="No history."
         />
       </Reading>
     </>

@@ -1,7 +1,6 @@
 import type { Body } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "react-router";
 import { useInstall, useTitle } from "../app.js";
 import { usePlaceNames, useTerminals } from "../fleet/queries.js";
 import { useCan } from "../trips/queries.js";
@@ -31,27 +30,21 @@ export function Terminals() {
   const places = usePlaceNames(rows.map(({ facilityId }) => facilityId));
   return (
     <>
-      <p>
-        <Link to="/settings">Settings</Link>
-      </p>
       <header className="top">
         <h1>Terminals</h1>
         {may("terminals.create") && (
           <Opens main sheet={(close) => <TerminalForm close={close} first={query.data?.length === 0} />}>
-            Add a terminal
+            Add terminal
           </Opens>
         )}
       </header>
-      <p className="lead">
-        Where your drivers and equipment are based. The main terminal's clock says when a day begins for the
-        whole fleet.
-      </p>
+      <p className="lead">The main terminal's time zone sets the fleet's day.</p>
       <search className="filters">
         <label className="field">
           Show
           <select value={all ? "true" : ""} onChange={(e) => set("archived", e.target.value)}>
             <option value="">Open</option>
-            <option value="true">Closed ones too</option>
+            <option value="true">Include closed</option>
           </select>
         </label>
       </search>
@@ -65,7 +58,7 @@ export function Terminals() {
                   <span className="muted">{terminal.facilityId && places.get(terminal.facilityId)}</span>
                 </span>
                 <span className="muted">{zoneName(terminal.timezone)} time</span>
-                <span>{terminal.archived ? "Closed" : terminal.isDefault ? "The main one" : ""}</span>
+                <span>{terminal.archived ? "Closed" : terminal.isDefault ? "Main" : ""}</span>
                 {may("terminals.update") && (
                   <span className="actions">
                     {!terminal.archived && (
@@ -87,17 +80,15 @@ export function Terminals() {
                         about={terminal.name}
                         sheet={(close) => (
                           <Sure
-                            title={
-                              terminal.archived ? `Open ${terminal.name} again?` : `Close ${terminal.name}?`
-                            }
-                            submit={terminal.archived ? "Open it" : "Close it"}
+                            title={terminal.archived ? `Reopen ${terminal.name}?` : `Close ${terminal.name}?`}
+                            submit={terminal.archived ? "Reopen" : "Close"}
                             dismiss="Cancel"
                             words={
                               terminal.archived
-                                ? "Drivers and equipment can be based there again."
-                                : "Nothing new can be based there. Move the drivers and equipment it still has first."
+                                ? "Drivers and equipment can be assigned to it again."
+                                : "Nothing new can be based there. Reassign its drivers and equipment first."
                             }
-                            done={`${terminal.name} is ${terminal.archived ? "open again" : "closed"}.`}
+                            done={`${terminal.name} ${terminal.archived ? "reopened" : "closed"}.`}
                             change={(idempotencyKey) =>
                               client.terminals.update(
                                 terminal.id,
@@ -110,7 +101,7 @@ export function Terminals() {
                           />
                         )}
                       >
-                        {terminal.archived ? "Open again" : "Close"}
+                        {terminal.archived ? "Reopen" : "Close"}
                       </Opens>
                     )}
                   </span>
@@ -120,7 +111,7 @@ export function Terminals() {
           </ul>
           {!rows.length && (
             <p className="muted" role="status">
-              There are none yet. Until there is one, the fleet's days go by UTC, which is hours off.
+              No terminals. Fleet days use UTC until you add one.
             </p>
           )}
         </section>
@@ -134,7 +125,7 @@ function TerminalForm(props: { terminal?: Terminal; place?: string; first?: bool
   const { close, first } = props;
   const [was] = useState(props.terminal);
   const [place, setPlace] = useState<Choice | undefined>(
-    was?.facilityId ? { id: was.facilityId, label: props.place ?? "The place it is at now" } : undefined,
+    was?.facilityId ? { id: was.facilityId, label: props.place ?? "Current location" } : undefined,
   );
   const [main, setMain] = useState(was?.isDefault ?? first ?? false);
   const boxes = useBoxes({
@@ -160,8 +151,8 @@ function TerminalForm(props: { terminal?: Terminal; place?: string; first?: bool
   );
   return (
     <Sheet
-      title={was ? `Edit ${was.name}` : "Add a terminal"}
-      submit={was ? "Save" : "Add it"}
+      title={was ? `Edit ${was.name}` : "Add terminal"}
+      submit={was ? "Save" : "Add"}
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -177,7 +168,7 @@ function TerminalForm(props: { terminal?: Terminal; place?: string; first?: bool
         if (!Object.keys(body).length) return close();
         save.mutate(body, {
           onSuccess: (terminal) => {
-            say(`${terminal.name} is ${was ? "saved" : "added"}.`);
+            say(`${terminal.name} ${was ? "saved" : "added"}.`);
             close();
           },
         });
@@ -185,7 +176,7 @@ function TerminalForm(props: { terminal?: Terminal; place?: string; first?: bool
     >
       {boxes.line("name", "Name", { required: true })}
       <Pick
-        label="Which of your places it is, if it is one"
+        label="Location"
         of="facilities"
         find={findPlaces(client)}
         value={place}
@@ -193,14 +184,14 @@ function TerminalForm(props: { terminal?: Terminal; place?: string; first?: bool
         optional
       />
       {given ? (
-        <p className="muted">It goes by the clock of that place: {zoneName(given)} time.</p>
+        <p className="muted">Uses the location's time zone: {zoneName(given)} time.</p>
       ) : (
         boxes.choice("timezone", "Time zone", zones, "Choose one")
       )}
       {!was?.isDefault && !first && (
         <label>
           <input type="checkbox" checked={main} onChange={(e) => setMain(e.target.checked)} />
-          Make it the main one
+          Main terminal
         </label>
       )}
       <label className="field">

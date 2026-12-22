@@ -76,14 +76,14 @@ describe("where a load stands", () => {
     const waiting = load([stop("p", "Dallas", 5), stop("d", "Waco", 9)]);
     expect(loadStill(bare, waiting)).toBe(true);
     expect(loadWords(bare, waiting, NOW)).toEqual({
-      title: "Dallas to Waco, no trip for the pickup",
+      title: "Dallas to Waco, pickup unassigned",
       tone: "watch",
       more: "The pickup is 5:00 pm CST.",
     });
     expect(loadStill(bare, load([stop("p", "Dallas", 5, on()), stop("d", "Waco", 9, on())]))).toBe(false);
     expect(loadStill(item("load_rate_missing"), load([], { rateTotal: 10 }))).toBe(false);
     expect(loadWords(item("load_papers_missing", { missingDocuments: ["pod", "bol"] })).title).toBe(
-      "L-1 needs its proof of delivery and bill of lading",
+      "L-1 needs proof of delivery and bill of lading",
     );
   });
 });
@@ -136,10 +136,8 @@ describe("trucks for a load", () => {
       ["busy", false],
     ]);
     const says = ranked.map((c) => candidateSays(c, NOW + 5 * 3_600_000, NOW));
-    expect(says[0]).toMatch(/^Free now, about 9\d miles away in a straight line$/);
-    expect(says[1]).toMatch(
-      /^Free 5:30 pm in Waco after T-late, about 9\d miles .*, with only 30 min to get there$/,
-    );
+    expect(says[0]).toMatch(/^Free now, ~9\d mi away/);
+    expect(says[1]).toMatch(/^Free 5:30 pm in Waco after T-late, ~9\d mi away .*, 30 min to get there$/);
     expect(says[3]).toBe("On T-busy at that time");
   });
   it("doesn't call a truck free when nobody can say that it is", () => {
@@ -148,7 +146,7 @@ describe("trucks for a load", () => {
     // Its last stop's place, or its own, isn't known.
     const [unread] = rank([run("late", 1, 2, "Waco")], ["late"], []);
     expect(unread?.fits).toBe(false);
-    expect(says(unread)).toContain("how far away isn't known");
+    expect(says(unread)).toContain("distance unknown");
     // Due an hour ago and not there: free only once it could have come from where it is, or else unknown.
     const [overdue] = rank([run("far", -9, -1, "Waco")], ["far"]);
     expect(overdue?.free).toBeGreaterThan(NOW + 5 * 3_600_000);
@@ -156,12 +154,12 @@ describe("trucks for a load", () => {
     expect(says(overdue)).toContain("after the pickup time");
     const [lost] = rank([run("silent", -9, -1, "Waco")], ["silent"]);
     expect(lost?.fits).toBe(false);
-    expect(says(lost)).toBe("Late on T-silent, and nobody can say when it is free");
+    expect(says(lost)).toBe("Late on T-silent, availability unknown");
     // A trip with no times could be any time.
     const untimed = { ...run("near", 0, 0, "Waco"), stops: [] } as unknown as Trip;
     const [vague] = rank([untimed], ["near"]);
     expect(vague?.fits).toBe(false);
-    expect(says(vague)).toBe("On T-near, which has no times yet");
+    expect(says(vague)).toBe("On T-near, no times set");
     // Those not known to be free come after those that are, and before those that are too late.
     expect(
       rank([untimed, run("late", 1, 4.5, "Waco")], ["late", "near", "ok"]).map(({ truck }) => truck.id),

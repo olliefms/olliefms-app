@@ -47,7 +47,7 @@ function Detail({ factor }: { factor: Factor }) {
         <div className="actions">
           {may("factors.addEntry") && (
             <Opens main sheet={(close) => <NewEntry factor={factor} close={close} />}>
-              Enter from its report
+              Add report entry
             </Opens>
           )}
           {!factor.archivedAt && may("factors.update") && (
@@ -60,10 +60,10 @@ function Detail({ factor }: { factor: Factor }) {
               sheet={(close) => (
                 <Sure
                   title={`Archive ${factor.name}`}
-                  submit="Archive it"
-                  dismiss="Keep it"
-                  words="It buys no more invoices. What it bought and its ledger stay, and this can't be undone here."
-                  done={`${factor.name} is archived.`}
+                  submit="Archive"
+                  dismiss="Cancel"
+                  words="No new invoices can be sold to it. This can't be undone."
+                  done={`${factor.name} archived.`}
                   reads={["factoring"]}
                   change={(idempotencyKey) => client.factors.archive(factor.id, { idempotencyKey })}
                   close={close}
@@ -75,7 +75,7 @@ function Detail({ factor }: { factor: Factor }) {
           )}
         </div>
       </header>
-      {factor.archivedAt && <p className="old">This factor is archived, and buys no more invoices.</p>}
+      {factor.archivedAt && <p className="old">Archived.</p>}
       <div className="trip">
         <div>
           <Ledger factor={factor} />
@@ -87,28 +87,26 @@ function Detail({ factor }: { factor: Factor }) {
             <dl className="facts">
               <dt>Advances</dt>
               <dd>{factor.advanceRate}%</dd>
-              <dt>Its fee</dt>
+              <dt>Fee</dt>
               <dd>{factor.feePercent}%</dd>
-              <dt>Holds in reserve</dt>
+              <dt>Reserve</dt>
               <dd>{factor.reservePercent}%</dd>
               <dt>Unpaid invoices</dt>
               <dd>
-                {factor.recourseDays === null
-                  ? "Never charged back"
-                  : `Can be charged back after ${factor.recourseDays} days`}
+                {factor.recourseDays === null ? "Non-recourse" : `Recourse after ${factor.recourseDays} days`}
               </dd>
               <dt>Invoices to customers</dt>
               <dd>{SENDS[factor.sends]}</dd>
               {factor.isDefault && (
                 <>
                   <dt>Used for</dt>
-                  <dd>Every customer that names no other</dd>
+                  <dd>Default for all customers</dd>
                 </>
               )}
             </dl>
           </section>
           <section className="card">
-            <h2>Where customers pay</h2>
+            <h2>Remittance address</h2>
             <p>
               {[to.name ?? factor.name, to.line1, to.line2, to.city, to.state, to.postalCode]
                 .filter(Boolean)
@@ -139,7 +137,7 @@ function Detail({ factor }: { factor: Factor }) {
             {factor.portalUrl && /^https?:/i.test(factor.portalUrl) && (
               <p>
                 <a href={factor.portalUrl} target="_blank" rel="noreferrer">
-                  Open its site
+                  Open portal
                 </a>
               </p>
             )}
@@ -177,7 +175,7 @@ function Costs({ factor }: { factor: Factor }) {
   if (!query.isEnabled) return null;
   return (
     <section className="card">
-      <h2>{now ? `${money(now.reserveHeld)} held in reserve` : "What it costs"}</h2>
+      <h2>{now ? `${money(now.reserveHeld)} held in reserve` : "Costs"}</h2>
       <div className="pair">
         <DayBox
           label="Costs from"
@@ -193,7 +191,7 @@ function Costs({ factor }: { factor: Factor }) {
             <dl className="facts">
               <dt>Bought</dt>
               <dd>{money(sums.factored)}</dd>
-              <dt>Its fees</dt>
+              <dt>Fees</dt>
               <dd>{money(sums.fees)}</dd>
               {sums.chargebackFees + sums.otherFees > 0 && (
                 <>
@@ -205,7 +203,7 @@ function Costs({ factor }: { factor: Factor }) {
               <dd>{money(sums.chargebacks)}</dd>
               {sums.costPercent !== null && (
                 <div className="total">
-                  <dt>All it costs you</dt>
+                  <dt>Total cost</dt>
                   <dd>{percent(sums.costPercent)} of what it bought</dd>
                 </div>
               )}
@@ -275,16 +273,11 @@ function Ledger({ factor }: { factor: Factor }) {
   const reversed = new Set(entries.map((entry) => entry.reversesId));
   return (
     <section className="card list">
-      <h2>What moved</h2>
+      <h2>Ledger</h2>
       <Reading query={query} what="Ledger">
-        {!entries.length && (
-          <p className="muted">Nothing yet. It fills as schedules are paid and you enter its report.</p>
-        )}
+        {!entries.length && <p className="muted">No entries yet.</p>}
         {entries.length >= LEDGER_MOST && (
-          <p className="old">
-            The ledger is longer than this page can show, and the newest entries are missing. The costs beside
-            it count them all.
-          </p>
+          <p className="old">Ledger too long: newest entries aren't shown. Costs include them.</p>
         )}
         <ul>
           {entries.slice(0, shown).map((entry) => {
@@ -312,8 +305,8 @@ function Ledger({ factor }: { factor: Factor }) {
                     dayFull(entry.entryOn, today),
                     entry.reference,
                     entry.note,
-                    !entry.createdBy && "Reported by its system",
-                    reversed.has(entry.id) && "Undone since",
+                    !entry.createdBy && "Reported by the factor",
+                    reversed.has(entry.id) && "Undone",
                   ]
                     .filter(Boolean)
                     .join(". ")}
@@ -355,8 +348,8 @@ function Undo(props: { factor: Factor; entry: Entry; about: string; close: () =>
   return (
     <Sheet
       title={`Undo the ${about}`}
-      submit="Undo it"
-      dismiss="Keep it"
+      submit="Undo"
+      dismiss="Cancel"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -365,7 +358,7 @@ function Undo(props: { factor: Factor; entry: Entry; about: string; close: () =>
           { entryOn: typed("entryOn"), note: typed("note") || null },
           {
             onSuccess: () => {
-              say("It is undone.");
+              say("Undone.");
               close();
             },
           },
@@ -373,12 +366,12 @@ function Undo(props: { factor: Factor; entry: Entry; about: string; close: () =>
       }
     >
       <p className="muted">
-        For one entered by mistake. Both stay in the ledger, and together they come to nothing.
+        Creates an offsetting entry.
         {(entry.kind === "chargeback" || entry.kind === "repurchase") &&
-          " If the factor still holds the invoice, give it back on the invoice's own page."}
+          " If the factor still holds the invoice, reassign it from the invoice page."}
       </p>
       {day("entryOn", "As of", { required: true, max: today })}
-      {line("note", "Why", { most: 500 })}
+      {line("note", "Reason", { most: 500 })}
     </Sheet>
   );
 }
@@ -411,8 +404,8 @@ function NewEntry({ factor, close }: { factor: Factor; close: () => void }) {
   const { held, problem, send } = useHeld(save);
   return (
     <Sheet
-      title={`From ${factor.name}'s report`}
-      submit="Enter it"
+      title={`Report entry: ${factor.name}`}
+      submit="Save"
       busy={save.isPending}
       problem={problem}
       close={close}
@@ -426,17 +419,17 @@ function NewEntry({ factor, close }: { factor: Factor; close: () => void }) {
             note: typed("note") || null,
           },
           () => {
-            say("It is entered.");
+            say("Entry added.");
             close();
           },
         )
       }
     >
       <fieldset className="held" disabled={held}>
-        {choice("kind", "What happened", BY_HAND)}
+        {choice("kind", "Type", BY_HAND)}
         <Pick
           key={schedules.length}
-          label={needed ? "Invoice" : "Invoice, if it names one"}
+          label={needed ? "Invoice" : "Invoice (optional)"}
           of={`bought-${factor.id}`}
           optional={!needed}
           value={invoice}
@@ -456,14 +449,9 @@ function NewEntry({ factor, close }: { factor: Factor; close: () => void }) {
         />
         <div className="pair">
           {dollars("amount", "Amount, $", { required: true })}
-          {day("entryOn", "Day on its report", { required: true, max: today })}
+          {day("entryOn", "Report date", { required: true, max: today })}
         </div>
-        {needed && (
-          <p className="muted">
-            The invoice is yours to collect again. Its customer is to pay you, so send it the invoice once
-            more.
-          </p>
-        )}
+        {needed && <p className="muted">The invoice is yours to collect. Resend it to the customer.</p>}
         {line("note", "Note", { most: 500 })}
       </fieldset>
     </Sheet>

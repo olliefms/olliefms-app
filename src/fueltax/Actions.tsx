@@ -48,7 +48,7 @@ export function SetUp({ close }: { close: () => void }) {
   return (
     <ReadingSheet
       query={{ ...query, data: query.isFetchedAfterMount ? query.data : undefined }}
-      what="Fuel tax set-up"
+      what="Fuel tax setup"
       close={close}
     >
       <SetUpForm given={query.data ?? null} close={close} />
@@ -63,10 +63,10 @@ function SetUpForm(props: { given: Profile | null; close: () => void }) {
   const { today } = useFleetClock();
   const may = useCan();
   const records = useRecords();
-  const licences = (records.data?.records ?? []).filter(({ type }) => type === "ifta_license");
+  const licenses = (records.data?.records ?? []).filter(({ type }) => type === "ifta_license");
   const boxes = useBoxes({
     base: given?.baseJurisdiction ?? "",
-    licence: given?.licenseRecordId ?? "",
+    license: given?.licenseRecordId ?? "",
     notes: given?.notes ?? "",
   });
   const { typed } = boxes;
@@ -83,20 +83,20 @@ function SetUpForm(props: { given: Profile | null; close: () => void }) {
   });
   const kept = given?.licenseRecordId;
   const options = Object.fromEntries([
-    ["", "Not on record"],
+    ["", "None"],
     // The one chosen before stays a choice, whether or not it can be read here.
-    ...(kept && !licences.some(({ id }) => id === kept)
-      ? [[kept, given?.licenseNumber ?? "The licence chosen before"]]
+    ...(kept && !licenses.some(({ id }) => id === kept)
+      ? [[kept, given?.licenseNumber ?? "Previous license"]]
       : []),
-    ...licences.map(({ id, number, label, expiresOn }) => [
+    ...licenses.map(({ id, number, label, expiresOn }) => [
       id,
-      `${number ?? label}${expiresOn ? `, runs out ${dayFull(expiresOn, today)}` : ""}`,
+      `${number ?? label}${expiresOn ? `, expires ${dayFull(expiresOn, today)}` : ""}`,
     ]),
   ]);
   return (
     <Sheet
-      title={given ? "Change the fuel tax set-up" : "Set up fuel tax"}
-      submit={given ? "Save changes" : "Set it up"}
+      title={given ? "Edit fuel tax setup" : "Set up fuel tax"}
+      submit={given ? "Save changes" : "Set up"}
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -104,16 +104,12 @@ function SetUpForm(props: { given: Profile | null; close: () => void }) {
         save.mutate(
           {
             baseJurisdiction: typed("base"),
-            licenseRecordId: typed("licence") || null,
+            licenseRecordId: typed("license") || null,
             notes: typed("notes") || null,
           },
           {
             onSuccess: () => {
-              say(
-                given
-                  ? "The set-up is changed."
-                  : "Fuel tax is set up. The server works out each truck's miles by state every hour from now on.",
-              );
+              say(given ? "Setup saved." : "Fuel tax set up. State miles update hourly.");
               close();
             },
           },
@@ -122,19 +118,15 @@ function SetUpForm(props: { given: Profile | null; close: () => void }) {
     >
       {!given && (
         <p className="muted">
-          For trucks that file under your own IFTA licence. The server works out their miles in each state
-          from their positions, and keeps those positions as long as IFTA asks for.
+          For trucks on your own IFTA license. State miles come from truck positions, kept for the IFTA
+          retention period.
         </p>
       )}
-      {boxes.choice("base", "Base state, where you file", Object.fromEntries(BASES), "Choose one")}
+      {boxes.choice("base", "Base state", Object.fromEntries(BASES), "Choose one")}
       {may("compliance.records.list") && (
         <>
-          {boxes.choice("licence", "IFTA licence", options)}
-          {!licences.length && (
-            <p className="muted">
-              Add the licence under Compliance to choose it here and be reminded before it runs out.
-            </p>
-          )}
+          {boxes.choice("license", "IFTA license", options)}
+          {!licenses.length && <p className="muted">Add the license under Compliance to select it here.</p>}
         </>
       )}
       {boxes.line("notes", "Notes", { most: 2000 })}
@@ -160,20 +152,16 @@ export function RecordFiling({ given, close }: { given: Return; close: () => voi
     if (now.versions.length !== versions.length) {
       const { filed } = now;
       if (filed && isFiled(filed, body, draft)) return filed;
-      throw new Error(
-        "A filing of this return was recorded while this was open. Nothing more is recorded. Close this to see it.",
-      );
+      throw new Error("A filing was already recorded. Close to view it.");
     }
     if (!sameFigures(now.draft, draft))
-      throw new Error(
-        "The figures changed while this was open. Nothing is recorded. Close it, and compare them with what you filed.",
-      );
+      throw new Error("The figures changed. Not saved. Compare them with what you filed.");
     return client.ifta.returns.file(quarter, body, { idempotencyKey });
   });
   return (
     <Sheet
       title={`Record ${amends ? "an amended filing" : "the filing"} of ${quarterName(quarter)}`}
-      submit="Record it"
+      submit="Record"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -188,10 +176,10 @@ export function RecordFiling({ given, close }: { given: Return; close: () => voi
           {
             onSuccess: (filing) => {
               const figures = filing?.figures ?? draft;
-              if (sameFigures(figures, draft)) say(`${quarterName(quarter)} is recorded as filed.`);
+              if (sameFigures(figures, draft)) say(`${quarterName(quarter)} marked filed.`);
               else
                 say(
-                  `${quarterName(quarter)} is recorded, but its figures changed at the last moment. It says ${dueSays(figures.totalDue)}, not ${dueSays(draft.totalDue)}. Compare it with what you filed.`,
+                  `${quarterName(quarter)} recorded, but the total changed to ${dueSays(figures.totalDue)} (was ${dueSays(draft.totalDue)}). Compare it with what you filed.`,
                   true,
                 );
               close();
@@ -201,9 +189,7 @@ export function RecordFiling({ given, close }: { given: Return; close: () => voi
       }
     >
       <p className="muted">
-        This files nothing by itself. File the return on your state's website first, then record it here. The
-        figures and the day are kept for good. The payment, the confirmation number and the notes can be
-        corrected afterwards.
+        Records a filing you made with your state. Figures and date can't be changed later.
       </p>
       <dl className="facts">
         <div>
@@ -215,19 +201,19 @@ export function RecordFiling({ given, close }: { given: Return; close: () => voi
           <dd>{draft.gallons.toLocaleString("en-US")}</dd>
         </div>
         <div className="total">
-          <dt>{amends ? "The whole return" : "The return"}</dt>
+          <dt>{amends ? "Return totals" : "Return"}</dt>
           <dd>{dueSays(draft.totalDue)}</dd>
         </div>
       </dl>
       {draft.warnings.length > 0 && (
         <p className="old">
-          {draft.warnings.length === 1 ? "One thing is" : `${draft.warnings.length} things are`} still to be
-          checked on this return.
+          {draft.warnings.length === 1 ? "1 issue" : `${draft.warnings.length} issues`} to check on this
+          return.
         </p>
       )}
       <div className="pair">
         {boxes.day("filedOn", "Filed on", { required: true, min: addDays(to, 1), max: today })}
-        {boxes.dollars("amountPaid", "Paid with it, $, if anything", { zero: true })}
+        {boxes.dollars("amountPaid", "Amount paid, $", { zero: true })}
       </div>
       {boxes.line("confirmation", "Confirmation number", { most: 200 })}
       {boxes.line("notes", "Notes", { most: 2000 })}
@@ -235,7 +221,6 @@ export function RecordFiling({ given, close }: { given: Return; close: () => voi
   );
 }
 
-/** The return as files: to type in or keep, and what an auditor asks for. */
 /** Corrects what was written down beside a filing. Its figures and its day stay as they were filed. */
 export function CorrectFiling({ given, close }: { given: Filing; close: () => void }) {
   const { client } = useInstall().session;
@@ -252,7 +237,7 @@ export function CorrectFiling({ given, close }: { given: Filing; close: () => vo
   );
   return (
     <Sheet
-      title={`Correct the record of ${quarterName(quarter)}'s filing`}
+      title={`Edit filing record: ${quarterName(quarter)}`}
       submit="Save"
       busy={save.isPending}
       problem={save.error?.message}
@@ -269,17 +254,14 @@ export function CorrectFiling({ given, close }: { given: Filing; close: () => vo
         if (!Object.keys(body).length) return close();
         save.mutate(body, {
           onSuccess: () => {
-            say("The filing's record is corrected.");
+            say("Filing record saved.");
             close();
           },
         });
       }}
     >
-      <p className="muted">
-        The figures and the day it was filed stay as they are. If the return itself was wrong, file an amended
-        one and record that instead.
-      </p>
-      {boxes.dollars("amountPaid", "Paid with it, $, if anything", { zero: true })}
+      <p className="muted">Figures and date are locked. To correct the return, record an amended filing.</p>
+      {boxes.dollars("amountPaid", "Amount paid, $", { zero: true })}
       {boxes.line("confirmation", "Confirmation number", { most: 200 })}
       {boxes.line("notes", "Notes", { most: 2000 })}
     </Sheet>
@@ -300,7 +282,7 @@ export function Downloads({ quarter, version }: { quarter: string; version: numb
     try {
       await download(file(), as);
     } catch (e) {
-      setProblem(plain(e, "It can't be downloaded."));
+      setProblem(plain(e, "Download failed."));
     } finally {
       setBusy(false);
     }
@@ -318,7 +300,7 @@ export function Downloads({ quarter, version }: { quarter: string; version: numb
         {may("ifta.returns.csv") &&
           one("Spreadsheet", () => client.ifta.returns.csv(quarter, asked), `${name}.csv`)}
         {may("ifta.returns.audit") &&
-          one("Records for an audit", () => client.ifta.returns.audit(quarter, asked), `${name}-audit.zip`)}
+          one("Audit records", () => client.ifta.returns.audit(quarter, asked), `${name}-audit.zip`)}
       </div>
       {problem && (
         <p className="problem" role="alert">
@@ -345,11 +327,11 @@ export function Again(props: { from: string; to: string; truck?: { id: string; n
       sheet={(close) => (
         <Sure
           reads={READS}
-          title={`Work out ${truck ? `${truck.name}'s` : "every truck's"} miles again?`}
-          submit="Work them out again"
-          dismiss="Leave them"
-          words={`For ${dayFull(from, today)} to ${dayFull(last, today)}, from the positions the server has. Days with a trip sheet keep its miles. It can take a while, the return can't be filed until it is done, and it can't be undone.${filed ? " This quarter's return is filed. Its filing stays as it is, but the miles behind it may come out differently." : ""}`}
-          done="The miles are being worked out again."
+          title={`Recalculate ${truck ? `${truck.name}'s` : "every truck's"} miles?`}
+          submit="Recalculate"
+          dismiss="Cancel"
+          words={`${dayFull(from, today)} to ${dayFull(last, today)}, from recorded positions. Trip sheets are kept. Return can't be filed until this finishes. This can't be undone.${filed ? " This quarter is already filed. The filing won't change, but the miles behind it may." : ""}`}
+          done="Recalculating miles."
           change={(idempotencyKey) =>
             client.ifta.recomputeDistance(
               { from, to: last, ...(truck ? { truckId: truck.id } : {}) },
@@ -362,7 +344,7 @@ export function Again(props: { from: string; to: string; truck?: { id: string; n
         />
       )}
     >
-      Work out miles again
+      Recalculate miles
     </Opens>
   );
 }
@@ -438,9 +420,7 @@ export function TripSheetForm(props: {
       const other = items.find(({ id }) => id !== given?.id);
       if (!other) throw e;
       const days = [...new Set([other.startOn, other.endOn])].map((day) => dayFull(day, today)).join(" to ");
-      throw new Error(
-        `The trip sheet for ${days} already covers some of these days. Change that one instead.`,
-      );
+      throw new Error(`The trip sheet for ${days} overlaps these days. Edit that one.`);
     }
   });
   const write = async (body: Record<string, unknown>, idempotencyKey: string) => {
@@ -468,9 +448,7 @@ export function TripSheetForm(props: {
     if (driver) body.driverId = holderOf(driver).id;
     save.mutate(body, {
       onSuccess: () => {
-        say(
-          given ? "The trip sheet is changed." : "The trip sheet counts in place of those days' positions.",
-        );
+        say(given ? "Trip sheet saved." : "Trip sheet added.");
         close();
       },
     });
@@ -493,13 +471,9 @@ export function TripSheetForm(props: {
   return (
     <Sheet
       title={
-        given
-          ? "Change the trip sheet"
-          : props.truck
-            ? `Enter a trip sheet for ${props.truck.name}`
-            : "Enter a trip sheet"
+        given ? "Edit trip sheet" : props.truck ? `Add trip sheet: ${props.truck.name}` : "Add trip sheet"
       }
-      submit={given ? "Save changes" : "Enter it"}
+      submit={given ? "Save changes" : "Save"}
       busy={save.isPending}
       problem={problem ?? save.error?.message}
       close={close}
@@ -507,10 +481,8 @@ export function TripSheetForm(props: {
     >
       {!given && (
         <p className="muted">
-          {day
-            ? "This starts from what the truck's positions say. Put right what is wrong."
-            : "For days with no positions, or with wrong ones."}{" "}
-          For the days it covers, its miles count instead.
+          {day ? "Filled in from positions. Correct as needed." : "For days with missing or wrong positions."}{" "}
+          It replaces position miles for its days.
         </p>
       )}
       {!props.truck && !given && (
@@ -527,7 +499,7 @@ export function TripSheetForm(props: {
         {boxes.day("endOn", "Last day", { required: true, max: today })}
       </div>
       <fieldset>
-        <legend>Miles in each state</legend>
+        <legend>Miles by state</legend>
         {lines.rows.map((line, i) => (
           <Line
             key={line.key}
@@ -539,21 +511,21 @@ export function TripSheetForm(props: {
         ))}
         <div className="split">
           <button type="button" className="button quiet" onClick={() => lines.add(freshLine())}>
-            <Glyph>Add a state</Glyph>
+            <Glyph>Add state</Glyph>
           </button>
-          <strong>{milesOf(lines.rows).toLocaleString("en-US")} miles in all</strong>
+          <strong>{milesOf(lines.rows).toLocaleString("en-US")} miles total</strong>
         </div>
       </fieldset>
       <div className="pair">
-        {odometer("odometerStart", "Odometer at the start")}
-        {odometer("odometerEnd", "Odometer at the end")}
+        {odometer("odometerStart", "Start odometer")}
+        {odometer("odometerEnd", "End odometer")}
       </div>
       {gap && <p className="old">{gap}</p>}
       <div className="pair">
         {boxes.line("origin", "From")}
         {boxes.line("destination", "To")}
       </div>
-      {boxes.line("route", "Highways taken", { most: 1000 })}
+      {boxes.line("route", "Routes", { most: 1000 })}
       {!given && may("drivers.list") && (
         <Pick
           label="Driver"
@@ -626,13 +598,13 @@ function Line(props: {
             if (!e.target.checked) set({ exemptMiles: "", exemptReason: "" });
           }}
         />
-        Some of these aren't taxed
+        Includes non-taxable miles
       </label>
       {exempt && (
         <div className="pair">
-          {number("exemptMiles", "Miles not taxed")}
+          {number("exemptMiles", "Non-taxable miles")}
           <label className="field">
-            Why, such as a private road
+            Reason, such as a private road
             <input
               required
               maxLength={200}

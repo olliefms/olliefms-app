@@ -117,25 +117,26 @@ icons as well as the style itself. A host left out is refused by the browser.
 If the service needs a key in its address, everyone who uses the app can see that key, so
 limit it to the app's address. In `config.json` the first two settings are
 `mapStyle` and `mapStyleDark`. Keep the credit the service asks for: the app
-shows the one named in the style.
+shows the one named in the style, in the corner of the map. For OpenFreeMap that is OpenMapTiles
+and OpenStreetMap, whose licences ask for it. OpenFreeMap's own name is optional, and is left out.
 
 When the background can't be read, trucks and routes still show on a plain one.
 
 ## What each person sees
 
 The menu shows the sections a person's access allows, and you give access in
-the app, under Settings and People, or on the server, through [roles and scopes](https://github.com/olliefms/olliefms-server/blob/main/docs/scopes.md).
+the app, under Settings, Users, or on the server, through [roles and scopes](https://github.com/olliefms/olliefms-server/blob/main/docs/scopes.md).
 With an outside identity provider you give it there, and the app can only keep somebody out. Access you take away is
 gone within minutes. Access you add reaches the app when the person signs in again.
 
 The numbers beside the sections, and the list Trips opens on, are what the server
 finds that person could put right. When a silent truck, a long stop or an uncovered
-trip starts to count is set under Settings, How the fleet is run: see the server's guide,
+trip starts to count is set under Settings, Fleet rules: see the server's guide,
 [What needs attention](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/attention.md).
 
 ## What an administrator sets in the app
 
-Under Settings, somebody with `system:admin` (the owner role) sets the company's name, logo and address for
+Settings lists its pages down the side, and shows each person the ones they may change. Somebody with `system:admin` (the owner role) sets the company's name, logo and address for
 replies, its own mail server, and the fleet's settings: arrival times, warnings, hours of service, maintenance
 and how long tracking links work. Each fleet setting follows the server's environment until the company chooses
 its own value, and an empty box goes back to the server's. Fleet managers add people, terminals and truck
@@ -167,7 +168,7 @@ If you serve `dist/` yourself, serve `push.js` and `sw.js` from the top of the a
 
 An owner finds these under Settings:
 
-- **Connected programs.** Software that works by itself gets a client id and a secret, and only the access ticked for
+- **Integrations.** Software that works by itself gets a client id and a secret, and only the access ticked for
   it. An app that people sign in to gets its own entry too. Turning one off shuts it out without touching anybody's
   account. With an outside identity provider, programs are added there instead.
 - **Modules.** Whoever runs the server installs them, with `OLLIE_MODULES` and `MODULES_SECRET_KEY` on the server:
@@ -177,7 +178,7 @@ An owner finds these under Settings:
 
 Each person can have their own notifications sent to another program, under Notifications, Choices and Webhooks. The
 server refuses addresses inside your own network unless you list them in `WEBHOOK_ALLOWED_CIDRS`, and `WEBHOOKS=off`
-turns webhooks off for everybody. An owner sees everybody's webhooks under Connected programs, and can turn one off.
+turns webhooks off for everybody. An owner sees everybody's webhooks under Integrations, and can turn one off.
 
 ## Updating
 

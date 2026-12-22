@@ -1,13 +1,13 @@
 import type { Body } from "@olliefms/sdk";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useInstall, useOnline, useTitle } from "../app.js";
 import { openedOn } from "../save.js";
 import { boxValue } from "../time.js";
 import { useCan, useHolds } from "../trips/queries.js";
-import { AddPlace } from "../ui/AddPlace.js";
+import { AddPlace, findPlaces, ZoneAsked } from "../ui/AddPlace.js";
 import { type Choice, Pick } from "../ui/Pick.js";
-import { ZONES } from "../ui/zones.js";
+import { rowId, sameRows, useRows } from "../ui/rows.js";
 import { EQUIPMENT, type Load, type LoadStop, RATES, type RateType } from "./model.js";
 import { useLoadSave } from "./queries.js";
 
@@ -99,7 +99,7 @@ export function stopEntries(now: StopDraft[], was: StopDraft[]): StopEntry[] | u
       ...(stop.notes === (old?.notes ?? "") ? {} : { notes: stop.notes || null }),
     };
   });
-  return sameList(now, was) && entries.every((entry) => Object.keys(entry).length === 1)
+  return sameRows(now, was) && entries.every((entry) => Object.keys(entry).length === 1)
     ? undefined
     : entries;
 }
@@ -114,13 +114,10 @@ export function rateEntries(now: RateDraft[], was: RateDraft[]): RateEntry[] | u
       ...(old && Number(line.amount) === Number(old.amount) ? {} : { amount: Number(line.amount) }),
     };
   });
-  return sameList(now, was) && entries.every((entry) => Object.keys(entry).length === 1)
+  return sameRows(now, was) && entries.every((entry) => Object.keys(entry).length === 1)
     ? undefined
     : entries;
 }
-const sameList = (a: { key: string }[], b: { key: string }[]) =>
-  a.length === b.length && a.every((item, i) => item.key === b[i]?.key);
-
 const NUMBERS = [
   ["weightLbs", "Weight, lb", 1],
   ["pieceCount", "Pieces", 1],
@@ -204,10 +201,12 @@ export function LoadForm({ load: given }: { load?: Load }) {
     rates: (load?.rateItems ?? []).map(rateDraft),
   }));
   const [fields, setFields] = useState(was.fields);
-  const [stops, setStops] = useState(load ? was.stops : [freshStop("pickup"), freshStop("delivery")]);
-  const [lines, setLines] = useState<RateDraft[]>(
+  const stopRows = useRows(load ? was.stops : () => [freshStop("pickup"), freshStop("delivery")]);
+  const stops = stopRows.rows;
+  const lineRows = useRows<RateDraft>(
     load ? was.rates : [{ key: "first", type: "linehaul", description: "", amount: "" }],
   );
+  const lines = lineRows.rows;
   const named = params.get("customer");
   const [customer, setCustomer] = useState<Choice | undefined>(
     load?.customer
@@ -255,26 +254,6 @@ export function LoadForm({ load: given }: { load?: Load }) {
   };
   const set = (name: keyof Fields) => (e: { target: { value: string } }) =>
     setFields({ ...fields, [name]: e.target.value });
-  const setStop = (key: string, change: Partial<StopDraft>) =>
-    setStops((all) => all.map((stop) => (stop.key === key ? { ...stop, ...change } : stop)));
-  const setLine = (key: string, change: Partial<RateDraft>) =>
-    setLines((all) => all.map((line) => (line.key === key ? { ...line, ...change } : line)));
-  // The button that was pressed can go with its row, so the keyboard is put on the row that is meant.
-  const [focus, setFocus] = useState<{ row: string | undefined }>();
-  useEffect(() => {
-    if (focus?.row) document.getElementById(`row-${focus.row}`)?.focus();
-  }, [focus]);
-  const move = (i: number, by: number) => {
-    const next = [...stops];
-    next.splice(i + by, 0, ...next.splice(i, 1));
-    setStops(next);
-    setFocus({ row: stops[i]?.key });
-  };
-  const without = <T extends { key: string }>(all: T[], key: string): T[] => {
-    const i = all.findIndex((row) => row.key === key);
-    setFocus({ row: (all[i - 1] ?? all[i + 1])?.key });
-    return all.filter((row) => row.key !== key);
-  };
 
   return (
     <>
@@ -341,24 +320,24 @@ export function LoadForm({ load: given }: { load?: Load }) {
                 stop={stop}
                 number={i + 1}
                 locked={locked}
-                set={(change) => setStop(stop.key, change)}
+                set={(change) => stopRows.set(stop.key, change)}
                 addPlace={may("facilities.create") ? () => setAdding(stop.key) : undefined}
-                up={i > 0 ? () => move(i, -1) : undefined}
-                remove={stops.length > 1 ? () => setStops(without(stops, stop.key)) : undefined}
+                up={i > 0 ? () => stopRows.move(i, -1) : undefined}
+                remove={stops.length > 1 ? () => stopRows.remove(stop.key) : undefined}
               />
             ))}
             <div className="actions">
               <button
                 type="button"
                 className="button quiet"
-                onClick={() => setStops([...stops, freshStop("pickup")])}
+                onClick={() => stopRows.add(freshStop("pickup"))}
               >
                 Add a pickup
               </button>
               <button
                 type="button"
                 className="button quiet"
-                onClick={() => setStops([...stops, freshStop("delivery")])}
+                onClick={() => stopRows.add(freshStop("delivery"))}
               >
                 Add a delivery
               </button>
@@ -369,13 +348,13 @@ export function LoadForm({ load: given }: { load?: Load }) {
           <fieldset className="card">
             <legend>What the customer pays</legend>
             {lines.map((line, i) => (
-              <div key={line.key} id={`row-${line.key}`} tabIndex={-1} className="rate">
+              <div key={line.key} id={rowId(line.key)} tabIndex={-1} className="rate">
                 <label className="field">
                   Charge
                   <select
                     value={line.type}
                     disabled={!!line.billed}
-                    onChange={(e) => setLine(line.key, { type: e.target.value as RateType })}
+                    onChange={(e) => lineRows.set(line.key, { type: e.target.value as RateType })}
                   >
                     {Object.entries(RATES).map(([value, label]) => (
                       <option key={value} value={value}>
@@ -390,7 +369,7 @@ export function LoadForm({ load: given }: { load?: Load }) {
                     maxLength={200}
                     disabled={!!line.billed}
                     value={line.description}
-                    onChange={(e) => setLine(line.key, { description: e.target.value })}
+                    onChange={(e) => lineRows.set(line.key, { description: e.target.value })}
                   />
                 </label>
                 <label className="field">
@@ -401,7 +380,7 @@ export function LoadForm({ load: given }: { load?: Load }) {
                     disabled={!!line.billed}
                     required={!!line.id || !!line.description}
                     value={line.amount}
-                    onChange={(e) => setLine(line.key, { amount: e.target.value })}
+                    onChange={(e) => lineRows.set(line.key, { amount: e.target.value })}
                   />
                 </label>
                 {!line.billed && (
@@ -409,7 +388,7 @@ export function LoadForm({ load: given }: { load?: Load }) {
                     type="button"
                     className="button quiet"
                     aria-label={`Remove charge ${i + 1}`}
-                    onClick={() => setLines(without(lines, line.key))}
+                    onClick={() => lineRows.remove(line.key)}
                   >
                     Remove
                   </button>
@@ -420,15 +399,12 @@ export function LoadForm({ load: given }: { load?: Load }) {
               type="button"
               className="button quiet"
               onClick={() =>
-                setLines([
-                  ...lines,
-                  {
-                    key: crypto.randomUUID(),
-                    type: lines.length ? "fuel_surcharge" : "linehaul",
-                    description: "",
-                    amount: "",
-                  },
-                ])
+                lineRows.add({
+                  key: crypto.randomUUID(),
+                  type: lines.length ? "fuel_surcharge" : "linehaul",
+                  description: "",
+                  amount: "",
+                })
               }
             >
               Add a charge
@@ -520,7 +496,7 @@ export function LoadForm({ load: given }: { load?: Load }) {
         <AddPlace
           close={() => setAdding(undefined)}
           done={(place) => {
-            setStop(adding, { place, zone: "" });
+            stopRows.set(adding, { place, zone: "" });
             setAdding(undefined);
           }}
         />
@@ -541,7 +517,7 @@ function StopBoxes(props: {
   const { stop, number, locked, set, addPlace, up, remove } = props;
   const { client } = useInstall().session;
   return (
-    <fieldset className="stop" id={`row-${stop.key}`} tabIndex={-1}>
+    <fieldset className="stop" id={rowId(stop.key)} tabIndex={-1}>
       <legend>
         Stop {number}, {stop.type}
       </legend>
@@ -559,28 +535,9 @@ function StopBoxes(props: {
           value={stop.place}
           onChange={(place) => set({ place, zone: "" })}
           disabled={locked}
-          find={async (q, signal) =>
-            (await client.facilities.list({ limit: 20, ...(q ? { q } : {}) }, { signal })).items.map((f) => ({
-              id: f.id,
-              label: f.name,
-              more: `${f.address.city}, ${f.address.state}`,
-              zone: f.timezone,
-            }))
-          }
+          find={findPlaces(client)}
         />
-        {stop.place?.zone === null && (
-          <label className="field">
-            Time zone there, not known yet
-            <select required value={stop.zone} onChange={(e) => set({ zone: e.target.value })}>
-              <option value="">Choose one</option>
-              {ZONES.map(([zone, name]) => (
-                <option key={zone} value={zone}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        <ZoneAsked place={stop.place} value={stop.zone} set={(zone) => set({ zone })} />
         <label className="field">
           Time
           <select value={stop.kind} onChange={(e) => set({ kind: e.target.value as StopDraft["kind"] })}>

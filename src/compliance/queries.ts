@@ -3,8 +3,8 @@ import { useInstall } from "../app.js";
 import { useSave } from "../save.js";
 import { MINUTE } from "../time.js";
 import { useCan, useTrucks } from "../trips/queries.js";
-import { useTrailers } from "../ui/units.js";
-import type { ComplianceRecord, Driver } from "./model.js";
+import { useAllDrivers, useTrailers } from "../ui/units.js";
+import type { ComplianceRecord } from "./model.js";
 
 const MOST = 2000;
 export const useEvery = () => (useCan()("events.stream") ? 5 * MINUTE : MINUTE);
@@ -38,22 +38,6 @@ export function useRecord(id: string, fresh = false) {
     refetchInterval: useEvery(),
     refetchOnMount: fresh ? "always" : true,
     queryFn: () => client.compliance.records.get(id),
-  });
-}
-
-/** Everyone who drives for the company now. */
-export function useAllDrivers() {
-  const { client } = useInstall().session;
-  const allowed = useCan()("drivers.list");
-  return useQuery({
-    queryKey: ["drivers", "all"],
-    enabled: allowed,
-    staleTime: 5 * MINUTE,
-    queryFn: async ({ signal }) => {
-      const drivers: Driver[] = [];
-      for await (const driver of client.drivers.listAll({ limit: 200 }, { signal })) drivers.push(driver);
-      return drivers;
-    },
   });
 }
 

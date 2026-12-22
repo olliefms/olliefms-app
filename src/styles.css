@@ -1388,3 +1388,41 @@ input[type="checkbox"] {
     height: 50px;
   }
 }
+
+/* Fleet */
+.suggested {
+  display: block;
+  width: fit-content;
+  margin: 2px 0 0 auto;
+  padding: 0 8px;
+  border: 1px dashed var(--text-muted);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.lineup {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 2px 14px;
+}
+.lineup > * {
+  overflow-wrap: anywhere;
+}
+.ticks label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+}
+.pair > .ticks {
+  grid-column: 1 / -1;
+}
+.bring:focus {
+  outline: none;
+}
+.acts {
+  margin-bottom: 14px;
+}
+.card .button + h3 {
+  margin-top: 14px;
+}

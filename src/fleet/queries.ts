@@ -1,0 +1,113 @@
+import type { OllieClient } from "@olliefms/sdk";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useInstall } from "../app.js";
+import { useSave } from "../save.js";
+import { MINUTE } from "../time.js";
+import { useCan } from "../trips/queries.js";
+import type { Kind, Thing } from "./model.js";
+
+export const mayRead = { truck: "trucks.list", trailer: "trailers.list", driver: "drivers.list" } as const;
+export const mayWrite = {
+  truck: "trucks.update",
+  trailer: "trailers.update",
+  driver: "drivers.update",
+} as const;
+export const mayAdd = {
+  truck: "trucks.create",
+  trailer: "trailers.create",
+  driver: "drivers.create",
+} as const;
+
+const useEvery = () => (useCan()("events.stream") ? 5 * MINUTE : MINUTE);
+
+export const readOne = (client: OllieClient, kind: Kind, id: string): Promise<Thing> =>
+  client[`${kind}s`].get(id);
+
+/** One truck, trailer or driver. `fresh` reads it even if it was read a moment ago. */
+export function useThing(kind: Kind, id: string, fresh = false) {
+  const { client } = useInstall().session;
+  return useQuery({
+    queryKey: kind === "driver" ? ["drivers", id] : [`${kind}s`, "one", id],
+    refetchOnMount: fresh ? "always" : true,
+    refetchInterval: useEvery(),
+    queryFn: () => readOne(client, kind, id),
+  });
+}
+
+/** Every one there is, a page at a time. */
+export function useThings(kind: Kind, asked: { q: string; archived: boolean }) {
+  const { client } = useInstall().session;
+  const { q, archived } = asked;
+  return useInfiniteQuery({
+    queryKey: [`${kind}s`, "list", archived, q],
+    initialPageParam: "",
+    placeholderData: keepPreviousData,
+    queryFn: async ({ pageParam, signal }): Promise<{ items: Thing[]; nextCursor: string | null }> =>
+      client[`${kind}s`].list(
+        {
+          limit: 50,
+          archived: archived ? "true" : "false",
+          ...(q ? { q } : {}),
+          ...(pageParam ? { cursor: pageParam } : {}),
+        },
+        { signal },
+      ),
+    getNextPageParam: (page) => page.nextCursor,
+  });
+}
+
+/** Where drivers and equipment can be based, the ones no longer used among them. */
+export function useTerminals() {
+  const { client } = useInstall().session;
+  const allowed = useCan()("terminals.list");
+  return useQuery({
+    queryKey: ["terminals"],
+    enabled: allowed,
+    staleTime: 5 * MINUTE,
+    queryFn: async ({ signal }) => {
+      const terminals = [];
+      for await (const terminal of client.terminals.listAll({ archived: "any", limit: 200 }, { signal }))
+        terminals.push(terminal);
+      return terminals;
+    },
+  });
+}
+
+/** What these places are called, by id. */
+export function usePlaceNames(facilities: (string | null)[]): Map<string, string> {
+  const { client } = useInstall().session;
+  const allowed = useCan()("facilities.get");
+  const ids = [...new Set(facilities.filter((id) => id !== null))];
+  return useQueries({
+    queries: ids.map((id) => ({
+      queryKey: ["facilities", id],
+      enabled: allowed,
+      staleTime: 60 * MINUTE,
+      queryFn: () => client.facilities.get(id),
+    })),
+    combine: namesOf,
+  });
+}
+const namesOf = (
+  queries: { data?: { id: string; name: string; address: { city: string; state: string } } }[],
+) =>
+  new Map(
+    queries.flatMap(({ data }) =>
+      data ? [[data.id, `${data.name}, ${data.address.city}, ${data.address.state}`]] : [],
+    ),
+  );
+
+/** One change to the fleet, and what to read again after it. */
+export function useFleetSave<T, R>(change: (input: T, idempotencyKey: string) => Promise<R>) {
+  const queries = useQueryClient();
+  return useSave(change, () => {
+    for (const key of ["trucks", "trailers", "drivers", "attention", "compliance"])
+      queries.invalidateQueries({ queryKey: [key] });
+  });
+}

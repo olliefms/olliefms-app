@@ -20,6 +20,22 @@ export function useTrailers() {
   });
 }
 
+/** Everyone who drives for the company now. */
+export function useAllDrivers() {
+  const { client } = useInstall().session;
+  const allowed = useCan()("drivers.list");
+  return useQuery({
+    queryKey: ["drivers", "all"],
+    enabled: allowed,
+    staleTime: 5 * MINUTE,
+    queryFn: async ({ signal }) => {
+      const drivers = [];
+      for await (const driver of client.drivers.listAll({ limit: 200 }, { signal })) drivers.push(driver);
+      return drivers;
+    },
+  });
+}
+
 type Kind = "truck" | "trailer" | "driver";
 
 /** Finds trucks, trailers and drivers by part of a name. An id says which kind it is: "truck:…". */

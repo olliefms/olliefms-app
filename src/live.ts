@@ -130,9 +130,12 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
         queries.invalidateQueries({ queryKey: key });
     if (kind === "customer") queries.invalidateQueries({ queryKey: ["customers"] });
     if (kind === "driver")
-      for (const key of [entity, "all", "date"]) queries.invalidateQueries({ queryKey: ["drivers", key] });
+      for (const key of [entity, "all", "date", "list"])
+        queries.invalidateQueries({ queryKey: ["drivers", key] });
     if (kind.startsWith("compliance")) queries.invalidateQueries({ queryKey: ["compliance"] });
-    if (kind === "truck") queries.invalidateQueries({ queryKey: ["trucks"] });
+    // Seats and hitches are kept on the truck, and nothing says that a driver or trailer changed trucks.
+    if (kind === "truck")
+      for (const key of ["trucks", "trailers", "drivers"]) queries.invalidateQueries({ queryKey: [key] });
     if (kind === "trailer") queries.invalidateQueries({ queryKey: ["trailers"] });
     if (kind.startsWith("maintenance"))
       for (const key of ["maintenance", "trucks", "trailers"]) queries.invalidateQueries({ queryKey: [key] });

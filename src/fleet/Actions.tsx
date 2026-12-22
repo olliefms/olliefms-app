@@ -1,0 +1,534 @@
+import { useState } from "react";
+import { Link } from "react-router";
+import { useInstall, useOnline } from "../app.js";
+import { openedOn } from "../save.js";
+import { dayOf } from "../time.js";
+import { useCan, useTrucks } from "../trips/queries.js";
+import { findPlaces } from "../ui/AddPlace.js";
+import { type Choice, Pick } from "../ui/Pick.js";
+import { say } from "../ui/Said.js";
+import { ReadingSheet, Sheet } from "../ui/Sheet.js";
+import { useSheets } from "../ui/Sheets.js";
+import { useAllDrivers, useTrailers } from "../ui/units.js";
+import {
+  byNumber,
+  type Driver,
+  fleetPath,
+  type Kind,
+  nameOf,
+  type Thing,
+  type Trailer,
+  type Truck,
+  trailerSays,
+  works,
+} from "./model.js";
+import { mayWrite, useFleetSave } from "./queries.js";
+
+const CREW = ["Driver", "Second driver"];
+const SPOTS = ["Trailer", "Second trailer", "Third trailer"];
+
+const same = (a: string[], b: string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
+
+/** When something entered late took effect. The server takes up to a week back. */
+function Since({ value, set }: { value: string; set: (value: string) => void }) {
+  return (
+    <label className="field">
+      Since when, if not now
+      <input type="datetime-local" value={value} onChange={(e) => set(e.target.value)} />
+    </label>
+  );
+}
+const effective = (since: string) => (since ? { effectiveAt: new Date(since).toISOString() } : {});
+
+/** Who sits in a truck now. */
+function Seat({ truck: given, close }: { truck: Truck; close: () => void }) {
+  const [truck] = useState(given);
+  const { client } = useInstall().session;
+  const drivers = useAllDrivers();
+  const trucks = useTrucks();
+  const [ids, setIds] = useState(truck.driverIds);
+  const [since, setSince] = useState("");
+  const [guard] = useState(() => openedOn("truck"));
+  const save = useFleetSave(async (body: { driverIds: string[]; effectiveAt?: string }, idempotencyKey) => {
+    await guard(
+      idempotencyKey,
+      async () => !same((await client.trucks.get(truck.id)).driverIds, truck.driverIds),
+    );
+    return client.trucks.setRoster(truck.id, body, { idempotencyKey });
+  });
+  const today = dayOf(Date.now());
+  const seated = new Map(trucks.data?.map(({ id, unitNumber }) => [id, unitNumber]));
+  const chosen = ids.filter(Boolean);
+  const list = (drivers.data ?? [])
+    .filter((driver) => works(driver, today) || truck.driverIds.includes(driver.id))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return (
+    <ReadingSheet query={drivers} what="Drivers" close={close}>
+      <Sheet
+        title={`Drivers of truck ${truck.unitNumber}`}
+        submit="Save"
+        busy={save.isPending}
+        problem={save.error?.message}
+        close={close}
+        onSubmit={() => {
+          if (same(chosen, truck.driverIds)) return close();
+          save.mutate(
+            { driverIds: chosen, ...effective(since) },
+            {
+              onSuccess: () => {
+                const names = chosen.map((id) => list.find((driver) => driver.id === id)?.name);
+                say(
+                  names.length
+                    ? `${names.join(" and ")} ${names.length > 1 ? "are" : "is"} in truck ${truck.unitNumber}.`
+                    : `Truck ${truck.unitNumber} has no driver.`,
+                );
+                close();
+              },
+            },
+          );
+        }}
+      >
+        {CREW.map((label, i) =>
+          i > 0 && !ids[i - 1] ? null : (
+            <label key={label} className="field">
+              {label}
+              <select
+                value={ids[i] ?? ""}
+                onChange={(e) =>
+                  // With no first driver the second is the first.
+                  setIds(CREW.map((_, n) => (n === i ? e.target.value : (ids[n] ?? ""))).filter(Boolean))
+                }
+              >
+                <option value="">{i ? "None, driving alone" : "Nobody"}</option>
+                {list
+                  .filter(({ id }) => id === ids[i] || !ids.includes(id))
+                  .map((driver) => (
+                    <option key={driver.id} value={driver.id}>
+                      {driver.name}
+                      {driver.truckId &&
+                        driver.truckId !== truck.id &&
+                        `, now in truck ${seated.get(driver.truckId) ?? "another"}`}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          ),
+        )}
+        <p className="muted">A driver who is in another truck leaves it for this one.</p>
+        <Since value={since} set={setSince} />
+      </Sheet>
+    </ReadingSheet>
+  );
+}
+
+/** Puts a driver in a truck, alone or beside who is there. */
+function PutInTruck({ driver, close }: { driver: Driver; close: () => void }) {
+  const { client } = useInstall().session;
+  const trucks = useTrucks();
+  const drivers = useAllDrivers();
+  const [truckId, setTruckId] = useState("");
+  const [team, setTeam] = useState(false);
+  const [since, setSince] = useState("");
+  const names = new Map(drivers.data?.map(({ id, name }) => [id, name]));
+  const crew = (truck: Truck) => truck.driverIds.map((id) => names.get(id) ?? "a driver").join(" and ");
+  const list = [...(trucks.data ?? [])].sort(byNumber);
+  // As it was when it was chosen: who is there is what the choice was made on.
+  const [truck, setTruck] = useState<Truck>();
+  const [guard] = useState(() => openedOn("truck"));
+  const save = useFleetSave(
+    async (body: { id: string; driverIds: string[]; effectiveAt?: string }, idempotencyKey) => {
+      const { id, ...roster } = body;
+      await guard(
+        idempotencyKey,
+        async () => !same((await client.trucks.get(id)).driverIds, truck?.driverIds ?? []),
+      );
+      return client.trucks.setRoster(id, roster, { idempotencyKey });
+    },
+  );
+  return (
+    <ReadingSheet query={trucks} what="Trucks" close={close}>
+      <Sheet
+        title={`Put ${driver.name} in a truck`}
+        submit="Save"
+        busy={save.isPending}
+        problem={save.error?.message}
+        close={close}
+        onSubmit={() =>
+          truck &&
+          save.mutate(
+            {
+              id: truck.id,
+              driverIds: team ? [...truck.driverIds, driver.id] : [driver.id],
+              ...effective(since),
+            },
+            {
+              onSuccess: () => {
+                say(`${driver.name} is in truck ${truck.unitNumber}.`);
+                close();
+              },
+            },
+          )
+        }
+      >
+        <label className="field">
+          Truck
+          <select
+            required
+            value={truckId}
+            onChange={(e) => {
+              const picked = list.find(({ id }) => id === e.target.value);
+              setTruckId(e.target.value);
+              setTruck(picked);
+              setTeam(false);
+            }}
+          >
+            <option value="">Choose one</option>
+            {list.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.unitNumber}
+                {t.driverIds.length ? `, with ${crew(t)}` : ", empty"}
+                {t.outOfService && ", out of service"}
+              </option>
+            ))}
+          </select>
+        </label>
+        {truck?.driverIds.length === 1 && (
+          <label className="field">
+            What about {crew(truck)}?
+            <select value={team ? "team" : ""} onChange={(e) => setTeam(!!e.target.value)}>
+              <option value="">Leaves the truck</option>
+              <option value="team">Stays, driving as a team</option>
+            </select>
+          </label>
+        )}
+        {truck && truck.driverIds.length > 1 && <p className="old">{crew(truck)} leave the truck.</p>}
+        <Since value={since} set={setSince} />
+      </Sheet>
+    </ReadingSheet>
+  );
+}
+
+/** What a truck pulls now, front to back. */
+function Hook({ truck: given, close }: { truck: Truck; close: () => void }) {
+  const [truck] = useState(given);
+  const { client } = useInstall().session;
+  const may = useCan();
+  const trailers = useTrailers();
+  const trucks = useTrucks();
+  const [ids, setIds] = useState(truck.trailerIds);
+  const [where, setWhere] = useState<Choice>();
+  const [since, setSince] = useState("");
+  const [guard] = useState(() => openedOn("truck"));
+  const save = useFleetSave(
+    async (body: { trailerIds: string[]; effectiveAt?: string; dropFacilityId?: string }, idempotencyKey) => {
+      await guard(
+        idempotencyKey,
+        async () => !same((await client.trucks.get(truck.id)).trailerIds, truck.trailerIds),
+      );
+      return client.trucks.setTrailers(truck.id, body, { idempotencyKey });
+    },
+  );
+  const list = [...(trailers.data ?? [])].sort(byNumber);
+  const hooked = new Map(trucks.data?.map(({ id, unitNumber }) => [id, unitNumber]));
+  const drops = truck.trailerIds.some((id) => !ids.includes(id));
+  return (
+    <ReadingSheet query={trailers} what="Trailers" close={close}>
+      <Sheet
+        title={`Trailers of truck ${truck.unitNumber}`}
+        submit="Save"
+        busy={save.isPending}
+        problem={save.error?.message}
+        close={close}
+        onSubmit={() => {
+          if (same(ids, truck.trailerIds)) return close();
+          save.mutate(
+            {
+              trailerIds: ids,
+              ...(drops && where ? { dropFacilityId: where.id } : {}),
+              ...effective(since),
+            },
+            {
+              onSuccess: () => {
+                const numbers = ids.map((id) => list.find((trailer) => trailer.id === id)?.unitNumber);
+                say(
+                  `Truck ${truck.unitNumber} pulls ${numbers.length ? `trailer ${numbers.join(" and ")}` : "no trailer"}.`,
+                );
+                close();
+              },
+            },
+          );
+        }}
+      >
+        {SPOTS.map((label, i) =>
+          i > 0 && !ids[i - 1] ? null : (
+            <label key={label} className="field">
+              {label}
+              <select
+                value={ids[i] ?? ""}
+                onChange={(e) =>
+                  setIds(SPOTS.map((_, n) => (n === i ? e.target.value : (ids[n] ?? ""))).filter(Boolean))
+                }
+              >
+                <option value="">None</option>
+                {list
+                  .filter(({ id }) => id === ids[i] || !ids.includes(id))
+                  .map((trailer) => (
+                    <option key={trailer.id} value={trailer.id}>
+                      {trailer.unitNumber}, {trailerSays(trailer)}
+                      {trailer.truckId &&
+                        trailer.truckId !== truck.id &&
+                        `, now with truck ${hooked.get(trailer.truckId) ?? "another"}`}
+                      {trailer.outOfService && ", out of service"}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          ),
+        )}
+        {drops && may("facilities.list") && (
+          <Pick
+            label="Where the trailer was left, if known"
+            of="facilities"
+            optional
+            value={where}
+            onChange={setWhere}
+            find={findPlaces(client)}
+          />
+        )}
+        <Since value={since} set={setSince} />
+      </Sheet>
+    </ReadingSheet>
+  );
+}
+
+function OutOfService(props: { kind: "truck" | "trailer"; unit: Truck | Trailer; close: () => void }) {
+  const { kind, unit, close } = props;
+  const { client } = useInstall().session;
+  const [reason, setReason] = useState("");
+  const save = useFleetSave((why: string, idempotencyKey): Promise<Thing> => {
+    const body = { outOfService: true, ...(why ? { outOfServiceReason: why } : {}) };
+    return client[`${kind}s`].update(unit.id, body, { idempotencyKey });
+  });
+  return (
+    <Sheet
+      title={`Take ${nameOf(kind, unit).toLowerCase()} out of service`}
+      submit="Take it out"
+      busy={save.isPending}
+      problem={save.error?.message}
+      close={close}
+      onSubmit={() => save.mutate(reason.trim(), { onSuccess: close })}
+    >
+      <p className="muted">No trip can be dispatched with it until it is back in service.</p>
+      <label className="field">
+        Why?
+        <input required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </label>
+    </Sheet>
+  );
+}
+
+function Archive({ kind, thing, close }: { kind: Kind; thing: Thing; close: () => void }) {
+  const { client } = useInstall().session;
+  const save = useFleetSave(
+    (_: null, idempotencyKey): Promise<Thing> =>
+      client[`${kind}s`].update(thing.id, { archived: true }, { idempotencyKey }),
+  );
+  const name = nameOf(kind, thing);
+  return (
+    <Sheet
+      title={`Archive ${name}?`}
+      submit="Archive"
+      dismiss="Keep"
+      busy={save.isPending}
+      problem={save.error?.message}
+      close={close}
+      onSubmit={() => save.mutate(null, { onSuccess: close })}
+    >
+      <p>
+        {name} goes from the lists and can't be put on a trip. What is on record stays, and it can be brought
+        back.
+      </p>
+    </Sheet>
+  );
+}
+
+function SignsIn({ driver, close }: { driver: Driver; close: () => void }) {
+  const { client } = useInstall().session;
+  const [user, setUser] = useState<Choice>();
+  const save = useFleetSave((principalId: string, idempotencyKey) =>
+    client.drivers.update(driver.id, { principalId }, { idempotencyKey }),
+  );
+  return (
+    <Sheet
+      title={`${driver.name}'s sign-in`}
+      submit="Link it"
+      busy={save.isPending}
+      problem={save.error?.message}
+      close={close}
+      onSubmit={() =>
+        user &&
+        save.mutate(user.id, {
+          onSuccess: () => {
+            say(`${driver.name} signs in as ${user.label}.`);
+            close();
+          },
+        })
+      }
+    >
+      <p className="muted">
+        Whoever signs in with the account sees this driver's own trips, papers and pay, as far as the account
+        allows.
+      </p>
+      <Pick
+        label="User name"
+        of="users"
+        value={user}
+        onChange={setUser}
+        find={async (q, signal) =>
+          (
+            await client.idp.users.list(
+              { status: "active", limit: 20, ...(q ? { username: q } : {}) },
+              { signal },
+            )
+          ).items.flatMap(({ principalId, username, displayName }) =>
+            principalId ? [{ id: principalId, label: username ?? displayName, more: displayName }] : [],
+          )
+        }
+      />
+    </Sheet>
+  );
+}
+
+/** One quick thing to do about a truck, trailer or driver, for a row in a list. */
+export function QuickAction(props: { kind: Kind; thing: Thing; does: "seat" | "back" | "checked" }) {
+  const { kind, thing, does } = props;
+  const { client } = useInstall().session;
+  const may = useCan();
+  const online = useOnline();
+  const show = useSheets();
+  const patch = useFleetSave(
+    (body: object, idempotencyKey): Promise<Thing> =>
+      kind === "trailer"
+        ? client.trailers.update(thing.id, body, { idempotencyKey })
+        : client.trucks.update(thing.id, body, { idempotencyKey }),
+  );
+  if (does === "seat" ? !(may("trucks.setRoster") && may("drivers.list")) : !may(mayWrite[kind])) return null;
+  const act = () => {
+    if (does === "seat")
+      show((close) =>
+        kind === "driver" ? (
+          <PutInTruck driver={thing as Driver} close={close} />
+        ) : (
+          <Seat truck={thing as Truck} close={close} />
+        ),
+      );
+    else patch.mutate(does === "back" ? { outOfService: false } : { needsReview: false });
+  };
+  const words = {
+    seat: kind === "driver" ? "Put in a truck" : "Choose a driver",
+    back: "Back in service",
+    checked: "It is right",
+  }[does];
+  return (
+    <>
+      <button
+        type="button"
+        className="button quiet"
+        aria-label={`${words}, ${nameOf(kind, thing)}`}
+        disabled={!online || patch.isPending}
+        onClick={act}
+      >
+        {words}
+      </button>
+      {patch.error && (
+        <p className="problem" role="alert">
+          {patch.error.message}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** What this person can do about a truck, trailer or driver, on its own page. */
+export function FleetActions({ kind, thing }: { kind: Kind; thing: Thing }) {
+  const { client } = useInstall().session;
+  const may = useCan();
+  const online = useOnline();
+  const show = useSheets();
+  const patch = useFleetSave(
+    (body: object, idempotencyKey): Promise<Thing> =>
+      client[`${kind}s`].update(thing.id, body, { idempotencyKey }),
+  );
+  const change = may(mayWrite[kind]);
+  const seats = may("trucks.setRoster") && may("drivers.list") && may("trucks.list");
+  const button = (words: string, act: () => void, quiet = true) => (
+    <button
+      type="button"
+      className={`button${quiet ? " quiet" : ""}`}
+      disabled={!online || patch.isPending}
+      onClick={act}
+    >
+      {words}
+    </button>
+  );
+  const sheet = (words: string, make: Parameters<typeof show>[0]) => button(words, () => show(make));
+  if (thing.archived)
+    return (
+      <div className="actions">
+        {change && button("Bring back", () => patch.mutate({ archived: false }), false)}
+        <Problem error={patch.error} />
+      </div>
+    );
+  return (
+    <>
+      <div className="actions">
+        {kind === "truck" && may("trips.create") && (
+          <Link className="button" to={`/trips/new?truck=${thing.id}`}>
+            New trip
+          </Link>
+        )}
+        {kind === "truck" &&
+          seats &&
+          sheet("Change drivers", (close) => <Seat truck={thing as Truck} close={close} />)}
+        {kind === "truck" &&
+          may("trucks.setTrailers") &&
+          sheet("Change trailers", (close) => <Hook truck={thing as Truck} close={close} />)}
+        {kind === "driver" &&
+          seats &&
+          sheet((thing as Driver).truckId ? "Change truck" : "Put in a truck", (close) => (
+            <PutInTruck driver={thing as Driver} close={close} />
+          ))}
+        {change && (
+          <Link className="button quiet" to={`${fleetPath(kind, thing.id)}/edit`}>
+            Edit
+          </Link>
+        )}
+        {change &&
+          "outOfService" in thing &&
+          (thing.outOfService
+            ? button("Back in service", () => patch.mutate({ outOfService: false }))
+            : sheet("Take out of service", (close) => (
+                <OutOfService kind={kind as "truck" | "trailer"} unit={thing} close={close} />
+              )))}
+        {change &&
+          "needsReview" in thing &&
+          thing.needsReview &&
+          button("It is right", () => patch.mutate({ needsReview: false }), false)}
+        {change &&
+          kind === "driver" &&
+          ((thing as Driver).principalId
+            ? button("Unlink the sign-in", () => patch.mutate({ principalId: null }))
+            : may("idp.users.list") &&
+              sheet("Link a sign-in", (close) => <SignsIn driver={thing as Driver} close={close} />))}
+        {change && sheet("Archive", (close) => <Archive kind={kind} thing={thing} close={close} />)}
+      </div>
+      <Problem error={patch.error} />
+    </>
+  );
+}
+const Problem = ({ error }: { error: Error | null }) =>
+  error && (
+    <p className="problem" role="alert">
+      {error.message}
+    </p>
+  );

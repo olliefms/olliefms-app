@@ -4,12 +4,14 @@ import { useMemo } from "react";
 import { Link } from "react-router";
 import { useInstall, useTitle } from "../app.js";
 import { tripSays, useTripItems } from "../attention/attention.js";
+import { FleetLink } from "../fleet/pages.js";
 import { MapFrame } from "../map/MapFrame.js";
 import { OLD } from "../map/MapPage.js";
 import type { Scene } from "../map/provider.js";
 import { ago, DAY, duration, MINUTE, when } from "../time.js";
 import { Reading } from "../ui/Reading.js";
 import { TripActions } from "./Actions.js";
+import { Miles, TripMiles } from "./Miles.js";
 import {
   appointment,
   beforeRest,
@@ -298,21 +300,44 @@ function Hours({ trip, plan }: { trip: Trip; plan: HoursPlan | undefined }) {
 function Running({ trip }: { trip: Trip }) {
   const open = useOpenTrips(isOpen(trip));
   const next = open.data?.trips.find((t) => t.previousTripId === trip.id);
-  const miles = (count: number | null) => (count === null ? "Not entered" : String(Math.round(count)));
   return (
     <section className="card">
       <h2>Running it</h2>
       <dl className="facts">
         <dt>{trip.drivers.length > 1 ? "Drivers" : "Driver"}</dt>
-        <dd>{crew(trip.drivers)}</dd>
+        <dd>
+          {trip.drivers.length
+            ? trip.drivers.map(({ id, name }, i) => (
+                <span key={id}>
+                  {i > 0 && " and "}
+                  <FleetLink kind="driver" id={id} name={name} />
+                </span>
+              ))
+            : crew([])}
+        </dd>
         <dt>Truck</dt>
-        <dd>{trip.truck?.unitNumber ?? "None"}</dd>
+        <dd>
+          {trip.truck ? <FleetLink kind="truck" id={trip.truck.id} name={trip.truck.unitNumber} /> : "None"}
+        </dd>
         <dt>{trip.trailers.length > 1 ? "Trailers" : "Trailer"}</dt>
-        <dd>{trip.trailers.map((t) => t.unitNumber).join(", ") || "None"}</dd>
+        <dd>
+          {trip.trailers.length
+            ? trip.trailers.map(({ id, unitNumber }, i) => (
+                <span key={id}>
+                  {i > 0 && ", "}
+                  <FleetLink kind="trailer" id={id} name={unitNumber} />
+                </span>
+              ))
+            : "None"}
+        </dd>
         <dt>Loaded miles</dt>
-        <dd>{miles(trip.loadedMiles)}</dd>
+        <dd>
+          <Miles entered={trip.loadedMiles} suggested={trip.suggestedMiles?.loaded} />
+        </dd>
         <dt>Empty miles</dt>
-        <dd>{miles(trip.deadheadMiles)}</dd>
+        <dd>
+          <Miles entered={trip.deadheadMiles} suggested={trip.suggestedMiles?.deadhead} />
+        </dd>
         {trip.previousTripId && (
           <>
             <dt>Trip before</dt>
@@ -332,12 +357,25 @@ function Running({ trip }: { trip: Trip }) {
           </>
         )}
       </dl>
-      {trip.notes && <p className="notes">{trip.notes}</p>}
+      <TripMiles trip={trip} />
+      {trip.notes && (
+        <>
+          <h3>For the driver</h3>
+          <p className="notes">{trip.notes}</p>
+        </>
+      )}
+      {trip.internalNotes && (
+        <>
+          <h3>For the office</h3>
+          <p className="notes">{trip.internalNotes}</p>
+        </>
+      )}
     </section>
   );
 }
 
 function OnBoard({ trip }: { trip: Trip }) {
+  const may = useCan()("loads.get");
   const loads = loadsOf(trip);
   return (
     <section className="card">
@@ -346,7 +384,7 @@ function OnBoard({ trip }: { trip: Trip }) {
         <ul className="plain">
           {loads.map((load) => (
             <li key={load.id}>
-              {load.loadNumber}
+              {may ? <Link to={`/loads/${load.id}`}>{load.loadNumber}</Link> : load.loadNumber}
               {load.hazmat && <strong> Hazardous material</strong>}
             </li>
           ))}

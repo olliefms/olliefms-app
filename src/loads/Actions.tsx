@@ -1,5 +1,4 @@
 import type { Body } from "@olliefms/sdk";
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useInstall, useOnline } from "../app.js";
@@ -18,6 +17,7 @@ import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
 import { useSheets } from "../ui/Sheets.js";
+import { useAllDrivers } from "../ui/units.js";
 import {
   candidateSays,
   candidates,
@@ -50,16 +50,7 @@ function PlanTrip({ load, close }: { load: Load; close: () => void }) {
   const [all, setAll] = useState(false);
   // What it was opened about: others may put the load on a trip meanwhile, and the server says so.
   const [stops] = useState(() => waiting(load));
-  const drivers = useQuery({
-    queryKey: ["drivers", "list"],
-    enabled: may("drivers.list"),
-    staleTime: 60_000,
-    queryFn: async ({ signal }) => {
-      const list = [];
-      for await (const driver of client.drivers.listAll({ limit: 200 }, { signal })) list.push(driver);
-      return list.sort((a, b) => a.name.localeCompare(b.name));
-    },
-  });
+  const drivers = useAllDrivers();
   const from = Date.parse(stops[0]?.appointmentStart ?? "") || now;
   const end = stops.at(-1);
   const to = Math.max(from + HOUR, Date.parse(end?.appointmentEnd ?? end?.appointmentStart ?? "") || 0);
@@ -159,11 +150,13 @@ function PlanTrip({ load, close }: { load: Load; close: () => void }) {
             <option value="">
               {chosen?.driverIds.length ? `${seated(chosen.driverIds)}, from the truck` : "Not decided yet"}
             </option>
-            {drivers.data.map((driver) => (
-              <option key={driver.id} value={driver.id}>
-                {driver.name}
-              </option>
-            ))}
+            {[...drivers.data]
+              .sort((a, b) => a.name.localeCompare(b.name))
+              .map((driver) => (
+                <option key={driver.id} value={driver.id}>
+                  {driver.name}
+                </option>
+              ))}
           </select>
         </label>
       )}

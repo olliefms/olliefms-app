@@ -1,6 +1,6 @@
 import type { Result } from "@olliefms/sdk";
-import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useInstall } from "../app.js";
 import { duration, MINUTE, when } from "../time.js";
 import { type HoursPlan, headline, isOpen, place, type Tone, type Trip } from "../trips/model.js";
@@ -30,7 +30,20 @@ export function useAttention(section: SectionId) {
   });
 }
 
-/** How many things wait in each section, for the menu. */
+/** How many things the lists on screen hold, as "trips:4 loads:2". */
+export const listed = (queries: QueryClient) =>
+  queries
+    .getQueryCache()
+    .findAll({ queryKey: ["attention", "list"], type: "active" })
+    .flatMap(({ queryKey, state }) =>
+      Array.isArray(state.data) ? [`${queryKey[2]}:${state.data.length}`] : [],
+    )
+    .join(" ");
+
+/**
+ * How many things wait in each section, for the menu. A list on screen loses what is over at once, before
+ * the server counts again, so the menu goes by the list and never disagrees with the page beside it.
+ */
 export function useCounts(): Map<string, number> {
   const { client } = useInstall().session;
   const { data } = useQuery({
@@ -38,7 +51,19 @@ export function useCounts(): Map<string, number> {
     refetchInterval: EVERY,
     queryFn: () => client.attention.counts(),
   });
-  return useMemo(() => new Map(data?.sections.map(({ section, total }) => [section, total])), [data]);
+  const queries = useQueryClient();
+  const shown = useSyncExternalStore(
+    useCallback((changed) => queries.getQueryCache().subscribe(changed), [queries]),
+    () => listed(queries),
+  );
+  return useMemo(() => {
+    const counts = new Map<string, number>(data?.sections.map(({ section, total }) => [section, total]));
+    for (const one of shown.split(" ").filter(Boolean)) {
+      const [section = "", total] = one.split(":");
+      counts.set(section, Number(total));
+    }
+    return counts;
+  }, [data, shown]);
 }
 
 /** The first, and so most urgent, item about each trip. */

@@ -1,7 +1,7 @@
 import { useQueries } from "@tanstack/react-query";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { tripSays, tripWords, useAttention, useTripItems } from "../attention/attention.js";
+import { stillTrue, tripSays, tripWords, useAttention, useTripItems } from "../attention/attention.js";
 import { clock, HOUR, MINUTE, when } from "../time.js";
 import { Icon } from "../ui/Icon.js";
 import { Reading } from "../ui/Reading.js";
@@ -57,13 +57,16 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
   const closed = useTripsBetween(from, to, ["completed"]);
   const today = [...trips.filter((trip) => runsIn(trip, from, to, now)), ...(closed.data?.trips ?? [])];
   const byId = new Map(trips.map((trip) => [trip.id, trip]));
-  const items = attention.data ?? [];
+  const items = (attention.data ?? []).filter((item) => {
+    const trip = byId.get(item.subject.id);
+    return !trip || stillTrue(item, trip);
+  });
   const listed = new Set(items.map((item) => item.subject.id));
   const dueOut = may("trips.dispatch")
     ? trips.filter((trip) => isDueOut(trip, now) && !listed.has(trip.id))
     : [];
   const others = trips.filter(
-    (trip) => !listed.has(trip.id) && needsSomeone(trip, now) && !isDueOut(trip, now),
+    (trip) => !listed.has(trip.id) && needsSomeone(trip, now) && !dueOut.includes(trip),
   );
   const start = (trip: Trip) => span(trip, now)?.from ?? 0;
   return (
@@ -98,9 +101,9 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
             </ul>
             {!items.length && (
               <p className="muted">
-                {others.length
-                  ? `${others.length} ${others.length === 1 ? "trip is" : "trips are"} late, held up or waiting, for others to act on.`
-                  : "No trip is late, held up or waiting for a truck."}
+                {others.length || dueOut.length
+                  ? "The trips below may still be worth knowing about."
+                  : "No trip is late, held up or waiting to leave."}
               </p>
             )}
           </Reading>
@@ -113,6 +116,16 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
                   .map((trip) => (
                     <Need key={trip.id} id={trip.id} {...headline(trip, now)} now={now} trip={trip} />
                   ))}
+              </ul>
+            </>
+          )}
+          {others.length > 0 && (
+            <>
+              <h2 className="next">To keep an eye on</h2>
+              <ul>
+                {others.map((trip) => (
+                  <Need key={trip.id} id={trip.id} {...headline(trip, now)} now={now} trip={trip} />
+                ))}
               </ul>
             </>
           )}

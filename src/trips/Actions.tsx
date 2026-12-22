@@ -98,14 +98,14 @@ function CheckCall({ trip, close }: { trip: Trip; close: () => void }) {
   const [form, setForm] = useState<CheckCallBody>({ status: stop?.actualArrival ? "at_stop" : "en_route" });
   const set = (change: Partial<CheckCallBody>) => setForm((was) => ({ ...was, ...change }));
   const mayHours = useCan()("hos.hours.create") && trip.drivers.length > 0;
-  const [left, setLeft] = useState({ status: "on_duty" as DutyStatus, drive: "", window: "", cycle: "" });
+  const [left, setLeft] = useState({ status: "" as DutyStatus | "", drive: "", window: "", cycle: "" });
   const [driverId, setDriverId] = useState(trip.drivers[0]?.id);
-  const given = [left.drive, left.window, left.cycle].some(Boolean);
+  const given = Object.values(left).some(Boolean);
   const hours = given
     ? {
         driverId,
         hours: {
-          status: left.status,
+          status: left.status as DutyStatus,
           driveMinutes: minutesOf(left.drive),
           windowMinutes: minutesOf(left.window),
           cycleMinutes: minutesOf(left.cycle),
@@ -205,8 +205,11 @@ function CheckCall({ trip, close }: { trip: Trip; close: () => void }) {
             On the log now
             <select
               value={left.status}
+              required={given}
+              onInvalid={(e) => e.currentTarget.closest("details")?.setAttribute("open", "")}
               onChange={(e) => setLeft({ ...left, status: e.target.value as DutyStatus })}
             >
+              <option value="">Not given</option>
               {DUTY.map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
@@ -219,14 +222,18 @@ function CheckCall({ trip, close }: { trip: Trip; close: () => void }) {
               <label key={key} className="field">
                 {label}
                 <input
-                  inputMode="numeric"
                   placeholder={most}
                   pattern="\d{1,2}(:[0-5]\d)?"
                   title="Hours and minutes, such as 4:30"
                   required={given}
                   onInvalid={(e) => e.currentTarget.closest("details")?.setAttribute("open", "")}
                   value={left[key]}
-                  onChange={(e) => setLeft({ ...left, [key]: e.target.value.trim() })}
+                  onChange={(e) => {
+                    const typed = e.target.value.trim();
+                    const over = minutesOf(typed) > minutesOf(most);
+                    e.target.setCustomValidity(over ? `At most ${most}` : "");
+                    setLeft({ ...left, [key]: typed });
+                  }}
                 />
               </label>
             ))}

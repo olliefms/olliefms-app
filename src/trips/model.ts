@@ -110,8 +110,13 @@ export function headline(trip: Trip, now = Date.now(), plan?: HoursPlan): { titl
     };
   }
   if (isAt(stop)) {
-    const held = (now - Date.parse(stop.actualArrival as string)) / MINUTE;
-    return { title: `In ${place(stop)} for ${duration(held)}`, tone: held > 120 ? "watch" : "good" };
+    const came = Date.parse(stop.actualArrival as string);
+    // Coming early is the truck's own wait: the stop's starts with its appointment.
+    const held = now - Math.max(came, stop.appointmentStart ? Date.parse(stop.appointmentStart) : 0);
+    return {
+      title: `In ${place(stop)} for ${duration((now - came) / MINUTE)}`,
+      tone: held > 2 * HOUR ? "watch" : "good",
+    };
   }
   const end = stop.appointmentEnd ?? stop.appointmentStart;
   const due = end ? Date.parse(end) : Number.POSITIVE_INFINITY;
@@ -223,15 +228,25 @@ export function segments(trip: Trip, plan: HoursPlan | undefined, now = Date.now
   }, []);
 }
 
-/** The first and last moment a trip is known or expected to run, if any. */
+/** The first and last moment a trip is known or expected to run, if any: the server's own rule for its lists. */
 export function span(trip: Trip, now = Date.now()): { from: number; to: number } | undefined {
   const times = (trip.stops ?? [])
     .filter((stop) => !stop.skipped)
-    .flatMap((stop) => [arrival(stop), stop.actualDeparture ?? null])
+    .flatMap(({ actualArrival, actualDeparture, eta, appointmentStart, appointmentEnd }) =>
+      actualDeparture
+        ? [actualArrival, actualDeparture]
+        : actualArrival
+          ? [actualArrival, later(actualArrival, appointmentStart)]
+          : [eta, appointmentStart, appointmentEnd],
+    )
     .flatMap((iso) => (iso ? [Date.parse(iso)] : []));
-  if (trip.status === "in_transit") times.push(now);
-  return times.length ? { from: Math.min(...times), to: Math.max(...times) } : undefined;
+  if (!times.length) return undefined;
+  // A truck sent out is on the road until somebody says that it's done.
+  if (trip.status === "dispatched" || trip.status === "in_transit") times.push(now);
+  return { from: Math.min(...times), to: Math.max(...times) };
 }
+
+const later = (a: string, b: string | null | undefined) => (b && Date.parse(b) > Date.parse(a) ? b : a);
 
 export interface Lane {
   id: string;

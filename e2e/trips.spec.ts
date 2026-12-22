@@ -138,6 +138,15 @@ test("a check call can carry the driver's hours, which the page then goes by", a
   await signIn(page, await someone("dispatcher"), `/trips/${world.trips.loading}`);
   await page.getByRole("button", { name: "Log check call" }).click();
   await page.getByText("Hours the driver has left").click();
+  // Saying only what the log shows isn't enough, and is never dropped without a word.
+  await page.getByLabel("On the log now").selectOption("In the sleeper");
+  await page.getByRole("button", { name: "Save check call" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByLabel("On the log now").selectOption("On duty");
+  await page.getByLabel("Driving", { exact: true }).fill("12");
+  expect(
+    await page.getByLabel("Driving", { exact: true }).evaluate((e: HTMLInputElement) => e.validationMessage),
+  ).toBe("At most 11:00");
   await page.getByLabel("Driving", { exact: true }).fill("3:15");
   await page.getByLabel("Window").fill("6");
   await page.getByRole("button", { name: "Save check call" }).click();
@@ -152,7 +161,15 @@ test("the menu counts what waits, and the page lists as many", async ({ page }) 
   await signIn(page, await someone("dispatcher"), "/trips");
   const count = page.getByRole("link", { name: /^Trips \d+\+? to look at$/ }).filter({ visible: true });
   await expect(count).toBeVisible();
-  await expect(page.getByRole("heading", { name: /^\d+ needs? you$/ })).toBeVisible();
+  // The menu's number, less than 100 in a world this size, is the page's.
+  const needs = page.getByRole("heading", { name: /^\d+ needs? you$/ });
+  await expect(needs).toBeVisible();
+  await expect(async () => {
+    const [inMenu, onPage] = [await count.innerText(), await needs.innerText()].map(
+      (s) => /\d+/.exec(s)?.[0],
+    );
+    expect(Number(inMenu)).toBe(Math.min(99, Number(onPage)));
+  }).toPass();
 });
 
 test("all trips can be searched, and the address keeps the search", async ({ page }) => {
@@ -166,6 +183,11 @@ test("all trips can be searched, and the address keeps the search", async ({ pag
   await expect(page.getByRole("row")).toHaveCount(2);
   await page.getByLabel("Search").fill("no such thing anywhere");
   await expect(page.getByText("There are no such trips.")).toBeVisible();
+  // The tab clears the search, and it stays cleared.
+  await page.getByRole("link", { name: "All trips" }).click();
+  await expect(page.getByLabel("Search")).toHaveValue("");
+  await page.waitForTimeout(600);
+  await expect(page).toHaveURL(/\/trips\/all$/);
 });
 
 test("the week and all trips look further", async ({ page }) => {
@@ -175,6 +197,7 @@ test("the week and all trips look further", async ({ page }) => {
   );
   await page.getByRole("link", { name: "Earlier" }).click();
   await expect(page).toHaveURL(/from=/);
+  await expect(page.getByRole("link", { name: "Earlier" })).toBeFocused();
   await expect(page.getByRole("columnheader")).toHaveCount(8);
   await page.getByRole("link", { name: "All trips" }).click();
   await page.getByLabel("Status").selectOption("Not dispatched");
@@ -215,5 +238,7 @@ test("someone who only reads trips sees no way to change one, and isn't told all
   await heading(page, /late to Memphis/);
   await expect(page.getByRole("button", { name: /check call|Arrived|Dispatch/ })).toHaveCount(0);
   await page.goto("/trips");
-  await expect(page.getByText(/late, held up or waiting, for others to act on/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "To keep an eye on" })).toBeVisible();
+  await expect(page.getByText("No trip is late")).toHaveCount(0);
+  await expect(mine(page, "T-2291").first()).toContainText("35 min late to Memphis");
 });

@@ -3,9 +3,10 @@ import { tripSays, useTripItems } from "../attention/attention.js";
 import { addDays, dayName, dayOf } from "../time.js";
 import { Reading } from "../ui/Reading.js";
 import { crew, lanes, routeName, type Status, span, type Trip } from "./model.js";
-import { useNow, useOpenTrips, useTripsBetween } from "./queries.js";
+import { useNow, useOpenTrips, useSeesStops, useTripsBetween } from "./queries.js";
 
-const DAY_FORMAT = /^\d{4}-\d{2}-\d{2}$/;
+// Far-off years are typing mistakes, and the calendar ends somewhere.
+const DAY_FORMAT = /^20\d{2}-\d{2}-\d{2}$/;
 
 const SHOWN: Status[] = ["planned", "assigned", "dispatched", "in_transit", "delivered", "completed"];
 const midnight = (day: string) => new Date(`${day}T00:00`).getTime();
@@ -13,6 +14,7 @@ const midnight = (day: string) => new Date(`${day}T00:00`).getTime();
 /** Every truck by day, on the reader's calendar: this week, the ones to come and the ones behind. */
 export function Week() {
   const now = useNow();
+  const seesStops = useSeesStops();
   const [params] = useSearchParams();
   const items = useTripItems();
   const open = useOpenTrips();
@@ -49,9 +51,10 @@ export function Week() {
     );
   };
 
+  if (!seesStops)
+    return <p className="card">A week needs the trips' stops, which your access doesn't include.</p>;
   return (
-    <Reading query={week} what="Trips">
-      {week.data?.more && <p className="old">There are more trips in this week than this page can show.</p>}
+    <>
       <nav className="actions" aria-label="Which week">
         <Link className="button quiet" to={step(-7)}>
           Earlier
@@ -65,52 +68,55 @@ export function Week() {
           Later
         </Link>
       </nav>
-      <div className="card scroll week">
-        <table>
-          <caption className="hidden">Trips by truck and day</caption>
-          <thead>
-            <tr>
-              <th scope="col">Truck</th>
-              {days.map((day) => (
-                <th key={day} scope="col" aria-current={day === today ? "date" : undefined}>
-                  {day === today ? "Today" : dayName(day)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {lanes(
-              placed.map((p) => p.trip),
-              now,
-            ).map((lane) => (
-              <tr key={lane.id}>
-                <th scope="row">
-                  {lane.truck?.unitNumber ?? "No truck yet"}
-                  <span className="muted">{crew(lane.drivers)}</span>
-                </th>
+      <Reading query={week} what="Trips">
+        {week.data?.more && <p className="old">There are more trips in this week than this page can show.</p>}
+        <div className="card scroll week">
+          <table>
+            <caption className="hidden">Trips by truck and day</caption>
+            <thead>
+              <tr>
+                <th scope="col">Truck</th>
                 {days.map((day) => (
-                  <td key={day}>
-                    {lane.trips.filter((trip) => on(trip, day)).map((trip) => chip(trip, day))}
-                  </td>
+                  <th key={day} scope="col" aria-current={day === today ? "date" : undefined}>
+                    {day === today ? "Today" : dayName(day)}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-        {!placed.length && <p className="muted">No trip runs in these days.</p>}
-      </div>
-      {undated.length > 0 && (
-        <section className="card list">
-          <h2>No dates yet</h2>
-          <ul>
-            {undated.map((trip) => (
-              <li key={trip.id}>
-                <Link to={`/trips/${trip.id}`}>{trip.tripNumber}</Link> {routeName(trip)}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </Reading>
+            </thead>
+            <tbody>
+              {lanes(
+                placed.map((p) => p.trip),
+                now,
+              ).map((lane) => (
+                <tr key={lane.id}>
+                  <th scope="row">
+                    {lane.truck?.unitNumber ?? "No truck yet"}
+                    <span className="muted">{crew(lane.drivers)}</span>
+                  </th>
+                  {days.map((day) => (
+                    <td key={day}>
+                      {lane.trips.filter((trip) => on(trip, day)).map((trip) => chip(trip, day))}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!placed.length && <p className="muted">No trip runs in these days.</p>}
+        </div>
+        {undated.length > 0 && (
+          <section className="card list">
+            <h2>No dates yet</h2>
+            <ul>
+              {undated.map((trip) => (
+                <li key={trip.id}>
+                  <Link to={`/trips/${trip.id}`}>{trip.tripNumber}</Link> {routeName(trip)}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </Reading>
+    </>
   );
 }

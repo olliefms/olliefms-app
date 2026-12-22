@@ -2,9 +2,10 @@ import { can, OllieApiError, type OllieClient } from "@olliefms/sdk";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useInstall } from "./app.js";
+import type { Item } from "./attention/attention.js";
 import type { Me } from "./auth/session.js";
 import type { HoursPlan, OpenTrips, Trip } from "./trips/model.js";
-import { isListed, runsIn } from "./trips/model.js";
+import { isListed, isOpen, runsIn } from "./trips/model.js";
 
 // The server allows a person a handful of open streams, so one tab holds one and tells the rest.
 
@@ -19,6 +20,27 @@ export interface Change {
 
 /** More trips than this at once are read as a list instead of one by one. */
 const ONE_BY_ONE = 20;
+
+/** Each trip as last read by itself, and when: it can be newer than a list that was being read meanwhile. */
+const alone = new WeakMap<QueryClient, Map<string, { at: number; trip?: Trip }>>();
+
+/** A list whose reading began at a moment, with what trips read by themselves have said since. */
+export function brought(
+  queries: QueryClient,
+  began: number,
+  list: OpenTrips,
+  belongs: (trip: Trip) => boolean,
+): OpenTrips {
+  let { trips } = list;
+  for (const [id, { at, trip }] of alone.get(queries) ?? []) {
+    if (at < began) continue;
+    const listed = trips.find((t) => t.id === id);
+    if (listed && trip && Date.parse(listed.updatedAt) > Date.parse(trip.updatedAt)) continue;
+    trips = trips.filter((t) => t.id !== id);
+    if (trip && belongs(trip)) trips.push(trip);
+  }
+  return { ...list, trips };
+}
 
 /** Reads these trips again, and puts them in the lists on screen without reading every other one. */
 export async function readTrips(queries: QueryClient, client: OllieClient, ids: Iterable<string>) {
@@ -45,8 +67,15 @@ export async function readTrips(queries: QueryClient, client: OllieClient, ids: 
           return;
         }
       }
+      const known = alone.get(queries) ?? new Map();
+      alone.set(queries, known.set(id, { at: Date.now(), trip }));
       if (trip) queries.setQueryData(["trips", "one", id], trip);
       else queries.invalidateQueries({ queryKey: ["trips", "one", id] });
+      // What needed somebody about a trip that is over goes with it, before the list is next read.
+      if (!trip || !isOpen(trip))
+        queries.setQueriesData<Item[]>({ queryKey: ["attention", "list"] }, (was) =>
+          was?.filter((item) => item.subject.id !== id),
+        );
       queries.setQueryData<OpenTrips>(["trips", "open"], (was) => {
         if (!was) return was;
         const kept = was.trips.filter((t) => t.id !== id);

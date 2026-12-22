@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useInstall } from "../app.js";
 import { duration, MINUTE, when } from "../time.js";
-import { type HoursPlan, headline, place, type Tone, type Trip } from "../trips/model.js";
+import { type HoursPlan, headline, isOpen, place, type Tone, type Trip } from "../trips/model.js";
 
 // The server works out what needs somebody, and tells each person only what they can put right.
 
@@ -68,12 +68,15 @@ export function tripWords(
   const say = (title: string, tone: Tone, more = "") => ({ title, tone, more });
   switch (item.kind) {
     case "trip_late":
-      if (facts.opensAt)
+      if (facts.opensAt && Date.parse(facts.opensAt) > now) {
+        const opens = `It opens ${when(facts.opensAt, stop?.timezone, now)}.`;
+        if (facts.basis === "passed") return say(`At least ${late} late to ${where}`, "bad", opens);
         return say(
-          `${where} is closed at the ETA`,
+          `${facts.minutesLate ? `${late} late to ${where}, which` : where} is closed at the ETA`,
           "bad",
-          `It opens ${when(facts.opensAt, stop?.timezone, now)}.`,
+          opens,
         );
+      }
       if (facts.basis === "passed") return say(`At least ${late} late to ${where}`, "bad");
       if (facts.basis === "plan")
         return say(`Can't make ${where} on time, about ${late} late`, "bad", "Worked out from driving time.");
@@ -98,12 +101,30 @@ export function tripWords(
     case "trip_held":
       return say(`Held in ${where} for ${duration(facts.minutesHeld ?? 0)}`, "watch");
     case "trip_unassigned":
-      return say(`No ${facts.missing?.join(" or ") ?? "truck or driver"} yet for ${where}`, "watch");
+      return say(
+        facts.missing?.length
+          ? `No ${facts.missing.join(" or ")} yet for ${where}`
+          : `Not assigned yet, ${where}`,
+        "watch",
+      );
     default:
       return say("Needs a look", "watch");
   }
 }
 
+/**
+ * Whether an item can still be true of the trip as it is now. The list is read less
+ * often than the trips, so a trip may have moved on from what it says.
+ */
+export function stillTrue(item: Item, trip: Trip): boolean {
+  if (!isOpen(trip)) return false;
+  if (item.kind === "trip_unassigned") return trip.status === "planned";
+  const stop = trip.stops?.find((s) => s.id === item.facts.stopId);
+  if (!stop) return true;
+  if (stop.skipped || stop.actualDeparture) return false;
+  return item.kind === "trip_held" || !stop.actualArrival;
+}
+
 /** How a trip is going: what the server says needs somebody, else what its own times say. */
 export const tripSays = (trip: Trip, item: Item | undefined, now: number, plan?: HoursPlan) =>
-  item && trip.status !== "delivered" ? tripWords(item, trip, now) : headline(trip, now, plan);
+  item && stillTrue(item, trip) ? tripWords(item, trip, now) : headline(trip, now, plan);

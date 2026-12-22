@@ -1,10 +1,10 @@
-import { can, OllieApiError, type OperationId } from "@olliefms/sdk";
+import { can, OllieApiError, type OperationId, reach } from "@olliefms/sdk";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useInstall, useMe } from "../app.js";
-import { readTrips } from "../live.js";
+import { brought, readTrips } from "../live.js";
 import { MINUTE } from "../time.js";
-import type { OpenTrips, Status, Trip } from "./model.js";
+import { isListed, type OpenTrips, runsIn, type Status, type Trip } from "./model.js";
 
 /** More open trips than this and the page says that it shows only some. */
 const MOST = 2000;
@@ -32,11 +32,16 @@ const useEvery = () => (useCan()("events.stream") ? 5 * MINUTE : MINUTE);
 export function useOpenTrips(enabled = true) {
   const { client } = useInstall().session;
   const allowed = useCan()("trips.list");
+  const queries = useQueryClient();
   return useQuery({
     queryKey: ["trips", "open"],
     enabled: enabled && allowed,
     refetchInterval: useEvery(),
-    queryFn: ({ signal }) => upTo(MOST, client.trips.listAll({ status: OPEN, limit: 200 }, { signal })),
+    queryFn: async ({ signal }) => {
+      const began = Date.now();
+      const list = await upTo(MOST, client.trips.listAll({ status: OPEN, limit: 200 }, { signal }));
+      return brought(queries, began, list, isListed);
+    },
   });
 }
 
@@ -49,20 +54,30 @@ async function upTo(most: number, all: AsyncIterable<Trip>): Promise<OpenTrips> 
   return { trips, more: false };
 }
 
+/** Whether the lists this person reads carry each trip's stops, without which there are no times to go by. */
+export function useSeesStops(): boolean {
+  const me = useMe();
+  const prefix = me.scopePrefix ?? "";
+  const has = (scope: string) => me.scopes.some((held) => held === scope || held === prefix + scope);
+  return (
+    has("stops:read") || has("stops:write") || (has("stops:read:self") && reach(me, "trips.list") === "own")
+  );
+}
+
 /** The trips of these statuses that run between two moments. live.ts keeps them up to date by their key. */
 export function useTripsBetween(from: number, to: number, status: Status[]) {
   const { client } = useInstall().session;
+  const queries = useQueryClient();
   return useQuery({
     queryKey: ["trips", "between", from, to, status],
+    enabled: useSeesStops(),
     refetchInterval: useEvery(),
-    queryFn: ({ signal }) =>
-      upTo(
-        MOST,
-        client.trips.listAll(
-          { from: new Date(from).toISOString(), to: new Date(to).toISOString(), status, limit: 200 },
-          { signal },
-        ),
-      ),
+    queryFn: async ({ signal }) => {
+      const began = Date.now();
+      const span = { from: new Date(from).toISOString(), to: new Date(to).toISOString() };
+      const list = await upTo(MOST, client.trips.listAll({ ...span, status, limit: 200 }, { signal }));
+      return brought(queries, began, list, (trip) => status.includes(trip.status) && runsIn(trip, from, to));
+    },
   });
 }
 

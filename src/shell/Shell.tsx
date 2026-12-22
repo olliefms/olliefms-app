@@ -53,12 +53,7 @@ export function Shell(props: {
       <NavLink key={section.id} to={`/${section.id}`} onClick={() => setOpen(false)}>
         <Icon name={section.icon} />
         <span>{section.label}</span>
-        {count > 0 && (
-          <b className="count">
-            {count > 99 ? "99+" : count}
-            <span className="hidden"> to look at</span>
-          </b>
-        )}
+        <Count of={count} />
       </NavLink>
     );
   };
@@ -119,6 +114,7 @@ export function Shell(props: {
         >
           <Icon name="more" />
           <span>More</span>
+          <Count of={inMore.reduce((sum, section) => sum + (counts.get(section.id) ?? 0), 0)} />
         </button>
       </nav>
       {open && (
@@ -139,3 +135,11 @@ export function Shell(props: {
     </div>
   );
 }
+
+const Count = ({ of }: { of: number }) =>
+  of > 0 && (
+    <b className="count">
+      {of > 99 ? "99+" : of}
+      <span className="hidden"> to look at</span>
+    </b>
+  );

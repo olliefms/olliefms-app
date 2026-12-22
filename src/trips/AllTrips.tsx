@@ -1,5 +1,5 @@
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useInstall } from "../app.js";
 import { when } from "../time.js";
@@ -24,11 +24,21 @@ export function AllTrips() {
       { replace: true },
     );
   const [typed, setTyped] = useState(q);
+  // A search that changed in the address by a link or by Back goes in the box too.
+  const written = useRef(q);
+  useEffect(() => {
+    if (q === written.current) return;
+    written.current = q;
+    setTyped(q);
+  }, [q]);
   useEffect(() => {
     const words = typed.trim();
-    if (words === q) return;
+    if (words === q || q !== written.current) return;
     // A search reads every trip there is, so it waits for a pause.
-    const timer = setTimeout(() => set("q", words), 350);
+    const timer = setTimeout(() => {
+      written.current = words;
+      set("q", words);
+    }, 350);
     return () => clearTimeout(timer);
   });
   const trips = useInfiniteQuery({

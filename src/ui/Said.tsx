@@ -25,11 +25,15 @@ export function Said() {
   }, [now]);
   // Nothing said to one person is there for the next.
   useEffect(() => () => say(), []);
+  const close = () => {
+    say();
+    document.getElementById("main")?.focus({ preventScroll: true });
+  };
   return (
     now && (
       <div ref={box} className={`banner said${now.warning ? "" : " fine"}`} role="status" tabIndex={-1}>
         <span>{now.text}</span>
-        <button type="button" className="button quiet" onClick={() => say()}>
+        <button type="button" className="button quiet" onClick={close}>
           OK
         </button>
       </div>

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { CSSProperties } from "react";
 import { useInstall } from "./app.js";
-import { saysSuspended } from "./export/closed.js";
+import { SUSPENDED, saysSuspended } from "./export/closed.js";
 import { contrast } from "./theme/theme.js";
 
 /** The company as its sign-in page shows it, which the server tells anyone. */
@@ -41,11 +41,9 @@ function kept(server: string): Company | null | undefined {
 
 /** No company has this address, which a server for many says with an empty 404. */
 export const NOBODY = "nobody";
-/** The server refuses everything for this company until whoever runs it lifts that. */
-export const SUSPENDED = "suspended";
 type Missing = typeof NOBODY | typeof SUSPENDED;
 
-async function ask(server: string): Promise<Company | Missing | null> {
+export async function ask(server: string): Promise<Company | Missing | null> {
   try {
     const res = await fetch(`${server}/v1/brand`, { signal: AbortSignal.timeout(PATIENCE_MS) });
     if (res.status === 404 && !(await res.text())) return NOBODY;

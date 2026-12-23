@@ -1,7 +1,8 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useInstall, useTitle } from "../app.js";
-import { dress, NOBODY, SUSPENDED, useCompany } from "../company.js";
+import { dress, NOBODY, useCompany } from "../company.js";
+import { SUSPENDED } from "../export/closed.js";
 import { clearShown, dropPush, PUSH_KEY, sweepPush } from "../notices/push.js";
 import { plain } from "../problem.js";
 import { BUILTIN } from "../theme/builtin.js";

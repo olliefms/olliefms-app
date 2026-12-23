@@ -12,12 +12,13 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-route
 import { AccountingSection } from "./accounting/AccountingSection.js";
 import type { Me, Session } from "./auth/session.js";
 import { BillingSection } from "./billing/BillingSection.js";
+import { ask } from "./company.js";
 import { ComplianceSection } from "./compliance/ComplianceSection.js";
 import type { AppConfig } from "./config.js";
 import { CustomersSection } from "./customers/CustomersSection.js";
 import { ExpensesSection } from "./expenses/ExpensesSection.js";
 import { ClosedPage } from "./export/ClosedPage.js";
-import { isSuspended, noteClosed } from "./export/closed.js";
+import { isSuspended, noteClosed, renewalRefused, SUSPENDED } from "./export/closed.js";
 import { useDownloadsEnd } from "./export/Export.js";
 import type { Extension } from "./extensions/extensions.js";
 import { ExtensionPage } from "./extensions/Frame.js";
@@ -103,7 +104,7 @@ const overBecause = (e: unknown) =>
   (e instanceof OllieAuthError && e.signedOut) || (e instanceof OllieApiError && e.status === 401);
 
 function Pages({ signInProblem }: { signInProblem?: string }) {
-  const { session } = useInstall();
+  const { session, config } = useInstall();
   const signedIn = useSyncExternalStore(session.onChange, session.signedIn);
   const [ended, setEnded] = useState(false);
   const location = useLocation();
@@ -111,13 +112,22 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
   const me = useQuery({
     queryKey: ["me"],
     enabled: signedIn,
-    queryFn: () => session.readMe(),
+    // Kept as an answer, not as an error: an error is forgotten while it is asked again, and the app would open.
+    queryFn: async (): Promise<Me | typeof SUSPENDED> => {
+      try {
+        return await session.readMe();
+      } catch (e) {
+        if (isSuspended(e) || (renewalRefused(e) && (await ask(config.server)) === SUSPENDED))
+          return SUSPENDED;
+        throw e;
+      }
+    },
     retry: false, // the SDK has already tried again
     // Somebody may be switching the account back on in another window.
-    refetchInterval: ({ state }) =>
-      isSuspended(state.error) || (state.data ?? session.lastMe())?.company?.status === "closed"
-        ? MINUTE
-        : false,
+    refetchInterval: ({ state }) => {
+      const last = state.data ?? session.lastMe();
+      return last === SUSPENDED || last?.company?.status === "closed" ? MINUTE : false;
+    },
   });
   const over = signedIn && overBecause(me.error);
   useEffect(() => {
@@ -137,7 +147,7 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
       </Routes>
     );
 
-  if (isSuspended(me.error))
+  if (me.data === SUSPENDED)
     return (
       <Routes>
         <Route path="/about" element={<About alone />} />
@@ -304,7 +314,7 @@ export function App(props: {
         },
       },
       queryCache: new QueryCache({
-        // Reading who is asking says it by itself, and must not set itself off again.
+        // Reading who is asking must not set itself off again.
         onError: (e, { queryKey }) => (queryKey[0] === "me" ? tell(e) : told(e)),
       }),
       mutationCache: new MutationCache({ onError: told }),

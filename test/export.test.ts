@@ -36,6 +36,10 @@ describe("what a closed company's page says", () => {
         NOW,
       ),
     ).toBe("Payment overdue. The account closes Wed, Dec 30.");
+    const going = { ...closing, deletion: { after: "2027-01-05T18:00:00Z" } };
+    expect(closingSays({ ...company("closed", null), closing: going }, NOW)).toBe(
+      "Canceled. Closed since Sun, Dec 20. Everything is deleted for good on or after Tue, Jan 5 2027, unless the account is reactivated first.",
+    );
     expect(closingSays(company("closed", null), NOW)).toBeUndefined();
   });
 

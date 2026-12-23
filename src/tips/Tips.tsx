@@ -2,7 +2,7 @@ import { reach } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useInstall, useMe, useOnline } from "../app.js";
-import { useNames } from "../expenses/queries.js";
+import { usePayees } from "../pay/queries.js";
 import { useSaveAbout } from "../save.js";
 import type { Stop, Trip } from "../trips/model.js";
 import { useCan, useEvery, useHolds } from "../trips/queries.js";
@@ -104,7 +104,8 @@ function TipRow({ tip, now, on }: { tip: Tip; now: number; on: On | undefined })
   const { open, problem } = useOpenPage();
   const mayOpen = useCan()("documents.pageLink");
   const title = tipTitle(tip);
-  const names = useNames();
+  const { payees } = usePayees();
+  const names = new Map(payees.map(({ id, name }) => [id, name]));
   const who = (by: By) => writers(by, names);
   const reports = tip.votes?.filter(({ verdict, counts }) => verdict === "outdated" && counts) ?? [];
   const row = useRef<HTMLLIElement>(null);
@@ -290,7 +291,8 @@ function Now(props: {
         const row = currentTarget.closest("li");
         save.mutate(null, {
           onSuccess: () => {
-            row?.focus({ preventScroll: true });
+            const at = document.activeElement;
+            if (!at || at === document.body || row?.contains(at)) row?.focus({ preventScroll: true });
             say(props.done);
           },
           onError: (e) => say(e.message, true),
@@ -418,10 +420,12 @@ export function TipSheet(props: { tip?: Tip; to?: On | { facility: string }; clo
         return { already: true, wrong: files.length ? " The photos weren't added." : "" };
       // Each is a photo by itself, not a page of one document.
       const links = [{ kind: "facilityTip" as const, id: saved.id }];
-      let wrong = "";
-      for (const [i, file] of files.entries())
-        wrong ||= await fileScan(client, { type: "photo", links }, [file], `${idempotencyKey}-${i}`);
-      return { already: false, wrong };
+      const wrongs: string[] = [];
+      for (const [i, file] of files.entries()) {
+        const wrong = await fileScan(client, { type: "photo", links }, [file], `${idempotencyKey}-${i}`);
+        if (wrong) wrongs.push(files.length > 1 ? ` ${file.name}:${wrong}` : wrong);
+      }
+      return { already: false, wrong: wrongs.join("") };
     },
   );
   const answers = TOPICS[form.topic].answers;
@@ -444,7 +448,8 @@ export function TipSheet(props: { tip?: Tip; to?: On | { facility: string }; clo
     <Sheet
       title={tip ? "Edit tip" : "Add tip"}
       submit={tip ? "Save" : "Add"}
-      busy={save.isPending || finding === FINDING}
+      busy={save.isPending}
+      waiting={finding === FINDING}
       problem={save.error?.message}
       close={close}
       onSubmit={() =>
@@ -452,9 +457,7 @@ export function TipSheet(props: { tip?: Tip; to?: On | { facility: string }; clo
           { draft: form, names: fileNames(files) },
           {
             onSuccess: ({ already, wrong }) => {
-              const done = already
-                ? "Already there, so it was confirmed."
-                : `Tip ${tip ? "saved" : "added"}.`;
+              const done = already ? "Already there, so it was confirmed." : "Tip saved.";
               say(`${done}${wrong}`, !!wrong);
               close();
             },

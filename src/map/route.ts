@@ -260,7 +260,8 @@ export function milesLeft(route: Route | undefined, stopId: string, now: number)
   const same = route?.legs.find(({ progress }) => progress === "current")?.stopId === stopId;
   const truck = (same && route?.truck) || null;
   const old = !!truck && now - Date.parse(truck.recordedAt) >= OLD;
-  return { truck, old, miles: old ? undefined : (truck?.milesToNextStop ?? undefined) };
+  // Null where it can't be known: the truck has gone on since, nobody can say how far.
+  return { truck, old, miles: old ? null : (truck?.milesToNextStop ?? undefined) };
 }
 
 /** What the picture can't say by itself, in a few words each. */

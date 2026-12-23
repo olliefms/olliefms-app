@@ -514,7 +514,7 @@ test("a driver opens on their own trip, not on the fleet's trucks", async ({ pag
     const left = "2020-01-01T12:00:00.000Z";
     const stops = one?.stops.map((stop: object) => ({ ...stop, actualArrival: left, actualDeparture: left }));
     if (one)
-      body.items.push({ ...one, id: crypto.randomUUID(), tripNumber: "T-DONE", status: "in_transit", stops });
+      body.items.push({ ...one, id: crypto.randomUUID(), tripNumber: "T-DONE", status: "delivered", stops });
     await route.fulfill({ response, json: body });
   });
   await signIn(page, username, "/trips");

@@ -128,9 +128,15 @@ export function FacilityForm({ facility }: { facility?: Facility }) {
             {box("tags", "Tags (comma-separated)", { maxLength: 3000 })}
           </div>
           <p className="late" role="status">
-            {facility?.geofencePolygon &&
-              relocated(form, was) &&
-              "Saving a new address removes the drawn geofence. The radius is used instead."}
+            {facility && relocated(form, was) && (
+              <>
+                {form.lat.trim() &&
+                  form.lat === was.lat &&
+                  form.lng === was.lng &&
+                  "The coordinates below stay as entered. If the facility moved, clear or change them. "}
+                {facility.geofencePolygon && "The drawn geofence is removed, and the radius is used instead."}
+              </>
+            )}
           </p>
         </fieldset>
         <fieldset className="card">

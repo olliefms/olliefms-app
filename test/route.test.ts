@@ -296,7 +296,7 @@ describe("a route on the map", () => {
     // The stops list says the same number, and none for another stop or an old position.
     expect(milesLeft(way, trip().stops?.[0]?.id ?? "", now).miles).toBeCloseTo(132, 0);
     expect(milesLeft(way, "c", now).miles).toBeUndefined();
-    expect(milesLeft(way, trip().stops?.[0]?.id ?? "", now + HOUR).miles).toBeUndefined();
+    expect(milesLeft(way, trip().stops?.[0]?.id ?? "", now + HOUR).miles).toBeNull();
     expect(toward(trip(), way, undefined, now + HOUR)?.title).toMatch(
       /^Memphis · distance unknown, last seen 1h/,
     );

@@ -8,6 +8,7 @@ import { arrival, currentStop, routeName, STATUS, span, type Trip } from "./mode
 import { useNow, useOpenTrips, usePlanQuery } from "./queries.js";
 import { Hours, Progress, TripMap } from "./TripPage.js";
 
+const done = ({ status }: Trip) => status === "delivered";
 const UNDER_WAY = ["in_transit", "dispatched"];
 
 /** What a driver opens on: the trip they are running, stop by stop, and what comes after it. */
@@ -17,8 +18,8 @@ export function Mine() {
   const start = (trip: Trip) => span(trip, now)?.from ?? Number.POSITIVE_INFINITY;
   const trips = [...(open.data?.trips ?? [])].sort(
     (a, b) =>
-      // One whose stops are all made only waits for the office to close it.
-      Number(!!currentStop(b)) - Number(!!currentStop(a)) ||
+      // One that is delivered only waits for the office to close it.
+      Number(done(a)) - Number(done(b)) ||
       Number(UNDER_WAY.includes(b.status)) - Number(UNDER_WAY.includes(a.status)) ||
       start(a) - start(b),
   );
@@ -58,8 +59,8 @@ function Current({ trip, later, now }: { trip: Trip; later: Trip[]; now: number 
         <Hours trip={trip} plan={plan} />
         <TripMap trip={trip} now={now} />
         {[
-          { id: "next", title: "Next", trips: later.filter((one) => !one.stops || currentStop(one)) },
-          { id: "done", title: "Delivered", trips: later.filter((one) => one.stops && !currentStop(one)) },
+          { id: "next", title: "Next", trips: later.filter((one) => !done(one)) },
+          { id: "done", title: "Delivered", trips: later.filter(done) },
         ].map(
           ({ id, title, trips }) =>
             trips.length > 0 && (

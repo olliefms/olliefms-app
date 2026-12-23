@@ -41,7 +41,7 @@ test("a driver leaves tips at a stop, and the office looks after them", async ({
     ),
   });
   await sheet.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Tip added." })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Tip saved." })).toBeVisible();
   const tip = stop.locator(".tips li").filter({ hasText: "Overnight parking: Ask first" });
   await expect(tip).toContainText("Ask at the guard shack");
   await expect(tip.getByRole("button", { name: /Photo/ })).toBeVisible();
@@ -146,6 +146,7 @@ test("a facility is added, and what drivers see of it reaches the stop", async (
   await page.getByRole("link", { name: "Edit" }).click();
   // Coordinates set by hand stay with a corrected address.
   await page.getByLabel("Address", { exact: true }).fill("9 Ice Road");
+  await expect(page.getByText(/The coordinates below stay as entered/)).toBeVisible();
   await page.getByLabel("Appointments").selectOption("Required");
   await page.getByRole("button", { name: "Save changes" }).click();
   await heading(page, name);

@@ -161,6 +161,7 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
         ["compliance", "one"],
         ["expenses", "one"],
         ["expenses", "list"],
+        ["tips"],
       ])
         again(key);
     if (kind.startsWith("customer")) again(["customers"]);

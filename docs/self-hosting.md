@@ -192,8 +192,8 @@ change all of this. See the server's guide,
 
 Facilities lists the shippers, receivers and yards that stops use. A driver on a trip to one sees its address,
 hours, appointment rules, **driver instructions**, and the contacts marked for drivers. Its **internal notes** are
-for the office only. So put gate codes and directions in the driver instructions, and anything a driver shouldn't
-read in the notes.
+for the office only. Put gate and dock directions in the driver instructions. Every driver and truck tablet sent
+there can read them, so don't put a gate code or a password in them.
 
 Drivers leave tips about a facility at their trip's stops: where the entrance is, parking, restrooms and hazards.
 Other drivers see them on their own trips and can confirm them or report them out of date, but don't see who wrote

@@ -77,6 +77,15 @@ test("a driver leaves tips at a stop, and the office looks after them", async ({
   await sheet.getByLabel(/What changed/).fill("Wire was moved");
   await sheet.getByRole("button", { name: "Report" }).click();
   await expect(hazard).toContainText("Disputed");
+  // The same answer again confirms the tip that is there, which isn't theirs to add a photo to.
+  await meanwhile("POST", "facility-tips", { facilityId: facility, topic: "scale", answer: "yes" });
+  await stop.getByRole("button", { name: "Add tip" }).click();
+  await sheet.getByLabel("About").selectOption("Scale");
+  await sheet.getByLabel("Answer").selectOption("Yes");
+  await sheet.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Already there, so it was confirmed." }),
+  ).toBeVisible();
   // A driver has no list of facilities.
   await expect(page.getByRole("link", { name: "Facilities" })).toHaveCount(0);
 
@@ -89,7 +98,7 @@ test("a driver leaves tips at a stop, and the office looks after them", async ({
     .first()
     .locator(".tips li")
     .filter({ hasText: `Low wire over gate B ${info.project.name}` });
-  await expect(row).toContainText("Wire was moved");
+  await expect(row).toContainText(/Reported by .+: “Wire was moved” \(office only\)/);
   await row.getByRole("button", { name: "Hide" }).click();
   await office.getByLabel("Reason").fill("Fixed");
   await button(office, "Hide", true).click();
@@ -135,10 +144,18 @@ test("a facility is added, and what drivers see of it reaches the stop", async (
   await expect(page.locator("main")).toContainText("Night desk · Drivers see");
 
   await page.getByRole("link", { name: "Edit" }).click();
+  // Coordinates set by hand stay with a corrected address.
+  await page.getByLabel("Address", { exact: true }).fill("9 Ice Road");
   await page.getByLabel("Appointments").selectOption("Required");
   await page.getByRole("button", { name: "Save changes" }).click();
   await heading(page, name);
   await expect(page.locator("main")).toContainText("Appointment required");
+  const id = new URL(page.url()).pathname.split("/").pop();
+  expect(await meanwhile("GET", `facilities/${id}`)).toMatchObject({
+    address: { line1: "9 Ice Road" },
+    lat: 36.1,
+    lng: -95.9,
+  });
   // What wasn't touched is as it was.
   await expect(page.locator("main")).toContainText("Night desk · Drivers see");
   await expect(page.locator("main")).toContainText("Mon to Fri 10:00 pm to 6:00 am");

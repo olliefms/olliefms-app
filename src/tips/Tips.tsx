@@ -1,7 +1,8 @@
 import { reach } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useInstall, useMe, useOnline } from "../app.js";
+import { useNames } from "../expenses/queries.js";
 import { useSaveAbout } from "../save.js";
 import type { Stop, Trip } from "../trips/model.js";
 import { useCan, useEvery, useHolds } from "../trips/queries.js";
@@ -13,6 +14,7 @@ import { Sheet } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
 import {
+  type By,
   draftOf,
   mayTell,
   type Tip,
@@ -22,6 +24,7 @@ import {
   tipBody,
   tipDoubt,
   tipTitle,
+  writers,
 } from "./model.js";
 
 /** What is known of the places a trip goes to. One reading serves all its stops. */
@@ -101,21 +104,34 @@ function TipRow({ tip, now, on }: { tip: Tip; now: number; on: On | undefined })
   const { open, problem } = useOpenPage();
   const mayOpen = useCan()("documents.pageLink");
   const title = tipTitle(tip);
-  const noted = tip.votes?.filter(({ note, counts }) => note && counts) ?? [];
+  const names = useNames();
+  const who = (by: By) => writers(by, names);
+  const reports = tip.votes?.filter(({ verdict, counts }) => verdict === "outdated" && counts) ?? [];
+  const row = useRef<HTMLLIElement>(null);
+  useLayoutEffect(() => {
+    const at = row.current;
+    // A tip that was dealt with leaves the list, and the keyboard's place would go with it.
+    return () => {
+      if (at?.contains(document.activeElement)) queueMicrotask(toHeading);
+    };
+  }, []);
   return (
-    <li>
+    <li ref={row} tabIndex={-1}>
       <div>
         <p>
           <strong className={tip.topic === "hazard" ? "late" : undefined}>{title}</strong>
           {tip.text && <span className="notes"> {tip.text}</span>}
         </p>
         {doubt && <p className="late">{doubt}</p>}
-        {noted.map(({ note, at }) => (
-          <p key={at}>“{note}”</p>
+        {reports.map((vote) => (
+          <p key={vote.at}>
+            Reported{who(vote) && ` by ${who(vote)}`}
+            {vote.note && `: “${vote.note}”`} <span className="muted">(office only)</span>
+          </p>
         ))}
         {tip.hidden && <p className="late">Hidden: {tip.hidden.reason}</p>}
         <p className="muted">
-          {tipAge(tip, now)}
+          {tipAge(tip, now, who(tip))}
           {tip.place && (
             <>
               {" · "}
@@ -144,6 +160,12 @@ function TipRow({ tip, now, on }: { tip: Tip; now: number; on: On | undefined })
       <TipActions tip={tip} title={title} on={on} />
     </li>
   );
+}
+
+function toHeading() {
+  const heading = document.querySelector("h1");
+  heading?.setAttribute("tabindex", "-1");
+  heading?.focus({ preventScroll: true });
 }
 
 const READS = ["tips"];
@@ -263,9 +285,17 @@ function Now(props: {
       type="button"
       className="button quiet"
       disabled={!online || save.isPending}
-      onClick={() =>
-        save.mutate(null, { onSuccess: () => say(props.done), onError: (e) => say(e.message, true) })
-      }
+      onClick={({ currentTarget }) => {
+        // The button goes once it is pressed, so its row keeps the keyboard's place.
+        const row = currentTarget.closest("li");
+        save.mutate(null, {
+          onSuccess: () => {
+            row?.focus({ preventScroll: true });
+            say(props.done);
+          },
+          onError: (e) => say(e.message, true),
+        });
+      }}
     >
       <Glyph>{props.children}</Glyph>
       <span className="hidden">{props.about}</span>
@@ -346,6 +376,10 @@ function HideTip({ tip, title, close }: { tip: Tip; title: string; close: () => 
   );
 }
 
+const FINDING = "Finding your location…";
+/** A place less exact than this, in metres, could be across the road. */
+const NEAR_M = 50;
+
 /** Adds a tip, or changes one. */
 export function TipSheet(props: { tip?: Tip; to?: On | { facility: string }; close: () => void }): ReactNode {
   const { tip, to, close } = props;
@@ -358,7 +392,7 @@ export function TipSheet(props: { tip?: Tip; to?: On | { facility: string }; clo
   const [finding, setFinding] = useState("");
   const save = useSaveAbout(
     READS,
-    async ({ draft }: { draft: TipDraft; files: string[] }, idempotencyKey) => {
+    async ({ draft }: { draft: TipDraft; names: string[] }, idempotencyKey) => {
       const body = tipBody(draft, tip && was);
       const saved =
         tip && !Object.keys(body).length
@@ -378,21 +412,26 @@ export function TipSheet(props: { tip?: Tip; to?: On | { facility: string }; clo
                     { idempotencyKey },
                   )
                 : undefined;
-      return saved
-        ? fileScan(
-            client,
-            { type: "photo", links: [{ kind: "facilityTip", id: saved.id }] },
-            files,
-            idempotencyKey,
-          )
-        : "";
+      if (!saved) return { already: false, wrong: "" };
+      // The same answer from somebody else is confirmed instead, and the photo isn't for their tip.
+      if (!tip && !saved.mine)
+        return { already: true, wrong: files.length ? " The photos weren't added." : "" };
+      // Each is a photo by itself, not a page of one document.
+      const links = [{ kind: "facilityTip" as const, id: saved.id }];
+      let wrong = "";
+      for (const [i, file] of files.entries())
+        wrong ||= await fileScan(client, { type: "photo", links }, [file], `${idempotencyKey}-${i}`);
+      return { already: false, wrong };
     },
   );
   const answers = TOPICS[form.topic].answers;
+  // Only somebody on a trip there, or who was, can be standing at the place.
+  const there = tip ? tip.mine && !office : !!to && "trip" in to;
   const locate = () => {
-    setFinding("Finding your location…");
+    setFinding(FINDING);
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
+        if (coords.accuracy > NEAR_M) return setFinding("Your location isn't exact enough. Try outside.");
         const near = (degrees: number) => Number(degrees.toFixed(5));
         setForm((now) => ({ ...now, place: { lat: near(coords.latitude), lng: near(coords.longitude) } }));
         setFinding("");
@@ -405,15 +444,18 @@ export function TipSheet(props: { tip?: Tip; to?: On | { facility: string }; clo
     <Sheet
       title={tip ? "Edit tip" : "Add tip"}
       submit={tip ? "Save" : "Add"}
-      busy={save.isPending}
+      busy={save.isPending || finding === FINDING}
       problem={save.error?.message}
       close={close}
       onSubmit={() =>
         save.mutate(
-          { draft: form, files: fileNames(files) },
+          { draft: form, names: fileNames(files) },
           {
-            onSuccess: (wrong) => {
-              say(`Tip ${tip ? "saved" : "added"}.${wrong}`, !!wrong);
+            onSuccess: ({ already, wrong }) => {
+              const done = already
+                ? "Already there, so it was confirmed."
+                : `Tip ${tip ? "saved" : "added"}.`;
+              say(`${done}${wrong}`, !!wrong);
               close();
             },
           },
@@ -480,8 +522,9 @@ export function TipSheet(props: { tip?: Tip; to?: On | { facility: string }; clo
             </button>
           </>
         ) : (
+          there &&
           "geolocation" in navigator && (
-            <button type="button" className="button quiet" onClick={locate}>
+            <button type="button" className="button quiet" disabled={finding === FINDING} onClick={locate}>
               Mark my location
             </button>
           )

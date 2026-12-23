@@ -42,10 +42,15 @@ export function tipDoubt({ status, doubts }: Pick<Tip, "status" | "doubts">): st
   return `${status === "outdated" ? "Out of date" : "Disputed"}${why ? `: ${why}` : ""}`;
 }
 
+/** Who wrote or reported something, as the office is told: a driver, or the drivers of a truck's tablet. */
+export type By = Partial<Pick<Tip, "driverId" | "onBehalfOf">>;
+export const writers = ({ driverId, onBehalfOf }: By, names: Map<string, string>): string =>
+  (driverId ? [driverId] : (onBehalfOf ?? [])).flatMap((id) => names.get(id) ?? []).join(" and ");
+
 /** Who vouches for a tip, and how long ago that was. */
-export const tipAge = (tip: Tip, now: number): string =>
+export const tipAge = (tip: Tip, now: number, who = ""): string =>
   [
-    tip.source === "office" ? "Office" : "Driver",
+    tip.source === "office" ? "Office" : who || "Driver",
     `confirmed ${ago(tip.lastConfirmedAt, now)}`,
     tip.confirmations > 0 && `${tip.confirmations} other${tip.confirmations === 1 ? "" : "s"} agree`,
   ]

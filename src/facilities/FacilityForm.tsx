@@ -26,6 +26,7 @@ import {
   type OpenRow,
   openRows,
   type Patch,
+  relocated,
 } from "./draft.js";
 import { WEEK } from "./hours.js";
 
@@ -61,6 +62,7 @@ export function FacilityForm({ facility }: { facility?: Facility }) {
         const now = await client.facilities.get(facility.id);
         return (
           Object.keys(facilityPatch(draftOf(now), was)).some((name) => name in body) ||
+          ("address" in body && !same(now.geofencePolygon, facility.geofencePolygon)) ||
           ("hours" in body && !same(now.hours, facility.hours)) ||
           ("contacts" in body && !same(now.contacts, facility.contacts))
         );
@@ -125,6 +127,11 @@ export function FacilityForm({ facility }: { facility?: Facility }) {
             </label>
             {box("tags", "Tags (comma-separated)", { maxLength: 3000 })}
           </div>
+          <p className="late" role="status">
+            {facility?.geofencePolygon &&
+              relocated(form, was) &&
+              "Saving a new address removes the drawn geofence. The radius is used instead."}
+          </p>
         </fieldset>
         <fieldset className="card">
           <legend>For drivers</legend>
@@ -356,11 +363,7 @@ function Times({ row, set }: { row: Timed; set: (change: Partial<Timed>) => void
 }
 
 function ContactBoxes({ row, set }: { row: ContactRow; set: (change: Partial<ContactRow>) => void }) {
-  const box = (
-    name: "name" | "role" | "phone" | "email" | "notes",
-    label: string,
-    more: ComponentProps<"input">,
-  ) => (
+  const box = (name: "name" | "role" | "phone" | "email", label: string, more: ComponentProps<"input">) => (
     <label className="field">
       {label}
       <input value={row[name]} onChange={(e) => set({ [name]: e.target.value })} {...more} />
@@ -373,8 +376,16 @@ function ContactBoxes({ row, set }: { row: ContactRow; set: (change: Partial<Con
         {box("role", "Role", { maxLength: 100 })}
         {box("phone", "Phone", { type: "tel", maxLength: 50, required: row.forDrivers })}
         {box("email", "Email", { type: "email", maxLength: 320 })}
-        {box("notes", "Internal notes", { maxLength: 2000 })}
       </div>
+      <label className="field">
+        Internal notes
+        <textarea
+          rows={2}
+          maxLength={2000}
+          value={row.notes}
+          onChange={(e) => set({ notes: e.target.value })}
+        />
+      </label>
       <label>
         <input
           type="checkbox"

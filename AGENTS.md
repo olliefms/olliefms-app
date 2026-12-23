@@ -16,6 +16,9 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
   `route.ts` turns the server's route, and where the truck was seen, into lines.
 - `src/loads/`, `src/customers/`: what customers order and pay for. A trip shows no money, and a load says
   where its trip is only by asking the trip.
+- `src/facilities/`: shippers, receivers and yards. `draft.ts` turns the form into a patch. What drivers read is kept
+  apart from the office's notes. `src/tips/`: what drivers tell each other about a facility; who wrote or reported
+  a tip shows only to the office, and is never kept in the browser.
 - `src/billing/`: invoices, sending them, and payments. Sums are worked out in cents (`cents`), never in dollars. `remittance.ts` reads a pasted list of what a customer paid.
 - `src/factoring/`: factors, the schedules of invoices sold to them, and their ledgers. The server checks each deposit to the cent; the app only shows what the terms come to.
 - `src/fleet/`: trucks, trailers and drivers. `model.ts` lists each form's boxes by the server's field name;

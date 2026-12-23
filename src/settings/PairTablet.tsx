@@ -170,7 +170,15 @@ function PairingCode({ made, close }: { made: Made; close: () => void }) {
             type="button"
             className="button quiet"
             disabled={cancel.isPending}
-            onClick={() => cancel.mutate(null, { onSuccess: close })}
+            onClick={() =>
+              cancel.mutate(null, {
+                onSuccess: (now) => {
+                  // A tablet may have used it first, which cancelling doesn't undo.
+                  if (now.status === "used") cache.setQueryData(["pairing", id], now);
+                  else close();
+                },
+              })
+            }
           >
             Cancel code
           </button>

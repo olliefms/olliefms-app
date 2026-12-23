@@ -12,9 +12,18 @@ import {
   newDate,
   newOpen,
   openRows,
+  relocated,
 } from "../src/facilities/draft.js";
 import type { Hours } from "../src/facilities/hours.js";
-import { mayTell, type Tip, tipBody, tipDoubt, draftOf as tipDraft, tipTitle } from "../src/tips/model.js";
+import {
+  mayTell,
+  type Tip,
+  tipBody,
+  tipDoubt,
+  draftOf as tipDraft,
+  tipTitle,
+  writers,
+} from "../src/tips/model.js";
 
 const facility = {
   id: "f1",
@@ -63,6 +72,10 @@ describe("a facility's form", () => {
     const placed = { ...was, lat: "35.1", lng: "-90" };
     expect(facilityPatch(placed, was)).toEqual({ lat: 35.1, lng: -90 });
     expect(facilityPatch(was, placed)).toEqual({ lat: null, lng: null });
+    // Set by hand before, they would be dropped with an address that comes without them.
+    expect(facilityPatch({ ...placed, line1: "2 Dock Road" }, placed)).toMatchObject({ lat: 35.1, lng: -90 });
+    expect(relocated({ ...was, line1: "2 Dock Road" }, was)).toBe(true);
+    expect(relocated({ ...was, line2: "Door 4" }, was)).toBe(false);
   });
 
   it("keeps hours as they are through the form", () => {
@@ -118,6 +131,16 @@ describe("tips", () => {
     expect(tipTitle({ topic: "hazard", answer: null })).toBe("Hazard");
     expect(tipDoubt(tip)).toBe("Disputed: reported out of date, drivers disagree");
     expect(tipDoubt({ status: "current", doubts: [] })).toBe("");
+  });
+
+  it("names who wrote a tip where the office is told", () => {
+    const names = new Map([
+      ["d1", "Ray Diaz"],
+      ["d2", "Ana Cole"],
+    ]);
+    expect(writers({ driverId: "d1" }, names)).toBe("Ray Diaz");
+    expect(writers({ driverId: null, onBehalfOf: ["d1", "d2"] }, names)).toBe("Ray Diaz and Ana Cole");
+    expect(writers({}, names)).toBe("");
   });
 
   it("sends a new tip's own fields, and only what changed of an old one", () => {

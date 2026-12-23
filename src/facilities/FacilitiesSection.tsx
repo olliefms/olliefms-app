@@ -219,8 +219,8 @@ function Detail({ facility }: { facility: Facility }) {
                 </p>
               </div>
             </div>
-            <Tips facility={facility} now={now} />
           </section>
+          <Tips facility={facility} now={now} />
           <section className="card list">
             <h2>Contacts</h2>
             {!contacts.length && <p className="muted">None</p>}
@@ -358,8 +358,8 @@ function Tips({ facility, now }: { facility: Facility; now: number }) {
   const { shown = [], hidden = [] } = query.data ?? {};
   const first = (tip: Tip) => (tip.topic === "hazard" ? 0 : tip.status === "current" ? 1 : 2);
   return (
-    <div>
-      <h3>Tips</h3>
+    <section className="card">
+      <h2>Driver tips</h2>
       {query.error && !query.data && (
         <p className="problem" role="alert">
           Tips couldn't be loaded. {query.error.message}
@@ -378,7 +378,7 @@ function Tips({ facility, now }: { facility: Facility; now: number }) {
           <TipList tips={hidden} now={now} />
         </details>
       )}
-    </div>
+    </section>
   );
 }
 

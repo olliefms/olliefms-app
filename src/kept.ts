@@ -1,9 +1,11 @@
+import type { Result } from "@olliefms/sdk";
 import type { QueryClient } from "@tanstack/react-query";
 import { DAY } from "./time.js";
 
 // What stays in the browser for opening the app with no connection: the open trips with their plans, what needs
 // somebody about them, and where the trucks were. A stop has the phone numbers a driver needs with no signal.
-// No money, and no list of what drivers have left to drive.
+// Tips about a stop are kept as a driver reads them, without who wrote or reported them. No money, and no list of
+// what drivers have left to drive.
 
 const KEPT = [
   "trips/open",
@@ -33,6 +35,18 @@ const wanted = (key: readonly unknown[]) => {
   const path = key.join("/");
   return KEPT.some((kept) => path === kept || path.startsWith(`${kept}/`));
 };
+
+type Tips = Result<"trips.tips">["items"];
+/** What is kept of something read. */
+export function keepable(key: readonly unknown[], data: unknown): unknown {
+  if (key[0] !== "tips") return data;
+  return (data as Tips).map((place) => ({
+    ...place,
+    tips: place.tips.map(
+      ({ votes, createdBy, driverId, onBehalfOf, checkedBy, hidden, tripId, ...tip }) => tip,
+    ),
+  }));
+}
 
 /** Does one thing with the store. A browser that has none, or is full, only means that nothing is kept. */
 async function store<T>(
@@ -107,7 +121,7 @@ export function keepCopy(queries: QueryClient, signInId: () => string | null): (
       .getQueryCache()
       .getAll()
       .filter(({ queryKey, state }) => state.data !== undefined && wanted(queryKey))
-      .map(({ queryKey, state }): Row => [queryKey, state.data, state.dataUpdatedAt]);
+      .map(({ queryKey, state }): Row => [queryKey, keepable(queryKey, state.data), state.dataUpdatedAt]);
     // Another tab may have signed out, or somebody else in, since.
     if (!owner || !rows.length || signInId() !== owner) return;
     // Another tab keeps what it read in the same copy, so this one adds to it.

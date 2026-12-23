@@ -167,7 +167,14 @@ export const draftOf = (f: Facility | undefined) => {
 export type FacilityDraft = ReturnType<typeof draftOf>;
 const ADDRESS = ["line1", "line2", "city", "state", "postalCode", "country"] as const;
 
-/** Only what changed, as the server takes it. An address goes whole, and so do coordinates. */
+/** Whether the server takes the address for another place, and so forgets the outline drawn around this one. */
+export const relocated = (now: FacilityDraft, was: FacilityDraft): boolean =>
+  ADDRESS.some((name) => name !== "line2" && now[name].trim() !== was[name].trim());
+
+/**
+ * Only what changed, as the server takes it. An address goes whole, and so do coordinates. Coordinates set by
+ * hand go with a changed address too: without them the server looks the new address up and drops them.
+ */
 export function facilityPatch(now: FacilityDraft, was: FacilityDraft): Patch {
   const typed = (name: keyof FacilityDraft) => now[name].trim();
   const changed = (...names: (keyof FacilityDraft)[]) =>
@@ -186,7 +193,7 @@ export function facilityPatch(now: FacilityDraft, was: FacilityDraft): Patch {
           },
         }
       : {}),
-    ...(changed("lat", "lng")
+    ...(changed("lat", "lng") || (changed(...ADDRESS) && typed("lat") && typed("lng"))
       ? typed("lat") && typed("lng")
         ? { lat: Number(typed("lat")), lng: Number(typed("lng")) }
         : { lat: null, lng: null }

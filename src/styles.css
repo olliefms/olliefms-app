@@ -1911,6 +1911,9 @@ li > .ticks + .actions,
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
   gap: 0 28px;
 }
+.tips > li:focus {
+  outline: none;
+}
 .pairing {
   display: flex;
   flex-wrap: wrap;
@@ -2504,4 +2507,9 @@ fieldset.held {
   background: var(--text);
   color: var(--surface);
   font-size: 0.86rem;
+}
+.facts.across > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
 }

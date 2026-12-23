@@ -67,7 +67,7 @@ export function useLoad(id: string, fresh = false) {
 export function useLoadSave<T, R>(change: (input: T, idempotencyKey: string) => Promise<R>) {
   const queries = useQueryClient();
   return useSave(change, () => {
-    for (const key of ["loads", "routes", "attention", "customers", "trips"])
+    for (const key of ["loads", "routes", "attention", "customers", "trips", "documents"])
       queries.invalidateQueries({ queryKey: [key] });
   });
 }

@@ -95,8 +95,15 @@ export function SettingsSection() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: again for each page
   useEffect(() => {
     const row = menu.current;
-    const here = row?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (row && here) row.scrollLeft = here.offsetLeft - (row.clientWidth - here.offsetWidth) / 2;
+    if (!row) return;
+    const show = () => {
+      const here = row.querySelector<HTMLElement>('[aria-current="page"]');
+      if (here) row.scrollLeft = here.offsetLeft - (row.clientWidth - here.offsetWidth) / 2;
+    };
+    // The names get wider when their font arrives, and when one is flagged.
+    const watch = new ResizeObserver(show);
+    for (const link of row.children) watch.observe(link);
+    return () => watch.disconnect();
   }, [pathname]);
   return (
     <div className="settings">

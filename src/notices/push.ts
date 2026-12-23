@@ -85,8 +85,15 @@ async function subscribe(client: OllieClient, me: string, key: string) {
 }
 
 /** One at a time, in every tab of the app: none may undo what another has half done. */
-const alone = <T>(work: () => Promise<T>): Promise<T> =>
-  navigator.locks ? navigator.locks.request("olliefms.push", work) : work();
+function alone<T>(work: () => Promise<T>): Promise<T> {
+  // A browser's push service can leave the question open, and the next one mustn't wait for that.
+  const timed = () =>
+    Promise.race([
+      work(),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("No answer")), 45_000)),
+    ]);
+  return navigator.locks ? navigator.locks.request("olliefms.push", timed) : timed();
+}
 
 /** Turns them on here. The browser asks the person first, which it allows only right after a press. */
 export async function turnOn(client: OllieClient, me: string, key: string): Promise<PushState> {

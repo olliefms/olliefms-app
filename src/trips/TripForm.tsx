@@ -139,12 +139,15 @@ export interface Crew {
   truckId: string;
   driverIds: string[];
   trailerIds: string[];
+  /** Whether the trailers are whatever the truck pulls, until dispatch, or were picked for this trip. */
+  follows: boolean;
 }
-const NOBODY: Crew = { truckId: "", driverIds: [], trailerIds: [] };
+const NOBODY: Crew = { truckId: "", driverIds: [], trailerIds: [], follows: false };
 export const crewOf = (trip: Trip): Crew => ({
   truckId: trip.truck?.id ?? "",
   driverIds: trip.drivers.map(({ id }) => id),
   trailerIds: trip.trailers.map(({ id }) => id),
+  follows: trip.trailersFollowTruck,
 });
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
 
@@ -154,17 +157,30 @@ export const present = (truck: Truck, away: { id: string }[]): Truck => ({
   driverIds: truck.driverIds.filter((id) => !away.some((driver) => driver.id === id)),
 });
 
-/** Another truck brings who sits in it and what it pulls, in place of what the one before it brought. */
-export function withTruck(crew: Crew, next: Truck | undefined, before: Truck | undefined): Crew {
+/**
+ * Another truck brings who sits in it and what it pulls, in place of what the one before it brought. Under way it takes
+ * over the trailers of that one.
+ */
+export function withTruck(
+  crew: Crew,
+  next: Truck | undefined,
+  before: Truck | undefined,
+  left = false,
+): Crew {
   const came = (now: string[], brought: string[] | undefined) => !now.length || same(now, brought ?? []);
+  const follows = !crew.trailerIds.length || (!left && crew.follows);
   return {
     truckId: next?.id ?? "",
     driverIds: came(crew.driverIds, before?.driverIds) ? (next?.driverIds ?? []) : crew.driverIds,
-    trailerIds: came(crew.trailerIds, before?.trailerIds) ? (next?.trailerIds ?? []) : crew.trailerIds,
+    trailerIds: follows ? (next?.trailerIds ?? []) : crew.trailerIds,
+    follows: follows && !!next,
   };
 }
 
-/** What changed of the crew. With a truck newly named, all of it: left out, the server would fill it in. */
+/**
+ * What changed of the crew. With a truck newly named, all of it: left out, the server would fill it in. Trailers that
+ * follow the truck aren't named: it may have changed them since.
+ */
 export function crewChanges(now: Crew, was: Crew): Patch {
   const truck = now.truckId !== was.truckId;
   return {
@@ -172,7 +188,13 @@ export function crewChanges(now: Crew, was: Crew): Patch {
     ...(truck || !same(now.driverIds, was.driverIds)
       ? { driverId: now.driverIds[0] ?? null, coDriverId: now.driverIds[1] ?? null }
       : {}),
-    ...(truck || !same(now.trailerIds, was.trailerIds) ? { trailerIds: now.trailerIds } : {}),
+    ...(now.follows
+      ? truck || !was.follows
+        ? { trailersFollowTruck: true }
+        : {}
+      : truck || was.follows || !same(now.trailerIds, was.trailerIds)
+        ? { trailerIds: now.trailerIds, trailersFollowTruck: false }
+        : {}),
   };
 }
 
@@ -207,8 +229,11 @@ export function tripClashes(body: Patch, now: Trip, was: Trip): boolean {
     ...tripFields(fieldsOf(now), fieldsOf(was)),
     ...crewChanges(crewOf(now), crewOf(was)),
   };
+  // Those of a trip that follows its truck change with it, which is no change to name, but not to be undone either.
+  const [pulls, pulled] = [crewOf(now).trailerIds, crewOf(was).trailerIds];
   return (
     Object.keys(theirs).some((name) => name in body) ||
+    (!!body.trailerIds && !same(pulls, pulled) && !same(pulls, body.trailerIds)) ||
     (!!body.stops && !!tripStopEntries(stopDrafts(now), stopDrafts(was)))
   );
 }
@@ -228,7 +253,8 @@ export function TripForm({ trip: given }: { trip?: Trip }) {
   const drivers = useAllDrivers();
   // Closed and cancelled, only its number and notes can change.
   const closed = trip?.status === "completed" || trip?.status === "cancelled";
-  const running = trip?.status === "dispatched" || trip?.status === "in_transit";
+  // Once it has left, it keeps a truck and a driver, and its trailers are those that really went.
+  const left = !!trip && !closed && trip.status !== "planned" && trip.status !== "assigned";
   const title = trip ? `Edit ${trip.tripNumber}` : "New trip";
   useTitle(title);
 
@@ -302,7 +328,10 @@ export function TripForm({ trip: given }: { trip?: Trip }) {
               <CrewBoxes
                 crew={crew}
                 set={(next) => {
-                  setCrew(next);
+                  // Put back as it was, nothing was picked.
+                  const back =
+                    left && next.truckId === was.crew.truckId && same(next.trailerIds, was.crew.trailerIds);
+                  setCrew(back ? { ...next, follows: was.crew.follows } : next);
                   // The trip before was the other truck's. Back on its first truck, it follows what it did.
                   if (next.truckId !== crew.truckId)
                     setFields((all) => ({
@@ -311,7 +340,7 @@ export function TripForm({ trip: given }: { trip?: Trip }) {
                     }));
                 }}
                 was={trip}
-                running={running}
+                left={left}
                 lists={{
                   // A truck brings its crew, so none is offered before it is known who can drive.
                   trucks: settled ? trucks.data : undefined,
@@ -451,7 +480,7 @@ function CrewBoxes(props: {
   set: (crew: Crew) => void;
   /** The trip as it was: who is on it is named even if they have left since. */
   was: Trip | undefined;
-  running: boolean;
+  left: boolean;
   lists: {
     trucks: Truck[] | undefined;
     trailers: { id: string; unitNumber: string; outOfService: boolean }[] | undefined;
@@ -459,7 +488,7 @@ function CrewBoxes(props: {
   };
   error: Error | null;
 }) {
-  const { crew, set, was, running, lists, error } = props;
+  const { set, was, left, lists, error } = props;
   const today = dayOf(Date.now());
   const named = (name: string, off: boolean) => `${name}${off ? ", out of service" : ""}`;
   const with_ = <T extends { id: string; name: string }>(all: T[], more: { id: string; name: string }[]) => [
@@ -491,6 +520,10 @@ function CrewBoxes(props: {
     const truck = lists.trucks?.find((t) => t.id === id);
     return truck && present(truck, away);
   };
+  // What the truck pulls can change while the form is open.
+  const pulled = truckOf(props.crew.truckId)?.trailerIds;
+  const crew = props.crew.follows && !left && pulled ? { ...props.crew, trailerIds: pulled } : props.crew;
+  const [picked, setPicked] = useState<string[]>();
   const several = (
     labels: string[],
     ids: string[],
@@ -537,8 +570,8 @@ function CrewBoxes(props: {
           Truck
           <select
             value={crew.truckId}
-            required={running}
-            onChange={(e) => set(withTruck(crew, truckOf(e.target.value), truckOf(crew.truckId)))}
+            required={left}
+            onChange={(e) => set(withTruck(crew, truckOf(e.target.value), truckOf(crew.truckId), left))}
           >
             <option value="">Unassigned</option>
             {trucks.map(({ id, name }) => (
@@ -548,9 +581,29 @@ function CrewBoxes(props: {
             ))}
           </select>
         </label>
-        {several(DRIVERS, crew.driverIds, drivers, (driverIds) => set({ ...crew, driverIds }), running)}
-        {several(TRAILERS, crew.trailerIds, trailers, (trailerIds) => set({ ...crew, trailerIds }), false)}
+        {several(DRIVERS, crew.driverIds, drivers, (driverIds) => set({ ...crew, driverIds }), left)}
+        {several(
+          TRAILERS,
+          crew.trailerIds,
+          trailers,
+          (trailerIds) => set({ ...crew, trailerIds, follows: false }),
+          false,
+        )}
       </div>
+      {!left && pulled && (
+        <label>
+          <input
+            type="checkbox"
+            checked={crew.follows}
+            onChange={({ target: { checked } }) => {
+              // Taken back, the trailers picked before are there again.
+              setPicked(checked ? crew.trailerIds : undefined);
+              set({ ...crew, follows: checked, trailerIds: (checked ? pulled : picked) ?? crew.trailerIds });
+            }}
+          />
+          Trailers follow the truck
+        </label>
+      )}
     </fieldset>
   );
 }

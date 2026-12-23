@@ -71,6 +71,29 @@ test("a trip is made from a truck's page, with a load, a fuel stop and the truck
   await expect(steps.nth(1)).toContainText("Fuel, Truck Stop");
   await expect(page.locator("main")).toContainText("Use the north gate");
   await expect(page.getByRole("link", { name: driver.name })).toBeVisible();
+
+  // The truck's trailer comes along, and changes with the truck until the office keeps one for the trip.
+  const crew = page.locator("dd").filter({ has: page.getByRole("link", { name: trailer.unitNumber }) });
+  await expect(crew).toContainText("follows truck");
+  await meanwhile("PUT", `trucks/${truck.id}/trailers`, { trailerIds: [] });
+  await page.reload();
+  await expect(page.locator("dd").filter({ hasText: "None, follows truck" })).toBeVisible();
+  await meanwhile("PUT", `trucks/${truck.id}/trailers`, { trailerIds: [trailer.id] });
+  await page.reload();
+  await page.getByRole("link", { name: "Edit" }).first().click();
+  const follow = page.getByRole("checkbox", { name: "Trailers follow the truck" });
+  await expect(follow).toBeChecked();
+  await follow.uncheck();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(crew).toBeVisible();
+  await expect(crew).not.toContainText("follows truck");
+  await meanwhile("PUT", `trucks/${truck.id}/trailers`, { trailerIds: [] });
+  await page.reload();
+  await expect(crew).toBeVisible();
+  await page.getByRole("link", { name: "Edit" }).first().click();
+  await follow.check();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.locator("dd").filter({ hasText: "None, follows truck" })).toBeVisible();
 });
 
 test("a trip to the shop has no load, and is edited, cancelled, brought back and deleted", async ({

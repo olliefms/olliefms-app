@@ -438,6 +438,9 @@ function Running({ trip }: { trip: Trip }) {
               ))
             : "None"}
           {trip.truck && running(trip) && <Hitched trip={trip} truckId={trip.truck.id} />}
+          {(trip.status === "planned" || trip.status === "assigned") && trip.trailersFollowTruck && (
+            <span className="muted">, follows truck</span>
+          )}
         </dd>
         <dt>Loaded miles</dt>
         <dd>

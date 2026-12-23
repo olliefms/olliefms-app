@@ -36,7 +36,7 @@ export const SECTIONS: Section[] = [
     id: "settings",
     label: "Settings",
     icon: "gear",
-    needs: ["brand.update", "idp.users.list", "terminals.update", "devices.createPairingCode"],
+    needs: ["brand.update", "idp.users.list", "terminals.update", "devices.createPairingCode", "export.get"],
   },
 ];
 

@@ -4,6 +4,7 @@ import { Link, NavLink, useLocation } from "react-router";
 import { useInstall, useOnline } from "../app.js";
 import { useCounts } from "../attention/attention.js";
 import type { Me } from "../auth/session.js";
+import { closesSoon, closingSays } from "../export/model.js";
 import { type Extension, extensionsFor } from "../extensions/extensions.js";
 import { Arrived, Stopped } from "../notices/Banners.js";
 import { useUnread } from "../notices/queries.js";
@@ -142,6 +143,12 @@ export function Shell(props: {
             <button type="button" className="button quiet" onClick={retry}>
               Try again
             </button>
+          </div>
+        )}
+        {me.company && closesSoon(me.company) && pathname !== "/settings/export" && (
+          <div className="banner" role="status">
+            <span>{closingSays(me.company)}</span>
+            <Link to="/settings/export">Export data</Link>
           </div>
         )}
         <Stopped />

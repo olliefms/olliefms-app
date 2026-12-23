@@ -1,7 +1,10 @@
 import type { OperationId } from "@olliefms/sdk";
 import type { ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router";
-import { NotFound } from "../app.js";
+import { NotFound, useMe } from "../app.js";
+import type { Me } from "../auth/session.js";
+import { ExportPage } from "../export/Export.js";
+import { seesExport } from "../export/model.js";
 import { useTerminals } from "../fleet/queries.js";
 import { useCan } from "../trips/queries.js";
 import { Icon } from "../ui/Icon.js";
@@ -21,6 +24,8 @@ interface Page {
   path: string;
   label: string;
   needs: OperationId[];
+  /** Who sees it, where that isn't only who may use all of those. */
+  sees?: (me: Me) => boolean;
   page: ReactNode;
   /** One record of the page's list, at an address under it. */
   one?: { path: string; page: ReactNode };
@@ -67,6 +72,14 @@ const PAGES: Page[] = [
     one: { path: ":name", page: <ModulePage /> },
     flag: <ModulesFlag />,
   },
+  {
+    path: "export",
+    label: "Export data",
+    needs: ["export.get"],
+    sees: seesExport,
+    page: <ExportPage />,
+    flag: <ClosingFlag />,
+  },
 ];
 
 const Flag = ({ children }: { children: string }) => (
@@ -84,6 +97,10 @@ function EmailFlag() {
   const { data } = useEmail();
   return data && !data.available && <Flag>not set up</Flag>;
 }
+function ClosingFlag() {
+  const { company } = useMe();
+  return company?.closing && <Flag>account closing</Flag>;
+}
 function ModulesFlag() {
   const wrong = useModules().data?.some(
     ({ enabled, events, connection }) => enabled && (events?.error || connection?.status === "error"),
@@ -94,7 +111,8 @@ function ModulesFlag() {
 /** The settings somebody may change, listed down the side, with one page showing beside them. */
 export function SettingsSection() {
   const may = useCan();
-  const pages = PAGES.filter(({ needs }) => needs.every(may));
+  const me = useMe();
+  const pages = PAGES.filter(({ needs, sees }) => (sees ? sees(me) : needs.every(may)));
   return (
     <SideMenu
       label="Settings"

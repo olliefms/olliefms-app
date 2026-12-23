@@ -20,14 +20,9 @@ const CHOICES: [Appearance, string][] = [
   ["dark", "Dark"],
 ];
 
-export function Account({ me }: { me: Me }) {
-  const { session, theme } = useInstall();
-  useTitle("Your account");
-  const may = useCan();
-  // The server's own sign-in is always at /idp, on whatever host. Elsewhere somebody else keeps the name and
-  // the other sign-ins.
-  const here = !!me.issuer && new URL(me.issuer).pathname === "/idp";
-  const [look, setLook] = useState(appearance);
+/** Signing out, and whether the server couldn't be told. */
+export function useLeave() {
+  const { session } = useInstall();
   const [busy, setBusy] = useState(false);
   const [unreached, setUnreached] = useState(false);
   const leave = async () => {
@@ -40,6 +35,18 @@ export function Account({ me }: { me: Me }) {
       setBusy(false);
     }
   };
+  return { busy, unreached, leave };
+}
+
+export function Account({ me }: { me: Me }) {
+  const { session, theme } = useInstall();
+  useTitle("Your account");
+  const may = useCan();
+  // The server's own sign-in is always at /idp, on whatever host. Elsewhere somebody else keeps the name and
+  // the other sign-ins.
+  const here = !!me.issuer && new URL(me.issuer).pathname === "/idp";
+  const [look, setLook] = useState(appearance);
+  const { busy, unreached, leave } = useLeave();
   return (
     <>
       <h1>Your account</h1>

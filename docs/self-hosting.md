@@ -56,7 +56,9 @@ docker run -d -p 8080:8080 \
   -e OLLIEFMS_CLIENT_ID=<the client id from step 1> olliefms-app
 ```
 
-Put your reverse proxy, which holds the https certificate, in front of port 8080.
+Put your reverse proxy, which holds the https certificate, in front of port 8080. The server's guide
+[Https](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/https.md) shows how to serve the app and
+the server together through the proxy that comes with the server.
 
 On a Mac without Docker, Apple's [`container`](https://github.com/apple/container) builds and runs the same
 image: write `container` for `docker` in both commands.
@@ -241,6 +243,30 @@ Settings, Company sets the display name, reply-to address, logo and main color. 
 sign-in page after it carry the name, logo and main color, once a display name is set, and truck tablets use them too.
 Anyone who opens the app's address can see those three. Logos stand on white. Inside, the app's name, logo and colors
 come from its [theme](themes.md).
+
+### Taking your data out
+
+Settings, Export data downloads everything the company has on the server as ZIP files: every record, as
+spreadsheets and as data files, and every document and invoice, in parts of up to about 250 MB. **Download all** saves
+them one after another, and goes on while you use other pages of the app. Keep the app open until they are saved, and
+use a computer: a phone may not have room for a large part. If the browser asks whether the app may download
+several files, allow it. A download that breaks off is never saved, and can be started again.
+
+It is for people with the `company:export` scope, which the owner role has. Somebody who was signed in before the
+server got the export has to sign in again, and the page offers that. If you set `OLLIEFMS_SCOPE`, add
+`olliefms:company:export` to it. With an outside identity provider, give owners the scope there. Every download is in the
+server's audit log, and the last 20 are on the page. A reverse proxy in front of the server must allow responses of up
+to an hour. The export needs server commit `f07a1b4` or later. See the server's guide,
+[Taking the company's records out](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/company-export.md).
+
+### When a company's account is closed
+
+A server that hosts many companies can close one, for example when it cancels. Its owners see it coming here and,
+in the last two weeks, on every page. Once it is closed, people can still sign in, and see only that the account is
+closed. Owners also get the export and, when the server has an `ACCOUNT_URL`, a link to reactivate the account. The app
+asks the server for nothing else meanwhile, deletes nothing, and opens where people were once the account is active
+again. See the server's guide,
+[Closing a company](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/tenancy.md#closing-a-company).
 
 ### Truck tablets
 

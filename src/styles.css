@@ -1905,6 +1905,46 @@ input[type="checkbox"] {
 .lineup > * {
   overflow-wrap: anywhere;
 }
+/* Everybody's papers in one table: whose, then a line for each. */
+.holders > section {
+  display: grid;
+  gap: 0 14px;
+  padding: 6px 0;
+}
+.holders > section + section {
+  border-top: 1px solid var(--border);
+}
+.holders h2 {
+  margin: 0;
+  padding: 4px 0;
+  font-size: 1em;
+  overflow-wrap: anywhere;
+}
+.holders ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.holders li {
+  padding: 3px 0;
+}
+.holders li:first-child {
+  border-top: 0;
+}
+@media (max-width: 760px) {
+  .holders .load.acts:nth-child(n) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .holders .load.acts > .amount:nth-child(n) {
+    grid-area: 1 / 2 / span 2;
+  }
+}
+@media (min-width: 761px) {
+  .holders > section {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  }
+}
 .days {
   display: flex;
   flex-wrap: wrap;

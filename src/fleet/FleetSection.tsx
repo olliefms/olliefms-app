@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, NavLink, Route, Routes, useParams } from "react-router";
 import { NotFound, useTitle } from "../app.js";
 import { ago, dayFull, dayOf } from "../time.js";
@@ -27,7 +28,7 @@ import { mayAdd, mayRead, mayWrite, usePlaceNames, useThing, useThings } from ".
 
 const KINDS: Kind[] = ["truck", "trailer", "driver"];
 const LISTS: Record<Kind, string> = { truck: "Trucks", trailer: "Trailers", driver: "Drivers" };
-/** Dropped trailers shown on the first page. The list of trailers has them all. */
+/** How many of a list the first page shows before somebody asks for the rest. */
 const MOST = 12;
 
 function Head({ view }: { view: Kind | "today" }) {
@@ -169,14 +170,16 @@ function Today() {
               <h2>Trailers not hooked, {found.dropped.length}</h2>
               <ul>
                 {dropped.map((trailer) => (
-                  <li key={trailer.id}>
-                    <Link to={fleetPath("trailer", trailer.id)}>{trailer.unitNumber}</Link>,{" "}
-                    {trailerSays(trailer)}
-                    <p className="muted">
+                  <li key={trailer.id} className="split">
+                    <span>
+                      <Link to={fleetPath("trailer", trailer.id)}>{trailer.unitNumber}</Link>{" "}
+                      <span className="muted">{trailerSays(trailer)}</span>
+                    </span>
+                    <span className="muted">
                       {trailer.droppedAt
                         ? `${places.get(trailer.droppedFacilityId ?? "") ?? "Location unknown"}, since ${dayFull(dayOf(trailer.droppedAt), today)}`
                         : "Never hooked"}
-                    </p>
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -201,6 +204,7 @@ function Rows(props: {
   children: (thing: Thing) => { more: string; does: "seat" | "checked" };
 }) {
   const { title, kind, things, empty, children } = props;
+  const [all, setAll] = useState(false);
   return (
     <section className="card list">
       <h2>
@@ -208,7 +212,7 @@ function Rows(props: {
         {things.length > 0 && `, ${things.length}`}
       </h2>
       <ul>
-        {things.map((thing) => {
+        {(all ? things : things.slice(0, MOST)).map((thing) => {
           const { more, does } = children(thing);
           return (
             <li key={thing.id} className="split">
@@ -221,6 +225,11 @@ function Rows(props: {
           );
         })}
       </ul>
+      {!all && things.length > MOST && (
+        <button type="button" className="button quiet" onClick={() => setAll(true)}>
+          Show all {things.length}
+        </button>
+      )}
       {!things.length && <p className="muted">{empty}</p>}
     </section>
   );

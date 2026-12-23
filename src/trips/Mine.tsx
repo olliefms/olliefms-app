@@ -40,17 +40,19 @@ function Current({ trip, later, now }: { trip: Trip; later: Trip[]; now: number 
       <div>
         <section className="card" aria-labelledby="current">
           <div className="split">
-            <h2 id="current" className={`say tone-${tone}`}>
-              {title}
-            </h2>
+            <div>
+              <h2 id="current" className={`say tone-${tone}`}>
+                {title}
+              </h2>
+              <p className="muted">
+                <Link to={`/trips/${trip.id}`}>{trip.tripNumber}</Link>
+                {trip.truck && `, truck ${trip.truck.unitNumber}`}
+                {trip.trailers.length > 0 &&
+                  `, trailer ${trip.trailers.map(({ unitNumber }) => unitNumber).join(", ")}`}
+              </p>
+            </div>
             <TripActions trip={trip} />
           </div>
-          <p className="muted">
-            <Link to={`/trips/${trip.id}`}>{trip.tripNumber}</Link>
-            {trip.truck && `, truck ${trip.truck.unitNumber}`}
-            {trip.trailers.length > 0 &&
-              `, trailer ${trip.trailers.map(({ unitNumber }) => unitNumber).join(", ")}`}
-          </p>
           {trip.notes && <p className="notes">{trip.notes}</p>}
         </section>
         <Progress trip={trip} plan={plan} now={now} />

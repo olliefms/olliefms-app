@@ -4,6 +4,7 @@ import {
   areaSays,
   areasOf,
   covers,
+  kindSays,
   rulesOf,
   type Setting,
   ticked,
@@ -81,4 +82,12 @@ it("makes a logo smaller and keeps its shape", () => {
   expect(fitting(3000, 1500)).toEqual({ width: 1024, height: 512 });
   expect(fitting(200, 80)).toEqual({ width: 200, height: 80 });
   expect(fitting(9000, 2)).toEqual({ width: 1024, height: 1 });
+});
+
+it("names an agent by the host it comes from, since it chose its own name", () => {
+  const says = (kind: Parameters<typeof kindSays>[0]["kind"], clientId: string) =>
+    kindSays({ kind, clientId });
+  expect(says("metadata", "https://claude.ai/oauth/client")).toBe("Agent from claude.ai");
+  expect(says("metadata", "not an address")).toBe("Agent");
+  expect(says("service", "https://claude.ai/oauth/client")).toBe("Service account");
 });

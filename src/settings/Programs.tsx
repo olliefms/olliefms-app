@@ -13,7 +13,7 @@ import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
 import { Opens, useSheets } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
-import { areaSays, areasOf, capital, covers, type Program, ticked } from "./model.js";
+import { areaSays, areasOf, capital, covers, kindSays, type Program, ticked } from "./model.js";
 import {
   READS,
   useAllWebhooks,
@@ -24,12 +24,13 @@ import {
   useSettingsSave,
 } from "./queries.js";
 
-const KINDS: Record<Program["kind"], string> = {
-  service: "Service account",
-  interactive: "User sign-in",
-  dynamic: "User sign-in (self-registered)",
-};
 const nameOf = (program: Program) => program.name || program.clientId;
+const removalSays = (kind: Program["kind"]) =>
+  kind === "metadata"
+    ? "Ends its sessions. It returns the next time a user signs in with it. To block it, turn it off instead."
+    : kind === "service"
+      ? "It is removed permanently. Its records are kept."
+      : "It and its sessions are removed permanently. Its records are kept. If it's in the server configuration, it returns at the next restart. Turn it off instead.";
 const usedSays = ({ lastUsedAt }: Program) => (lastUsedAt ? `Last used ${when(lastUsedAt)}` : "Never used");
 const LOST = "Check the list first: if it was added, open it and create a new secret.";
 
@@ -62,7 +63,7 @@ export function Programs() {
                     <Link to={`/settings/programs/${encodeURIComponent(program.clientId)}`}>
                       <strong>{nameOf(program)}</strong>
                     </Link>
-                    <span className="muted">{program.description || KINDS[program.kind]}</span>
+                    <span className="muted">{program.description || kindSays(program)}</span>
                   </span>
                   <span className="muted">{usedSays(program)}</span>
                   <span className="late">{program.status === "disabled" && "Off"}</span>
@@ -182,6 +183,8 @@ function Detail({ program }: { program: Program }) {
   const { clientId, kind, scopes } = program;
   const off = program.status === "disabled" || program.principalStatus === "disabled";
   const service = kind === "service";
+  // The server learns of these by the address they sign in with, so there is nothing to set up.
+  const agent = kind === "metadata";
   // Turning off or removing this very app would shut everybody out of the page that turns it on.
   const self = clientId === config.clientId;
   // The server lets nobody change a program that can do more than they can. Positions are the
@@ -198,6 +201,7 @@ function Detail({ program }: { program: Program }) {
   return (
     <>
       <h1>{name}</h1>
+      {agent && <p className="muted">{kindSays(program)}</p>}
       {off && <p className="old">Off: no access.</p>}
       {self && <p className="muted">This is the app you're using. It can't be turned off here.</p>}
       {!theirs && <p className="muted">It has more access than you, so you can't edit it.</p>}
@@ -235,19 +239,19 @@ function Detail({ program }: { program: Program }) {
                 <dt>Client ID</dt>
                 <dd className="address">{clientId}</dd>
               </div>
-              {doors && !service && (
+              {doors && !service && !agent && (
                 <div>
                   <dt>Authorization URL</dt>
                   <dd className="address">{doors.authorize}</dd>
                 </div>
               )}
-              {doors && (
+              {doors && !agent && (
                 <div>
                   <dt>Token URL</dt>
                   <dd className="address">{doors.token}</dd>
                 </div>
               )}
-              {doors?.resource && (
+              {doors?.resource && !agent && (
                 <div>
                   <dt>Resource</dt>
                   <dd className="address">{doors.resource}</dd>
@@ -315,7 +319,7 @@ function Detail({ program }: { program: Program }) {
                       title={`Remove ${name}?`}
                       submit="Remove"
                       dismiss="Cancel"
-                      words={`${service ? "It is" : "It and its sessions are"} removed permanently. Its records are kept.${service ? "" : " If it's in the server configuration, it returns at the next restart. Turn it off instead."}`}
+                      words={removalSays(kind)}
                       done={`${name} removed.`}
                       change={(idempotencyKey) => client.idp.clients.remove(clientId, { idempotencyKey })}
                       after={() => go("/settings/programs")}

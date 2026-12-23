@@ -49,5 +49,21 @@ node -e '
 (
   until curl -sf localhost:3000/v1/system/health > /dev/null; do sleep 1; done
   node --import tsx src/cli/index.ts ifta rates import "$work/rates.csv"
+  # Two agents that signed in by their web address, one for each screen size. A real one has to be on the internet.
+  node --input-type=module -e '
+    import pg from "pg";
+    const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+    await db.connect();
+    for (const at of ["desktop", "phone"])
+      await db.query(
+        `insert into oauth_client
+         select (jsonb_populate_record(c, jsonb_build_object(
+           $$id$$, gen_random_uuid(), $$client_id$$, $1::text, $$name$$, $2::text, $$kind$$, $$metadata$$,
+           $$metadata_expires_at$$, now() + interval $$1 day$$, $$skip_consent$$, false))).*
+         from oauth_client c where client_id = $$olliefms-app$$ on conflict do nothing`,
+        [`https://${at}.example.com/oauth/client-metadata.json`, `Agent for ${at}`],
+      );
+    await db.end();
+  '
 ) &
 exec node --import tsx src/index.ts

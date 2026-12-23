@@ -5,6 +5,14 @@ export type Principal = Result<"principals.list">["items"][number];
 export type Device = Schema<"Device">;
 export type Terminal = Schema<"Terminal">;
 export type Program = Schema<"IdpClient">;
+
+/** What sort of program this is. An agent chose its own name, so its host is what tells whose it is. */
+export function kindSays({ kind, clientId }: Pick<Program, "kind" | "clientId">): string {
+  if (kind === "service") return "Service account";
+  if (kind === "interactive") return "User sign-in";
+  if (kind === "dynamic") return "User sign-in (self-registered)";
+  return URL.canParse(clientId) ? `Agent from ${new URL(clientId).host}` : "Agent";
+}
 export type Module = Schema<"Module">;
 export type Setting = Schema<"FleetSetting">;
 export type Role = "owner" | "fleet_manager" | "dispatcher" | "billing" | "safety" | "driver";

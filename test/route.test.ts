@@ -3,6 +3,7 @@ import type { Point } from "../src/map/provider.js";
 import {
   boundsKey,
   endsOf,
+  laterLines,
   linesOf,
   type Route,
   routeNotes,
@@ -232,6 +233,19 @@ describe("a route on the map", () => {
     ]);
   });
 
+  it("moves a cut made minutes ago to where the truck is by now", () => {
+    const way = route([split], { truck: near });
+    const truck = { lat: 33.04, lng: -94.9, at: HOUR + 700_000 };
+    const [driven, ahead] = linesOf(way, { truck });
+    expect(ahead?.points).toHaveLength(2);
+    expect(ahead?.points[0]?.lng).toBeCloseTo(-94.9, 1);
+    expect(driven?.points.at(-1)).toEqual(ahead?.points[0]);
+    // What is planned after it is a kind of line of its own.
+    expect(laterLines([route([leg({ ahead: line([-96, 32], [-90, 35]) })])])).toMatchObject([
+      { kind: "later", straight: false },
+    ]);
+  });
+
   it("starts the road ahead beside the truck, between two far points of it", () => {
     const left = route([leg({ progress: "current", ahead: line([-96, 32], [-90, 32]) })], {
       truck: { ...near, onRoute: false },
@@ -291,10 +305,9 @@ describe("a route on the map", () => {
   it("says what the lines can't", () => {
     const now = Date.parse(near.recordedAt) + 60_000;
     const says = (one: Route, more = {}) => routeNotes(one, linesOf(one), { now, ...more });
-    expect(says(route([split], { truck: near }), { next: "Memphis" })).toEqual(["132 mi to Memphis"]);
-    expect(says(route([split], { truck: near }), { next: "Memphis", now: now + 3_600_000 })).toEqual([]);
+    expect(says(route([split], { truck: near }))).toEqual([]);
     const far = { ...near, onRoute: false, milesFromRoute: 6.2, milesToNextStop: null };
-    expect(says(route([split], { truck: far }), { next: "Memphis" })).toEqual(["6.2 mi off route"]);
+    expect(says(route([split], { truck: far }))).toEqual(["6.2 mi off route"]);
     expect(says(route([split], { truck: far }), { now: now + 7_140_000 })).toEqual([
       "6.2 mi off route when last seen, 2h ago",
     ]);

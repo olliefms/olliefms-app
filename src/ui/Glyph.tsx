@@ -67,7 +67,8 @@ const LOOKS: [IconName | null, string[]][] = [
   ["power", ["Turn off", "Deactivate", "Block access", "Take out of service", "Stop"]],
   ["pin", ["Arrived in", "Record arrival"]],
   ["leave", ["Left ", "Record departure", "Sign out"]],
-  ["close", ["Close"]],
+  ["close", ["Close", "Show all trucks"]],
+  ["expand", ["Open live map"]],
   ["clock", ["Edit time zone", "Dispatching…", "Closing…", "Saving…", "Downloading…"]],
 ];
 

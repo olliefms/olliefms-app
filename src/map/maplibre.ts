@@ -39,6 +39,9 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
     map.addControl(new NavigationControl({ showCompass: false }), "top-right");
   }
 
+  // Only what a person does has an event of theirs behind it.
+  map.on("movestart", (e) => e.originalEvent && options.onMoved?.());
+
   // The lines' credit, less what the background's own already says.
   const credit = document.createElement("div");
   credit.className = "maplibregl-ctrl maplibregl-ctrl-attrib route-credit";
@@ -77,12 +80,24 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
       source.setData(data);
       return;
     }
-    map.addSource("lines", { type: "geojson", data });
-    const line = { type: "line" as const, source: "lines", layout: { "line-cap": "round" as const } };
+    // Kept closer to the road than by default, which cuts corners when zoomed in.
+    map.addSource("lines", { type: "geojson", data, tolerance: 0.1 });
+    const line = {
+      type: "line" as const,
+      source: "lines",
+      layout: { "line-cap": "round" as const, "line-join": "round" as const },
+    };
     // What is behind the truck is solid, and what is ahead hollow. What follows no road is dashed.
     const layer = (id: string, look: string, paint: LineLayerSpecification["paint"]) =>
       map.addLayer({ ...line, id, filter: ["==", ["get", "look"], look], paint });
     const accent = color("--accent");
+    layer("later", "later", { "line-color": accent, "line-width": 3, "line-opacity": 0.45 });
+    layer("later-straight", "later-straight", {
+      "line-color": accent,
+      "line-width": 2,
+      "line-opacity": 0.6,
+      "line-dasharray": [0.5, 3],
+    });
     layer("ahead", "ahead", { "line-color": accent, "line-width": 6 });
     layer("ahead-inside", "ahead", { "line-color": color("--surface"), "line-width": 2.5 });
     layer("driven", "driven", { "line-color": accent, "line-width": 5 });
@@ -183,7 +198,7 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
       const calm = still || matchMedia("(prefers-reduced-motion: reduce)").matches;
       // A place's name runs to the right of it, and the chosen truck's card lies along the bottom of a tall map.
       const padding = still
-        ? { top: 48, bottom: 30, left: 40, right: 90 }
+        ? { top: 88, bottom: 30, left: 40, right: 90 }
         : { top: 60, bottom: element.clientHeight > 600 ? 260 : 60, left: 60, right: 110 };
       map.fitBounds(bounds, { padding, maxZoom: 8, animate: !calm });
     },

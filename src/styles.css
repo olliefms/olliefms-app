@@ -1014,22 +1014,87 @@ nav.actions {
   background: var(--sunken);
 }
 .map.still {
-  height: 220px;
+  height: 250px;
+}
+/* Where the truck is going, over a trip's map. */
+.toward > * {
+  display: block;
+}
+.map > .toward {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  left: 8px;
+  max-width: calc(100% - 64px);
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  pointer-events: none;
+}
+.map > .expand.button {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0;
+  border-color: var(--control);
+  background: var(--surface);
+  color: var(--text);
+}
+/* On a map it is an icon for a finger too: what it does is plain. */
+.map > .expand > .glyph > svg {
+  display: block;
+}
+.map > .expand > .glyph > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (pointer: fine) and (not (any-pointer: coarse)) and (min-width: 761px) {
+  .map > .expand.button {
+    width: 30px;
+    min-height: 30px;
+  }
 }
 .map .canvas {
   position: absolute;
   inset: 0;
 }
 /* The credit the map's data asks for, no bigger than it has to be. OpenFreeMap doesn't ask for its name. */
-.map .maplibregl-ctrl-attrib {
+.map .maplibregl-ctrl.maplibregl-ctrl-attrib {
   margin: 0;
   padding: 0 4px;
-  background: color-mix(in srgb, var(--surface) 75%, transparent);
-  color: var(--text);
-  font: 10px / 15px var(--font);
+  background: none;
+  color: color-mix(in srgb, var(--text-muted) 85%, transparent);
+  font: 10px / 14px var(--font);
+  /* The land's color round the letters keeps them readable over a road. */
+  text-shadow:
+    0 0 2px var(--sunken),
+    0 0 2px var(--sunken),
+    0 0 3px var(--sunken);
+}
+.map .maplibregl-ctrl-bottom-right {
+  left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 .map .maplibregl-ctrl-attrib a {
   color: inherit;
+  text-decoration: none;
+}
+.map .maplibregl-ctrl-attrib a:is(:hover, :focus-visible) {
+  text-decoration: underline;
 }
 .map .maplibregl-ctrl-attrib a[href*="openfreemap.org"] {
   display: none;
@@ -1282,6 +1347,15 @@ button.pin {
   right: 20px;
   bottom: 32px;
   margin: 0;
+}
+.chosen-truck > h2 {
+  padding-right: 48px;
+}
+.chosen-truck > .close {
+  float: right;
+}
+.chosen-truck > .toward {
+  margin-bottom: 8px;
 }
 .chosen-truck p {
   margin: 0 0 8px;

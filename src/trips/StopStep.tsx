@@ -6,7 +6,7 @@ import { useInstall, useMe } from "../app.js";
 import { hoursSay } from "../facilities/hours.js";
 import { paper } from "../loads/model.js";
 import { useSaveAbout } from "../save.js";
-import { dayOf, duration, MINUTE, when } from "../time.js";
+import { dayOf, duration, when } from "../time.js";
 import { Copy } from "../ui/Copy.js";
 import { DocumentList, fileNames, ScanBox } from "../ui/Documents.js";
 import { Icon } from "../ui/Icon.js";
@@ -21,6 +21,7 @@ import { EditBooking, EditStop } from "./EditStop.js";
 import {
   appointment,
   changesAt,
+  expected,
   type HoursPlan,
   hasNotes,
   ISSUES,
@@ -66,12 +67,7 @@ export function StopStep(props: {
   const time = stop.actualArrival ?? stop.eta ?? planned?.arriveAt ?? stop.appointmentStart;
   const source = stop.actualArrival ? "" : stop.eta ? "ETA" : planned ? "Estimated" : time ? "Due" : "";
   const left = planned && leftToDrive(planned.hoursOnArrival);
-  // The people on the road said one time and their hours say a later one: worth a call.
-  const doubt =
-    stop.eta &&
-    planned &&
-    !stop.actualArrival &&
-    Date.parse(planned.arriveAt) - Date.parse(stop.eta) > 15 * MINUTE;
+  const doubt = stop.actualArrival ? "" : expected(stop, planned, now).doubt;
   const facts = [
     stop.load?.loadNumber,
     stop.facility && `${stop.facility.city}, ${stop.facility.state}`,
@@ -90,7 +86,7 @@ export function StopStep(props: {
     planLate > 0 && `About ${duration(planLate)} late at current hours`,
     !off && stop.etaOpensAt && `Closed at ETA, opens ${when(stop.etaOpensAt, zone, now)}`,
     ...(off || stop.actualArrival ? [] : stop.facilityIssues.map((issue) => ISSUES[issue])),
-    doubt && `Projected from driver's hours: ${when(planned.arriveAt, zone, now)}`,
+    doubt,
   ].filter(Boolean);
   const noted = hasNotes(stop);
   return (

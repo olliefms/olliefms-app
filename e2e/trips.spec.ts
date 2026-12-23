@@ -498,7 +498,7 @@ test("somebody who sees every trip but only their own truck gets their own on th
   await expect(page.getByRole("link", { name: `Open trip T-2291-${own.tag}` })).toBeVisible();
   await page.goto(`/trips/${own.trips.rolling}`);
   await expect(page.getByText("En route", { exact: true })).toBeVisible();
-  await expect(page.locator("main")).not.toContainText(/No position reported|Live map/);
+  await expect(page.locator("main")).not.toContainText(/No position reported/);
 });
 
 test("a driver opens on their own trip, not on the fleet's trucks", async ({ page }) => {
@@ -552,10 +552,23 @@ test("a trip's map follows the road once the server finds it, and credits who fo
   await signIn(page, await someone("dispatcher"), `/trips/${world.trips.late}`);
   const card = page.locator(".card.flush").filter({ has: page.getByRole("region", { name: /^Map of/ }) });
   await expect(card).toContainText("Finding the route…");
-  await expect(card).toContainText("175 mi to Memphis", { timeout: 15_000 });
+  await expect(card).toContainText("Memphis · 175 mi", { timeout: 15_000 });
   await expect(card).not.toContainText("Dashed");
   await expect(card).toContainText("© openrouteservice.org by HeiGIT");
   await expect(card.getByRole("img", { name: "Memphis" })).toBeVisible();
+  await expect(card).toContainText(/ETA \d/);
+  // The larger map opens on this truck alone, with the same words, and what it does next.
+  await card.getByRole("link", { name: "Open live map" }).click();
+  const pane = page.getByRole("region", { name: `Truck 114-${world.tag}` });
+  await expect(pane).toContainText("Memphis · 175 mi");
+  await expect(pane.getByRole("link", { name: `T-2305-${world.tag}` })).toBeVisible();
+  const map = page.getByRole("region", { name: "Map of trucks" });
+  const pins = map.locator("button.pin");
+  await expect(pins).toHaveCount(1);
+  await expect(map.getByRole("img", { name: "Memphis" })).toHaveCount(1);
+  await pane.getByRole("button", { name: "Show all trucks" }).click();
+  await expect(pane).toHaveCount(0);
+  await expect.poll(() => pins.count()).toBeGreaterThan(1);
 });
 
 test("a load has a map of its own, dashed where the road isn't known", async ({ page }) => {

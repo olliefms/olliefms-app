@@ -19,7 +19,8 @@ export interface TruckPin extends Point {
 }
 export interface Line {
   points: Point[];
-  kind: "driven" | "ahead";
+  /** `later` is a trip planned after the one being looked at. */
+  kind: "driven" | "ahead" | "later";
   /** Drawn from place to place because the road isn't known. */
   straight: boolean;
 }
@@ -40,6 +41,8 @@ export interface MapOptions {
   /** Set for a small picture of a trip: nothing to press or drag. */
   still?: boolean;
   onTruck?: (id: string) => void;
+  /** Somebody panned or zoomed. */
+  onMoved?: () => void;
   /** Whether the background could be read. Without one, what was put on the map still shows. */
   onBackground: (read: boolean) => void;
 }

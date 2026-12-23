@@ -333,7 +333,7 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
         left: still ? 40 : 60,
         right: still ? 90 : 110,
       };
-      map.fitBounds(bounds, { padding, maxZoom: near ? 17 : 8, animate: !calm });
+      map.fitBounds(bounds, { padding, maxZoom: near ? 17 : 12, animate: !calm });
     },
     setDark(now) {
       if (now === dark) return;

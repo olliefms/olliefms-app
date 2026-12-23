@@ -333,6 +333,44 @@ test("all trips can be searched, and the address keeps the search", async ({ pag
   await expect(page).toHaveURL(/\/trips\/all$/);
 });
 
+test("a truck's quiet tablet is told apart from its trip, on a trip or parked", async ({ page }) => {
+  // The server waits an hour at least before it says so, so here its answer is put in place.
+  const seen = new Date(Date.now() - 5 * 3_600_000).toISOString();
+  const quiet = (id: string, number: string, related: object[], facts: object) => ({
+    kind: "tablet_silent",
+    key: `tablet_silent:${id}`,
+    urgency: "today",
+    section: "trips",
+    dueAt: seen,
+    subject: { type: "device", id, label: `Cab ${number}` },
+    related: [{ type: "truck", id, label: number }, ...related],
+    facts,
+    fixes: ["devices.revoke"],
+  });
+  await page.route(/\/v1\/attention\?.*section=trips/, async (route) => {
+    const answer = await route.fetch();
+    const body = await answer.json();
+    const items = [
+      quiet("d1", "701", [{ type: "trip", id: world.trips.late, label: "TR-9" }], {
+        tabletSeenAt: seen,
+        tabletOnPower: true,
+        tabletBatteryPercent: 80,
+        tabletUnsent: 2,
+      }),
+      quiet("d2", "702", [], { tabletSeenAt: null }),
+    ];
+    return route.fulfill({ response: answer, json: { ...body, items: [...items, ...body.items] } });
+  });
+  await signIn(page, await someone("owner"));
+  const working = page.getByRole("listitem").filter({ hasText: "truck 701's tablet for 5h" });
+  await expect(working).toContainText("Last on power, battery 80%, 2 unsent.");
+  await expect(working.getByRole("button").first()).toBeVisible();
+  const parked = page.getByRole("link", { name: "No contact from truck 702's tablet since it was paired" });
+  await expect(parked).toHaveAttribute("href", "/settings/tablets");
+  await working.getByRole("link", { name: /701/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/trips/${world.trips.late}$`));
+});
+
 test("the week and all trips look further", async ({ page }) => {
   await signIn(page, await someone("dispatcher"), "/trips/week");
   await expect(page.getByRole("row").filter({ hasText: `114-${world.tag}` })).toContainText(

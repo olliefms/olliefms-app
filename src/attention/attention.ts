@@ -2,7 +2,7 @@ import type { Result } from "@olliefms/sdk";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useInstall } from "../app.js";
-import { duration, MINUTE, when } from "../time.js";
+import { ago, duration, MINUTE, when } from "../time.js";
 import { UNCONFIRMED } from "../trips/changes.js";
 import { type HoursPlan, headline, isOpen, place, type Tone, type Trip } from "../trips/model.js";
 
@@ -75,7 +75,7 @@ export function useTripItems(): Map<string, Item> {
       new Map(
         [...(data ?? [])]
           // Whether a driver has confirmed a change says nothing of how the trip is going.
-          .filter(({ kind }) => kind !== "trip_unconfirmed")
+          .filter(({ kind, subject }) => kind !== "trip_unconfirmed" && subject.type === "trip")
           .reverse()
           .map((item) => [item.subject.id, item]),
       ),
@@ -90,6 +90,45 @@ const REST = {
   recap: "Recap wait",
   restart: "34-hour restart",
 };
+
+/** How a truck's tablet was when it was last heard from, as far as it said. */
+function tabletWas({ tabletOnPower, tabletBatteryPercent, tabletUnsent }: Item["facts"]): string {
+  const was = [
+    tabletOnPower === true && "on power",
+    tabletOnPower === false && "not on power",
+    typeof tabletBatteryPercent === "number" && `battery ${tabletBatteryPercent}%`,
+    !!tabletUnsent && `${tabletUnsent} unsent`,
+  ].filter(Boolean);
+  return was.length ? `Last ${was.join(", ")}.` : "";
+}
+
+/** A truck's tablet that has stopped calling the server, and the trip the truck is on, if any. */
+export function tabletWords(item: Item, now = Date.now()) {
+  const of = (type: string) => item.related.filter((one) => one.type === type);
+  const [truck] = of("truck");
+  const [trip] = of("trip");
+  const { tabletSeenAt: seen } = item.facts;
+  const whose = truck ? `truck ${truck.label}'s tablet` : item.subject.label;
+  return {
+    trip,
+    title: seen
+      ? `No contact from ${whose} for ${duration((now - Date.parse(seen)) / MINUTE)}`
+      : `No contact from ${whose}${seen === null ? " since it was paired" : ""}`,
+    facts: [
+      trip
+        ? `${[
+            trip.label,
+            of("driver")
+              .map(({ label }) => label)
+              .join(" and "),
+          ]
+            .filter(Boolean)
+            .join(", ")}.`
+        : "Truck not on a trip.",
+      tabletWas(item.facts),
+    ],
+  };
+}
 
 /** An item about a trip in a dispatcher's words. The trip, where it was read, names the city. */
 export function tripWords(
@@ -134,7 +173,13 @@ export function tripWords(
           ? "No recent contact"
           : `No contact for ${duration(facts.minutesSilent)}`,
         "watch",
-        `Next: ${where}.`,
+        [
+          `Next: ${where}.`,
+          facts.tabletSeenAt && `Truck tablet seen ${ago(facts.tabletSeenAt, now)}.`,
+          tabletWas(facts),
+        ]
+          .filter(Boolean)
+          .join(" "),
       );
     case "trip_held":
       return say(`At ${where} for ${duration(facts.minutesHeld ?? 0)}`, "watch");

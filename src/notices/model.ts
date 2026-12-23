@@ -64,6 +64,7 @@ const TYPES: [string, Record<string, string>][] = [
       "maintenance.defect_reported": "Defect reported",
       "maintenance.inspection_defects": "Defects found at inspection",
       "maintenance.due": "Service due or overdue",
+      "tablet.silent": "No contact from a truck's tablet",
       "scale_ticket.overweight": "Overweight truck",
       "trailer.added_by_driver": "Unknown trailer added by driver",
       "trailer.moved_by_driver": "Trailer taken from another truck",

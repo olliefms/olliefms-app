@@ -6,6 +6,8 @@ import { tripSays, useTripItems } from "../attention/attention.js";
 import { leftSays } from "../compliance/model.js";
 import { MapFrame } from "../map/MapFrame.js";
 import { OLD } from "../map/route.js";
+import { useDevices } from "../settings/queries.js";
+import { healthSays } from "../settings/tablets.js";
 import { ago, dayFull, dayOf, duration, when } from "../time.js";
 import { beforeRest, routeName, running } from "../trips/model.js";
 import { useCan, useHours, useNow, useOpenTrips, usePositions, useTrucks } from "../trips/queries.js";
@@ -138,6 +140,7 @@ function TruckNow({ truck }: { truck: Truck }) {
   const drivers = useAllDrivers();
   const trailers = useTrailers();
   const seen = usePositions().data?.find((p) => p.truck.id === truck.id);
+  const tablets = useDevices().data?.filter((one) => one.truckId === truck.id && one.status !== "revoked");
   const names = new Map(drivers.data?.map((driver) => [driver.id, driver.name]));
   const units = new Map(trailers.data?.map((trailer) => [trailer.id, trailer]));
   return (
@@ -173,6 +176,11 @@ function TruckNow({ truck }: { truck: Truck }) {
               : "No position"}
           </Row>
         )}
+        {tablets?.map((tablet) => (
+          <Row key={tablet.id} name="Tablet">
+            {healthSays(tablet, now)}
+          </Row>
+        ))}
       </dl>
     </section>
   );

@@ -1,7 +1,15 @@
 import { useQueries } from "@tanstack/react-query";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { stillTrue, tripSays, tripWords, useAttention, useTripItems } from "../attention/attention.js";
+import {
+  type Item,
+  stillTrue,
+  tabletWords,
+  tripSays,
+  tripWords,
+  useAttention,
+  useTripItems,
+} from "../attention/attention.js";
 import { clock, HOUR, when } from "../time.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Reading } from "../ui/Reading.js";
@@ -109,6 +117,8 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
           <Reading query={attention} what="Needs attention">
             <ul>
               {items.map((item) => {
+                if (item.kind === "tablet_silent")
+                  return <QuietTablet key={item.key} item={item} trips={byId} now={now} />;
                 const trip = byId.get(item.subject.id);
                 const { title, tone, more: why } = tripWords(item, trip, now);
                 const driver = item.kind === "trip_unconfirmed" ? item.related[0] : undefined;
@@ -170,6 +180,22 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
         </div>
       </div>
     </>
+  );
+}
+
+/** Calling the driver comes first. With no trip under way, the tablet itself is what is left to see to. */
+function QuietTablet({ item, trips, now }: { item: Item; trips: Map<string, Trip>; now: number }) {
+  const { title, facts, trip } = tabletWords(item, now);
+  const known = trip && trips.get(trip.id);
+  return (
+    <NeedRow
+      to={trip ? `/trips/${trip.id}` : "/settings/tablets"}
+      title={title}
+      tone={trip ? "watch" : "quiet"}
+      facts={facts}
+    >
+      {known && <TripActions trip={known} />}
+    </NeedRow>
   );
 }
 

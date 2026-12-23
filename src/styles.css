@@ -1164,6 +1164,107 @@ button.pin {
 .site a {
   overflow-wrap: anywhere;
 }
+/* A stop on a trip's page: its row, and what opens under it. */
+.stop-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.stop-title:hover strong {
+  text-decoration: underline;
+}
+.stop-title > svg {
+  flex: none;
+}
+.stop-title[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+}
+.noted {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+.stop-number {
+  overflow-wrap: anywhere;
+}
+.copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.copy:hover strong {
+  text-decoration: underline;
+}
+/* Room for a finger, without making the row taller. */
+@media (any-pointer: coarse) {
+  .copy,
+  .stop-title {
+    position: relative;
+  }
+  .copy::after,
+  .stop-title::after {
+    content: "";
+    position: absolute;
+    inset: -10px -6px;
+  }
+}
+.stop-details {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 10px 0 4px;
+  border-top: 1px solid var(--border);
+}
+.stop-details h3 {
+  margin: 0 0 2px;
+}
+.site a[href^="tel:"] {
+  white-space: nowrap;
+}
+/* On a phone the details take the whole width, over the line between the stops. */
+@media (max-width: 760px) {
+  .stop-details {
+    position: relative;
+    z-index: 2;
+    margin: 8px 0 0 -118px;
+    padding: 10px 0;
+    background: var(--surface);
+  }
+  .step.here .stop-details {
+    margin-inline: -118px 0;
+    padding-inline: 8px;
+    border-radius: var(--radius);
+  }
+}
+.stop-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 10px 24px;
+}
+.stop-parts .facts {
+  display: block;
+  margin: 0;
+}
+.stop-parts .facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
 .map-side {
   position: relative;
   min-height: 0;

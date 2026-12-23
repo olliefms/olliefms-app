@@ -123,7 +123,8 @@ test("a stop is skipped and put back, and skipping the last one left ends the tr
   const steps = page.getByRole("region", { name: "Stops" }).getByRole("listitem");
   const fuelling = steps.filter({ hasText: "Texarkana" });
   const press = (name: string) => page.getByRole("dialog").getByRole("button", { name }).click();
-  await expect(fuelling).toBeVisible();
+  await fuelling.getByRole("button", { name: /^Fuel/ }).click();
+  await expect(fuelling.getByRole("link", { name: /Texarkana/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Skip/ })).toHaveCount(0);
   await meanwhile("PUT", `trips/${trip.id}/dispatch`, {});
   await expect(fuelling.getByRole("button", { name: /^Skip/ })).toBeVisible({ timeout: 15_000 });
@@ -144,7 +145,11 @@ test("a stop is skipped and put back, and skipping the last one left ends the tr
       actualDeparture: time(40 - i * 20),
     });
   // What the truck has reached is not skipped any more.
-  await expect(fuelling.getByRole("button")).toHaveCount(0, { timeout: 15_000 });
+  await expect(fuelling.getByRole("button", { name: /^Skip/ })).toHaveCount(0, { timeout: 15_000 });
+  await steps
+    .last()
+    .getByRole("button", { name: /^Deliver/ })
+    .click();
   await steps.last().getByRole("button", { name: /^Skip/ }).click();
   await expect(page.getByRole("dialog")).toContainText(`Load ${load.loadNumber} still needs this stop`);
   await expect(page.getByRole("dialog")).toContainText("is marked delivered");

@@ -48,9 +48,20 @@ test("a load without a trip is put on the nearest truck that is free", async ({ 
   await expect(dialog.locator("label").filter({ hasText: `130-${world.tag}` })).toContainText(
     `On T-2299-${world.tag} at that time`,
   );
+  await expect(grace).toContainText("no driver seated");
+  // Whoever drives a truck on the trip before is taken to drive on, until somebody else is named.
+  const luis = dialog.locator("label").filter({ hasText: `130-${world.tag}` });
+  await expect(luis).toContainText(`no driver seated (Luis Moreno ${world.tag} on T-2299-${world.tag})`);
+  await luis.getByRole("radio").check();
+  await expect(dialog.getByRole("combobox", { name: "Driver" }).locator("option:checked")).toHaveText(
+    `Luis Moreno ${world.tag}`,
+  );
   await grace.getByRole("radio").check();
+  await expect(dialog.getByRole("combobox", { name: "Driver" }).locator("option:checked")).toHaveText(
+    "Unassigned",
+  );
   // Nobody is seated in it, so the driver is named.
-  await dialog.getByLabel("Driver").selectOption(`Grace Kim ${world.tag}`);
+  await dialog.getByRole("combobox", { name: "Driver" }).selectOption(`Grace Kim ${world.tag}`);
   await dialog.getByRole("button", { name: "Create trip" }).click();
   await expect(page.getByRole("status").filter({ hasText: "created, with truck" })).toContainText(
     `truck 112-${world.tag} and Grace Kim ${world.tag}`,

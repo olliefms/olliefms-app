@@ -15,10 +15,12 @@ type Document = Result<"documents.get">;
 export function DocumentList(props: {
   documents: { document: Document; note?: string }[];
   pending?: boolean;
+  /** Within a card, under a smaller heading. */
+  within?: boolean;
   error?: Error | null | undefined;
 }) {
   const { client } = useInstall().session;
-  const { documents, pending = false, error } = props;
+  const { documents, pending = false, error, within = false } = props;
   const [problem, setProblem] = useState("");
   const open = async (id: string, page: number) => {
     setProblem("");
@@ -35,9 +37,11 @@ export function DocumentList(props: {
       setProblem(plain(e, "Couldn't open it."));
     }
   };
+  if (within && !documents.length && !error) return null;
+  const Heading = within ? "h3" : "h2";
   return (
-    <section className="card list">
-      <h2>Documents</h2>
+    <section className={within ? "papers list" : "card list"}>
+      <Heading>Documents</Heading>
       {!documents.length && <p className="muted">{pending ? "Loading…" : error ? "" : "None."}</p>}
       {(error || problem) && (
         <p className="problem" role="alert">

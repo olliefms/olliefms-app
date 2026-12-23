@@ -281,6 +281,18 @@ export function candidates<T extends { id: string }>(
     );
 }
 
+/** The trip that says who drives a truck nobody is seated in: the one it comes from, or is on then. */
+export const driverOf = ({ after, busy }: Candidate<unknown>): Trip | undefined =>
+  [after, busy].find((trip) => trip?.drivers.length);
+
+/** Who drives a truck that nobody is seated in. */
+export function driverSays(c: Candidate<unknown>): string {
+  const trip = driverOf(c);
+  return trip
+    ? `no driver seated (${trip.drivers.map(({ name }) => name).join(" and ")} on ${trip.tripNumber})`
+    : "no driver seated";
+}
+
 /** What to say about a truck beside the others. */
 export function candidateSays(c: Candidate<unknown>, pickup: number, now = Date.now()): string {
   if (c.busy) return `On ${c.busy.tripNumber} at that time`;

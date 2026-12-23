@@ -1,0 +1,397 @@
+import { type OllieClient, reach } from "@olliefms/sdk";
+import { useQuery } from "@tanstack/react-query";
+import { useId, useState } from "react";
+import { Link } from "react-router";
+import { useInstall, useMe } from "../app.js";
+import { hoursSay } from "../facilities/hours.js";
+import { paper } from "../loads/model.js";
+import { useSaveAbout } from "../save.js";
+import { dayOf, duration, MINUTE, when } from "../time.js";
+import { Copy } from "../ui/Copy.js";
+import { DocumentList, fileNames, ScanBox } from "../ui/Documents.js";
+import { Icon } from "../ui/Icon.js";
+import { Notes } from "../ui/Notes.js";
+import { say } from "../ui/Said.js";
+import { Sheet } from "../ui/Sheet.js";
+import { Opens } from "../ui/Sheets.js";
+import { Sure } from "../ui/Sure.js";
+import { StopTime } from "./Actions.js";
+import { CallList, useCheckCalls } from "./CheckCalls.js";
+import { EditBooking, EditStop } from "./EditStop.js";
+import {
+  appointment,
+  currentStop,
+  type HoursPlan,
+  hasNotes,
+  ISSUES,
+  leftToDrive,
+  maySkip,
+  numberName,
+  papersAt,
+  place,
+  SERVICE,
+  type Stop,
+  stopTitle,
+  type Trip,
+} from "./model.js";
+import { useCan, useHolds } from "./queries.js";
+import { Site } from "./Site.js";
+
+type Planned = HoursPlan["stops"][number];
+
+/** The number to give at the gate, ready to copy. */
+export function StopNumber({ stop }: { stop: Stop }) {
+  const { reference } = stop;
+  if (!reference) return null;
+  const name = numberName(stop);
+  return (
+    <span className="stop-number">
+      {name} <Copy value={reference} what={name.toLowerCase()} />
+    </span>
+  );
+}
+
+/** One stop: a line or two of what matters now, and the rest of it when opened. */
+export function StopStep(props: {
+  trip: Trip;
+  stop: Stop;
+  planned?: Planned | undefined;
+  now: number;
+  open: boolean;
+  toggle: () => void;
+}) {
+  const { trip, stop, planned, now, open, toggle } = props;
+  const details = useId();
+  const zone = stop.timezone;
+  const time = stop.actualArrival ?? stop.eta ?? planned?.arriveAt ?? stop.appointmentStart;
+  const source = stop.actualArrival ? "" : stop.eta ? "ETA" : planned ? "Estimated" : time ? "Due" : "";
+  const left = planned && leftToDrive(planned.hoursOnArrival);
+  // The people on the road said one time and their hours say a later one: worth a call.
+  const doubt =
+    stop.eta &&
+    planned &&
+    !stop.actualArrival &&
+    Date.parse(planned.arriveAt) - Date.parse(stop.eta) > 15 * MINUTE;
+  const facts = [
+    stop.load?.loadNumber,
+    stop.facility && `${stop.facility.city}, ${stop.facility.state}`,
+    stop.skipped && "Skipped",
+    stop.actualDeparture && `Left ${when(stop.actualDeparture, zone, now)}`,
+    stop.lateMinutes ? `Arrived ${duration(stop.lateMinutes)} late` : "",
+    !stop.actualDeparture && !stop.skipped && appointment(stop, now),
+    !stop.actualArrival && planned && planned.miles > 0 && `${Math.round(planned.miles)} miles`,
+    !stop.actualArrival && left && `${left} on arrival`,
+  ].filter(Boolean);
+  const late = !stop.actualArrival && !!stop.runningLateMinutes;
+  const off = trip.status === "cancelled";
+  const planLate = !stop.actualArrival && !doubt && !late && planned ? planned.lateMinutes : 0;
+  const problems = [
+    late && `${duration(stop.runningLateMinutes ?? 0)} late`,
+    planLate > 0 && `About ${duration(planLate)} late at current hours`,
+    !off && stop.etaOpensAt && `Closed at ETA, opens ${when(stop.etaOpensAt, zone, now)}`,
+    ...(off || stop.actualArrival ? [] : stop.facilityIssues.map((issue) => ISSUES[issue])),
+    doubt && `Projected from driver's hours: ${when(planned.arriveAt, zone, now)}`,
+  ].filter(Boolean);
+  const noted = hasNotes(stop);
+  return (
+    <li
+      className={`step${stop.actualDeparture ? " done" : ""}${stop.actualArrival && !stop.actualDeparture ? " here" : ""}`}
+    >
+      <span className={`time${late ? " late" : ""}`}>
+        {source && <small>{source} </small>}
+        {time ? when(time, zone, now) : "No time"}
+      </span>
+      <i />
+      <div>
+        <button
+          type="button"
+          className="stop-title"
+          aria-expanded={open}
+          aria-controls={open ? details : undefined}
+          onClick={toggle}
+        >
+          <strong>{stopTitle(stop)}</strong>
+          {noted && !open && (
+            <span className="noted" title="Has notes">
+              <Icon name="note" size={15} />
+              <span className="hidden">, has notes</span>
+            </span>
+          )}
+          <Icon name="next" size={14} />
+        </button>
+        <p className="muted">
+          <StopNumber stop={stop} />
+          {stop.reference && facts.length > 0 && " · "}
+          {facts.join(" · ")}
+        </p>
+        {problems.length > 0 && <p className="late">{problems.join(" · ")}</p>}
+        {stop.load?.hazmat && !stop.actualDeparture && !stop.skipped && (
+          <p>
+            <strong>Hazmat, placarded</strong>
+          </p>
+        )}
+        {open && (
+          <div className="stop-details" id={details}>
+            <Details trip={trip} stop={stop} planned={planned} now={now} />
+          </div>
+        )}
+      </div>
+    </li>
+  );
+}
+
+const BY = { geofence: " (geofence)", manual: "" };
+
+function Details(props: { trip: Trip; stop: Stop; planned: Planned | undefined; now: number }) {
+  const { trip, stop, planned, now } = props;
+  const zone = stop.timezone;
+  const reached = reach(useMe(), "loads.get");
+  const { facility, load, loadStop } = stop;
+  const at = (iso: string) => when(iso, zone, now);
+  const rows: [string, string | null | undefined | false][] = [
+    // The title gives way to the stop's own name, so the place is named here.
+    ["Facility", facility && facility.name !== (stop.label ?? stop.name) && facility.name],
+    [
+      stop.load ? "Appointment" : "Planned",
+      stop.appointmentStart || stop.unscheduled
+        ? appointment(stop, now)?.replace(/^Appointment /, "")
+        : undefined,
+    ],
+    ["Service", stop.serviceType && SERVICE[stop.serviceType]],
+    ["Reported ETA", !stop.actualArrival && stop.eta && at(stop.eta)],
+    ["By driver's hours", !stop.actualArrival && planned && at(planned.arriveAt)],
+    ["Arrived", stop.actualArrival && `${at(stop.actualArrival)}${BY[stop.arrivalSource ?? "manual"]}`],
+    ["Left", stop.actualDeparture && `${at(stop.actualDeparture)}${BY[stop.departureSource ?? "manual"]}`],
+    ["Time there", stop.dwellMinutes !== null && duration(stop.dwellMinutes)],
+  ];
+  const facts = rows.filter(([, says]) => says);
+  const hours = stop.facilityHours && hoursSay(stop.facilityHours, dayOf(now, zone));
+  return (
+    <>
+      <div className="stop-parts">
+        <div>
+          {facts.length > 0 && (
+            <dl className="facts">
+              {facts.map(([name, says]) => (
+                <div key={name}>
+                  <dt>{name}</dt>
+                  <dd>{says}</dd>
+                </div>
+              ))}
+              {load && reached === "all" && (
+                <div>
+                  <dt>Load</dt>
+                  <dd>
+                    <Link to={`/loads/${load.id}`}>{load.loadNumber}</Link>
+                  </dd>
+                </div>
+              )}
+            </dl>
+          )}
+        </div>
+        <div>
+          <Site stop={stop} />
+          {(hours?.length || stop.appointmentRequired !== null) && (
+            <div className="site">
+              <h3>Hours</h3>
+              {hours?.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+              {stop.appointmentRequired !== null && (
+                <p>{stop.appointmentRequired ? "Appointment required" : "No appointment needed"}</p>
+              )}
+            </div>
+          )}
+        </div>
+        {load?.specialInstructions && <Notes title="Load instructions" words={load.specialInstructions} />}
+        {stop.notes && <Notes title="Driver notes" words={stop.notes} />}
+        {loadStop?.notes && <Notes title="Internal notes" words={loadStop.notes} />}
+      </div>
+      <Calls trip={trip} stop={stop} now={now} />
+      <Papers stop={stop} />
+      <StopActions trip={trip} stop={stop} />
+    </>
+  );
+}
+
+function Calls({ trip, stop, now }: { trip: Trip; stop: Stop; now: number }) {
+  const { query } = useCheckCalls(trip.id);
+  const calls = query.data?.filter((call) => call.tripStopId === stop.id);
+  if (!calls?.length) return null;
+  return (
+    <div>
+      <h3>Check calls</h3>
+      <CallList calls={calls} now={now} />
+    </div>
+  );
+}
+
+/** The papers of this stop: those hung on it, and the load's own that belong at such a stop. */
+function Papers({ stop }: { stop: Stop }) {
+  const { client } = useInstall().session;
+  const allowed = useCan()("documents.list");
+  const { load, loadStop } = stop;
+  const query = useQuery({
+    queryKey: ["documents", "stop", stop.id, load?.id, loadStop?.id],
+    enabled: allowed,
+    queryFn: async ({ signal }) => {
+      const asked: Parameters<OllieClient["documents"]["list"]>[0][] = [
+        { tripStopId: stop.id },
+        ...(loadStop ? [{ loadStopId: loadStop.id }] : []),
+        ...(load ? [{ loadId: load.id }] : []),
+      ];
+      const found = await Promise.all(
+        asked.map(async (link) => (await client.documents.list({ ...link, limit: 100 }, { signal })).items),
+      );
+      return papersAt(stop, found.flat());
+    },
+  });
+  if (!allowed) return null;
+  return (
+    <DocumentList
+      within
+      documents={(query.data ?? []).map((document) => ({ document }))}
+      pending={query.isPending}
+      error={query.data ? null : query.error}
+    />
+  );
+}
+
+const TYPES = {
+  pickup: ["bol", "scale_ticket", "lumper_receipt", "other"],
+  delivery: ["pod", "bol", "lumper_receipt", "other"],
+  own: ["receipt", "fuel_receipt", "scale_ticket", "parking_receipt", "toll_receipt", "other"],
+} as const;
+
+function AddPaper({ stop, close }: { stop: Stop; close: () => void }) {
+  const { client } = useInstall().session;
+  const types = TYPES[stop.type === "pickup" || stop.type === "delivery" ? stop.type : "own"];
+  const [type, setType] = useState<string>(types[0]);
+  const [files, setFiles] = useState<File[]>([]);
+  // The key goes by what can be compared: a file by itself says nothing.
+  const save = useSaveAbout(["documents", "loads", "attention"], (_: string[], idempotencyKey) =>
+    client.documents.create(
+      {
+        metadata: {
+          type: type as (typeof types)[number],
+          // On its load too, where billing looks for it.
+          links: [
+            { kind: "tripStop", id: stop.id },
+            ...(stop.load ? [{ kind: "load" as const, id: stop.load.id }] : []),
+          ],
+        },
+        pages: files,
+      },
+      { idempotencyKey },
+    ),
+  );
+  return (
+    <Sheet
+      title={`Add document, ${place(stop)}`}
+      submit="Add"
+      busy={save.isPending}
+      problem={save.error?.message}
+      close={close}
+      onSubmit={() =>
+        save.mutate([type, ...fileNames(files)], {
+          onSuccess: () => {
+            say(`${paper(type)} added.`);
+            close();
+          },
+        })
+      }
+    >
+      <label className="field">
+        Document type
+        <select value={type} onChange={(e) => setType(e.target.value)}>
+          {types.map((value) => (
+            <option key={value} value={value}>
+              {paper(value)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <ScanBox label="PDF or page images" required onChange={setFiles} />
+    </Sheet>
+  );
+}
+
+function StopActions({ trip, stop }: { trip: Trip; stop: Stop }) {
+  const may = useCan();
+  const at = place(stop);
+  const rolling = trip.status === "dispatched" || trip.status === "in_transit";
+  const changes = rolling || ["planned", "assigned", "delivered"].includes(trip.status);
+  const office = useHolds()("stops:write");
+  const next = currentStop(trip)?.id === stop.id;
+  const reached = !!(stop.actualArrival || stop.actualDeparture);
+  // A driver only has times to give, and only once the trip is dispatched.
+  const mayEdit = changes && may("trips.updateStop") && (office || (rolling && (reached || !stop.skipped)));
+  return (
+    <div className="actions">
+      {rolling && next && may("trips.updateStop") && (
+        <Opens about={at} sheet={(close) => <StopTime trip={trip} stop={stop} close={close} />}>
+          {stop.actualArrival ? "Record departure" : "Record arrival"}
+        </Opens>
+      )}
+      {mayEdit && (
+        <Opens about={at} sheet={(close) => <EditStop trip={trip} stop={stop} close={close} />}>
+          {office ? "Edit times and notes" : "Edit times"}
+        </Opens>
+      )}
+      {changes && stop.loadStop && may("loads.updateStop") && (
+        <Opens about={at} sheet={(close) => <EditBooking trip={trip} stop={stop} close={close} />}>
+          Edit appointment and number
+        </Opens>
+      )}
+      {may("documents.create") && trip.status !== "cancelled" && !stop.skipped && (
+        <Opens about={at} sheet={(close) => <AddPaper stop={stop} close={close} />}>
+          Add document
+        </Opens>
+      )}
+      <Skip trip={trip} stop={stop} />
+    </div>
+  );
+}
+
+/** Passes a stop by, or takes that back: until the truck has reached it, or one after it. */
+function Skip({ trip, stop }: { trip: Trip; stop: Stop }) {
+  const { client } = useInstall().session;
+  if (!useHolds()("stops:write") || !maySkip(trip, stop)) return null;
+  const at = place(stop);
+  const { skipped } = stop;
+  const others = trip.stops?.filter((s) => s.id !== stop.id && !s.skipped) ?? [];
+  // A trip ends with its last stop, unless that is only a point on the way.
+  const last =
+    others.length > 0 && others.every((s) => s.actualDeparture) && others.at(-1)?.type !== "waypoint";
+  const words = skipped
+    ? `Restores the stop.${trip.status === "delivered" ? " The trip returns to in transit. A dispatched next trip stays dispatched." : ""}`
+    : [
+        "The stop is skipped. Entered miles don't change.",
+        stop.load && `Load ${stop.load.loadNumber} still needs this stop: add it to another trip.`,
+        last &&
+          "This is the last stop: the trip is marked delivered and the next planned trip is dispatched.",
+      ]
+        .filter(Boolean)
+        .join(" ");
+  return (
+    <Opens
+      about={at}
+      sheet={(close) => (
+        <Sure
+          title={skipped ? `Restore stop ${at}?` : `Skip ${at}?`}
+          submit={skipped ? "Restore" : "Skip"}
+          dismiss="Cancel"
+          words={words}
+          done={skipped ? `${at} restored.` : `${at} is skipped.`}
+          change={(idempotencyKey) =>
+            client.trips.updateStop(trip.id, stop.id, { skipped: !skipped }, { idempotencyKey })
+          }
+          reads={["trips", "plans", "routes", "loads", "attention"]}
+          close={close}
+        />
+      )}
+    >
+      {skipped ? "Restore stop" : "Skip stop"}
+    </Opens>
+  );
+}

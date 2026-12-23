@@ -39,8 +39,8 @@ export const stopTitle = (stop: Stop): string =>
 export const place = (stop: Stop): string => (stop.facility ? stop.facility.city : stop.name);
 
 export const ISSUES: Record<Stop["facilityIssues"][number], string> = {
-  closed: "Closed at the scheduled time.",
-  appointment_required: "Appointment required, none scheduled.",
+  closed: "Closed at the scheduled time",
+  appointment_required: "Appointment required, none scheduled",
 };
 
 export const SERVICE: Record<NonNullable<Stop["serviceType"]>, string> = {
@@ -180,10 +180,26 @@ export function likelyBefore(trip: Trip, others: Trip[]): Trip | undefined {
   return end.at && Date.parse(end.at) <= finish ? last : undefined;
 }
 
-/** The one stop at which a load's instructions show: its next one, or its last when all are done. */
-export function instructedAt(trip: Trip, loadId: string): string | undefined {
-  const stops = (trip.stops ?? []).filter(({ load, skipped }) => load?.id === loadId && !skipped);
-  return (stops.find(({ actualDeparture }) => !actualDeparture) ?? stops.at(-1))?.id;
+/** What the number of a stop is called. */
+export const numberName = ({ type }: Stop): string =>
+  type === "pickup" ? "Pickup number" : type === "delivery" ? "Delivery number" : "Number";
+
+/** Whether somebody wrote anything about a stop that its row doesn't show. */
+export const hasNotes = ({ notes, loadStop, load, facility }: Stop): boolean =>
+  !!(notes || loadStop?.notes || load?.specialInstructions || facility?.driverInstructions);
+
+type Document = Result<"documents.get">;
+/** A stop's papers, each once: its own, and those of its load that name no stop and belong at such a one. */
+export function papersAt(stop: Stop, found: Document[]): Document[] {
+  const usual = stop.type === "pickup" ? ["bol"] : stop.type === "delivery" ? ["pod"] : [];
+  const mine = [stop.id, stop.loadStop?.id];
+  return [...new Map(found.map((document) => [document.id, document])).values()].filter(
+    ({ links, type, archivedAt }) => {
+      if (archivedAt) return false;
+      const stops = links.filter(({ kind }) => kind === "tripStop" || kind === "loadStop");
+      return stops.length ? stops.some(({ id }) => mine.includes(id)) : usual.includes(type);
+    },
+  );
 }
 
 /** The load numbers a trip carries, in the order it picks them up. */
@@ -214,7 +230,8 @@ export function appointment(stop: Stop, now = Date.now()): string | undefined {
   const end = appointmentEnd
     ? ` to ${sameDay ? clock(appointmentEnd, timezone) : when(appointmentEnd, timezone, now)}`
     : "";
-  return `Appointment ${when(stop.appointmentStart, stop.timezone, now)}${end}`;
+  const kind = stop.appointmentKind === "fcfs" ? "First come, first served" : "Appointment";
+  return `${kind} ${when(stop.appointmentStart, stop.timezone, now)}${end}`;
 }
 
 /**

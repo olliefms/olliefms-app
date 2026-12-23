@@ -5,6 +5,7 @@ import { clashes, rateEntries, type StopDraft, stopDraft, stopEntries } from "..
 import {
   candidateSays,
   candidates,
+  driverSays,
   type Load,
   type LoadStop,
   loadSays,
@@ -139,6 +140,18 @@ describe("trucks for a load", () => {
     expect(says[0]).toMatch(/^Free now, ~9\d mi away/);
     expect(says[1]).toMatch(/^Free 5:30 pm in Waco after T-late, ~9\d mi away .*, 30 min to get there$/);
     expect(says[3]).toBe("On T-busy at that time");
+  });
+  it("names who drove a truck last when nobody is seated in it", () => {
+    const drivers = [{ id: "d", name: "Luis" }];
+    const with_ = (trip: Trip) => ({ ...trip, drivers });
+    const [after] = rank([with_(run("late", 1, 4.5, "Waco"))], ["late"]);
+    const [busy] = rank([with_(run("busy", 4, 7, "Waco"))], ["busy"]);
+    const [idle] = rank([], ["near"]);
+    expect([after, busy, idle].map((c) => c && driverSays(c))).toEqual([
+      "no driver seated (Luis on T-late)",
+      "no driver seated (Luis on T-busy)",
+      "no driver seated",
+    ]);
   });
   it("doesn't call a truck free when nobody can say that it is", () => {
     const says = (c: Parameters<typeof candidateSays>[0] | undefined) =>

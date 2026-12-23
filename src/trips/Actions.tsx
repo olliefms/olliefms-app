@@ -203,7 +203,7 @@ function CheckCall({ trip, close }: { trip: Trip; close: () => void }) {
   );
 }
 
-function StopTime({ trip, stop: live, close }: { trip: Trip; stop: Stop; close: () => void }) {
+export function StopTime({ trip, stop: live, close }: { trip: Trip; stop: Stop; close: () => void }) {
   const { client } = useInstall().session;
   // An arrival recorded by a geofence meanwhile must not turn this into a departure.
   const [stop] = useState(live);

@@ -199,7 +199,19 @@ const pairAs = async (code: string) => {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ code }),
   });
-  return answer.status;
+  return { status: answer.status, said: await answer.json() };
+};
+
+/** A tablet telling the server how it is doing. */
+const reports = async ({ device, secret }: { device: { id: string }; secret: string }, health: object) => {
+  const tell = (path: string, method: string, body: object, token?: string) =>
+    fetch(`${SERVER}/v1/${path}`, {
+      method,
+      headers: { "content-type": "application/json", ...(token && { authorization: `Bearer ${token}` }) },
+      body: JSON.stringify(body),
+    });
+  const { token } = await (await tell(`devices/${device.id}/unlock`, "POST", { secret })).json();
+  return (await tell("me/health", "PUT", health, token)).status;
 };
 
 test("a truck's tablet is paired by a code, paired again and retired", async ({ page }) => {
@@ -215,10 +227,14 @@ test("a truck's tablet is paired by a code, paired again and retired", async ({ 
   const first = (await code.textContent()) ?? "";
   expect(first).toMatch(/^[A-Z0-9]{5}-[A-Z0-9]{5}$/);
   await expect(sheet(page).getByRole("status")).toHaveText("Waiting for the tablet…");
-  expect(await pairAs(first)).toBe(200);
+  const paired = await pairAs(first);
+  expect(paired.status).toBe(200);
+  const health = { batteryPercent: 62, onPower: false, appVersion: "1.4.0", unsent: 3 };
+  expect(await reports(paired.said, health)).toBe(204);
   await expect(sheet(page).getByRole("status")).toHaveText(`Cab ${name} is paired.`, { timeout: 10_000 });
   await send(page, "Done");
   await expect(row(page, `Cab ${name}`)).toContainText(`Truck ${truck.unitNumber}`);
+  await expect(row(page, `Cab ${name}`)).toContainText("Battery 62% · Not on power · App 1.4.0 · 3 unsent");
   // The same tablet, by a second code. One that is cancelled can't be used.
   await press(page, `Pair again Cab ${name}`);
   await send(page, "Get pairing code");
@@ -226,7 +242,7 @@ test("a truck's tablet is paired by a code, paired again and retired", async ({ 
   const second = (await code.textContent()) ?? "";
   await send(page, "Cancel code");
   await expect(sheet(page)).toHaveCount(0);
-  expect(await pairAs(second)).toBeGreaterThanOrEqual(400);
+  expect((await pairAs(second)).status).toBeGreaterThanOrEqual(400);
   await press(page, `Retire Cab ${name}`);
   await send(page, "Retire");
   await said(page, /is retired/);
@@ -348,6 +364,22 @@ test("a big logo is made smaller, and the company's name is saved", async ({ pag
   await press(page, "Remove");
   await send(page, "Remove");
   await said(page, "Logo removed.");
+  // Its color: refused when it isn't one, saved, and taken away again.
+  const facts = page.getByRole("region", { name: "Company details" });
+  await press(page, "Edit");
+  const color = sheet(page).getByLabel("Main color", { exact: true });
+  await color.fill("green");
+  expect(await color.evaluate((box: HTMLInputElement) => box.validity.patternMismatch)).toBe(true);
+  await color.fill("0A7B55");
+  await expect(sheet(page).getByLabel("Pick main color")).toHaveValue("#0a7b55");
+  await send(page, "Save");
+  await said(page, "Company details saved.");
+  await expect(facts).toContainText(/#0a7b55/i);
+  await press(page, "Edit");
+  await color.fill("");
+  await send(page, "Save");
+  await expect(facts).toContainText("Not set");
+  expect((await meanwhile("GET", "system/brand")).mainColor).toBeNull();
   await meanwhile("PATCH", "system/brand", { displayName: null, replyTo: null });
 });
 

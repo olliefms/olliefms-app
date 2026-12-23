@@ -11,6 +11,11 @@ import { Sure } from "../ui/Sure.js";
 import { smaller } from "./logo.js";
 import { READS, useCompany, useSettingsSave } from "./queries.js";
 
+const COLOR = "#?[0-9a-fA-F]{6}";
+const isColor = (typed: string) => new RegExp(`^${COLOR}$`).test(typed);
+/** With the # that people leave out. */
+const colorOf = (typed: string) => (typed && !typed.startsWith("#") ? `#${typed}` : typed).toLowerCase();
+
 type Brand = Result<"brand.get">;
 
 export function Company() {
@@ -33,8 +38,8 @@ export function Company() {
 
 function Names({ brand }: { brand: Brand }) {
   return (
-    <section className="card">
-      <h2>Company details</h2>
+    <section className="card" aria-labelledby="company-details">
+      <h2 id="company-details">Company details</h2>
       <dl className="facts">
         <div>
           <dt>Name</dt>
@@ -43,6 +48,18 @@ function Names({ brand }: { brand: Brand }) {
         <div>
           <dt>Reply-to</dt>
           <dd>{brand.replyTo ?? "Same as sender"}</dd>
+        </div>
+        <div>
+          <dt>Main color</dt>
+          <dd>
+            {brand.mainColor ? (
+              <>
+                <span className="swatch" style={{ background: brand.mainColor }} /> {brand.mainColor}
+              </>
+            ) : (
+              "Not set"
+            )}
+          </dd>
         </div>
       </dl>
       <div className="actions">
@@ -54,7 +71,11 @@ function Names({ brand }: { brand: Brand }) {
 
 function NamesForm({ brand, close }: { brand: Brand; close: () => void }) {
   const { client } = useInstall().session;
-  const boxes = useBoxes({ displayName: brand.displayName ?? "", replyTo: brand.replyTo ?? "" });
+  const boxes = useBoxes({
+    displayName: brand.displayName ?? "",
+    replyTo: brand.replyTo ?? "",
+    mainColor: brand.mainColor ?? "",
+  });
   const save = useSettingsSave((body: Body<"brand.update">) => client.brand.update(body));
   return (
     <Sheet
@@ -67,6 +88,7 @@ function NamesForm({ brand, close }: { brand: Brand; close: () => void }) {
         const body: Body<"brand.update"> = {};
         if (boxes.changed("displayName")) body.displayName = boxes.typed("displayName") || null;
         if (boxes.changed("replyTo")) body.replyTo = boxes.typed("replyTo") || null;
+        if (boxes.changed("mainColor")) body.mainColor = colorOf(boxes.typed("mainColor")) || null;
         if (!Object.keys(body).length) return close();
         save.mutate(body, {
           onSuccess: () => {
@@ -87,6 +109,31 @@ function NamesForm({ brand, close }: { brand: Brand; close: () => void }) {
           onChange={(e) => boxes.set("replyTo", e.target.value)}
         />
       </label>
+      <div className="field">
+        <label htmlFor="main-color">Main color</label>
+        <span className="color">
+          <input
+            type="color"
+            aria-label="Pick main color"
+            value={isColor(boxes.typed("mainColor")) ? colorOf(boxes.typed("mainColor")) : "#808080"}
+            onChange={(e) => boxes.set("mainColor", e.target.value)}
+          />
+          <input
+            id="main-color"
+            pattern={`\\s*${COLOR}\\s*`}
+            title="A color such as #1f5fbf"
+            placeholder="#1f5fbf"
+            autoComplete="off"
+            spellCheck={false}
+            aria-describedby="main-color-use"
+            value={boxes.now.mainColor ?? ""}
+            onChange={(e) => boxes.set("mainColor", e.target.value)}
+          />
+        </span>
+      </div>
+      <p className="muted" id="main-color-use">
+        Used on truck tablets.
+      </p>
     </Sheet>
   );
 }

@@ -570,7 +570,7 @@ test("a trip's map follows the road once the server finds it, and credits who fo
   await expect(card).not.toContainText("Dashed");
   await expect(card).toContainText("© openrouteservice.org by HeiGIT");
   await expect(card.getByRole("img", { name: "Memphis" })).toBeVisible();
-  await expect(card).toContainText(/ETA \d/);
+  await expect(card).toContainText(/ETA (\w{3}, \w{3} \d+, )?\d+:\d\d [ap]m/);
   // The larger map opens on this truck alone, with the same words, and what it does next.
   await card.getByRole("link", { name: "Open live map" }).click();
   const pane = page.getByRole("region", { name: `Truck 114-${world.tag}` });

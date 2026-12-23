@@ -10,6 +10,7 @@ import { NeedRow } from "../ui/NeedRow.js";
 import { Reading } from "../ui/Reading.js";
 import { useTrailers } from "../ui/units.js";
 import { AddWork, ItemActions, ReportDefect, UnitLink } from "./Actions.js";
+import { ChecklistPage, InspectionPage, Inspections } from "./Inspections.js";
 import {
   CATEGORIES,
   type Category,
@@ -32,7 +33,13 @@ import { DefectPage, JobPage, UnitPage } from "./pages.js";
 import { monthStart, useCosts, useDefects, useDue, useInspected, useJobs } from "./queries.js";
 import { DefectRows, DueRows, JobRows } from "./Rows.js";
 
-const VIEWS = { today: "Today", units: "By truck", work: "All work", programs: "Service plans" };
+const VIEWS = {
+  today: "Today",
+  units: "By truck",
+  work: "All work",
+  inspections: "Inspections",
+  programs: "Service plans",
+};
 
 function Views({ view }: { view: keyof typeof VIEWS }) {
   useTitle(view === "today" ? "Maintenance" : `Maintenance, ${VIEWS[view].toLowerCase()}`);
@@ -48,6 +55,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
             </NavLink>
             <NavLink to="/maintenance/units">{VIEWS.units}</NavLink>
             <NavLink to="/maintenance/work">{VIEWS.work}</NavLink>
+            <NavLink to="/maintenance/inspections">{VIEWS.inspections}</NavLink>
             <NavLink to="/maintenance/programs">{VIEWS.programs}</NavLink>
           </nav>
           {view === "programs" ? (
@@ -56,6 +64,10 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
                 <Glyph>New service plan</Glyph>
               </Link>
             )
+          ) : view === "inspections" ? (
+            <Link className="button quiet" to="/maintenance/inspections/checklist">
+              Checklist
+            </Link>
           ) : (
             <>
               <AddWork label="Add work" />
@@ -70,6 +82,8 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
         <Units />
       ) : view === "work" ? (
         <Work />
+      ) : view === "inspections" ? (
+        <Inspections />
       ) : (
         <Programs />
       )}
@@ -399,6 +413,9 @@ export const MaintenanceSection = () => {
       <Route path="work" element={<Views view="work" />} />
       <Route path="jobs" element={<Navigate to="/maintenance/work" replace />} />
       <Route path="jobs/:id" element={<JobPage />} />
+      <Route path="inspections" element={<Views view="inspections" />} />
+      <Route path="inspections/checklist" element={<ChecklistPage />} />
+      <Route path="inspections/:id" element={<InspectionPage />} />
       <Route path="defects/:id" element={<DefectPage />} />
       <Route path="trucks/:id" element={<UnitPage kind="truck" />} />
       <Route path="trailers/:id" element={<UnitPage kind="trailer" />} />

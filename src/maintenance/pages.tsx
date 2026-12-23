@@ -11,6 +11,7 @@ import { NamedDocuments } from "../ui/Documents.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
 import { AddWork, DefectActions, JobActions, ReportDefect, UnitLink } from "./Actions.js";
+import { ReportLinks, unitReports } from "./Inspections.js";
 import {
   CATEGORIES,
   type Defect,
@@ -210,6 +211,11 @@ function DefectDetail({ defect }: { defect: Defect }) {
         </div>
         <DefectActions defect={defect} />
       </header>
+      {defect.repeatOfId && (
+        <p className="old">
+          Found again after it was <Link to={`/maintenance/defects/${defect.repeatOfId}`}>closed</Link>.
+        </p>
+      )}
       {defect.outOfService && (
         <p className="old">{unitName(unit)} is out of service because of this defect.</p>
       )}
@@ -222,6 +228,9 @@ function DefectDetail({ defect }: { defect: Defect }) {
             <Row name="Reported">{when(defect.reportedAt)}</Row>
             <Reporters ids={defect.reportedByDriverIds} />
             <Row name="Odometer">{defect.odometer !== null && miles(defect.odometer)}</Row>
+            <Row name="Inspections">
+              {defect.inspectionIds.length > 0 && <ReportLinks ids={defect.inspectionIds} />}
+            </Row>
             <Row name="Repair">
               {defect.maintenanceId && <Link to={`/maintenance/jobs/${defect.maintenanceId}`}>View job</Link>}
             </Row>
@@ -296,12 +305,15 @@ export function UnitPage({ kind }: { kind: UnitKind }) {
             </p>
           )}
         </div>
-        {!asset.data?.archived && (
-          <div className="actions">
-            <AddWork start={{ unit }} label="Add work" />
-            <ReportDefect unit={unit} />
-          </div>
-        )}
+        <div className="actions">
+          <Link to={unitReports(kind, id)}>Inspections</Link>
+          {!asset.data?.archived && (
+            <>
+              <AddWork start={{ unit }} label="Add work" />
+              <ReportDefect unit={unit} />
+            </>
+          )}
+        </div>
       </header>
       {asset.data?.archived && <p className="old">{name} is archived.</p>}
       {asset.data?.outOfService && (

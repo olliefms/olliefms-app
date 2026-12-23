@@ -159,6 +159,7 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
         ["documents"],
         ["maintenance", "one"],
         ["maintenance", "defects"],
+        ["maintenance", "inspections", "one"],
         ["compliance", "one"],
         ["expenses", "one"],
         ["expenses", "list"],
@@ -191,7 +192,8 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
     if (kind === "trailer") again(["trailers"]);
     // Trips carry the names of their truck, trailers and drivers.
     if (kind === "truck" || kind === "trailer" || kind === "driver") again(["trips"]);
-    if (kind.startsWith("maintenance")) for (const key of ["maintenance", "trucks", "trailers"]) again([key]);
+    if (/^(maintenance|inspection)/.test(kind))
+      for (const key of ["maintenance", "trucks", "trailers"]) again([key]);
     // An expense can name a job or a load, and what those cost is worked out from it.
     if (kind === "expense") for (const key of [["expenses"], ["maintenance"], ["loads", "one"]]) again(key);
     if (/^(settlement|pay_|escrow)/.test(kind)) for (const key of ["settlements", "pay"]) again([key]);

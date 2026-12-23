@@ -14,6 +14,11 @@ export function useRows<T extends { key: string }>(first: T[] | (() => T[]), aro
   return {
     rows,
     add: (...more: T[]) => setRows((all) => [...all, ...more]),
+    /** Adds one and puts the keyboard on it, which the button that adds can't keep once there are enough. */
+    addHere: (row: T) => {
+      setRows((all) => [...all, row]);
+      setFocus({ row: row.key });
+    },
     set: (key: string, change: Partial<T>) =>
       setRows((all) => all.map((row) => (row.key === key ? { ...row, ...change } : row))),
     move: (i: number, by: number) => {

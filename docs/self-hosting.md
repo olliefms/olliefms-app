@@ -207,6 +207,26 @@ with their own features, and company changes don't reach them until they are res
 change all of this. See the server's guide,
 [Truck tablets](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/truck-tablets.md).
 
+## Driver inspection reports
+
+Maintenance, Inspections lists the pre-trip and post-trip reports drivers sign, with a PDF of each for an audit. A
+report with a new defect sends a notification, and an unsafe defect takes the truck or trailer out of service until
+its last unsafe defect is closed.
+
+Closing a defect certifies it. Finishing a job certifies its linked defects as repaired, and **No repair needed**
+certifies that the defect needs none. If a report lists the defect, the person's name and the time go on that
+report, and the next driver is asked to review and sign it. If an inspection finds the same defect again, it comes back as a new one that links
+to the first.
+
+**Checklist** is what drivers go through. The standard items stay; add up to 30 of your own for trucks and 30 for
+trailers. You also choose there whether drivers are asked for a report every day. Federal rules ask for one only when
+something is wrong, so a daily report is your company's own rule, and no trip is held up for a missing one. Owners,
+fleet managers, dispatchers and safety can change it.
+
+On truck tablets, inspection reports are off until you turn them on under Settings, Truck tablets. Nobody signs in to
+a tablet, so the driver picks their name, and the report says it was signed there. See the server's guide,
+[Driver inspection reports](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/inspection-reports.md).
+
 ## Facilities and what drivers read
 
 Facilities lists the shippers, receivers and yards that stops use. A driver on a trip to one sees its address,

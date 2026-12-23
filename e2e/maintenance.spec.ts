@@ -218,7 +218,7 @@ test("a service counted in miles isn't recorded without its reading unawares", a
   await signIn(page, await someone("fleet_manager"), `/maintenance/trucks/${truck.id}`);
   await group(page, "Service").getByRole("button", { name: "Schedule" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Yes").check();
+  await dialog.getByLabel("Done", { exact: true }).check();
   await dialog.getByRole("button", { name: "Record" }).click();
   await expect(dialog.getByRole("alert")).toContainText("needed to track this service by miles");
   await dialog.getByRole("button", { name: "Save without it" }).click();

@@ -107,8 +107,8 @@ test("notes say who reads them, and a driver gets only their own", async ({ page
   );
   const theirs = await (await browser.newContext()).newPage();
   await signIn(theirs, driver, `http://localhost:4173/${path}`);
-  await expect(theirs.getByText("Call ahead")).toBeVisible();
-  await expect(theirs.getByText("Gate 4")).toBeVisible();
+  await expect(theirs.locator(".notes").getByText("Call ahead")).toBeVisible();
+  await expect(theirs.getByRole("region", { name: "Stops" }).getByText("Gate 4")).toBeVisible();
   await expect(theirs.locator("main")).not.toContainText(/Internal|pays late|Slow dock/);
   await theirs.context().close();
 });

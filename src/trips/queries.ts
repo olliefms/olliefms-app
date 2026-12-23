@@ -122,7 +122,7 @@ export function useTrip(id: string, fresh = false) {
   const query = useQuery({
     queryKey: ["trips", "one", id],
     refetchOnMount: fresh ? "always" : true,
-    refetchInterval: ({ state }) => (state.data?.suggestedMiles?.status === "pending" ? SOON : every),
+    refetchInterval: ({ state: { data } }) => (data?.suggestedMiles?.status === "pending" ? SOON : every),
     queryFn: () => client.trips.get(id),
     placeholderData: () => listed()?.trip,
   });
@@ -248,7 +248,7 @@ export function useTripSave<T, R>(change: (input: T, idempotencyKey: string) => 
 }
 
 /** The people on a trip, with their phone numbers where the reader may see them. */
-export function useDrivers(trip: Trip) {
+export function useDrivers(trip: Pick<Trip, "drivers">) {
   const { client } = useInstall().session;
   const allowed = useCan()("drivers.get");
   return useQueries({

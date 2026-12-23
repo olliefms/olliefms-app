@@ -101,7 +101,7 @@ function Row({ entry, now }: { entry: Entry; now: number }) {
   );
 }
 
-function Changed({ line: { label, from, to } }: { line: Line }) {
+export function Changed({ line: { label, from, to } }: { line: Line }) {
   return (
     <div className="changed">
       {to === undefined ? label : <span className="muted">{label}:</span>} {from && `${from} → `}

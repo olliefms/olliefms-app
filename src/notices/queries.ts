@@ -48,20 +48,26 @@ export function useNoticesLive(me: Me) {
     const name = `olliefms.notices:${config.clientId}@${config.server}:${me.id}`;
     const stopped = new AbortController();
     const channel = new BroadcastChannel(name);
-    const again = gather(() => queries.invalidateQueries({ queryKey: ["notices"] }));
-    const take = () => again.add({ id: 0, kind: "notice", entity: "" });
-    channel.onmessage = take;
+    const again = gather((all) => {
+      queries.invalidateQueries({ queryKey: ["notices"] });
+      // A driver may not read the journal, so this is how a trip on screen learns of its change.
+      if (all.some(({ kind }) => kind.startsWith("trip.")))
+        for (const key of ["trip-changes", "trips", "plans", "routes"])
+          queries.invalidateQueries({ queryKey: [key] });
+    });
+    const take = (kind: string) => again.add({ id: 0, kind, entity: "" });
+    channel.onmessage = (e: MessageEvent<string>) => take(e.data);
     const hold = async () => {
       let last: number | undefined;
       const stream = session.client.notifications.stream({
         signal: stopped.signal,
         // What arrived before the stream was open is only found by reading again.
-        onStatus: (status) => status === "open" && last === undefined && take(),
+        onStatus: (status) => status === "open" && last === undefined && take("open"),
       });
       for await (const notice of stream) {
         last = notice.id;
-        take();
-        channel.postMessage(notice.id);
+        take(notice.type);
+        channel.postMessage(notice.type);
       }
     };
     (navigator.locks ? navigator.locks.request(name, { signal: stopped.signal }, hold) : hold()).catch(

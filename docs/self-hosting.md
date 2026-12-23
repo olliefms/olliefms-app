@@ -148,6 +148,11 @@ A driver sees their own trips, with each stop's address and what you wrote for d
 of their own truck while their trip is under way. The map needs the `positions:read:self` scope, which the server's
 driver role has. With an outside identity provider, add it to your drivers there, or leave it out to give them no map.
 
+When a dispatched trip changes, its driver sees the old beside the new at the top of Trips and confirms with "Got it".
+The trip's page shows the office who hasn't confirmed, and after ten minutes so does the list Trips opens on. Somebody
+who may change trips can mark a driver they told by phone. There is nothing to switch on. It needs server commit
+`534393b` or later.
+
 A trip and a load each have a History: who changed what, when, and through which program if it wasn't this app, with
 the expenses, invoices and papers filed under them. It shows to people who hold `events:read`, never to a driver by
 that role alone, and leaves out values they can't see on the record itself. Names and changes come from server commit

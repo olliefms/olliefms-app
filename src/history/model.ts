@@ -245,6 +245,7 @@ function insideLines(kind: string, name: string, was: Fields, is: Fields, now: n
 
 /** Said by the title, by another line, or only of use to a program. */
 const UNSAID: Record<string, string[]> = {
+  trip: ["planVersion"],
   expense: ["resubmission"],
   scale_ticket: ["voided"],
 };
@@ -343,6 +344,13 @@ export function entryOf(event: Event, reader: Reader): Entry | undefined {
       if (text(again.note)) lines.push({ label: "Note", to: String(again.note) });
     }
     title = `${noun} ${verb}`;
+  }
+  if (kind === "trip" && isFields(payload.confirmation)) {
+    title =
+      payload.confirmation.via === "office"
+        ? "Driver marked as told of the changes"
+        : "Driver confirmed the changes";
+    changed = changed.filter((name) => name !== "confirmations");
   }
   if (kind === "check_call") {
     const status = text(payload.status);

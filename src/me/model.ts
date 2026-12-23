@@ -3,8 +3,7 @@ import { FORMS, type Group } from "../fleet/model.js";
 
 export type PermitBook = Result<"me.permitBook">;
 export type BookItem = PermitBook["items"][number];
-/** Reading it says which fields are the driver's to change too, which the server's description of it leaves out. */
-export type OwnDriver = Result<"drivers.declare">;
+export type OwnDriver = Result<"drivers.getOwn">;
 
 /** What to show at an inspection, under whose it is: the truck first, as an officer asks. */
 export function shelves({ items }: PermitBook): { title: string; items: BookItem[] }[] {

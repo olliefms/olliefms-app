@@ -6,6 +6,7 @@ import { clock, HOUR, MINUTE, when } from "../time.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Reading } from "../ui/Reading.js";
 import { TripActions } from "./Actions.js";
+import { ConfirmActions, useToConfirm } from "./Changes.js";
 import {
   appointment,
   crew,
@@ -52,6 +53,7 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
   const now = useNow();
   const may = useCan();
   const attention = useAttention("trips");
+  const mine = new Set((useToConfirm().data ?? []).map((one) => `${one.tripId} ${one.driver.id}`));
   const from = Math.floor((now - BEFORE) / HOUR) * HOUR;
   const to = from + LENGTH;
   const closed = useTripsBetween(from, to, ["completed"]);
@@ -61,7 +63,10 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
     const trip = byId.get(item.subject.id);
     return !trip || stillTrue(item, trip);
   });
-  const listed = new Set(items.map((item) => item.subject.id));
+  // A trip whose driver has yet to confirm a change can need dispatching, or be at risk, all the same.
+  const listed = new Set(
+    items.filter(({ kind }) => kind !== "trip_unconfirmed").map((item) => item.subject.id),
+  );
   const dueOut = may("trips.dispatch")
     ? trips.filter((trip) => isDueOut(trip, now) && !listed.has(trip.id))
     : [];
@@ -86,15 +91,19 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
               {items.map((item) => {
                 const trip = byId.get(item.subject.id);
                 const { title, tone, more: why } = tripWords(item, trip, now);
+                const driver = item.kind === "trip_unconfirmed" ? item.related[0] : undefined;
+                // Whoever drives it says so themselves, on the card at the top.
+                const own = driver && mine.has(`${item.subject.id} ${driver.id}`);
                 return (
                   <Need
                     key={item.key}
                     id={item.subject.id}
-                    title={title}
+                    title={own ? title.replace(`${driver.label} hasn't`, "You haven't") : title}
                     tone={tone}
                     now={now}
                     trip={trip}
                     why={why}
+                    unconfirmed={own ? undefined : driver}
                   >
                     {trip ? undefined : item.subject.label}
                   </Need>
@@ -156,9 +165,11 @@ function Need(props: {
   why?: string;
   trip?: Trip;
   now: number;
+  /** The driver who hasn't confirmed, where that is what it is about. */
+  unconfirmed?: { id: string; label: string } | undefined;
   children?: string;
 }) {
-  const { id, title, tone, why, trip, now, children } = props;
+  const { id, title, tone, why, trip, now, unconfirmed, children } = props;
   const stop = trip && currentStop(trip);
   const facts = trip
     ? [
@@ -172,7 +183,11 @@ function Need(props: {
     : [`${children}.`, why];
   return (
     <NeedRow to={`/trips/${id}`} title={title} tone={tone} facts={facts}>
-      {trip && <TripActions trip={trip} />}
+      {unconfirmed ? (
+        <ConfirmActions tripId={id} driver={{ id: unconfirmed.id, name: unconfirmed.label }} />
+      ) : (
+        trip && <TripActions trip={trip} />
+      )}
     </NeedRow>
   );
 }

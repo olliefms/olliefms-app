@@ -208,7 +208,7 @@ const useMine = (fresh = false) => {
     queryKey: OWN,
     refetchOnMount: fresh ? "always" : true,
     refetchInterval: useEvery(),
-    queryFn: async ({ signal }) => (await client.drivers.getOwn({ signal })) as OwnDriver,
+    queryFn: ({ signal }) => client.drivers.getOwn({ signal }),
   });
 };
 

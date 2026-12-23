@@ -57,7 +57,8 @@ image: write `container` for `docker` in both commands.
 | `OLLIEFMS_SCOPE`             | every scope the server has      | The scopes to ask for at sign-in, separated by spaces. Keep `openid offline_access` in it                                                                         |
 | `OLLIEFMS_MAP_STYLE`         | OpenFreeMap's Positron          | The address of a [MapLibre style](https://maplibre.org/maplibre-style-spec/), such as `https://maps.example.com/style.json`                                       |
 | `OLLIEFMS_MAP_STYLE_DARK`    | OpenFreeMap's Dark              | The style for dark mode. With only `OLLIEFMS_MAP_STYLE` set, that one is used for both                                                                            |
-| `OLLIEFMS_MAP_HOSTS`         | `https://tiles.openfreemap.org` | Every host the map reads from, separated by spaces: see [the map](#the-map)                                                                                       |
+| `OLLIEFMS_MAP_STYLE_AERIAL`  | US Geological Survey photos     | The style for the aerial view, or `none` for no aerial view. With `OLLIEFMS_MAP_STYLE` set there is none unless you name one                                      |
+| `OLLIEFMS_MAP_HOSTS`         | The hosts of the map and photos | Every host the map reads from, separated by spaces: see [the map](#the-map)                                                                                       |
 | `PORT`                       | `8080`                          | The port inside the container                                                                                                                                     |
 
 `APP_SOURCE_URL` is a build setting. The About screen links to it as the source
@@ -130,10 +131,29 @@ To use another service, or tiles you host, set `OLLIEFMS_MAP_STYLE` and
 list in `OLLIEFMS_MAP_HOSTS` every host the style names: for tiles, fonts and
 icons as well as the style itself. A host left out is refused by the browser.
 If the service needs a key in its address, everyone who uses the app can see that key, so
-limit it to the app's address. In `config.json` the first two settings are
+limit it to the app's address. In `config.json` the settings are
 `mapStyle` and `mapStyleDark`. Keep the credit the service asks for: the app
 shows the one named in the style, in the corner of the map. For OpenFreeMap that is OpenMapTiles
 and OpenStreetMap, whose licences ask for it. OpenFreeMap's own name is optional, and is left out.
+
+### Aerial photos
+
+The live map and each facility's map have a button for photos from the air, to find a gate or a
+yard. They come from the US Geological Survey's
+[National Map](https://www.usgs.gov/faqs/what-are-terms-uselicensing-map-services-and-data-national-map),
+which is in the public domain and needs no account or key. The photos cover the United States and
+can be some years old. The browser reads them from `basemap.nationalmap.gov` and
+`imagery.nationalmap.gov`, and only once somebody presses the button. Road and town names over them
+come from OpenFreeMap.
+
+- To use another service, set `OLLIEFMS_MAP_STYLE_AERIAL` (`mapStyleAerial` in `config.json`) to its
+  MapLibre style, and add its hosts to `OLLIEFMS_MAP_HOSTS`.
+- To keep these photos beside a street map of your own, set it to `/aerial.json`, and list the two
+  hosts above and `https://tiles.openfreemap.org` with your own.
+- To leave the button out, set it to `none`.
+
+If you set `OLLIEFMS_MAP_HOSTS` already, or serve the app with a web server of your own, add the two
+hosts to `connect-src` when you update. Without them the app says "Aerial photos unavailable here."
 
 When the background can't be read, trucks and routes still show on a plain one.
 

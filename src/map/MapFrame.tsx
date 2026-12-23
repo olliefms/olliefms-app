@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useInstall } from "../app.js";
 import { onPaint, shownMode } from "../theme/apply.js";
+import { Glyph } from "../ui/Glyph.js";
 import { loadProvider, type MapView, type Point, type Scene } from "./provider.js";
 
 /**
@@ -15,12 +16,14 @@ export function MapFrame(props: {
   /** What is being looked at. */
   about?: string;
   still?: boolean;
+  /** One place, where photos from the air show its yard. */
+  yard?: boolean;
   onTruck?: (id: string) => void;
   /** Shown over it. */
   children?: ReactNode;
 }) {
   const { config } = useInstall();
-  const { label, scene, fit, fitKey, about = "", still = false, onTruck } = props;
+  const { label, scene, fit, fitKey, about = "", still = false, yard = false, onTruck } = props;
   const frame = useRef<HTMLDivElement>(null);
   const section = useRef<HTMLElement>(null);
   const [view, setView] = useState<MapView>();
@@ -29,6 +32,13 @@ export function MapFrame(props: {
   const moved = useRef<string>(undefined);
   const looking = useRef(about);
   looking.current = about;
+  // A picture of a whole trip is too far off for photos to help.
+  const has = !!config.mapStyleAerial && (!still || yard);
+  const key = yard ? "olliefms.aerial.yard" : "olliefms.aerial";
+  const [aerial, setAerial] = useState(() => has && localStorage.getItem(key) === "1");
+  const near = yard && aerial;
+  const first = useRef(aerial);
+  const [missing, setMissing] = useState(false);
   const press = useRef(onTruck);
   press.current = onTruck;
 
@@ -37,19 +47,20 @@ export function MapFrame(props: {
     if (!element) return;
     let made: MapView | undefined;
     let gone = false;
-    const { mapStyle: light, mapStyleDark: dark } = config;
+    const { mapStyle: light, mapStyleDark: dark, mapStyleAerial } = config;
     loadProvider()
       .then((provider) => {
         if (gone) return;
         made = provider.mount(element, {
-          style: { light, dark },
+          style: { light, dark, aerial: mapStyleAerial },
           dark: shownMode() === "dark",
+          aerial: first.current,
           still,
           onTruck: (id) => press.current?.(id),
           onMoved: () => {
             moved.current = looking.current;
           },
-          onBackground: (read) => setProblem(read ? undefined : "Map background unavailable."),
+          onBackground: (read) => setMissing(!read),
         });
         setView(made);
       })
@@ -66,6 +77,10 @@ export function MapFrame(props: {
     };
   }, [config, still]);
 
+  useEffect(() => {
+    first.current = aerial;
+    view?.setAerial(aerial);
+  }, [view, aerial]);
   useEffect(() => view?.draw(scene), [view, scene]);
   const points = useRef(fit);
   points.current = fit;
@@ -77,16 +92,33 @@ export function MapFrame(props: {
         return element && getComputedStyle(element).position === "absolute" ? element.offsetHeight + 8 : 0;
       };
       // The pane beside a large map lies over it where there is no room for both.
-      view?.fit(points.current, { top: over(".toward"), bottom: over(".chosen-truck") });
+      view?.fit(points.current, { top: over(".toward"), bottom: over(".chosen-truck") }, near);
     }
-  }, [view, fitKey, about]);
+  }, [view, fitKey, about, near]);
 
   return (
-    <section ref={section} className={still ? "map still" : "map"} aria-label={label}>
+    <section
+      ref={section}
+      className={`map${still ? " still" : ""}${aerial ? " photos" : ""}`}
+      aria-label={label}
+    >
       <div ref={frame} className="canvas" />
-      {problem && (
+      {has && (
+        <button
+          type="button"
+          className="button aerial"
+          aria-pressed={aerial}
+          onClick={() => {
+            localStorage.setItem(key, aerial ? "0" : "1");
+            setAerial(!aerial);
+          }}
+        >
+          <Glyph>Aerial photos</Glyph>
+        </button>
+      )}
+      {(problem || missing) && (
         <p className="old" role="status">
-          {problem}
+          {problem ?? (aerial ? "Aerial photos unavailable here." : "Map background unavailable.")}
         </p>
       )}
       {props.children}

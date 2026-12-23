@@ -26,7 +26,7 @@ const SITES = [
 
 function mount(element: HTMLElement, options: MapOptions): MapView {
   const still = options.still ?? false;
-  let dark = options.dark;
+  let { dark, aerial } = options;
   let scene: Scene = { trucks: [], lines: [], places: [] };
   /** Whether the style is in place. Its tiles may still be on their way, and lines needn't wait for them. */
   let ready = false;
@@ -105,6 +105,14 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
     const layer = (id: string, look: string, paint: LineLayerSpecification["paint"]) =>
       map.addLayer({ ...line, id, filter: ["==", ["get", "look"], look], paint });
     const accent = color("--accent");
+    // A photo has every color, so there a line has an edge.
+    if (aerial)
+      map.addLayer({
+        ...line,
+        id: "edge",
+        filter: ["in", ["get", "look"], ["literal", ["driven", "ahead", "later"]]],
+        paint: { "line-color": color("--surface"), "line-width": 9, "line-opacity": 0.7 },
+      });
     layer("later", "later", { "line-color": accent, "line-width": 3, "line-opacity": 0.45 });
     layer("later-straight", "later-straight", {
       "line-color": accent,
@@ -136,25 +144,40 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
     map.setStyle(style, { diff: false });
   };
 
+  /** Whether any photo has come since the background was last changed. */
+  let pictured = false;
+  const photo = (e: object) =>
+    "source" in e && (e.source as { type?: string } | undefined)?.type === "raster";
   // The style is read here and not by the map, so that one that can't be had is told apart from a lost tile.
+  const address = () => (aerial && options.style.aerial) || (dark ? options.style.dark : options.style.light);
   const paint = async () => {
-    const wanted = dark ? options.style.dark : options.style.light;
+    const wanted = address();
+    pictured = false;
     try {
       const res = await fetch(wanted);
       if (!res.ok) throw new Error(String(res.status));
       const style = await res.json();
-      if (gone || wanted !== (dark ? options.style.dark : options.style.light)) return;
+      if (gone || wanted !== address()) return;
       setStyle(style);
       options.onBackground(true);
     } catch {
-      if (gone) return;
+      if (gone || wanted !== address()) return;
       setStyle(EMPTY);
       options.onBackground(false);
     }
   };
   paint();
   // A map drops what it can't fetch, and draws the rest.
-  map.on("error", (e) => console.warn(`Map: ${e.error?.message}`));
+  map.on("error", (e) => {
+    console.warn(`Map: ${e.error?.message}`);
+    // Without its photos the aerial view is an empty square, which has to be said.
+    if (aerial && !pictured && photo(e)) options.onBackground(false);
+  });
+  map.on("sourcedata", (e) => {
+    if (!aerial || pictured || !photo(e) || !("tile" in e) || e.tile?.state !== "loaded") return;
+    pictured = true;
+    options.onBackground(true);
+  });
 
   return {
     draw(next) {
@@ -205,7 +228,7 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
         dots.push(new Marker({ element: el, anchor: "left" }).setLngLat([place.lng, place.lat]).addTo(map));
       }
     },
-    fit(points, covered) {
+    fit(points, covered, near) {
       if (!points.length) return;
       const bounds = new LngLatBounds();
       for (const point of points) bounds.extend([point.lng, point.lat]);
@@ -218,11 +241,16 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
         left: still ? 40 : 60,
         right: still ? 90 : 110,
       };
-      map.fitBounds(bounds, { padding, maxZoom: 8, animate: !calm });
+      map.fitBounds(bounds, { padding, maxZoom: near ? 17 : 8, animate: !calm });
     },
     setDark(now) {
       if (now === dark) return;
       dark = now;
+      paint();
+    },
+    setAerial(now) {
+      if (now === aerial) return;
+      aerial = now;
       paint();
     },
     destroy() {

@@ -434,6 +434,57 @@ export function segments(trip: Trip, plan: HoursPlan | undefined, now = Date.now
   }, []);
 }
 
+/** A stretch as it is drawn: cut to the hours shown, or several that would be too narrow to tell apart. */
+export interface Block extends Segment {
+  /** How many stops it stands for, where it stands for several. */
+  stops?: number;
+  /** What it stands for, in order. */
+  parts: Segment[];
+}
+
+/** Narrower than this, in pixels, a stretch can't be told from the one beside it. */
+const NARROW = 12;
+
+/**
+ * Stretches as blocks on a line that shows `from` to `to` in `width` pixels. Stops that follow
+ * each other too closely to draw apart become one block, which says how many there are.
+ */
+export function blocks(all: Segment[], from: number, to: number, width: number): Block[] {
+  const pixels = ({ from: a, to: b }: Segment) => ((b - a) / (to - from)) * width;
+  const out: Block[] = [];
+  let run: Block[] = [];
+  const close = () => {
+    // Work before the first drive is at no stop. Two in one city are two: there is a drive between them.
+    const stops = run.filter(({ kind, label }) => kind === "stop" && label).length;
+    const [first, last] = [run[0], run.at(-1)];
+    if (first && last && stops > 1)
+      out.push({
+        ...first,
+        kind: "stop",
+        to: last.to,
+        label: `${stops} stops`,
+        stops,
+        parts: run.flatMap(({ parts }) => parts),
+      });
+    else out.push(...run);
+    run = [];
+  };
+  for (const one of all) {
+    if (one.to <= from || one.from >= to) continue;
+    const block = { ...one, from: Math.max(one.from, from), to: Math.min(one.to, to), parts: [one] };
+    const last = run.at(-1);
+    // What happened and what is only expected are never one block.
+    if (last && (last.estimated !== one.estimated || block.from - last.to >= MINUTE)) close();
+    if (pixels(block) < NARROW && one.kind !== "rest") run.push(block);
+    else {
+      close();
+      out.push(block);
+    }
+  }
+  close();
+  return out;
+}
+
 /** The first and last moment a trip is known or expected to run, if any: the server's own rule for its lists. */
 export function span(trip: Trip, now = Date.now()): { from: number; to: number } | undefined {
   const times = (trip.stops ?? [])

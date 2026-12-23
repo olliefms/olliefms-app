@@ -19,8 +19,16 @@ olliefms idp client add --name "OllieFMS" --public --first-party \
   --post-logout-redirect-uri https://fleet.example.com/
 ```
 
-This prints a client id, which is `OLLIEFMS_CLIENT_ID` below. To choose the id
-yourself, use the server's `IDP_CLIENTS_FILE` instead; the app expects
+With the server's own compose file the command is inside the container. Run this in the server's folder instead:
+
+```sh
+docker compose exec server olliefms idp client add --name "OllieFMS" --public --first-party \
+  --redirect-uri https://fleet.example.com/callback \
+  --post-logout-redirect-uri https://fleet.example.com/
+```
+
+It prints a client id. Keep it: the app needs it as `OLLIEFMS_CLIENT_ID` in step 2, and nobody can sign in
+without it. To choose the id yourself, use the server's `IDP_CLIENTS_FILE` instead; the app expects
 `olliefms-app` when you set nothing.
 
 If the app and the server have different addresses, add the app's to the
@@ -29,6 +37,9 @@ server's `CORS_ORIGINS`:
 ```sh
 CORS_ORIGINS=https://fleet.example.com
 ```
+
+The server reads its settings when it starts. With the compose file, run `docker compose up -d` after changing
+`.env`; a plain restart keeps the old ones.
 
 If your server uses an outside identity provider, register the app there as a
 public client that uses the authorization code flow with PKCE and refresh
@@ -40,7 +51,9 @@ tokens, with the same two addresses, and set `OLLIEFMS_IDENTITY_PROVIDER` below.
 git clone https://github.com/olliefms/olliefms-app.git && cd olliefms-app
 docker build -t olliefms-app \
   --build-arg APP_SOURCE_URL="https://github.com/olliefms/olliefms-app/tree/$(git rev-parse HEAD)" .
-docker run -d -p 8080:8080 -e OLLIEFMS_SERVER=https://api.example.com olliefms-app
+docker run -d -p 8080:8080 \
+  -e OLLIEFMS_SERVER=https://api.example.com \
+  -e OLLIEFMS_CLIENT_ID=<the client id from step 1> olliefms-app
 ```
 
 Put your reverse proxy, which holds the https certificate, in front of port 8080.
@@ -74,7 +87,11 @@ Run `npm ci && npm run build` with Node 22 or newer and serve `dist/`. Replace
 `dist/config.json` with your settings:
 
 ```json
-{ "server": "https://api.example.com", "clientId": "olliefms-app", "theme": "/themes/acme/theme.json" }
+{
+  "server": "https://api.example.com",
+  "clientId": "<the client id from step 1>",
+  "theme": "/themes/acme/theme.json"
+}
 ```
 
 The About screen names any setting it doesn't know, such as a mistyped one. Your web
@@ -107,6 +124,7 @@ app uses, its version, and why a theme was refused.
 | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | "The sign-in page could not be opened"                                    | The server isn't reachable from the browser, or the app's address isn't in `CORS_ORIGINS`               |
 | The server says the redirect address isn't valid                          | The client's redirect address isn't exactly the app's address followed by `/callback`                   |
+| "The application that sent you here is not known to this server."         | `OLLIEFMS_CLIENT_ID` is missing, or isn't the id from step 1                                            |
 | "There is no company at this address."                                    | The server is for many companies and none has this address: `/v1/brand` answered 404 with nothing in it |
 | "The sign-in page could not be opened", with an outside identity provider | `OLLIEFMS_IDENTITY_PROVIDER` is missing one of its addresses                                            |
 | "The map's background can't be read right now"                            | The style's address is wrong, or its host isn't in `OLLIEFMS_MAP_HOSTS`                                 |

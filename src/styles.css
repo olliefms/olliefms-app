@@ -878,6 +878,15 @@ th {
   width: 18px;
   height: 14px;
 }
+.legend .several .seg {
+  font-size: 0.7rem;
+  font-style: normal;
+  line-height: 12px;
+  text-align: center;
+}
+.list:not(:has(.lanes .several)) .legend .several {
+  display: none;
+}
 .legend .due {
   width: 3px;
 }
@@ -910,6 +919,7 @@ h1.say.tone-good {
   min-height: 34px;
 }
 .lanes .track {
+  height: 35px;
   align-self: center;
   overflow: hidden;
 }
@@ -938,17 +948,19 @@ h1.say.tone-good {
   width: 2px;
   background: var(--text-muted);
 }
+/* Under the blocks, so that it crosses neither them nor what they say. */
 .due {
+  top: auto;
   width: 3px;
+  height: 7px;
   background: var(--text);
 }
 .seg {
   position: absolute;
   text-overflow: ellipsis;
-  top: 3px;
-  bottom: 3px;
+  top: 0;
+  bottom: 9px;
   overflow: hidden;
-  padding: 3px 6px;
   border: 1px solid var(--tone);
   border-radius: 5px;
   background: var(--tone-soft);
@@ -956,6 +968,27 @@ h1.say.tone-good {
   font-size: 0.82rem;
   font-weight: 600;
   white-space: nowrap;
+}
+.seg > span {
+  display: block;
+  overflow: hidden;
+  padding: 0 6px;
+  line-height: 24px;
+  text-overflow: ellipsis;
+}
+.seg.several {
+  text-align: center;
+}
+.seg.several > span {
+  padding-inline: 0;
+  text-overflow: clip;
+}
+.seg.tight > span {
+  font-size: 0.7rem;
+}
+/* A trip that's over steps back behind the ones still running. */
+.bars.over {
+  --tone: var(--text-muted);
 }
 .seg.empty {
   background: repeating-linear-gradient(135deg, var(--surface) 0 5px, var(--tone-soft) 5px 10px);

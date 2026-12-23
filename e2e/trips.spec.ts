@@ -694,3 +694,82 @@ test("a trip under way says so when its trailer isn't hooked", async ({ page }) 
   await meanwhile("PUT", `trucks/${truck.id}/trailers`, { trailerIds: [planned.id] });
   await expect(card).not.toContainText("hooked", { timeout: 15_000 });
 });
+
+/** A dispatched trip that made each stop at so many minutes from now, and stayed so many. */
+async function shortTrip(gear: Awaited<ReturnType<typeof equipment>>, made: [string, number, number][]) {
+  const places = await Promise.all(
+    made.map(([city]) =>
+      meanwhile("POST", "facilities", {
+        name: `${city} ${gear.tag}`,
+        address: { line1: "1 Dock Road", city, state: "TX" },
+      }),
+    ),
+  );
+  const { id } = await meanwhile("POST", "trips", {
+    truckId: gear.truck.id,
+    driverId: gear.driver.id,
+    stops: made.map(([, came], i) => ({
+      kind: "terminal",
+      facilityId: places[i]?.id,
+      timezone: "America/Chicago",
+      appointmentStart: at((came + 3) / 60),
+    })),
+  });
+  await meanwhile("PUT", `trips/${id}/dispatch`);
+  const { items } = await meanwhile("GET", `trips/${id}/stops`);
+  for (const [i, [, came, stayed]] of made.entries())
+    if (came < 0)
+      await meanwhile("PATCH", `trips/${id}/stops/${items[i].id}`, {
+        actualArrival: at(came / 60),
+        ...(came + stayed <= 0 && { actualDeparture: at((came + stayed) / 60) }),
+      });
+  return id;
+}
+
+test("stops minutes apart are one block on the day's line, not a pile", async ({ page }) => {
+  const [test, local] = [await equipment(), await equipment()];
+  await meanwhile(
+    "PUT",
+    `trips/${await shortTrip(test, [
+      ["Allen", -47, 7],
+      ["Plano", -33, 6],
+      ["Allen", -22, 6],
+    ])}/completion`,
+  );
+  await shortTrip(test, [
+    ["Frisco", -16, 10],
+    ["Sheridan", 420, 30],
+  ]);
+  // A day of deliveries around town, half an hour each.
+  await shortTrip(
+    local,
+    Array.from({ length: 8 }, (_, i) => [
+      ["Allen", "Plano", "Frisco", "Irving"][i % 4] ?? "",
+      -290 + i * 60,
+      30,
+    ]),
+  );
+  await signIn(page, await someone("dispatcher"), "/trips");
+  const row = (tag: string) => page.locator(".lanes > li").filter({ hasText: tag });
+  await expect(row(test.tag).locator(".several")).toHaveAttribute(
+    "title",
+    /^Allen, .+\nTo Plano, .+\nPlano, .+\nTo Allen, .+\nAllen, [^\n]+$/,
+  );
+  await expect(row(local.tag).locator(".seg.stop").first()).toBeVisible();
+  // What one trip draws never lies over the rest of it.
+  for (const tag of [test.tag, local.tag]) {
+    const drawn = await row(tag)
+      .locator(".bars")
+      .evaluateAll((bars) =>
+        bars.map((bar) =>
+          [...bar.querySelectorAll(".seg")].map((seg) => {
+            const { left, right } = seg.getBoundingClientRect();
+            return { left, right };
+          }),
+        ),
+      );
+    for (const bar of drawn)
+      for (const [i, { left }] of bar.entries())
+        if (i) expect(left).toBeGreaterThanOrEqual((bar[i - 1]?.right ?? 0) - 1);
+  }
+});

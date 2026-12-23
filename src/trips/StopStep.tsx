@@ -7,6 +7,7 @@ import { hoursSay } from "../facilities/hours.js";
 import { paper } from "../loads/model.js";
 import { useSaveAbout } from "../save.js";
 import { dayOf, duration, when } from "../time.js";
+import { StopTips, tipsOf, useTripTips } from "../tips/Tips.js";
 import { Copy } from "../ui/Copy.js";
 import { DocumentList, fileNames, ScanBox } from "../ui/Documents.js";
 import { Icon } from "../ui/Icon.js";
@@ -21,6 +22,7 @@ import { EditBooking, EditStop } from "./EditStop.js";
 import {
   appointment,
   changesAt,
+  currentStop,
   expected,
   type HoursPlan,
   hasNotes,
@@ -30,6 +32,7 @@ import {
   numberName,
   papersAt,
   place,
+  running,
   SERVICE,
   type Stop,
   stopTitle,
@@ -57,6 +60,8 @@ export function StopStep(props: {
   trip: Trip;
   stop: Stop;
   planned?: Planned | undefined;
+  /** What is left to it by road, as the map says too. The plan only estimates it. */
+  miles?: number | null | undefined;
   now: number;
   open: boolean;
   toggle: () => void;
@@ -66,6 +71,10 @@ export function StopStep(props: {
   const zone = stop.timezone;
   const time = stop.actualArrival ?? stop.eta ?? planned?.arriveAt ?? stop.appointmentStart;
   const source = stop.actualArrival ? "" : stop.eta ? "ETA" : planned ? "Estimated" : time ? "Due" : "";
+  const measured = props.miles !== undefined;
+  const miles = (measured ? props.miles : planned?.miles) ?? 0;
+  // Between here and its next stop the plan only guesses how far the truck has come.
+  const toNext = running(trip) && currentStop(trip)?.id === stop.id;
   const left = planned && leftToDrive(planned.hoursOnArrival);
   const { doubt, passed } = stop.actualArrival ? { doubt: "", passed: false } : expected(stop, planned, now);
   const facts = [
@@ -75,7 +84,9 @@ export function StopStep(props: {
     stop.actualDeparture && `Left ${when(stop.actualDeparture, zone, now)}`,
     stop.lateMinutes ? `Arrived ${duration(stop.lateMinutes)} late` : "",
     !stop.actualDeparture && !stop.skipped && appointment(stop, now),
-    !stop.actualArrival && planned && planned.miles > 0 && `${Math.round(planned.miles)} miles`,
+    !stop.actualArrival &&
+      miles > 0 &&
+      `${toNext && !measured ? "about " : ""}${Math.round(miles).toLocaleString("en-US")} miles`,
     !stop.actualArrival && left && `${left} on arrival`,
   ].filter(Boolean);
   const late = !stop.actualArrival && !!stop.runningLateMinutes;
@@ -90,6 +101,12 @@ export function StopStep(props: {
     doubt,
   ].filter(Boolean);
   const noted = hasNotes(stop);
+  const { data: known } = useTripTips(trip.id);
+  // What could hurt somebody on the way there shows before the stop is opened.
+  const hazards =
+    off || stop.skipped || stop.actualDeparture
+      ? []
+      : tipsOf(known, stop.id).filter(({ topic }) => topic === "hazard");
   return (
     <li
       className={`step${stop.actualDeparture ? " done" : ""}${stop.actualArrival && !stop.actualDeparture ? " here" : ""}`}
@@ -122,6 +139,12 @@ export function StopStep(props: {
           {facts.join(" · ")}
         </p>
         {problems.length > 0 && <p className="late">{problems.join(" · ")}</p>}
+        {!open &&
+          hazards.map(({ id, text }) => (
+            <p key={id} className="late">
+              Hazard: {text ?? "see tips"}
+            </p>
+          ))}
         {stop.load?.hazmat && !stop.actualDeparture && !stop.skipped && (
           <p>
             <strong>Hazmat, placarded</strong>
@@ -146,8 +169,6 @@ function Details(props: { trip: Trip; stop: Stop; planned: Planned | undefined; 
   const { facility, load, loadStop } = stop;
   const at = (iso: string) => when(iso, zone, now);
   const rows: [string, string | null | undefined | false][] = [
-    // The title gives way to the stop's own name, so the place is named here.
-    ["Facility", facility && facility.name !== (stop.label ?? stop.name) && facility.name],
     [
       stop.load ? "Appointment" : "Planned",
       stop.appointmentStart || stop.unscheduled
@@ -162,13 +183,23 @@ function Details(props: { trip: Trip; stop: Stop; planned: Planned | undefined; 
     ["Time there", stop.dwellMinutes !== null && duration(stop.dwellMinutes)],
   ];
   const facts = rows.filter(([, says]) => says);
+  const opens = useCan()("facilities.get");
   const hours = stop.facilityHours && hoursSay(stop.facilityHours, dayOf(now, zone));
   return (
     <>
       <div className="stop-parts">
         <div>
-          {facts.length > 0 && (
+          {(facts.length > 0 || facility) && (
             <dl className="facts">
+              {/* The title gives way to the stop's own name, so the place is named here. */}
+              {facility && (opens || facility.name !== (stop.label ?? stop.name)) && (
+                <div>
+                  <dt>Facility</dt>
+                  <dd>
+                    {opens ? <Link to={`/facilities/${facility.id}`}>{facility.name}</Link> : facility.name}
+                  </dd>
+                </div>
+              )}
               {facts.map(([name, says]) => (
                 <div key={name}>
                   <dt>{name}</dt>
@@ -206,6 +237,7 @@ function Details(props: { trip: Trip; stop: Stop; planned: Planned | undefined; 
         {stop.notes && <Notes title="Driver notes" words={stop.notes} />}
         {loadStop?.notes && <Notes title="Internal notes" words={loadStop.notes} />}
       </div>
+      <StopTips trip={trip} stop={stop} now={now} />
       <Calls trip={trip} stop={stop} now={now} />
       <Papers trip={trip} stop={stop} />
       <StopActions trip={trip} stop={stop} />

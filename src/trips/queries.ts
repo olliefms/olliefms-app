@@ -11,6 +11,7 @@ import {
   type OpenTrips,
   type Origin,
   originOf,
+  running,
   runsIn,
   type Status,
   type Trip,
@@ -161,11 +162,12 @@ export function useTruckTrips(truckId: string, enabled = true) {
 export function usePlanQuery() {
   const { client } = useInstall().session;
   const allowed = useCan()("trips.hoursPlan");
-  return (trip: Trip | undefined, enabled = true) => ({
+  // `follow` keeps the plan of a trip somebody is watching as fresh as where its truck is.
+  return (trip: Trip | undefined, enabled = true, follow = false) => ({
     queryKey: ["plans", trip?.id ?? ""],
     enabled: enabled && allowed && !!trip && plannable(trip),
-    staleTime: 5 * MINUTE,
-    refetchInterval: 5 * MINUTE,
+    staleTime: follow && trip && running(trip) ? MINUTE / 2 : 5 * MINUTE,
+    refetchInterval: follow && trip && running(trip) ? MINUTE : 5 * MINUTE,
     retry: false,
     queryFn: async () => {
       const { id, stops } = trip as Trip;

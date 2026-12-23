@@ -74,6 +74,9 @@ export function maySkip(trip: Trip, stop: Stop): boolean {
 export const currentStop = (trip: Trip): Stop | undefined =>
   trip.stops?.find((stop) => !stop.skipped && !stop.actualDeparture);
 
+/** Whether a trip's truck is out on it. */
+export const running = ({ status }: Trip): boolean => status === "in_transit" || status === "dispatched";
+
 /** Whether the truck stands at its current stop. */
 export const isAt = (stop: Stop | undefined): boolean => !!stop?.actualArrival && !stop.actualDeparture;
 
@@ -112,17 +115,13 @@ export function endOf(before: Trip | undefined): Origin | undefined {
 }
 
 /** The start as the trip itself has it, for whoever can't open the trip before. */
-export function originOf({ origin, stops }: Trip): Origin | null {
+export function originOf({ origin }: Trip): Origin | null {
   if (!origin) return null;
   const { tripId, tripNumber, facility, timezone, departedAt } = origin;
-  const same = stops?.find(
-    ({ facility: at }) =>
-      at && at.name === facility.name && at.city === facility.city && at.state === facility.state,
-  );
   return {
     tripId,
     tripNumber,
-    facilityId: same?.facility?.id ?? null,
+    facilityId: facility.id,
     name: facility.name,
     city: `${facility.city}, ${facility.state}`,
     at: departedAt,

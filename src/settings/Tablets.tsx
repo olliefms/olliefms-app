@@ -1,37 +1,47 @@
-import { OllieApiError } from "@olliefms/sdk";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useInstall, useTitle } from "../app.js";
 import { useNames } from "../expenses/queries.js";
-import { refused } from "../save.js";
 import { when } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
-import { useBoxes } from "../ui/boxes.js";
-import { Once } from "../ui/Once.js";
-import { type Choice, Pick } from "../ui/Pick.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
-import { Opens, useSheets } from "../ui/Sheets.js";
+import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
-import { findHolders, holderOf } from "../ui/units.js";
 import type { Device } from "./model.js";
-import { READS, useDevices, useSettingsSave } from "./queries.js";
+import { AddTablet, PairAgain } from "./PairTablet.js";
+import { READS, useDevices, useSettingsSave, useTabletSettings } from "./queries.js";
+import {
+  FEATURES,
+  followCompany,
+  isNumbers,
+  LOCATION,
+  type OwnTabletSettings,
+  ownSays,
+  TABLET_ROWS,
+  type TabletPatch,
+  type TabletRow,
+  type TabletSettings,
+  tabletBoxes,
+  tabletPatch,
+  tabletSays,
+} from "./tablets.js";
 
 const STATUS = { active: "", disabled: "Off", revoked: "Retired" };
-const secretOf = (device: Device, secret: string): [string, string][] => [
-  ["Tablet ID", device.id],
-  ["Secret", secret],
-];
-const SECRET = "Enter these on the tablet. The secret won't be shown again.";
 
 export function Tablets() {
   const may = useCan();
   const query = useDevices();
   const names = useNames();
+  const settings = useTabletSettings();
   const { params, set } = useAsked();
   const all = params.get("retired") === "true";
   useTitle("Truck tablets");
+  const owns = useMemo(
+    () => new Map(settings.data?.trucks.map(({ truckId, own }) => [truckId, own])),
+    [settings.data],
+  );
   const name = (device: Device) => names.get(device.truckId) ?? "Truck unavailable";
   const rows = (query.data ?? [])
     .filter(({ status }) => all || status !== "revoked")
@@ -40,7 +50,7 @@ export function Tablets() {
     <>
       <header className="top">
         <h1>Truck tablets</h1>
-        {may("devices.enrol") && may("trucks.list") && (
+        {may("devices.createPairingCode") && may("trucks.list") && (
           <Opens main sheet={(close) => <AddTablet close={close} />}>
             Add tablet
           </Opens>
@@ -65,10 +75,30 @@ export function Tablets() {
                   <span className="muted">{name(device)}</span>
                 </span>
                 <span className="muted">
-                  {device.lastUnlockAt ? `Last unlocked ${when(device.lastUnlockAt)}` : "Not set up"}
+                  {device.lastUnlockAt ? `Last unlocked ${when(device.lastUnlockAt)}` : "Not unlocked yet"}
                 </span>
                 <span className="late">{STATUS[device.status]}</span>
-                {device.status !== "revoked" && may("devices.revoke") && <Acts device={device} />}
+                {device.status !== "revoked" && may("devices.revoke") && (
+                  <span className="actions">
+                    {settings.data && may("trucks.updateTabletSettings") && (
+                      <Opens
+                        about={`for ${name(device)}`}
+                        sheet={(close) => (
+                          <TruckForm
+                            truckId={device.truckId}
+                            truck={name(device)}
+                            own={owns.get(device.truckId) ?? {}}
+                            company={settings.data.settings}
+                            close={close}
+                          />
+                        )}
+                      >
+                        Edit features
+                      </Opens>
+                    )}
+                    <Acts device={device} />
+                  </span>
+                )}
               </li>
             ))}
           </ul>
@@ -79,6 +109,9 @@ export function Tablets() {
           )}
         </section>
       </Reading>
+      <Reading query={settings} what="Features">
+        {settings.data && <Features {...settings.data} />}
+      </Reading>
     </>
   );
 }
@@ -86,10 +119,12 @@ export function Tablets() {
 function Acts({ device }: { device: Device }) {
   const { client } = useInstall().session;
   return (
-    <span className="actions">
-      <Opens about={`for ${device.name}`} sheet={(close) => <NewSecret device={device} close={close} />}>
-        New secret
-      </Opens>
+    <>
+      {device.status === "active" && (
+        <Opens about={device.name} sheet={(close) => <PairAgain device={device} close={close} />}>
+          Pair again
+        </Opens>
+      )}
       <Opens
         about={device.name}
         sheet={(close) => (
@@ -97,7 +132,7 @@ function Acts({ device }: { device: Device }) {
             title={`Retire ${device.name}?`}
             submit="Retire"
             dismiss="Cancel"
-            words={`It stops working immediately. This can't be undone.`}
+            words="It stops working immediately. This can't be undone."
             done={`${device.name} is retired.`}
             change={(idempotencyKey) => client.devices.revoke(device.id, { idempotencyKey })}
             reads={READS}
@@ -107,93 +142,211 @@ function Acts({ device }: { device: Device }) {
       >
         Retire
       </Opens>
-    </span>
+    </>
   );
 }
 
-function AddTablet({ close }: { close: () => void }) {
+function Features(props: {
+  settings: TabletSettings;
+  own: OwnTabletSettings;
+  defaults: TabletSettings;
+  trucks: { truckId: string; unitNumber: string; own: OwnTabletSettings }[];
+}) {
+  const { settings, own, defaults, trucks } = props;
   const { client } = useInstall().session;
-  const show = useSheets();
-  const [truck, setTruck] = useState<Choice>();
-  const boxes = useBoxes({ name: "" });
-  // The answer holds a secret, so the server keeps no copy to give again.
-  const save = useSettingsSave((body: { truckId: string; name: string }) => client.devices.enrol(body));
+  const may = useCan();
+  // How often off the charger means something only where that is less often.
+  const location = LOCATION.filter(
+    ({ name }) => name !== "locationOffChargerSeconds" || settings.locationOffCharger === "less",
+  );
   return (
-    <Sheet
-      title="Add tablet"
-      submit="Add"
-      busy={save.isPending}
-      problem={
-        save.error && refused(save.error)
-          ? save.error instanceof OllieApiError && save.error.code === "insufficient_scope"
-            ? "You don't have enough access to add a tablet. Ask an owner or fleet manager."
-            : save.error.message
-          : save.error
-            ? `${save.error.message} Check the list first: if it was added, create a new secret for it.`
-            : undefined
-      }
+    <>
+      <section className="card">
+        <header className="top">
+          <h2>Company features</h2>
+          <Opens
+            about="for the company"
+            sheet={(close) => <CompanyForm own={own} above={defaults} close={close} />}
+          >
+            Edit features
+          </Opens>
+        </header>
+        <dl className="facts across">
+          {FEATURES.map(([name, label]) => (
+            <div key={name}>
+              <dt>{label}</dt>
+              <dd className={settings[name] ? undefined : "muted"}>{settings[name] ? "On" : "Off"}</dd>
+            </div>
+          ))}
+          {location.map((row) => (
+            <div key={row.name}>
+              <dt>{row.label}</dt>
+              <dd>{tabletSays(row, settings[row.name])}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+      {trucks.length > 0 && (
+        <section className="card list" aria-labelledby="own-features">
+          <h2 id="own-features">Trucks with their own features</h2>
+          <p className="muted">Company changes to these don't reach them.</p>
+          <ul>
+            {trucks.map(({ truckId, unitNumber, own: mine }) => (
+              <li key={truckId} className="load acts">
+                <strong>Truck {unitNumber}</strong>
+                <span>{ownSays(mine)}</span>
+                {may("trucks.updateTabletSettings") && (
+                  <span className="actions">
+                    <Opens
+                      about={`for Truck ${unitNumber}`}
+                      sheet={(close) => (
+                        <TruckForm
+                          truckId={truckId}
+                          truck={`Truck ${unitNumber}`}
+                          own={mine}
+                          company={settings}
+                          close={close}
+                        />
+                      )}
+                    >
+                      Edit features
+                    </Opens>
+                    <Opens
+                      about={`for Truck ${unitNumber}`}
+                      sheet={(close) => (
+                        <Sure
+                          title={`Reset Truck ${unitNumber} to company features?`}
+                          submit="Reset"
+                          dismiss="Cancel"
+                          words={`It loses: ${ownSays(mine)}.`}
+                          done={`Truck ${unitNumber} follows the company.`}
+                          change={() => client.trucks.updateTabletSettings(truckId, followCompany(mine))}
+                          reads={READS}
+                          close={close}
+                        />
+                      )}
+                    >
+                      Reset to company
+                    </Opens>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}
+
+function CompanyForm(props: { own: OwnTabletSettings; above: TabletSettings; close: () => void }) {
+  const { client } = useInstall().session;
+  return (
+    <FeaturesForm
+      {...props}
+      title="Company tablet features"
+      from="Default"
+      save={(patch) => client.settings.truckTablets.update(patch)}
+    />
+  );
+}
+
+function TruckForm(props: {
+  truckId: string;
+  truck: string;
+  own: OwnTabletSettings;
+  company: TabletSettings;
+  close: () => void;
+}) {
+  const { client } = useInstall().session;
+  const { truckId, truck, own, company, close } = props;
+  return (
+    <FeaturesForm
+      own={own}
+      above={company}
       close={close}
-      onSubmit={() =>
-        truck &&
-        save.mutate(
-          { truckId: holderOf(truck).id, name: boxes.typed("name") },
-          {
-            onSuccess: ({ device, secret }) => {
-              say(`${device.name} added.`);
-              close();
-              show((shut) => (
-                <Once
-                  title={`Set up ${device.name}`}
-                  items={secretOf(device, secret)}
-                  words={SECRET}
-                  close={shut}
-                />
-              ));
-            },
-          },
-        )
-      }
-    >
-      <Pick
-        label="Truck"
-        of="trucks"
-        find={findHolders(client, ["truck"])}
-        value={truck}
-        onChange={setTruck}
-      />
-      {boxes.line("name", "Name", { required: true, most: 80 })}
-    </Sheet>
+      title={`${truck} tablet features`}
+      from="Company"
+      save={(patch) => client.trucks.updateTabletSettings(truckId, patch)}
+    />
   );
 }
 
-function NewSecret({ device, close }: { device: Device; close: () => void }) {
-  const { client } = useInstall().session;
-  const show = useSheets();
-  const save = useSettingsSave((_: null) => client.devices.rotateSecret(device.id));
+function FeaturesForm(props: {
+  title: string;
+  /** What an empty box goes by, and its values. */
+  from: string;
+  above: TabletSettings;
+  own: OwnTabletSettings;
+  save: (patch: TabletPatch) => Promise<unknown>;
+  close: () => void;
+}) {
+  const { title, from, above, close } = props;
+  const [before] = useState(() => tabletBoxes(props.own));
+  const [now, setNow] = useState(before);
+  const save = useSettingsSave(props.save);
+  const less = (now.locationOffCharger || above.locationOffCharger) === "less";
   return (
     <Sheet
-      title={`New secret for ${device.name}?`}
-      submit="Create"
+      title={title}
+      submit="Save"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
-      onSubmit={() =>
-        save.mutate(null, {
-          onSuccess: ({ secret }) => {
+      onSubmit={() => {
+        const patch = tabletPatch(before, now);
+        if (!Object.keys(patch).length) return close();
+        save.mutate(patch, {
+          onSuccess: () => {
+            say(`${title}: saved.`);
             close();
-            show((shut) => (
-              <Once
-                title={`Set up ${device.name}`}
-                items={secretOf(device, secret)}
-                words={SECRET}
-                close={shut}
-              />
-            ));
           },
-        })
-      }
+        });
+      }}
     >
-      <p>The tablet stops working until the new secret is entered.</p>
+      <div className="pair">
+        {TABLET_ROWS.filter(({ name }) => less || name !== "locationOffChargerSeconds").map((row) => (
+          <Box
+            key={row.name}
+            row={row}
+            blank={`${from}: ${tabletSays(row, above[row.name])}`}
+            value={now[row.name] ?? ""}
+            set={(value) => setNow((all) => ({ ...all, [row.name]: value }))}
+          />
+        ))}
+      </div>
     </Sheet>
+  );
+}
+
+function Box(props: { row: TabletRow; blank: string; value: string; set: (value: string) => void }) {
+  const { row, blank, value, set } = props;
+  const { label, takes } = row;
+  return isNumbers(takes) ? (
+    <label className="field">
+      {label}
+      <input
+        type="number"
+        inputMode="numeric"
+        min={takes.from}
+        max={takes.to}
+        step={1}
+        placeholder={blank}
+        value={value}
+        onChange={(e) => set(e.target.value)}
+      />
+    </label>
+  ) : (
+    <label className="field">
+      {label}
+      <select value={value} onChange={(e) => set(e.target.value)}>
+        <option value="">{blank}</option>
+        {Object.entries(takes).map(([word, says]) => (
+          <option key={word} value={word}>
+            {says}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

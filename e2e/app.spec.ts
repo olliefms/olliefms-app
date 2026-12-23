@@ -50,6 +50,7 @@ test("shows each person only the sections their scopes allow", async ({ page, br
     "Map",
     "Billing",
     "Customers",
+    "Facilities",
     "Fleet",
     "Maintenance",
     "Compliance",

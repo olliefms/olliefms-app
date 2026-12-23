@@ -254,6 +254,16 @@ export function startOf(route: Route | undefined): Point | undefined {
   return [...pointsOf(first.driven), ...pointsOf(first.ahead)][0];
 }
 
+/** How far the truck still is from the stop it is on its way to, where its position is recent enough to say. */
+export function milesLeft(route: Route | undefined, stopId: string, now: number) {
+  // The trip and its route are read apart, and one may be a stop behind the other.
+  const same = route?.legs.find(({ progress }) => progress === "current")?.stopId === stopId;
+  const truck = (same && route?.truck) || null;
+  const old = !!truck && now - Date.parse(truck.recordedAt) >= OLD;
+  // Null where it can't be known: the truck has gone on since, nobody can say how far.
+  return { truck, old, miles: old ? null : (truck?.milesToNextStop ?? undefined) };
+}
+
 /** What the picture can't say by itself, in a few words each. */
 export function routeNotes(
   route: Route | undefined,
@@ -278,6 +288,9 @@ export function routeNotes(
     )
   )
     notes.push("Route not checked for hazmat");
+  // The server's own map of main roads knows no low bridge and no weight limit.
+  if (!over && legs.some(({ provider, progress }) => progress !== "done" && provider === "highways"))
+    notes.push("Not a truck route: check bridges and weight limits");
   if (status === "pending" || waiting) notes.push("Finding the route…");
   else if (lines.some(({ straight }) => straight)) notes.push("Dashed: straight line, not the road");
   return notes;

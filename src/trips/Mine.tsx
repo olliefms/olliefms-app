@@ -8,6 +8,7 @@ import { arrival, currentStop, routeName, STATUS, span, type Trip } from "./mode
 import { useNow, useOpenTrips, usePlanQuery } from "./queries.js";
 import { Hours, Progress, TripMap } from "./TripPage.js";
 
+const done = ({ status }: Trip) => status === "delivered";
 const UNDER_WAY = ["in_transit", "dispatched"];
 
 /** What a driver opens on: the trip they are running, stop by stop, and what comes after it. */
@@ -17,7 +18,10 @@ export function Mine() {
   const start = (trip: Trip) => span(trip, now)?.from ?? Number.POSITIVE_INFINITY;
   const trips = [...(open.data?.trips ?? [])].sort(
     (a, b) =>
-      Number(UNDER_WAY.includes(b.status)) - Number(UNDER_WAY.includes(a.status)) || start(a) - start(b),
+      // One that is delivered only waits for the office to close it.
+      Number(done(a)) - Number(done(b)) ||
+      Number(UNDER_WAY.includes(b.status)) - Number(UNDER_WAY.includes(a.status)) ||
+      start(a) - start(b),
   );
   const [first, ...later] = trips;
   return (
@@ -29,7 +33,7 @@ export function Mine() {
 
 function Current({ trip, later, now }: { trip: Trip; later: Trip[]; now: number }) {
   const planOf = usePlanQuery();
-  const plan = useQuery(planOf(trip)).data;
+  const plan = useQuery(planOf(trip, true, true)).data;
   const { title, tone } = tripSays(trip, useTripItems().get(trip.id), now, plan);
   return (
     <div className="trip">
@@ -54,25 +58,33 @@ function Current({ trip, later, now }: { trip: Trip; later: Trip[]; now: number 
       <div>
         <Hours trip={trip} plan={plan} />
         <TripMap trip={trip} now={now} />
-        {later.length > 0 && (
-          <section className="card list" aria-labelledby="next">
-            <h2 id="next">Next</h2>
-            <ul>
-              {later.map((one) => {
-                const stop = currentStop(one);
-                const at = stop && arrival(stop);
-                return (
-                  <li key={one.id} className="split">
-                    <span>
-                      <Link to={`/trips/${one.id}`}>{routeName(one)}</Link>{" "}
-                      <span className="muted">{one.tripNumber}</span>
-                    </span>
-                    <span className="muted">{at ? when(at, stop.timezone, now) : STATUS[one.status]}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
+        {[
+          { id: "next", title: "Next", trips: later.filter((one) => !done(one)) },
+          { id: "done", title: "Delivered", trips: later.filter(done) },
+        ].map(
+          ({ id, title, trips }) =>
+            trips.length > 0 && (
+              <section key={id} className="card list" aria-labelledby={id}>
+                <h2 id={id}>{title}</h2>
+                <ul>
+                  {trips.map((one) => {
+                    const stop = currentStop(one);
+                    const at = stop && arrival(stop);
+                    return (
+                      <li key={one.id} className="split">
+                        <span>
+                          <Link to={`/trips/${one.id}`}>{routeName(one)}</Link>{" "}
+                          <span className="muted">{one.tripNumber}</span>
+                        </span>
+                        <span className="muted">
+                          {at ? when(at, stop.timezone, now) : STATUS[one.status]}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ),
         )}
       </div>
     </div>

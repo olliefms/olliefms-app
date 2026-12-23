@@ -16,6 +16,7 @@ import { ComplianceSection } from "./compliance/ComplianceSection.js";
 import type { AppConfig } from "./config.js";
 import { CustomersSection } from "./customers/CustomersSection.js";
 import { ExpensesSection } from "./expenses/ExpensesSection.js";
+import { FacilitiesSection } from "./facilities/FacilitiesSection.js";
 import { FleetSection } from "./fleet/FleetSection.js";
 import { FuelTaxSection } from "./fueltax/FuelTaxSection.js";
 import { bringBack, keepCopy } from "./kept.js";
@@ -203,6 +204,7 @@ function Section({ section }: { section: SectionEntry }) {
   if (section.id === "loads") return <LoadsSection />;
   if (section.id === "billing") return <BillingSection />;
   if (section.id === "customers") return <CustomersSection />;
+  if (section.id === "facilities") return <FacilitiesSection />;
   if (section.id === "fleet") return <FleetSection />;
   if (section.id === "maintenance") return <MaintenanceSection />;
   if (section.id === "compliance") return <ComplianceSection />;

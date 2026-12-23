@@ -21,6 +21,7 @@ export const SECTIONS: Section[] = [
   { id: "map", label: "Map", icon: "map", needs: ["positions.latest"] },
   { id: "billing", label: "Billing", icon: "bill", needs: ["invoices.create", "payments.list"] },
   { id: "customers", label: "Customers", icon: "people", needs: ["customers.list"] },
+  { id: "facilities", label: "Facilities", icon: "pin", needs: ["facilities.list"] },
   { id: "fleet", label: "Fleet", icon: "layers", needs: ["drivers.list", "trucks.list"] },
   { id: "maintenance", label: "Maintenance", icon: "wrench", needs: ["maintenance.list"] },
   { id: "compliance", label: "Compliance", icon: "shield", needs: ["compliance.records.list"] },
@@ -32,7 +33,7 @@ export const SECTIONS: Section[] = [
     id: "settings",
     label: "Settings",
     icon: "gear",
-    needs: ["brand.update", "idp.users.list", "terminals.update", "devices.enrol"],
+    needs: ["brand.update", "idp.users.list", "terminals.update", "devices.createPairingCode"],
   },
 ];
 

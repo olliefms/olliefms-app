@@ -1,6 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
 import { expect, it } from "vitest";
-import { bringBack, merged } from "../src/kept.js";
+import { bringBack, keepable, merged } from "../src/kept.js";
 import { DAY } from "../src/time.js";
 
 const NOW = Date.parse("2026-12-22T12:00:00Z");
@@ -44,4 +44,13 @@ it("doesn't throw the trips away while another page is open", () => {
   bringBack(queries, [[["trips", "one", "a"], "x", NOW]]);
   expect(queries.getQueryCache().find({ queryKey: ["trips", "one", "a"] })?.gcTime).toBeGreaterThan(DAY);
   queries.clear();
+});
+
+it("keeps tips without who wrote or reported them", () => {
+  const tip = { id: "t1", text: "Ring first" };
+  const told = { ...tip, driverId: "d1", createdBy: "p1", votes: [{ note: "Wrong", driverId: "d2" }] };
+  expect(keepable(["tips", "trip", "a"], [{ stopIds: ["s1"], tips: [told] }])).toEqual([
+    { stopIds: ["s1"], tips: [tip] },
+  ]);
+  expect(keepable(["trips", "open"], "as it is")).toBe("as it is");
 });

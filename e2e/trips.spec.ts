@@ -505,11 +505,25 @@ test("a driver opens on their own trip, not on the fleet's trucks", async ({ pag
   const username = await someone("driver", (principalId) =>
     meanwhile("PATCH", `drivers/${world.driver}`, { principalId }),
   );
+  // One that is delivered but not closed yet started first, and is neither the present trip nor the next.
+  await page.route(/\/v1\/trips\?/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const body = await response.json();
+    const [one] = body.items;
+    const left = "2020-01-01T12:00:00.000Z";
+    const stops = one?.stops.map((stop: object) => ({ ...stop, actualArrival: left, actualDeparture: left }));
+    if (one)
+      body.items.push({ ...one, id: crypto.randomUUID(), tripNumber: "T-DONE", status: "delivered", stops });
+    await route.fulfill({ response, json: body });
+  });
   await signIn(page, username, "/trips");
   await heading(page, "Your trips");
   await expect(page.getByRole("heading", { name: "35 min late to Memphis" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Stops" })).toContainText("Memphis");
   await expect(page.getByRole("region", { name: "Next" })).toContainText("Memphis to Dallas");
+  await expect(page.getByRole("region", { name: "Next" })).not.toContainText("T-DONE");
+  await expect(page.getByRole("region", { name: "Delivered" })).toContainText("T-DONE");
   await expect(page.getByText("Trucks today")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Week" })).toHaveCount(0);
   await page.getByRole("link", { name: "Pay", exact: true }).click();

@@ -79,6 +79,18 @@ export function useDevices() {
   });
 }
 
+/** What the company lets its truck tablets do, and the trucks with choices of their own. */
+export function useTabletSettings() {
+  const { client } = useInstall().session;
+  const allowed = useCan()("settings.truckTablets.get");
+  return useQuery({
+    queryKey: ["settings", "tablet-features"],
+    enabled: allowed,
+    refetchOnMount: "always",
+    queryFn: () => client.settings.truckTablets.get(),
+  });
+}
+
 export function useCompany() {
   const { client } = useInstall().session;
   const allowed = useCan()("brand.get");

@@ -49,6 +49,8 @@ export function Sheet(props: {
   submit: string;
   dismiss?: string;
   busy: boolean;
+  /** Something the form still waits for, which only sending it has to wait for too. */
+  waiting?: boolean;
   problem?: string;
   close: () => void;
   onSubmit: () => void;
@@ -82,7 +84,7 @@ export function Sheet(props: {
           </p>
         )}
         <div className="actions">
-          <button type="submit" className="button" disabled={props.busy}>
+          <button type="submit" className="button" disabled={props.busy || props.waiting}>
             {props.busy ? "Saving…" : props.submit}
           </button>
           <button type="button" className="button quiet" disabled={props.busy} onClick={props.close}>

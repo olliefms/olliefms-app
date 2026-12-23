@@ -9,6 +9,7 @@ export type Choice = Result<"notifications.settings">["items"][number];
 const PLACES: [RegExp, string][] = [
   [/^\/(trips|expenses)\/([\w-]+)$/, "/$1/$2"],
   [/^\/(drivers|trucks|trailers)\/([\w-]+)$/, "/fleet/$1/$2"],
+  [/^\/facilities\/([\w-]+)$/, "/facilities/$1"],
   [/^\/compliance\/records\/([\w-]+)$/, "/compliance/records/$1"],
   [/^\/maintenance\/defects\/([\w-]+)$/, "/maintenance/defects/$1"],
   [/^\/invoices\/([\w-]+)$/, "/billing/invoices/$1"],
@@ -47,6 +48,8 @@ const TYPES: [string, Record<string, string>][] = [
       "check_call.issue": "Driver reports a problem",
       "trip.dispatched": "Trip assigned",
       "trip.changed": "Trip changed",
+      "facility_tip.hazard": "Hazard at a stop ahead",
+      "facility_tip.review": "Driver tip to review",
     },
   ],
   [

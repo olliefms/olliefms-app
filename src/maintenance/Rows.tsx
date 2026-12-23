@@ -131,6 +131,7 @@ export function DefectRows(props: { title: string; defects: Defect[]; now: numbe
               {DEFECT_STATUS[defect.status]}. {CATEGORIES[defect.category]}, reported{" "}
               {ago(defect.reportedAt, now)}.
               {defect.unsafe && defect.status !== "resolved" && " Unsafe to drive."}
+              {defect.repeatOfId && " Repeat."}
             </p>
             <DefectActions defect={defect} />
           </li>

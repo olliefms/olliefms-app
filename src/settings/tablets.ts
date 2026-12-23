@@ -42,6 +42,7 @@ export const FEATURES = [
   ["hours", "Hours of service"],
   ["permitBook", "Permit book"],
   ["defects", "Defect reports"],
+  ["inspections", "Inspection reports"],
   ["scaleTickets", "Scale tickets"],
   ["photos", "Photos and documents"],
 ] as const satisfies [keyof TabletSettings, string][];

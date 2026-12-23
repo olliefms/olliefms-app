@@ -46,6 +46,8 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
   tells once.
 - `src/maintenance/`: jobs, defects, service plans, and the calendar. The server says what is due. The day a
   service counted in miles falls due is this app's guess, always drawn dashed and called estimated.
+  `inspections.ts` and `Inspections.tsx` are drivers' inspection reports. Never call a report with nothing wrong a
+  legal duty: federal rules ask for one only when a defect is found, and the company decides the rest.
 - `src/compliance/`: permits, policies, filings, and the dates kept on drivers, trucks and trailers. `papersOf`
   makes one list of both kinds.
 - `src/ui/Documents.tsx`: showing and adding scans. `src/ui/units.ts`: finding a truck, trailer or driver by name.

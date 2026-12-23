@@ -10,7 +10,7 @@ const PLACES: [RegExp, string][] = [
   [/^\/(drivers|trucks|trailers)\/([\w-]+)$/, "/fleet/$1/$2"],
   [/^\/facilities\/([\w-]+)$/, "/facilities/$1"],
   [/^\/compliance\/records\/([\w-]+)$/, "/compliance/records/$1"],
-  [/^\/maintenance\/defects\/([\w-]+)$/, "/maintenance/defects/$1"],
+  [/^\/maintenance\/(defects|inspections)\/([\w-]+)$/, "/maintenance/$1/$2"],
   [/^\/invoices\/([\w-]+)$/, "/billing/invoices/$1"],
   [/^\/factoring\/schedules\/([\w-]+)$/, "/billing/factoring/$1"],
   [/^\/settlements\/([\w-]+)$/, "/driver-pay/statements/$1"],
@@ -62,6 +62,7 @@ const TYPES: [string, Record<string, string>][] = [
     "Trucks and trailers",
     {
       "maintenance.defect_reported": "Defect reported",
+      "maintenance.inspection_defects": "Defects found at inspection",
       "maintenance.due": "Service due or overdue",
       "scale_ticket.overweight": "Overweight truck",
       "trailer.added_by_driver": "Unknown trailer added by driver",

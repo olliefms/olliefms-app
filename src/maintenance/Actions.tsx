@@ -285,7 +285,7 @@ function JobForm({ job: given, start = {}, close }: { job?: Job; start?: Start; 
             <input type="radio" name="done" checked={!isDone} onChange={() => setIsDone(false)} /> Open
           </label>
           <label>
-            <input type="radio" name="done" checked={isDone} onChange={() => setIsDone(true)} /> Yes
+            <input type="radio" name="done" checked={isDone} onChange={() => setIsDone(true)} /> Done
           </label>
         </fieldset>
       )}
@@ -369,6 +369,7 @@ function JobForm({ job: given, start = {}, close }: { job?: Job; start?: Start; 
           onChange={(defectIds) => set({ defectIds })}
         />
       )}
+      {isDone && form.defectIds.length > 0 && <p className="muted">{CERTIFIES}</p>}
       <label className="field">
         Notes
         <textarea
@@ -460,7 +461,7 @@ function Complete({ job, close }: { job: Job; close: () => void }) {
       <p className="muted">
         {unitName(unitOf(job))}.
         {job.outOfService && " Returns the unit to service, unless it's held for another reason."}
-        {job.defectIds.length > 0 && " Also closes the linked defects."}
+        {job.defectIds.length > 0 && ` ${CERTIFIES}`}
       </p>
       <DoneBoxes
         done={done}
@@ -471,6 +472,8 @@ function Complete({ job, close }: { job: Job; close: () => void }) {
     </Sheet>
   );
 }
+/** The carrier certifies a repair by closing the defect (49 CFR 396.11), so whoever does it is told. */
+const CERTIFIES = "You certify that the linked defects are repaired.";
 function CompleteById({ id, close }: { id: string; close: () => void }) {
   const query = useJob(id);
   return (
@@ -736,7 +739,9 @@ function CloseDefect({ id, name }: { id: string; name: string }) {
             }
             close={close}
           >
-            <p className="muted">Your name and reason are kept, as federal rules require.</p>
+            <p className="muted">
+              You certify that no repair is needed. Your name and reason go on the inspection report.
+            </p>
           </Why>
         ))
       }

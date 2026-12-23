@@ -1588,7 +1588,15 @@ fieldset.card,
   gap: 0 10px;
   clear: both;
 }
-.rate .button {
+.own-item {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr auto;
+  align-items: end;
+  gap: 0 10px;
+  clear: both;
+}
+.rate .button,
+.own-item .button {
   margin-bottom: var(--after);
 }
 input[type="checkbox"] {

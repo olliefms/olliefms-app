@@ -1118,8 +1118,9 @@ nav.actions {
 .map:not(.still) > .aerial.button {
   top: 78px;
 }
-.map > .aerial.button[aria-pressed="true"],
-.map > .aerial.button[aria-pressed="true"]:hover {
+/* Named from the page down, to win over what every icon button is given there. */
+.page main .map > .aerial.button[aria-pressed="true"],
+.page main .map > .aerial.button[aria-pressed="true"]:hover {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);

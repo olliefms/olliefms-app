@@ -6,10 +6,11 @@ import {
   Map as MapLibre,
   Marker,
   NavigationControl,
+  type StyleSpecification,
   setWorkerUrl,
 } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import type { MapOptions, MapProvider, MapView, Scene } from "./provider.js";
+import type { Background, MapOptions, MapProvider, MapView, Scene } from "./provider.js";
 
 setWorkerUrl(workerUrl);
 
@@ -144,8 +145,28 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
     map.setStyle(style, { diff: false });
   };
 
-  /** Whether any photo has come since the background was last changed. */
+  /** The background's photos: where they come from, whether any has come, and whether one was lost. */
+  let photos: string[] = [];
   let pictured = false;
+  let lost = false;
+  let told: Background | undefined;
+  let late: number | undefined;
+  const tell = (state: Background) => {
+    clearTimeout(late);
+    late = undefined;
+    if (state !== told) options.onBackground(state);
+    told = state;
+  };
+  // Without its photos the aerial view is an empty square, and while they are late a blurred one.
+  const look = () => {
+    if (gone || !ready || !aerial) return;
+    if (photos.some((id) => map.getSource(id) && !map.isSourceLoaded(id))) {
+      // Most come at once, and need no word.
+      late ??= window.setTimeout(() => tell("loading"), 1000);
+      return;
+    }
+    tell(lost ? (pictured ? "partial" : "missing") : "there");
+  };
   const address = () => (aerial && options.style.aerial) || (dark ? options.style.dark : options.style.light);
   let asked = 0;
   // The style is read here and not by the map, so that one that can't be had is told apart from a lost tile.
@@ -154,34 +175,43 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
     try {
       const res = await fetch(address());
       if (!res.ok) throw new Error(String(res.status));
-      const style = await res.json();
+      const style = (await res.json()) as StyleSpecification;
       if (gone || ask !== asked) return;
+      photos = Object.keys(style.sources).filter((id) => style.sources[id]?.type === "raster");
       pictured = false;
+      lost = false;
       setStyle(style);
-      options.onBackground(true);
+      tell("there");
     } catch {
       if (gone || ask !== asked) return;
+      photos = [];
+      lost = true;
       setStyle(EMPTY);
-      options.onBackground(false);
+      tell("missing");
     }
   };
   paint();
   const photo = (e: object) =>
     "source" in e && (e.source as { type?: string } | undefined)?.type === "raster";
-  // Without its photos the aerial view is an empty square, which has to be said.
-  const missed = () => aerial && !pictured && options.onBackground(false);
   // A map drops what it can't fetch, and draws the rest.
   map.on("error", (e) => {
     console.warn(`Map: ${e.error?.message}`);
-    if (photo(e)) missed();
+    if (!photo(e)) return;
+    lost = true;
+    look();
   });
   map.on("sourcedata", (e) => {
-    if (!photo(e) || !("tile" in e)) return;
+    if (!photo(e)) return;
     // A tile that isn't there is no error to the map.
-    if (e.tile?.state === "errored") missed();
-    if (e.tile?.state !== "loaded" || !aerial || pictured) return;
-    pictured = true;
-    options.onBackground(true);
+    if ("tile" in e && e.tile?.state === "errored") lost = true;
+    if ("tile" in e && e.tile?.state === "loaded") pictured = true;
+    look();
+  });
+  map.on("sourcedataloading", (e) => photo(e) && look());
+  map.on("idle", look);
+  // Another place has photos of its own.
+  map.on("movestart", () => {
+    lost &&= !photos.length;
   });
 
   return {
@@ -256,10 +286,13 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
     setAerial(now) {
       if (now === aerial) return;
       aerial = now;
+      // Whoever pressed it starts with a clean slate, and is told again.
+      told = undefined;
       paint();
     },
     destroy() {
       gone = true;
+      clearTimeout(late);
       map.remove();
     },
   };

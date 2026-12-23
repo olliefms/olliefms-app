@@ -35,6 +35,9 @@ export interface Scene {
   credit?: string | null;
 }
 
+/** `loading` and `partial` are said only of photos, which a slow service can take half a minute over. */
+export type Background = "there" | "loading" | "partial" | "missing";
+
 export interface MapOptions {
   style: { light: string; dark: string; aerial?: string | undefined };
   dark: boolean;
@@ -45,8 +48,8 @@ export interface MapOptions {
   onTruck?: (id: string) => void;
   /** Somebody panned or zoomed. */
   onMoved?: () => void;
-  /** Whether the background could be read. Without one, what was put on the map still shows. */
-  onBackground: (read: boolean) => void;
+  /** How the background is getting on. Without one, what was put on the map still shows. */
+  onBackground: (state: Background) => void;
 }
 
 export interface MapView {

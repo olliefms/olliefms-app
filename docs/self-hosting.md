@@ -45,6 +45,9 @@ docker run -d -p 8080:8080 -e OLLIEFMS_SERVER=https://api.example.com olliefms-a
 
 Put your reverse proxy, which holds the https certificate, in front of port 8080.
 
+On a Mac without Docker, Apple's [`container`](https://github.com/apple/container) builds and runs the same
+image: write `container` for `docker` in both commands.
+
 | Setting                      | Default                         | What it does                                                                                                                                                      |
 | ---------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `OLLIEFMS_SERVER`            | the app's own address           | The server's address, with `https://` and nothing after the host name                                                                                             |
@@ -102,6 +105,12 @@ app uses, its version, and why a theme was refused.
 | "The map's background can't be read right now"                            | The style's address is wrong, or its host isn't in `OLLIEFMS_MAP_HOSTS`                   |
 | "Not turned on for your server", under Notifications                      | `VAPID_SUBJECT` isn't set on the server                                                   |
 | "The server can't be reached" after signing in                            | As the first row, or `OLLIEFMS_SERVER` has something after the host name                  |
+| "The sign-in page could not be opened", after changing `OLLIEFMS_SERVER`  | The page was open since before the change: reload it. See below                           |
+
+A changed `OLLIEFMS_SERVER` reaches each person when they next load a page. The exception is a browser that last
+opened a version of the app without [this fix](https://github.com/olliefms/olliefms-app/pull/14), which kept the
+first page with the old address in its security policy. Update the app, and have that person open it, wait a few
+seconds and reload.
 
 ## The map
 

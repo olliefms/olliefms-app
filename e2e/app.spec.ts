@@ -233,6 +233,38 @@ test("offers a new version, and leaves the page alone until told", async ({ page
   await expect(offer).toBeHidden();
 });
 
+test("a server that moved is reached after one reload of the first page", async ({ page, context }) => {
+  const moved = "http://localhost:3999";
+  let server = SERVER;
+  const asked: string[] = [];
+  // The page, and the copy of it that the service worker keeps.
+  await context.route(/^http:\/\/localhost:4173\/(index\.html.*)?$/, async (route) => {
+    const response = await route.fetch();
+    const policy = `connect-src 'self' ${server}`;
+    return route.fulfill({ response, headers: { ...response.headers(), "content-security-policy": policy } });
+  });
+  await context.route("**/config.json", (route) => route.fulfill({ json: { server } }));
+  await context.route(`${moved}/**`, (route) => {
+    asked.push(route.request().url());
+    return route.abort();
+  });
+  await page.goto("/");
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+  await page.reload();
+  server = moved;
+  await page.reload();
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect.poll(() => asked.length).toBeGreaterThan(0);
+});
+
+test("once kept, the first page opens when the host doesn't answer in time", async ({ page, context }) => {
+  await page.goto("/");
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+  await context.route("http://localhost:4173/", () => {}); // never answered
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+});
+
 test("once kept, pages still come from the host with its current headers", async ({ page, context }) => {
   await page.goto("/about");
   await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);

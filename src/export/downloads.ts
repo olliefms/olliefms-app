@@ -1,3 +1,4 @@
+import { OllieApiError } from "@olliefms/sdk";
 import { plain } from "../problem.js";
 import { saveBlob } from "../ui/download.js";
 
@@ -26,6 +27,8 @@ export function createDownloads(save: (blob: Blob, name: string) => void) {
   let all: Downloads = new Map();
   let queue: Archive[] = [];
   let running: AbortController | undefined;
+  /** The last ones asked for didn't all come. */
+  let cut = false;
   const listeners = new Set<() => void>();
   const set = (key: string, progress?: Progress) => {
     const next = new Map(all);
@@ -35,7 +38,10 @@ export function createDownloads(save: (blob: Blob, name: string) => void) {
     for (const listener of listeners) listener();
   };
 
-  /** Puts the next one's bytes together. The browser keeps them on its disk, and a broken one is never saved. */
+  /**
+   * Puts the next one's bytes together, and a broken one is never saved. Chrome keeps them on its disk: a file of
+   * 700 MB took it 350 MB of memory at most.
+   */
   const load = async (archive: Archive, signal: AbortSignal) => {
     const answer = await archive.get(signal);
     let bytes = 0;
@@ -68,9 +74,12 @@ export function createDownloads(save: (blob: Blob, name: string) => void) {
         set(next.key, { state: "saved" });
       } catch (e) {
         if (mine.signal.aborted) return;
-        // Whatever stopped this one would most likely stop the rest.
-        for (const { key } of queue) set(key);
-        queue = [];
+        cut = true;
+        // One can be gone, or taken by somebody else's download. Anything else would stop the rest too.
+        if (!(e instanceof OllieApiError && (e.status === 404 || e.status === 429))) {
+          for (const { key } of queue) set(key);
+          queue = [];
+        }
         // A stream that breaks off says so in each browser's own words.
         const why = e instanceof TypeError ? "The download was interrupted." : plain(e, "Download failed.");
         set(next.key, { state: "failed", why });
@@ -83,6 +92,7 @@ export function createDownloads(save: (blob: Blob, name: string) => void) {
   return {
     get: () => all,
     busy: () => running !== undefined,
+    cut: () => cut,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -91,10 +101,14 @@ export function createDownloads(save: (blob: Blob, name: string) => void) {
       const asked = archives.filter(({ key }) => !/^(waiting|loading)$/.test(all.get(key)?.state ?? ""));
       queue.push(...asked);
       for (const { key } of asked) set(key, { state: "waiting" });
-      if (!running) void run();
+      if (!running) {
+        cut = false;
+        void run();
+      }
     },
     /** Stops them all. What was saved stays saved, and is still marked so unless it is somebody else's turn. */
     stop(forget = false) {
+      cut = !forget && running !== undefined;
       running?.abort();
       running = undefined;
       queue = [];

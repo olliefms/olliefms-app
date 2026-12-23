@@ -10,7 +10,6 @@ import {
 import {
   createContext,
   type ReactNode,
-  useCallback,
   useContext,
   useEffect,
   useState,
@@ -25,6 +24,7 @@ import type { AppConfig } from "./config.js";
 import { CustomersSection } from "./customers/CustomersSection.js";
 import { ExpensesSection } from "./expenses/ExpensesSection.js";
 import { ClosedPage } from "./export/ClosedPage.js";
+import { noteClosed } from "./export/closed.js";
 import { useDownloadsEnd } from "./export/Export.js";
 import type { Extension } from "./extensions/extensions.js";
 import { ExtensionPage } from "./extensions/Frame.js";
@@ -121,7 +121,8 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
     queryFn: () => session.readMe(),
     retry: false, // the SDK has already tried again
     // Somebody may be switching the account back on in another window.
-    refetchInterval: ({ state }) => (state.data?.company?.status === "closed" ? MINUTE : false),
+    refetchInterval: ({ state }) =>
+      (state.data ?? session.lastMe())?.company?.status === "closed" ? MINUTE : false,
   });
   const over = signedIn && overBecause(me.error);
   useEffect(() => {
@@ -283,22 +284,15 @@ export function App(props: {
       queryCache: new QueryCache({ onError: told }),
       mutationCache: new MutationCache({ onError: told }),
     });
-    /** Says it plainly, and where the company has closed since, reads who is asking again, which shows that. */
     function told(e: Error) {
-      const closed = e instanceof OllieApiError && e.code === "company-closed";
       tell(e);
-      if (closed && made.getQueryData<Me>(["me"])?.company?.status !== "closed")
-        void made.invalidateQueries({ queryKey: ["me"] }, { cancelRefetch: false });
+      noteClosed(made, e);
     }
     bringBack(made, kept);
     return made;
   });
   const { session } = install;
-  const signedOut = useCallback(
-    (act: () => void) => session.onChange(() => !session.signedIn() && act()),
-    [session],
-  );
-  useDownloadsEnd(signedOut);
+  useDownloadsEnd(session);
   // What was read as one person must not be there for the next.
   useEffect(
     () =>

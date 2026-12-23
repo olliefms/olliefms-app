@@ -41,7 +41,7 @@ export function Outside(props: { title?: string; wide?: boolean; children?: Reac
           {!company && !ours && icon && <img className="mark" src={icon} alt="" />}
           <Name className={!company && ours ? "hidden" : "who"}>{name}</Name>
         </header>
-        {title && <h1>{title}</h1>}
+        {title && <h1 tabIndex={-1}>{title}</h1>}
         {children}
       </main>
       <footer>

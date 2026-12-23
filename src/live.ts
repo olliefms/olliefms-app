@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useInstall } from "./app.js";
 import type { Item } from "./attention/attention.js";
 import type { Me } from "./auth/session.js";
+import { isClosed, noteClosed } from "./export/closed.js";
 import type { HoursPlan, OpenTrips, Trip } from "./trips/model.js";
 import { isListed, isOpen, runsIn } from "./trips/model.js";
 
@@ -81,7 +82,9 @@ export async function readTrips(queries: QueryClient, client: OllieClient, ids: 
         trip = await client.trips.get(id);
       } catch (e) {
         // Deleted, or no longer this person's: it goes. Anything else is left for the next read.
-        if (!(e instanceof OllieApiError && (e.status === 404 || e.status === 403))) {
+        // A closed company refuses everything: that says nothing about this trip.
+        if (!(e instanceof OllieApiError && (e.status === 404 || e.status === 403)) || isClosed(e)) {
+          noteClosed(queries, e);
           queries.invalidateQueries({ queryKey: ["trips"] });
           return;
         }
@@ -322,8 +325,8 @@ export function useLive(me: Me) {
     };
     // Whichever tab holds the lock listens; when it closes, the next one takes over from the last change.
     // A stream the server refuses ends here: the pages still read again on their own timers.
-    (navigator.locks ? navigator.locks.request(name, { signal: stopped.signal }, hold) : hold()).catch(
-      () => {},
+    (navigator.locks ? navigator.locks.request(name, { signal: stopped.signal }, hold) : hold()).catch((e) =>
+      noteClosed(queries, e),
     );
     return () => {
       stopped.abort();

@@ -13,8 +13,10 @@ export function About() {
     retry: 1,
   });
   const signedOut = !session.signedIn();
+  // There is no menu round it then.
+  const closed = !signedOut && session.lastMe()?.company?.status === "closed";
   return (
-    <div className={signedOut ? "notice wide" : undefined}>
+    <div className={signedOut || closed ? "notice wide" : undefined}>
       <h1>About this app</h1>
       <Legal />
       <section className="card">
@@ -60,6 +62,7 @@ export function About() {
         )}
       </section>
       {signedOut && <Link to="/">Back to sign in</Link>}
+      {closed && <Link to="/">Back</Link>}
     </div>
   );
 }

@@ -1,7 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { ONLY_HERE, useInstall, useMe, useTitle } from "../app.js";
 import { useLeave } from "../pages/Account.js";
 import { Outside } from "../pages/SignedOut.js";
+import { plain } from "../problem.js";
 import { setHere } from "../time.js";
 import { Tips } from "../ui/Glyph.js";
 import { Export } from "./Export.js";
@@ -18,6 +20,15 @@ export function ClosedPage() {
   const { busy, unreached, leave } = useLeave();
   useTitle("Account closed");
   setHere(me.preferences?.timeZone ?? null);
+  const [checked, setChecked] = useState("");
+  const check = async () => {
+    setChecked("Checking…");
+    await queries.refetchQueries({ queryKey: ["me"] });
+    const { error } = queries.getQueryState(["me"]) ?? {};
+    setChecked(error ? plain(error) : "Still closed.");
+  };
+  // It can take the place of the page somebody was on.
+  useEffect(() => document.querySelector<HTMLElement>(".outside h1")?.focus(), []);
   const { company } = me;
   if (!company) return null;
   const link = accountLink(company);
@@ -31,11 +42,7 @@ export function ClosedPage() {
             Reactivate account
           </a>
         )}
-        <button
-          type="button"
-          className="button quiet"
-          onClick={() => void queries.invalidateQueries({ queryKey: ["me"] })}
-        >
+        <button type="button" className="button quiet" onClick={check}>
           Check again
         </button>
         <button type="button" className="button quiet" disabled={busy} onClick={leave}>
@@ -47,6 +54,9 @@ export function ClosedPage() {
           </button>
         )}
       </div>
+      <p role="status" className="checked">
+        {checked}
+      </p>
       {unreached && (
         <p className="problem" role="alert">
           Couldn't reach the server. You're still signed in. {ONLY_HERE}

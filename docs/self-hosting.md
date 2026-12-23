@@ -264,7 +264,7 @@ to an hour. The export needs server commit `f07a1b4` or later. See the server's 
 A server that hosts many companies can close one, for example when it cancels. Its owners see it coming here and,
 in the last two weeks, on every page. Once it is closed, people can still sign in, and see only that the account is
 closed. Owners also get the export and, when the server has an `ACCOUNT_URL`, a link to reactivate the account. The app
-asks the server for nothing else meanwhile, deletes nothing, and opens where people were once the account is active
+reads no other records meanwhile, deletes nothing, and opens where people were once the account is active
 again. See the server's guide,
 [Closing a company](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/tenancy.md#closing-a-company).
 

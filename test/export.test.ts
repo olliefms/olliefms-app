@@ -1,3 +1,4 @@
+import { OllieApiError } from "@olliefms/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Me } from "../src/auth/session.js";
 import { type Archive, createDownloads } from "../src/export/downloads.js";
@@ -135,6 +136,22 @@ describe("downloads", () => {
     made.start([archive("a", fine)]);
     await settled();
     expect(made.get().get("a")).toEqual({ state: "saved" });
+  });
+
+  it("goes on past one that is gone or busy, and knows that some are left", async () => {
+    const save = vi.fn();
+    const made = createDownloads(save);
+    const busy = async () => {
+      throw new OllieApiError("export.records", 429, { detail: "Busy." });
+    };
+    made.start([archive("a", busy), archive("b", fine)]);
+    await settled();
+    expect(save).toHaveBeenCalledOnce();
+    expect(made.get().get("a")).toEqual({ state: "failed", why: "Busy." });
+    expect(made.cut()).toBe(true);
+    made.start([archive("a", fine)]);
+    await settled();
+    expect(made.cut()).toBe(false);
   });
 
   it("stops at once, saving nothing more, and can begin again", async () => {

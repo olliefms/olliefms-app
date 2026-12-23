@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useInstall } from "../app.js";
 import type { Me } from "../auth/session.js";
+import { noteClosed } from "../export/closed.js";
 import { gather } from "../live.js";
 import { MINUTE } from "../time.js";
 import {
@@ -85,8 +86,8 @@ export function useNoticesLive(me: Me) {
         channel.postMessage(notice.type);
       }
     };
-    (navigator.locks ? navigator.locks.request(name, { signal: stopped.signal }, hold) : hold()).catch(
-      () => {},
+    (navigator.locks ? navigator.locks.request(name, { signal: stopped.signal }, hold) : hold()).catch((e) =>
+      noteClosed(queries, e),
     );
     return () => {
       stopped.abort();

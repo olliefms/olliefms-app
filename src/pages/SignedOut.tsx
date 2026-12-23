@@ -11,7 +11,8 @@ import { Brand } from "../ui/Brand.js";
  * A page outside the menu: signed out, or stopped before the app could open. It looks like the server's
  * sign-in page, which comes next (olliefms-server, src/idp/assets.ts): change both.
  */
-export function Outside({ title, children }: { title?: string; children?: ReactNode }) {
+export function Outside(props: { title?: string; wide?: boolean; children?: ReactNode }) {
+  const { title, wide, children } = props;
   const { theme } = useInstall();
   const told = useCompany();
   const company = told === NOBODY ? null : told;
@@ -22,7 +23,7 @@ export function Outside({ title, children }: { title?: string; children?: ReactN
   const Name = title ? "p" : "h1";
   return (
     <div
-      className={company === undefined ? "outside unknown" : "outside"}
+      className={`outside${company === undefined ? " unknown" : ""}${wide ? " wide" : ""}`}
       style={company?.color ? dress(company.color) : undefined}
     >
       <main>
@@ -40,7 +41,7 @@ export function Outside({ title, children }: { title?: string; children?: ReactN
           {!company && !ours && icon && <img className="mark" src={icon} alt="" />}
           <Name className={!company && ours ? "hidden" : "who"}>{name}</Name>
         </header>
-        {title && <h1>{title}</h1>}
+        {title && <h1 tabIndex={-1}>{title}</h1>}
         {children}
       </main>
       <footer>

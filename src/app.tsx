@@ -16,6 +16,9 @@ import { ComplianceSection } from "./compliance/ComplianceSection.js";
 import type { AppConfig } from "./config.js";
 import { CustomersSection } from "./customers/CustomersSection.js";
 import { ExpensesSection } from "./expenses/ExpensesSection.js";
+import { ClosedPage } from "./export/ClosedPage.js";
+import { noteClosed } from "./export/closed.js";
+import { useDownloadsEnd } from "./export/Export.js";
 import type { Extension } from "./extensions/extensions.js";
 import { ExtensionPage } from "./extensions/Frame.js";
 import { FacilitiesSection } from "./facilities/FacilitiesSection.js";
@@ -41,7 +44,7 @@ import { SettingsSection } from "./settings/SettingsSection.js";
 import { Shell } from "./shell/Shell.js";
 import { UpdateNotice } from "./shell/UpdateNotice.js";
 import type { Theme } from "./theme/theme.js";
-import { setHere } from "./time.js";
+import { MINUTE, setHere } from "./time.js";
 import { TripsSection } from "./trips/TripsSection.js";
 
 export interface Install {
@@ -110,6 +113,9 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
     enabled: signedIn,
     queryFn: () => session.readMe(),
     retry: false, // the SDK has already tried again
+    // Somebody may be switching the account back on in another window.
+    refetchInterval: ({ state }) =>
+      (state.data ?? session.lastMe())?.company?.status === "closed" ? MINUTE : false,
   });
   const over = signedIn && overBecause(me.error);
   useEffect(() => {
@@ -157,6 +163,16 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
           }
         />
       </Routes>
+    );
+  // Nothing else is asked of the server, which would refuse it. What this browser keeps stays for when it opens again.
+  if (who.company?.status === "closed")
+    return (
+      <MeContext value={who}>
+        <Routes>
+          <Route path="/about" element={<About />} />
+          <Route path="*" element={<ClosedPage />} />
+        </Routes>
+      </MeContext>
     );
   return <SignedIn me={who} stale={me.error !== null} retry={() => me.refetch()} />;
 }
@@ -258,12 +274,18 @@ export function App(props: {
           retry: (tried, e) => !refused(e) && tried < 3,
         },
       },
-      queryCache: new QueryCache({ onError: tell }),
-      mutationCache: new MutationCache({ onError: tell }),
+      queryCache: new QueryCache({ onError: told }),
+      mutationCache: new MutationCache({ onError: told }),
     });
+    function told(e: Error) {
+      tell(e);
+      noteClosed(made, e);
+    }
     bringBack(made, kept);
     return made;
   });
+  const { session } = install;
+  useDownloadsEnd(session);
   // What was read as one person must not be there for the next.
   useEffect(
     () =>

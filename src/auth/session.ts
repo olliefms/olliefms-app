@@ -66,6 +66,8 @@ export interface Session {
   lastMe(): Me | undefined;
   /** Calls back when a tab signs in or out. */
   onChange(listener: () => void): () => void;
+  /** Calls back as this person's sign-in here ends, before the page is left or loaded anew for it. */
+  onEnd(listener: () => void): () => void;
 }
 
 export function createSession(config: AppConfig): Session {
@@ -81,11 +83,20 @@ export function createSession(config: AppConfig): Session {
   const client = createClient({ baseUrl: config.server, auth });
   const redirectUri = `${location.origin}${CALLBACK_PATH}`;
   const listeners = new Set<() => void>();
+  const enders = new Set<() => void>();
+  const end = () => {
+    for (const listener of enders) listener();
+  };
+  const anew = () => {
+    end();
+    location.reload();
+  };
   const signedIn = () => localStorage.getItem(tokenKey) !== null;
   const signInId = () => localStorage.getItem(idKey);
   let was = signedIn();
   let current = signInId();
   const changed = () => {
+    if (!signedIn()) end();
     was = signedIn();
     current = signInId();
     for (const listener of listeners) listener();
@@ -100,12 +111,12 @@ export function createSession(config: AppConfig): Session {
 
   addEventListener("storage", (e) => {
     // Another tab signed in anew: nothing read before it may stay on screen.
-    if (e.key === idKey && was && e.newValue && e.newValue !== current) location.reload();
+    if (e.key === idKey && was && e.newValue && e.newValue !== current) anew();
     else if ((e.key === tokenKey || e.key === null) && signedIn() !== was) changed();
   });
   // A page brought back by the Back button is as it was left, perhaps by someone else.
   addEventListener("pageshow", (e) => {
-    if (e.persisted && (signedIn() !== was || signInId() !== current)) location.reload();
+    if (e.persisted && (signedIn() !== was || signInId() !== current)) anew();
   });
 
   return {
@@ -143,6 +154,7 @@ export function createSession(config: AppConfig): Session {
       } catch (e) {
         if (!(e instanceof OllieAuthError && e.signedOut)) throw new SignOutUnfinished();
       }
+      end();
       // While the server still knows who asks. This device may be somebody else's next.
       await dropPush(client);
       await clearShown();
@@ -184,6 +196,10 @@ export function createSession(config: AppConfig): Session {
     onChange(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    onEnd(listener) {
+      enders.add(listener);
+      return () => enders.delete(listener);
     },
   };
 }

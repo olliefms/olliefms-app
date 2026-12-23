@@ -11,6 +11,8 @@ const LOOKS: [IconName | null, string[]][] = [
     null,
     [
       "Close ",
+      "Download all",
+      "Download the rest",
       "Set up accounting",
       "Record filing",
       "Record amended filing",

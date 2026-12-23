@@ -57,6 +57,8 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
 - `src/compliance/`: permits, policies, filings, and the dates kept on drivers, trucks and trailers. `papersOf`
   makes one list of both kinds.
 - `src/ui/Documents.tsx`: showing and adding scans. `src/ui/units.ts`: finding a truck, trailer or driver by name.
+- `src/export/`: the owner's export, and all that shows while the company is closed (`ClosedPage`). Downloads run in one
+  queue outside React, so they outlive the page. A 403 `company-closed` makes the app read `/v1/me` again (`noteClosed`).
 - `src/files/`: looking at a file over the page, and saving it. Put `<FileButtons>` wherever a PDF or photo can be
   had. `pdf.ts` loads pdf.js on first use. Its fonts and decoders come from `vite.config.ts`, and it runs without
   WebAssembly, because the security headers allow none.

@@ -40,6 +40,7 @@ const near = {
   onRoute: true,
   milesFromRoute: 0.1,
   milesToNextStop: 131.6,
+  minutesToNextStop: null,
 };
 
 const split = leg({
@@ -374,7 +375,13 @@ describe("a route on the map", () => {
     const now = Date.parse(near.recordedAt) + 60_000;
     const says = (one: Route, more = {}) => routeNotes(one, linesOf(one), { now, ...more });
     expect(says(route([split], { truck: near }))).toEqual([]);
-    const far = { ...near, onRoute: false, milesFromRoute: 6.2, milesToNextStop: null };
+    const far = {
+      ...near,
+      onRoute: false,
+      milesFromRoute: 6.2,
+      milesToNextStop: null,
+      minutesToNextStop: null,
+    };
     expect(says(route([split], { truck: far }))).toEqual(["6.2 mi off route"]);
     expect(says(route([split], { truck: far }), { now: now + 7_140_000 })).toEqual([
       "6.2 mi off route when last seen, 2h ago",

@@ -938,6 +938,10 @@ nav.actions {
   .rows td:last-child {
     order: 1;
   }
+  .rows td[data-label]::before {
+    content: attr(data-label) " ";
+    color: var(--text-muted);
+  }
   .rows td:is(:last-child, :nth-child(odd)) {
     text-align: right;
   }
@@ -2344,14 +2348,14 @@ fieldset.held {
     padding: 16px 0 12px;
   }
   /* One thing to press goes beside what it is about. */
-  .need > div:has(> p + .actions:last-child > .button),
+  .need > div:has(> p + .actions:last-child > .button:only-child),
   .list li:has(> strong:first-child + p + .actions:last-child > .button:only-child) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     column-gap: 12px;
     align-items: center;
   }
-  .need > div > p + .actions:last-child:has(> .button),
+  .need > div > p + .actions:last-child:has(> .button:only-child),
   .list li > strong:first-child + p + .actions:last-child:has(> .button:only-child) {
     grid-area: 1 / 2 / span 2;
     margin: 0;
@@ -2467,7 +2471,7 @@ fieldset.held {
 /* Where a card is wide, values stand beside their names, two to a line, and sums stay in their column. */
 @container card (min-width: 460px) {
   .facts:not(.across, .sums, :has(> .total)) {
-    grid-template-columns: max-content minmax(0, 1fr);
+    grid-template-columns: fit-content(45%) minmax(0, 1fr);
   }
   .facts:not(.across, .sums, :has(> .total)) dd {
     padding-right: 24px;
@@ -2476,7 +2480,7 @@ fieldset.held {
 }
 @container card (min-width: 600px) {
   .facts:not(.across, .sums, :has(> .total)) {
-    grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
+    grid-template-columns: fit-content(28%) minmax(0, 1fr) fit-content(28%) minmax(0, 1fr);
   }
 }
 @container list (min-width: 780px) {
@@ -2596,6 +2600,19 @@ fieldset.held {
   display: none;
 }
 @media (pointer: fine) and (not (any-pointer: coarse)) and (min-width: 761px) {
+  /* So do several, while all of them are icons. */
+  .need > div:has(> p + .actions:last-child > .button > .glyph):not(:has(> .actions > .button > svg)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+    align-items: center;
+  }
+  .need
+    > div:has(> p + .actions:last-child > .button > .glyph):not(:has(> .actions > .button > svg))
+    > .actions {
+    grid-area: 1 / 2 / span 2;
+    margin: 0;
+  }
   .page main .button:has(> .glyph):not(.sheet *, .form *) {
     border-color: var(--control);
     background: var(--surface);

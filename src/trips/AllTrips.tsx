@@ -90,7 +90,7 @@ export function AllTrips() {
                     <td>{routeName(trip)}</td>
                     <td>{starts ? when(starts, first.timezone) : "Not set"}</td>
                     {!own && <td>{crew(trip.drivers)}</td>}
-                    <td>{trip.truck?.unitNumber ?? "None"}</td>
+                    <td data-label="Truck">{trip.truck?.unitNumber ?? "None"}</td>
                     <td>{STATUS[trip.status]}</td>
                   </tr>
                 );

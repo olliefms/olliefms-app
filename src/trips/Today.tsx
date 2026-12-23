@@ -73,6 +73,8 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
   const others = trips.filter(
     (trip) => !listed.has(trip.id) && needsSomeone(trip, now) && !dueOut.includes(trip),
   );
+  // Said only once the list is read: until then "At risk" says what the trips under it are.
+  const onlyRisk = !!attention.data && !items.length && !dueOut.length && others.length > 0;
   const start = (trip: Trip) => span(trip, now)?.from ?? 0;
   return (
     <>
@@ -85,7 +87,7 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
               : !attention.data
                 ? "Needs attention"
                 : // Trips are late for somebody who can't put them right, too.
-                  others.length
+                  onlyRisk
                   ? `${others.length} at risk`
                   : "Nothing needs attention"}
           </h2>
@@ -131,7 +133,7 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
           )}
           {others.length > 0 && (
             <>
-              {(items.length > 0 || dueOut.length > 0) && <h2 className="next">At risk</h2>}
+              {!onlyRisk && <h2 className="next">At risk</h2>}
               <ul>
                 {others.map((trip) => (
                   <Need key={trip.id} id={trip.id} {...headline(trip, now)} now={now} trip={trip} />

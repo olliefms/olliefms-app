@@ -377,7 +377,7 @@ test("someone who only reads trips sees no way to change one, and isn't told all
   await page.goto("/trips");
   await expect(page.getByRole("heading", { name: "At risk" })).toBeVisible();
   await expect(page.getByText("No late, delayed or waiting trips.")).toHaveCount(0);
-  await expect(mine(page, "T-2291").first()).toContainText("late to Memphis");
+  await expect(mine(page, "T-2291").first()).toContainText(/^\d+ ?(min|h)\b.* late to Memphis/);
 });
 
 test("a change made before the live updates have started shows once they do", async ({ page }) => {

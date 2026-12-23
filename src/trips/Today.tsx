@@ -1,5 +1,5 @@
 import { useQueries } from "@tanstack/react-query";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { stillTrue, tripSays, tripWords, useAttention, useTripItems } from "../attention/attention.js";
 import { clock, HOUR, when } from "../time.js";
@@ -73,7 +73,6 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
     ]),
   );
   const from = closed.isPending ? earliest : Math.max(earliest, Math.floor(first / HOUR) * HOUR);
-  const [list, width] = useTrackWidth();
   const byId = new Map(trips.map((trip) => [trip.id, trip]));
   const items = (attention.data ?? []).filter((item) => {
     const trip = byId.get(item.subject.id);
@@ -164,12 +163,7 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
               <h2 id="trucks-today">Trucks today</h2>
               <Legend />
             </div>
-            <Axis from={from} to={to} width={width} now={now} />
-            <ul className="lanes" ref={list}>
-              {lanes(today, now).map((lane) => (
-                <LaneRow key={lane.id} lane={lane} from={from} to={to} width={width} now={now} />
-              ))}
-            </ul>
+            <Lanes rows={lanes(today, now)} from={from} to={to} now={now} />
             {!today.length && <p className="muted">No trips.</p>}
           </section>
           <NothingNext trips={trips} />
@@ -256,20 +250,31 @@ function Axis(props: { from: number; to: number; width: number; now: number }) {
   );
 }
 
-/** How wide the lines are, which decides what can be told apart on them. */
-function useTrackWidth() {
-  const [list, setList] = useState<HTMLUListElement | null>(null);
-  const [width, setWidth] = useState(600);
-  useEffect(() => {
-    if (!list) return;
-    const watch = new ResizeObserver(() => {
-      const track = list.querySelector(".track");
-      if (track) setWidth(track.clientWidth);
-    });
-    watch.observe(list);
+/** Every truck's line. On its own, so that measuring it draws nothing else on the page again. */
+function Lanes({ rows, from, to, now }: { rows: Lane[]; from: number; to: number; now: number }) {
+  const list = useRef<HTMLUListElement>(null);
+  // How wide the lines are decides what can be told apart on them. The first row alone is
+  // enough to know, so a big fleet's are drawn once.
+  const [width, setWidth] = useState(0);
+  const any = rows.length > 0;
+  useLayoutEffect(() => {
+    if (!list.current || !any) return;
+    const measure = () => setWidth(list.current?.querySelector(".track")?.clientWidth || 1);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(list.current);
     return () => watch.disconnect();
-  }, [list]);
-  return [setList, width] as const;
+  }, [any]);
+  return (
+    <>
+      <Axis from={from} to={to} width={width} now={now} />
+      <ul className="lanes" ref={list}>
+        {(width ? rows : rows.slice(0, 1)).map((lane) => (
+          <LaneRow key={lane.id} lane={lane} from={from} to={to} width={width} now={now} />
+        ))}
+      </ul>
+    </>
+  );
 }
 
 /** Whether a row has come into view, so that a big fleet's plans are only asked for as they are read. */

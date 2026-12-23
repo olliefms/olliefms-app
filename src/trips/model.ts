@@ -454,10 +454,8 @@ export function blocks(all: Segment[], from: number, to: number, width: number):
   const out: Block[] = [];
   let run: Block[] = [];
   const close = () => {
-    // Work before the first drive is at no stop, and two kinds of work in a row are at the same one.
-    const stops = run
-      .filter(({ kind, label }) => kind === "stop" && label)
-      .filter(({ label }, i, all) => all[i - 1]?.label !== label).length;
+    // Work before the first drive is at no stop. Two in one city are two: there is a drive between them.
+    const stops = run.filter(({ kind, label }) => kind === "stop" && label).length;
     const [first, last] = [run[0], run.at(-1)];
     if (first && last && stops > 1)
       out.push({

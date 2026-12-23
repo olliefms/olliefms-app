@@ -209,8 +209,12 @@ describe("a trip as blocks on a line", () => {
     const all = run(8, 5, 9, 4, 6).map((s, i) => ({ ...s, estimated: i > 2 }));
     expect(drawn(all).map(([label]) => label)).toEqual(["2 stops", "loaded 3", "stop 4"]);
   });
-  it("doesn't count two kinds of work at one stop as two stops", () => {
-    const all = run(8, 5, 9).map((s) => (s.kind === "stop" ? { ...s, label: "Dallas" } : s));
+  it("counts stops in one city one by one", () => {
+    const all = run(8, 5, 9, 5, 8).map((s) => (s.kind === "stop" ? { ...s, label: "Dallas" } : s));
+    expect(drawn(all).map(([label]) => label)).toEqual(["3 stops"]);
+  });
+  it("doesn't count work before the first drive as a stop", () => {
+    const all = run(8, 5, 9).map((s, i) => (i ? s : { ...s, label: "" }));
     expect(drawn(all)).toHaveLength(3);
   });
   it("cuts them to the hours shown", () => {

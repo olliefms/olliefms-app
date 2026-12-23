@@ -61,8 +61,18 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
   const closed = useTripsBetween(earliest, to, ["completed"]);
   const today = [...trips.filter((trip) => runsIn(trip, earliest, to, now)), ...(closed.data?.trips ?? [])];
   // The line starts where the first truck does, so that a quiet morning takes no room from the rest.
-  const first = Math.min(now - HOUR, ...today.map((trip) => span(trip, now)?.from ?? now));
-  const from = Math.max(earliest, Math.floor(first / HOUR) * HOUR);
+  // A late truck's missed appointment comes before its arrival, and has to show. Until the trips that are
+  // over are read it starts as early as it can, so that the rows don't move twice.
+  const first = Math.min(
+    now - HOUR,
+    ...today.flatMap((trip) => [
+      span(trip, now)?.from ?? now,
+      ...(trip.stops ?? []).flatMap(({ skipped, appointmentStart }) =>
+        skipped || !appointmentStart ? [] : [Date.parse(appointmentStart)],
+      ),
+    ]),
+  );
+  const from = closed.isPending ? earliest : Math.max(earliest, Math.floor(first / HOUR) * HOUR);
   const [list, width] = useTrackWidth();
   const byId = new Map(trips.map((trip) => [trip.id, trip]));
   const items = (attention.data ?? []).filter((item) => {
@@ -342,7 +352,7 @@ function Bars(props: {
   /** What the last label said: a drive that goes on past now isn't named twice. */
   let said: Block | undefined;
   return (
-    <div className={`bars tone-${tone}`}>
+    <div className={`bars tone-${tone}${trip.status === "completed" ? " over" : ""}`}>
       {drawn.map((block, i) => {
         const room = pixels(block.to - block.from);
         const style: CSSProperties = {

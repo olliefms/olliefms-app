@@ -987,7 +987,7 @@ h1.say.tone-good {
   font-size: 0.7rem;
 }
 /* A trip that's over steps back behind the ones still running. */
-.bars.tone-quiet {
+.bars.over {
   --tone: var(--text-muted);
 }
 .seg.empty {

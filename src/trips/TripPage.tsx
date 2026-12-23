@@ -42,6 +42,7 @@ import {
   isOpen,
   likelyBefore,
   loadsOf,
+  milesSay,
   type Origin,
   place,
   routeName,
@@ -192,9 +193,7 @@ export function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | un
           if (row.kind === "empty")
             return (
               <li key={`to ${row.stop.id}`} className="step empty">
-                <div className="muted">
-                  Empty{row.miles !== null && `, ${Math.round(row.miles).toLocaleString("en-US")} miles`}
-                </div>
+                <div className="muted">Empty{row.miles !== null && `, ${milesSay(row.miles)}`}</div>
               </li>
             );
           if (row.kind === "now")

@@ -2,7 +2,15 @@ import type { Result } from "@olliefms/sdk";
 import { describe, expect, it } from "vitest";
 import { daysSay, type Hours, hoursSay } from "../src/facilities/hours.js";
 import { bookingPatch, stopPatch } from "../src/trips/EditStop.js";
-import { appointment, changesAt, hasNotes, papersAt, type Stop, type Trip } from "../src/trips/model.js";
+import {
+  appointment,
+  changesAt,
+  hasNotes,
+  milesSay,
+  papersAt,
+  type Stop,
+  type Trip,
+} from "../src/trips/model.js";
 
 const stop = (over: object) =>
   ({
@@ -150,4 +158,9 @@ describe("an edit of a stop", () => {
       appointmentKind: "to_schedule",
     });
   });
+});
+
+it("says one mile, and many", () => {
+  expect(milesSay(1.2)).toBe("1 mile");
+  expect(milesSay(1250.4)).toBe("1,250 miles");
 });

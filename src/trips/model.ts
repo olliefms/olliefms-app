@@ -183,6 +183,12 @@ export function likelyBefore(trip: Trip, others: Trip[]): Trip | undefined {
 export const numberName = ({ type }: Stop): string =>
   type === "pickup" ? "Pickup number" : type === "delivery" ? "Delivery number" : "Number";
 
+/** "1 mile", "1,250 miles" */
+export function milesSay(count: number): string {
+  const whole = Math.round(count);
+  return `${whole.toLocaleString("en-US")} ${whole === 1 ? "mile" : "miles"}`;
+}
+
 /** Whether somebody wrote anything about a stop that its row doesn't show. */
 export const hasNotes = ({ notes, loadStop, load, facility }: Stop): boolean =>
   !!(notes || loadStop?.notes || load?.specialInstructions || facility?.driverInstructions);

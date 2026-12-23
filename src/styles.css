@@ -940,6 +940,7 @@ nav.actions {
   font-weight: 600;
 }
 .step small {
+  display: block;
   color: var(--text-muted);
   font-weight: 400;
 }
@@ -1265,6 +1266,11 @@ button.pin {
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+/* Close in, clear of the line below. */
+.stop-title:focus-visible {
+  outline-width: 2px;
+  outline-offset: 1px;
 }
 .stop-title:hover strong {
   text-decoration: underline;
@@ -2066,6 +2072,19 @@ fieldset.held {
 .step .button {
   margin-top: 8px;
 }
+.stop-details .button {
+  margin-top: 0;
+}
+/* A heading with its button on the same line. */
+.beside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.stop-details .beside > h3 {
+  margin: 0;
+}
 /* Rows of long lists stay low, so that more of them are seen at once. */
 .list > :is(ul, ol):not(.calendar, .legend) > li {
   padding: 8px 0;
@@ -2446,7 +2465,7 @@ fieldset.held {
   display: none;
 }
 @media (pointer: fine) and (not (any-pointer: coarse)) and (min-width: 761px) {
-  .page main .button:has(> .glyph):not(.sheet *, .form *) {
+  .page main .button:has(> .glyph):not(.sheet *, .form *, .in-words *) {
     border-color: var(--control);
     background: var(--surface);
     color: var(--text);
@@ -2457,14 +2476,14 @@ fieldset.held {
     justify-content: center;
     padding: 0;
   }
-  .page main .list li .button:has(> .glyph):not(.sheet *, .form *) {
+  .page main .list li .button:has(> .glyph):not(.sheet *, .form *, .in-words *) {
     width: 30px;
     padding: 0;
   }
-  .button:not(.sheet *, .form *) > .glyph > svg {
+  .button:not(.sheet *, .form *, .in-words *) > .glyph > svg {
     display: block;
   }
-  .button:not(.sheet *, .form *) > .glyph > span {
+  .button:not(.sheet *, .form *, .in-words *) > .glyph > span {
     position: absolute;
     width: 1px;
     height: 1px;

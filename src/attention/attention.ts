@@ -3,6 +3,7 @@ import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useInstall } from "../app.js";
 import { duration, MINUTE, when } from "../time.js";
+import { UNCONFIRMED } from "../trips/changes.js";
 import { type HoursPlan, headline, isOpen, place, type Tone, type Trip } from "../trips/model.js";
 
 // The server works out what needs somebody, and tells each person only what they can put right.
@@ -69,7 +70,17 @@ export function useCounts(): Map<string, number> {
 /** The first, and so most urgent, item about each trip. */
 export function useTripItems(): Map<string, Item> {
   const { data } = useAttention("trips");
-  return useMemo(() => new Map([...(data ?? [])].reverse().map((item) => [item.subject.id, item])), [data]);
+  return useMemo(
+    () =>
+      new Map(
+        [...(data ?? [])]
+          // Whether a driver has confirmed a change says nothing of how the trip is going.
+          .filter(({ kind }) => kind !== "trip_unconfirmed")
+          .reverse()
+          .map((item) => [item.subject.id, item]),
+      ),
+    [data],
+  );
 }
 
 const REST = {
@@ -132,6 +143,12 @@ export function tripWords(
         facts.missing?.length ? `No ${facts.missing.join(" or ")} yet for ${where}` : `Unassigned, ${where}`,
         "watch",
       );
+    case "trip_unconfirmed":
+      return say(
+        `${item.related[0]?.label ?? "The driver"} hasn't confirmed ${UNCONFIRMED[facts.toConfirm ?? "changed"]}`,
+        item.urgency === "now" ? "bad" : "watch",
+        `Waiting ${duration(facts.minutesWaiting ?? 0)}.`,
+      );
     default:
       return say("Needs review", "watch");
   }
@@ -142,6 +159,10 @@ export function tripWords(
  * often than the trips, so a trip may have moved on from what it says.
  */
 export function stillTrue(item: Item, trip: Trip): boolean {
+  if (item.kind === "trip_unconfirmed") {
+    const driver = item.related[0]?.id;
+    return trip.confirmations?.some((one) => one.driver.id === driver && one.waiting) ?? true;
+  }
   if (!isOpen(trip)) return false;
   if (item.kind === "trip_unassigned") return trip.status === "planned";
   const stop = trip.stops?.find((s) => s.id === item.facts.stopId);

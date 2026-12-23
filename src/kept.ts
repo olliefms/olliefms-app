@@ -14,6 +14,7 @@ const KEPT = [
   "trips/origin",
   "attention/list/trips",
   "attention/counts",
+  "trip-changes",
   "plans",
   "tips/trip",
   "positions",

@@ -677,6 +677,15 @@ summary h2 {
 .changed {
   overflow-wrap: anywhere;
 }
+.changes {
+  margin: 4px 0 0;
+}
+.changes li + li {
+  margin-top: 4px;
+}
+.to-confirm > .actions {
+  margin-top: 10px;
+}
 .field {
   display: grid;
   gap: 4px;

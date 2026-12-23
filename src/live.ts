@@ -93,7 +93,7 @@ export async function readTrips(queries: QueryClient, client: OllieClient, ids: 
       // What needed somebody about a trip that is over goes with it, before the list is next read.
       if (!trip || !isOpen(trip))
         queries.setQueriesData<Item[]>({ queryKey: ["attention", "list"] }, (was) =>
-          was?.filter((item) => item.subject.id !== id),
+          was?.filter((item) => item.subject.id !== id || item.kind === "trip_unconfirmed"),
         );
       queries.setQueryData<OpenTrips>(["trips", "open"], (was) => {
         if (!was) return was;
@@ -134,6 +134,7 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
           !driver || !!(query.state.data as HoursPlan | undefined)?.drivers.some((d) => d.id === driver),
       });
     }
+    if (/^(trip|load|facility)$/.test(kind) || trip) again(["trip-changes"]);
     if (kind === "load")
       for (const key of [
         ["loads", "one", entity],

@@ -3,6 +3,7 @@ import { NotFound, useTitle } from "../app.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { AllTrips } from "./AllTrips.js";
+import { ToConfirmCards } from "./Changes.js";
 import { Mine } from "./Mine.js";
 import { useCan, useMakesTrips, useOwnTrips, useTrip } from "./queries.js";
 import { Today } from "./Today.js";
@@ -37,6 +38,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
           )}
         </div>
       </header>
+      {view === "today" && <ToConfirmCards />}
       {view === "today" ? own ? <Mine /> : <Today /> : view === "week" ? <Week /> : <AllTrips />}
     </>
   );

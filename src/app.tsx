@@ -33,6 +33,7 @@ import { Account } from "./pages/Account.js";
 import { Notice, SignedOut } from "./pages/SignedOut.js";
 import { PaySection } from "./pay/PaySection.js";
 import { tell } from "./problem.js";
+import { refused } from "./save.js";
 import { homeSection, keepSection, SECTIONS, type Section as SectionEntry, sectionsFor } from "./sections.js";
 import { SettingsSection } from "./settings/SettingsSection.js";
 import { Shell } from "./shell/Shell.js";
@@ -244,7 +245,14 @@ export function App(props: {
   const { install, kept = [], signInProblem } = props;
   const [queries] = useState(() => {
     const made = new QueryClient({
-      defaultOptions: { queries: { staleTime: 30_000, networkMode: "always" } },
+      defaultOptions: {
+        queries: {
+          staleTime: 30_000,
+          networkMode: "always",
+          // What the server turned down it would turn down again.
+          retry: (tried, e) => !refused(e) && tried < 3,
+        },
+      },
       queryCache: new QueryCache({ onError: tell }),
       mutationCache: new MutationCache({ onError: tell }),
     });

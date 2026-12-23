@@ -31,6 +31,7 @@ import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
 import { TripActions } from "./Actions.js";
+import { Confirmations, ToConfirmCards } from "./Changes.js";
 import { CallList, useCheckCalls } from "./CheckCalls.js";
 import { TripMiles, TripMilesOf } from "./Miles.js";
 import {
@@ -73,6 +74,7 @@ export function TripPage({ id, back }: { id: string; back: () => void }) {
       <>
         <h1>Trip not found</h1>
         <p className="lead">It may have been deleted.</p>
+        <ToConfirmCards tripId={id} />
         <button type="button" className="button" onClick={back}>
           Go to Trips
         </button>
@@ -96,6 +98,7 @@ function Detail({ trip }: { trip: Trip }) {
   const plan = useQuery(planOf(trip, true, true)).data;
   const { title, tone } = tripSays(trip, useTripItems().get(trip.id), now, plan);
   useTitle(`${trip.tripNumber}, ${title}`);
+  const unconfirmed = trip.confirmations?.some(({ waiting }) => waiting);
   return (
     <>
       <header className="top">
@@ -110,9 +113,12 @@ function Detail({ trip }: { trip: Trip }) {
           <TripActions trip={trip} full />
         </div>
       </header>
+      <ToConfirmCards tripId={trip.id} />
       <div className="trip">
         <div>
+          {unconfirmed && <Confirmations trip={trip} now={now} />}
           <Progress trip={trip} plan={plan} now={now} />
+          {!unconfirmed && <Confirmations trip={trip} now={now} />}
           <OnBoard trip={trip} />
           <TripNotes trip={trip} />
           <CheckCalls trip={trip} now={now} />

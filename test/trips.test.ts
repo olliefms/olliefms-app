@@ -5,6 +5,7 @@ import { type Change, gather, readChanged } from "../src/live.js";
 import { requestKeys } from "../src/save.js";
 import { clock, duration, when } from "../src/time.js";
 import {
+  blocks,
   emptyLegs,
   endOf,
   type HoursPlan,
@@ -16,6 +17,7 @@ import {
   needsSomeone,
   type OpenTrips,
   routeName,
+  type Segment,
   type Stop,
   segments,
   type Trip,
@@ -162,6 +164,59 @@ describe("a trip as stretches of time", () => {
       ["rest", 1, 1.5, true],
       ["loaded", 1.5, 3, true],
       ["stop", 3, 5, true],
+    ]);
+  });
+});
+
+describe("a trip as blocks on a line", () => {
+  const M = 60_000;
+  const run = (...minutes: number[]) => {
+    let from = NOW;
+    return minutes.map((length, i): Segment => {
+      const start = from;
+      from += length * M;
+      const kind = i % 2 ? "loaded" : "stop";
+      return { kind, from: start, to: from, estimated: false, label: `${kind} ${i}` };
+    });
+  };
+  // One pixel a minute.
+  const drawn = (all: Segment[], from = 0, to = 600) =>
+    blocks(all, NOW + from * M, NOW + to * M, to - from).map((b) => [
+      b.label,
+      (b.from - NOW) / M,
+      (b.to - NOW) / M,
+      b.parts.length,
+    ]);
+  it("makes one of stops too close to draw apart, and leaves the rest", () => {
+    expect(drawn(run(8, 5, 9, 4, 6, 120, 30))).toEqual([
+      ["3 stops", 0, 32, 5],
+      ["loaded 5", 32, 152, 1],
+      ["stop 6", 152, 182, 1],
+    ]);
+  });
+  it("draws them apart where there is room", () => {
+    expect(drawn(run(20, 15, 30, 15, 20))).toHaveLength(5);
+  });
+  it("leaves one short stop between two drives as it is", () => {
+    expect(drawn(run(60, 60, 5, 60)).map(([label]) => label)).toEqual([
+      "stop 0",
+      "loaded 1",
+      "stop 2",
+      "loaded 3",
+    ]);
+  });
+  it("never makes one of what happened and what is expected", () => {
+    const all = run(8, 5, 9, 4, 6).map((s, i) => ({ ...s, estimated: i > 2 }));
+    expect(drawn(all).map(([label]) => label)).toEqual(["2 stops", "loaded 3", "stop 4"]);
+  });
+  it("doesn't count two kinds of work at one stop as two stops", () => {
+    const all = run(8, 5, 9).map((s) => (s.kind === "stop" ? { ...s, label: "Dallas" } : s));
+    expect(drawn(all)).toHaveLength(3);
+  });
+  it("cuts them to the hours shown", () => {
+    expect(drawn(run(60, 60, 60), 30, 90)).toEqual([
+      ["stop 0", 30, 60, 1],
+      ["loaded 1", 60, 90, 1],
     ]);
   });
 });

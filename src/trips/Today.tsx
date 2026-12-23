@@ -2,13 +2,15 @@ import { useQueries } from "@tanstack/react-query";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { stillTrue, tripSays, tripWords, useAttention, useTripItems } from "../attention/attention.js";
-import { clock, HOUR, MINUTE, when } from "../time.js";
+import { clock, HOUR, when } from "../time.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Reading } from "../ui/Reading.js";
 import { TripActions } from "./Actions.js";
 import { ConfirmActions, useToConfirm } from "./Changes.js";
 import {
   appointment,
+  type Block,
+  blocks,
   crew,
   currentStop,
   headline,
@@ -54,10 +56,14 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
   const may = useCan();
   const attention = useAttention("trips");
   const mine = new Set((useToConfirm().data ?? []).map((one) => `${one.tripId} ${one.driver.id}`));
-  const from = Math.floor((now - BEFORE) / HOUR) * HOUR;
-  const to = from + LENGTH;
-  const closed = useTripsBetween(from, to, ["completed"]);
-  const today = [...trips.filter((trip) => runsIn(trip, from, to, now)), ...(closed.data?.trips ?? [])];
+  const earliest = Math.floor((now - BEFORE) / HOUR) * HOUR;
+  const to = earliest + LENGTH;
+  const closed = useTripsBetween(earliest, to, ["completed"]);
+  const today = [...trips.filter((trip) => runsIn(trip, earliest, to, now)), ...(closed.data?.trips ?? [])];
+  // The line starts where the first truck does, so that a quiet morning takes no room from the rest.
+  const first = Math.min(now - HOUR, ...today.map((trip) => span(trip, now)?.from ?? now));
+  const from = Math.max(earliest, Math.floor(first / HOUR) * HOUR);
+  const [list, width] = useTrackWidth();
   const byId = new Map(trips.map((trip) => [trip.id, trip]));
   const items = (attention.data ?? []).filter((item) => {
     const trip = byId.get(item.subject.id);
@@ -148,10 +154,10 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
               <h2 id="trucks-today">Trucks today</h2>
               <Legend />
             </div>
-            <Axis from={from} to={to} now={now} />
-            <ul className="lanes">
+            <Axis from={from} to={to} width={width} now={now} />
+            <ul className="lanes" ref={list}>
               {lanes(today, now).map((lane) => (
-                <LaneRow key={lane.id} lane={lane} from={from} to={to} now={now} />
+                <LaneRow key={lane.id} lane={lane} from={from} to={to} width={width} now={now} />
               ))}
             </ul>
             {!today.length && <p className="muted">No trips.</p>}
@@ -207,6 +213,9 @@ const Legend = () => (
         {{ loaded: "Loaded", empty: "Empty", stop: "At a stop", rest: "Break or rest, estimated" }[kind]}
       </li>
     ))}
+    <li className="several">
+      <i className="seg stop">3</i> Several stops
+    </li>
     <li>
       <i className="due" /> Appointment
     </li>
@@ -215,9 +224,13 @@ const Legend = () => (
 
 const at = (time: number, from: number, to: number) => `${((time - from) / (to - from)) * 100}%`;
 
-function Axis({ from, to, now }: { from: number; to: number; now: number }) {
+function Axis(props: { from: number; to: number; width: number; now: number }) {
+  const { from, to, width, now } = props;
   const hours = [];
-  for (let hour = from; hour < to; hour += 2 * HOUR) hours.push(hour);
+  for (let hour = from; hour < to; hour += 2 * HOUR)
+    // The time now takes the place of an hour it would cover.
+    if (((hour - now) / (to - from)) * width < -68 || ((hour - now) / (to - from)) * width > 36)
+      hours.push(hour);
   return (
     <div className="lane axis" aria-hidden="true">
       <span />
@@ -231,6 +244,22 @@ function Axis({ from, to, now }: { from: number; to: number; now: number }) {
       </div>
     </div>
   );
+}
+
+/** How wide the lines are, which decides what can be told apart on them. */
+function useTrackWidth() {
+  const [list, setList] = useState<HTMLUListElement | null>(null);
+  const [width, setWidth] = useState(600);
+  useEffect(() => {
+    if (!list) return;
+    const watch = new ResizeObserver(() => {
+      const track = list.querySelector(".track");
+      if (track) setWidth(track.clientWidth);
+    });
+    watch.observe(list);
+    return () => watch.disconnect();
+  }, [list]);
+  return [setList, width] as const;
 }
 
 /** Whether a row has come into view, so that a big fleet's plans are only asked for as they are read. */
@@ -251,7 +280,8 @@ function useSeen() {
   return { ref, seen };
 }
 
-function LaneRow({ lane, from, to, now }: { lane: Lane; from: number; to: number; now: number }) {
+function LaneRow(props: { lane: Lane; from: number; to: number; width: number; now: number }) {
+  const { lane, from, to, width, now } = props;
   const { ref, seen } = useSeen();
   const planOf = usePlanQuery();
   const hours = useHours();
@@ -276,7 +306,7 @@ function LaneRow({ lane, from, to, now }: { lane: Lane; from: number; to: number
       <div className="track" aria-hidden="true">
         <i className="now" style={{ left: at(now, from, to) }} />
         {lane.trips.map((t, i) => (
-          <Bars key={t.id} trip={t} plan={plans[i]?.data} from={from} to={to} now={now} />
+          <Bars key={t.id} trip={t} plan={plans[i]?.data} from={from} to={to} width={width} now={now} />
         ))}
       </div>
     </li>
@@ -288,44 +318,59 @@ function Bars(props: {
   plan: Parameters<typeof segments>[1];
   from: number;
   to: number;
+  width: number;
   now: number;
 }) {
-  const { trip, plan, from, to, now } = props;
+  const { trip, plan, from, to, width, now } = props;
   const { tone } = tripSays(trip, useTripItems().get(trip.id), now, plan);
-  const within = (time: number) => time >= from && time <= to;
+  const pixels = (time: number) => (time / (to - from)) * width;
+  const drawn = blocks(segments(trip, plan, now), from, to, width);
+  // Appointments too close to tell apart are one mark, which says them all.
+  const dues = (trip.stops ?? [])
+    .flatMap((stop) =>
+      stop.skipped || !stop.appointmentStart ? [] : [{ stop, due: Date.parse(stop.appointmentStart) }],
+    )
+    .filter(({ due }) => due >= from && due <= to)
+    .sort((a, b) => a.due - b.due)
+    .reduce<{ due: number; says: string[] }[]>((lines, { stop, due }) => {
+      const says = `${place(stop)}, ${appointment(stop, now)}`;
+      const last = lines.at(-1);
+      if (last && pixels(due - last.due) < 6) last.says.push(says);
+      else lines.push({ due, says: [says] });
+      return lines;
+    }, []);
+  /** What the last label said: a drive that goes on past now isn't named twice. */
+  let said: Block | undefined;
   return (
     <div className={`bars tone-${tone}`}>
-      {segments(trip, plan, now)
-        .filter((s) => s.to > from && s.from < to)
-        .map((s, i, all) => {
-          const start = Math.max(s.from, from);
-          const end = Math.min(s.to, to);
-          const style: CSSProperties = { left: at(start, from, to), width: at(from + end - start, from, to) };
-          return (
-            <span
-              key={`${s.kind}${s.from}`}
-              className={`seg ${s.kind}${s.estimated ? " estimated" : ""}`}
-              style={style}
-              title={`${s.label}, ${clock(s.from)} to ${clock(s.to)}${s.estimated ? ", estimated" : ""}`}
-            >
-              {end - start > 60 * MINUTE && all[i - 1]?.label !== s.label && s.label}
-            </span>
-          );
-        })}
-      {(trip.stops ?? []).map((stop) => {
-        const due = stop.appointmentStart ? Date.parse(stop.appointmentStart) : Number.NaN;
+      {drawn.map((block, i) => {
+        const room = pixels(block.to - block.from);
+        const style: CSSProperties = {
+          left: at(block.from, from, to),
+          width: at(from + block.to - block.from, from, to),
+        };
+        const label = block.stops
+          ? room >= 56
+            ? block.label
+            : room >= 10 && block.stops
+          : room >= 48 && !(said?.label === block.label && drawn[i - 1] === said) && block.label;
+        if (label) said = block;
         return (
-          !stop.skipped &&
-          within(due) && (
-            <i
-              key={stop.id}
-              className="due"
-              style={{ left: at(due, from, to) }}
-              title={`${place(stop)}, ${appointment(stop, now)}`}
-            />
-          )
+          <span
+            key={`${block.kind}${block.from}`}
+            className={`seg ${block.kind}${block.stops ? ` several${room < 18 ? " tight" : ""}` : ""}${block.estimated ? " estimated" : ""}`}
+            style={style}
+            title={block.parts
+              .map((s) => `${s.label}, ${clock(s.from)} to ${clock(s.to)}${s.estimated ? ", estimated" : ""}`)
+              .join("\n")}
+          >
+            {label && <span>{label}</span>}
+          </span>
         );
       })}
+      {dues.map(({ due, says }) => (
+        <i key={due} className="due" style={{ left: at(due, from, to) }} title={says.join("\n")} />
+      ))}
     </div>
   );
 }

@@ -29,6 +29,13 @@ export function found(units: Pick<ReportUnit, "defects">[]): { title: string; to
 export const uncertified = (units: Pick<ReportUnit, "defects">[]): number =>
   units.flatMap((unit) => unit.defects).filter((defect) => !defect.certification).length;
 
+/** Who has to act on a report next: the shop, or a driver, who signs that the repairs were seen. */
+export function waitsOn(units: Pick<ReportUnit, "defects" | "awaitsReview">[]): string {
+  const left = uncertified(units);
+  if (left) return `${left} to certify`;
+  return units.some((unit) => unit.awaitsReview) ? "Driver to review" : "";
+}
+
 /**
  * The items of a unit by how they were answered. One with a defect is left out where the defect is listed
  * under it: one defect can stand for two items.

@@ -5,7 +5,13 @@ import type { Trip } from "../src/trips/model.js";
 
 const NOW = Date.parse("2026-12-22T18:00:00Z");
 const zones = new Map([["s", "America/Chicago"]]);
-const text = (words: string) => ({ text: words, start: null, end: null, appointmentKind: null });
+const text = (words: string) => ({
+  text: words,
+  start: null,
+  end: null,
+  timezone: null,
+  appointmentKind: null,
+});
 const time = (
   start: string | null,
   end: string | null = null,
@@ -14,10 +20,16 @@ const time = (
   text: null,
   start,
   end,
+  timezone: null as string | null,
   appointmentKind: kind,
 });
-const change = (what: TripChange["what"], was: TripChange["was"], now: TripChange["now"], stopId = "s") =>
-  changeLine({ what, stopId, stopName: "Halvorsen Grain", was, now }, zones, NOW);
+const change = (
+  what: TripChange["what"],
+  was: TripChange["was"],
+  now: TripChange["now"],
+  stopId = "s",
+  stopType: TripChange["stopType"] = null,
+) => changeLine({ what, stopId, stopName: "Halvorsen Grain", stopType, was, now }, zones, NOW);
 
 it("gives an appointment old beside new, on the stop's clock", () => {
   expect(
@@ -43,6 +55,30 @@ it("keeps the old time on the old clock when a stop moves to another zone", () =
   ).toMatchObject({ from: "Wed, Dec 23, 8:00 am UTC-5", to: "Wed, Dec 23, 7:00 am CST" });
 });
 
+it("names each time's own clock where the server gives it", () => {
+  expect(
+    change(
+      "appointment",
+      { ...time("2026-12-23T08:00:00-07:00"), timezone: "America/Denver" },
+      { ...time("2026-12-23T07:00:00-06:00"), timezone: "America/Chicago" },
+    ),
+  ).toMatchObject({ from: "Wed, Dec 23, 8:00 am MST", to: "Wed, Dec 23, 7:00 am CST" });
+});
+
+it("says what kind of stop came or went", () => {
+  expect(change("stop_removed", text("Dock 4"), null, "x", "pickup")).toEqual({
+    label: "Pickup at Halvorsen Grain removed",
+    to: "Dock 4",
+  });
+  expect(change("stop_added", null, text("Dock 4"), "x", "delivery")).toMatchObject({
+    label: "Delivery at Halvorsen Grain added",
+  });
+  expect(change("stop_removed", text("Dock 4"), null, "x", "waypoint")).toEqual({
+    label: "Halvorsen Grain removed",
+    to: "Dock 4",
+  });
+});
+
 it("reads the clock of a stop whose zone isn't known", () => {
   expect(
     change(
@@ -63,8 +99,15 @@ it.each<[TripChange["what"], TripChange["was"], TripChange["now"], string, strin
   expect(change(what, was, now)).toMatchObject({ from, to });
 });
 
-it("says a removed stop once", () => {
-  expect(change("stop_removed", text("Dock 4"), null)).toEqual({ label: "Halvorsen Grain removed" });
+it("says where and when a removed stop was", () => {
+  expect(change("stop_removed", null, null)).toEqual({ label: "Halvorsen Grain removed" });
+  expect(
+    change(
+      "stop_removed",
+      { ...time("2026-12-23T08:00:00-07:00"), text: "Dock 4", timezone: "America/Denver" },
+      null,
+    ),
+  ).toEqual({ label: "Halvorsen Grain removed", to: "Dock 4, Wed, Dec 23, 8:00 am MST" });
 });
 
 const item = {

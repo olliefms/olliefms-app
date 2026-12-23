@@ -121,12 +121,17 @@ test("the office finds a report, certifies what it lists, and a repair that didn
   await expect(dialog).toContainText("You certify that the linked defects are repaired.");
   await dialog.getByRole("button", { name: "Record" }).click();
   await expect(leak).toContainText("Certified repaired");
-  const unread = page.getByText("No driver has reviewed this report");
+  const unread = page.getByText("Waiting for a driver to review");
   await expect(unread).toBeVisible();
   await expect(page.getByText("2 defects, certified")).toBeVisible();
 
+  await page.goto(`/maintenance/inspections?of=truck:${truck.id}&defects=waiting`);
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Driver to review");
   await driver.review(report.id);
   await page.reload();
+  await expect(page.getByText("No inspection reports found.")).toBeVisible();
+  await page.goto(`/maintenance/inspections/${report.id}`);
   await expect(page.getByText("Reviewed")).toBeVisible();
   await expect(unread).toHaveCount(0);
 

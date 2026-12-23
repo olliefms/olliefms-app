@@ -41,7 +41,10 @@ function atStop(iso: string, zone: string | undefined, now: number, dayBefore?: 
   return `${day === dayBefore ? "" : `${dayName(day)}, `}${time}${other}`;
 }
 
-function times({ start, end, appointmentKind }: Value, zone: string | undefined, now: number): string {
+function times(value: Value, known: string | undefined, now: number): string {
+  const { start, end, appointmentKind } = value;
+  // The clock of the time itself, which a stop that has moved or gone no longer has. Older changes lack it.
+  const zone = value.timezone ?? known;
   if (!start) return appointmentKind === "fcfs" ? "First come, first served" : "Not scheduled";
   const until = end ? ` to ${atStop(end, zone, now, start.slice(0, 10))}` : "";
   return `${appointmentKind === "fcfs" ? "First come, first served, " : ""}${atStop(start, zone, now)}${until}`;
@@ -66,6 +69,17 @@ const LABELS: Record<TripChange["what"], string> = {
   instructions: "instructions",
 };
 
+const NOUNS: Partial<Record<NonNullable<TripChange["stopType"]>, string>> = {
+  pickup: "Pickup",
+  delivery: "Delivery",
+  fuel: "Fuel stop",
+};
+/** "Pickup at Halvorsen Grain": a stop that has come or gone, which the reader may not know by name. */
+const stopSays = ({ stopName, stopType }: TripChange): string => {
+  const noun = stopType && NOUNS[stopType];
+  return noun && stopName ? `${noun} at ${stopName}` : (noun ?? stopName ?? "Stop");
+};
+
 /** One change in a line, old beside new. `zones` has the clock of each stop that is known. */
 export function changeLine(change: TripChange, zones: ReadonlyMap<string, string>, now = Date.now()): Line {
   const { what, stopId, stopName, was, now: is } = change;
@@ -73,10 +87,13 @@ export function changeLine(change: TripChange, zones: ReadonlyMap<string, string
   const zone = stopId ? zones.get(stopId) : undefined;
   if (what === "stop_added" && is)
     return {
-      label: `${stopName ?? "Stop"} added`,
+      label: `${stopSays(change)} added`,
       to: [is.text, times(is, zone, now)].filter(Boolean).join(", "),
     };
-  if (what === "stop_removed") return { label: `${stopName ?? "Stop"} removed` };
+  if (what === "stop_removed") {
+    const gone = [was?.text, was?.start && times(was, zone, now)].filter(Boolean).join(", ");
+    return { label: `${stopSays(change)} removed`, ...(gone ? { to: gone } : {}) };
+  }
   const say = (value: Value | null): string => {
     if (!value) return "None";
     if (what === "appointment") return times(value, zone, now);

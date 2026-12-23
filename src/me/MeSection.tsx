@@ -127,7 +127,9 @@ function Book() {
                 </ul>
               </section>
             )}
-            {!book.items.length && <p className="card">No permits, registrations or insurance on file.</p>}
+            {!book.items.length && !book.missing.length && (
+              <p className="card">No permits, registrations or insurance on file.</p>
+            )}
             {shelves(book).map(({ title, items }) => (
               <section key={`${title} ${items[0]?.id}`} className="card list loads">
                 <h2>{title}</h2>

@@ -214,9 +214,11 @@ report with a new defect sends a notification, and an unsafe defect takes the tr
 its last unsafe defect is closed.
 
 Closing a defect certifies it. Finishing a job certifies its linked defects as repaired, and **No repair needed**
-certifies that the defect needs none. If a report lists the defect, the person's name and the time go on that
-report, and the next driver is asked to review and sign it. If an inspection finds the same defect again, it comes back as a new one that links
-to the first.
+certifies that the defect needs none. If a report lists the defect, the person's name and the time go on that report,
+and the next driver is asked to review and sign it. The filter **Awaiting review** lists the last report with defects
+on each truck or trailer until a driver has signed it, and says who it waits on: the shop ("2 to certify") or a driver
+("Driver to review"). Earlier reports still say how many of their defects are to certify. If an inspection finds the
+same defect again, it comes back as a new one that links to the first.
 
 **Checklist** is what drivers go through. The standard items stay; add up to 30 of your own for trucks and 30 for
 trailers. You also choose there whether drivers are asked for a report every day. Federal rules ask for one only when

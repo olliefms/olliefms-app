@@ -8,6 +8,12 @@ const card = (page: Page, name: string | RegExp) =>
 test("Fleet opens on idle drivers and trucks, and puts them together", async ({ page }) => {
   const { tag, truck, driver } = await equipment();
   await signIn(page, await someone("fleet_manager"), "/fleet");
+  // Only the first dozen are shown until somebody asks for the rest.
+  for (const list of [/Unassigned trucks/, /Unassigned drivers/]) {
+    await expect(card(page, list)).toBeVisible();
+    const more = card(page, list).getByRole("button", { name: /^Show all/ });
+    if (await more.count()) await more.click();
+  }
   const empty = card(page, /Unassigned trucks/)
     .getByRole("listitem")
     .filter({ hasText: truck.unitNumber });

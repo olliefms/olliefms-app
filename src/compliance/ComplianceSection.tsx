@@ -218,38 +218,44 @@ function PaperRows(props: {
     <section className="card list loads">
       <h2>{title}</h2>
       {!papers.length && <p className="muted">{empty}</p>}
-      <ul>
-        {papers.map((paper) => {
-          const { title: says, tone } = leftSays(paper.on, today);
-          const to = paper.record ? `/compliance/records/${paper.record.id}` : undefined;
-          return (
-            <li key={paper.key} className="load acts">
-              <span>
-                {to ? (
-                  <Link to={to}>
-                    <strong>{paper.what}</strong>
-                  </Link>
-                ) : (
-                  <strong>{paper.what}</strong>
-                )}
-                {holder && (
-                  <span className="muted">
-                    <Link to={holderPath(paper.holder)}>{paper.holder.name}</Link>
-                  </span>
-                )}
-              </span>
-              <span>
-                <span>{paper.on && dayFull(paper.on, today)}</span>
-                <span className={`say tone-${tone}`}>{says}</span>
-              </span>
-              <span className="amount">
-                <RenewButton paper={paper} quiet />
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+      <PaperList papers={papers} today={today} holder={holder} />
     </section>
+  );
+}
+
+function PaperList({ papers, today, holder }: { papers: Paper[]; today: string; holder: boolean }) {
+  return (
+    <ul>
+      {papers.map((paper) => {
+        const { title: says, tone } = leftSays(paper.on, today);
+        const to = paper.record ? `/compliance/records/${paper.record.id}` : undefined;
+        return (
+          <li key={paper.key} className="load acts">
+            <span>
+              {to ? (
+                <Link to={to}>
+                  <strong>{paper.what}</strong>
+                </Link>
+              ) : (
+                <strong>{paper.what}</strong>
+              )}
+              {holder && (
+                <span className="muted">
+                  <Link to={holderPath(paper.holder)}>{paper.holder.name}</Link>
+                </span>
+              )}
+            </span>
+            <span>
+              <span>{paper.on && dayFull(paper.on, today)}</span>
+              <span className={`say tone-${tone}`}>{says}</span>
+            </span>
+            <span className="amount">
+              <RenewButton paper={paper} quiet />
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -310,15 +316,18 @@ function Holders() {
               Showing the first {MOST} of {all.length}. Search for others.
             </p>
           )}
-          {all.slice(0, MOST).map(({ holder, papers }) => (
-            <PaperRows
-              key={holder.id}
-              title={<Link to={holderPath(holder)}>{holder.name}</Link>}
-              papers={papers}
-              today={today}
-              holder={false}
-            />
-          ))}
+          {all.length > 0 && (
+            <div className="card list loads holders">
+              {all.slice(0, MOST).map(({ holder, papers }) => (
+                <section key={holder.id}>
+                  <h2>
+                    <Link to={holderPath(holder)}>{holder.name}</Link>
+                  </h2>
+                  <PaperList papers={papers} today={today} holder={false} />
+                </section>
+              ))}
+            </div>
+          )}
           {!all.length && <p className="card muted">No matches.</p>}
         </>
       )}

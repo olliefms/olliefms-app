@@ -6,6 +6,7 @@ import { useInstall, useMe, useTitle } from "../app.js";
 import { tripSays, useTripItems } from "../attention/attention.js";
 import { Widgets } from "../extensions/Frame.js";
 import { FleetLink } from "../fleet/pages.js";
+import { useThing } from "../fleet/queries.js";
 import { History } from "../history/History.js";
 import { useOwnOnly } from "../loads/queries.js";
 import { MapFrame } from "../map/MapFrame.js";
@@ -43,6 +44,7 @@ import {
   emptyLegs,
   type HoursPlan,
   headline,
+  hitched,
   isOpen,
   likelyBefore,
   loadsOf,
@@ -435,6 +437,7 @@ function Running({ trip }: { trip: Trip }) {
                 </span>
               ))
             : "None"}
+          {trip.truck && running(trip) && <Hitched trip={trip} truckId={trip.truck.id} />}
         </dd>
         <dt>Loaded miles</dt>
         <dd>
@@ -474,6 +477,38 @@ function TripNotes({ trip }: { trip: Trip }) {
         {office && <Notes title="Internal notes" words={trip.internalNotes} />}
       </div>
     </section>
+  );
+}
+
+/** Says so when the truck pulls something other than the trip's trailers. */
+function Hitched(props: { trip: Trip; truckId: string }) {
+  return useCan()("trucks.get") ? <Compared {...props} /> : null;
+}
+function Compared({ trip, truckId }: { trip: Trip; truckId: string }) {
+  const truck = useThing("truck", truckId).data;
+  if (!truck || !("trailerIds" in truck)) return null;
+  const { missing, instead } = hitched(trip, truck.trailerIds);
+  if (!missing.length) return null;
+  return (
+    <span className="say tone-watch">
+      {" "}
+      {missing.length < trip.trailers.length && `${missing.join(", ")} `}not hooked
+      {instead.map((id) => (
+        <span key={id}>
+          , <TrailerName id={id} /> is
+        </span>
+      ))}
+    </span>
+  );
+}
+function TrailerName({ id }: { id: string }) {
+  const trailer = useThing("trailer", id).data;
+  return (
+    <FleetLink
+      kind="trailer"
+      id={id}
+      name={trailer && "unitNumber" in trailer ? trailer.unitNumber : "another"}
+    />
   );
 }
 

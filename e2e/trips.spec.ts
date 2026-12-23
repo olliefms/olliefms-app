@@ -662,3 +662,35 @@ test("a load has a map of its own, dashed where the road isn't known", async ({ 
   await expect(map.getByRole("img", { name: "Memphis" })).toBeVisible();
   await expect(page.getByText("Dashed: straight line")).toBeVisible();
 });
+
+test("a trip under way says so when its trailer isn't hooked", async ({ page }) => {
+  const tag = crypto.randomUUID().slice(0, 6);
+  const [planned, other] = await Promise.all(
+    ["A", "B"].map((letter) =>
+      meanwhile("POST", "trailers", { unitNumber: `${letter}-${tag}`, type: "dry_van" }),
+    ),
+  );
+  const truck = await meanwhile("POST", "trucks", { unitNumber: `TR-${tag}` });
+  const driver = await meanwhile("POST", "drivers", { name: `Terry ${tag}` });
+  const yard = await meanwhile("POST", "facilities", {
+    name: `Yard ${tag}`,
+    address: { line1: "1 Dock Road", city: "Dallas", state: "TX" },
+  });
+  const trip = await meanwhile("POST", "trips", {
+    truckId: truck.id,
+    driverId: driver.id,
+    trailerIds: [planned.id],
+    stops: [{ kind: "fuel", facilityId: yard.id, timezone: "America/Chicago" }],
+  });
+  await signIn(page, await someone("dispatcher"), `/trips/${trip.id}`);
+  const card = page.locator("section", { has: page.getByRole("heading", { name: "Assignment" }) });
+  await expect(card).toContainText(`A-${tag}`);
+  // Before it leaves, the truck may still pull the trailer of the trip before.
+  await expect(card).not.toContainText("hooked");
+  await meanwhile("PUT", `trips/${trip.id}/dispatch`, {});
+  await expect(card).toContainText(`A-${tag} not hooked`, { timeout: 15_000 });
+  await meanwhile("PUT", `trucks/${truck.id}/trailers`, { trailerIds: [other.id] });
+  await expect(card).toContainText(`A-${tag} not hooked, B-${tag} is`, { timeout: 15_000 });
+  await meanwhile("PUT", `trucks/${truck.id}/trailers`, { trailerIds: [planned.id] });
+  await expect(card).not.toContainText("hooked", { timeout: 15_000 });
+});

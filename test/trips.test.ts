@@ -9,6 +9,7 @@ import {
   endOf,
   type HoursPlan,
   headline,
+  hitched,
   lanes,
   leftToDrive,
   likelyBefore,
@@ -378,4 +379,14 @@ describe("where a trip starts", () => {
       expect(named(older, run("long", "in_transit", long))).toBeUndefined();
     });
   });
+});
+
+it("says which planned trailers the truck doesn't pull, and what it pulls instead", () => {
+  const trailers = [
+    { id: "a", unitNumber: "53900" },
+    { id: "b", unitNumber: "53901" },
+  ];
+  expect(hitched({ trailers }, ["b", "a"])).toEqual({ missing: [], instead: [] });
+  expect(hitched({ trailers }, ["b"])).toEqual({ missing: ["53900"], instead: [] });
+  expect(hitched({ trailers: trailers.slice(0, 1) }, ["c"])).toEqual({ missing: ["53900"], instead: ["c"] });
 });

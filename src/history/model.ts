@@ -2,7 +2,7 @@ import type { Result } from "@olliefms/sdk";
 import { STATUS as INVOICE_STATUS } from "../billing/model.js";
 import { CARRIES, CATEGORIES, STATUS as EXPENSE_STATUS, FUELS, UNITS } from "../expenses/model.js";
 import { EQUIPMENT, money, paper, RATES } from "../loads/model.js";
-import { dayFull, dayOf, when } from "../time.js";
+import { dayFull, dayOf, recorded, when } from "../time.js";
 import { STATUS as TRIP_STATUS } from "../trips/model.js";
 
 // The server's journal in the words of the screens: who changed what, from what to what. An event names
@@ -356,11 +356,13 @@ export function entryOf(event: Event, reader: Reader): Entry | undefined {
     const status = text(payload.status);
     title = status && status !== "other" ? `Check call: ${lower(words(status))}` : "Check call";
     if (payload.delayReason) lines.push({ label: "Reason", to: words(String(payload.delayReason)) });
-    if (text(payload.eta))
-      lines.push({
-        label: "ETA",
-        to: when(String(payload.eta), zones?.get(String(payload.tripStopId)), now),
-      });
+    const eta = text(payload.eta);
+    if (eta) {
+      const zone = zones?.get(String(payload.tripStopId));
+      // A stop that is no longer on the trip leaves the reader's clock, beside the other stops' own.
+      const to = zone ? when(eta, zone, now) : recorded(eta, [...(zones?.values() ?? [])], now);
+      lines.push({ label: "ETA", to });
+    }
   }
   if (kind === "scale_ticket" && typeof payload.grossLbs === "number")
     lines.push({ label: "Gross weight", to: `${payload.grossLbs.toLocaleString("en-US")} lb` });

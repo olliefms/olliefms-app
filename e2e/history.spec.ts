@@ -21,7 +21,7 @@ test("shows who changed a trip, and follows what others change", async ({ page }
   await filed({ type: "bol", links: [{ kind: "trip", id: trip }] });
   await signIn(page, await someone("dispatcher"), `/trips/${trip}`);
   await page.getByRole("heading", { name: "History" }).click();
-  await expect(entry(page, "Bill of lading added")).toContainText("owner");
+  await expect(entry(page, "Bill of lading added")).toContainText(/owner.* UTC/);
   await expect(entry(page, "Internal notes")).toContainText("None → Customer pays late");
   await expect(history(page).getByRole("listitem").last()).toContainText("Created");
 

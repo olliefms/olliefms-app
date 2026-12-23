@@ -101,7 +101,7 @@ function Detail({ trip }: { trip: Trip }) {
   useTitle(`${trip.tripNumber}, ${title}`);
   const unconfirmed = trip.confirmations?.some(({ waiting }) => waiting);
   return (
-    <Clocks zones={zonesOf(trip.stops)}>
+    <Clocks zones={zonesOf([trip.origin, ...(trip.stops ?? [])])}>
       <header className="top">
         <div>
           <p className="muted">

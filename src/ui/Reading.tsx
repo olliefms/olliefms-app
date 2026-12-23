@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { MINUTE, when } from "../time.js";
+import { ago, MINUTE } from "../time.js";
+import { useNow } from "../trips/queries.js";
 
 interface Read {
   data: unknown;
@@ -28,11 +29,17 @@ export function Reading({ query, what, children }: { query: Read; what: string; 
   return (
     <>
       {query.error && Date.now() - query.dataUpdatedAt > MINUTE && (
-        <p className="old" role="status">
-          {what} as of {when(query.dataUpdatedAt)}. Couldn't refresh.
-        </p>
+        <Old what={what} at={query.dataUpdatedAt} />
       )}
       {children}
     </>
+  );
+}
+
+function Old({ what, at }: { what: string; at: number }) {
+  return (
+    <p className="old" role="status">
+      {what} loaded {ago(at, useNow())}. Couldn't refresh.
+    </p>
   );
 }

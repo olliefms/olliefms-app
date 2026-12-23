@@ -61,7 +61,7 @@ function Detail({ expense }: { expense: Expense }) {
   const driver = driverId ? (own ? "You" : (names.get(driverId) ?? "Driver")) : undefined;
   const change = payNow(expense);
   return (
-    <Clocks zones={[zone]}>
+    <Clocks zones={expense.incurredAt ? [zone] : []}>
       <header className="top">
         <div>
           <h1>{nameSays(expense)}</h1>

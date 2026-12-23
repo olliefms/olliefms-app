@@ -19,6 +19,7 @@ describe("a recorded time", () => {
       "America/Chicago",
       "America/Denver",
     ]);
+    expect(zonesOf([null, undefined, { timezone: null }])).toEqual([]);
     expect(zonesOf(undefined)).toEqual([]);
   });
 });

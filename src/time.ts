@@ -69,10 +69,10 @@ export function when(iso: string | number, timeZone = here, now = Date.now()): s
   return `${dayName(day)}${year}, ${clock(iso, timeZone)}`;
 }
 
-/** The clocks that a trip's or load's stops give their times on. */
-export const zonesOf = (stops: readonly { timezone: string }[] = []): string[] => [
-  ...new Set(stops.map(({ timezone }) => timezone)),
-];
+/** The clocks that places give their times on, such as a trip's stops and where it started from. */
+export const zonesOf = (
+  places: readonly ({ timezone?: string | null } | null | undefined)[] = [],
+): string[] => [...new Set(places.flatMap((place) => place?.timezone ?? []))];
 
 /** The same on the reader's clock, named where the times beside it are on another one. */
 export function recorded(iso: string, beside: readonly string[], now = Date.now()): string {
@@ -90,8 +90,8 @@ export function duration(minutes: number): string {
 }
 
 /** "just now", "12 min ago" */
-export const ago = (iso: string, now = Date.now()): string => {
-  const minutes = (now - Date.parse(iso)) / MINUTE;
+export const ago = (iso: string | number, now = Date.now()): string => {
+  const minutes = (now - new Date(iso).getTime()) / MINUTE;
   return minutes < 1 ? "just now" : `${duration(minutes)} ago`;
 };
 

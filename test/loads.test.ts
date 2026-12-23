@@ -55,6 +55,9 @@ describe("where a load stands", () => {
     expect(phaseOf(load([stop("p", "Dallas", 5, on()), stop("d", "Waco", 9, on())]))).toBe("planned");
     expect(phaseOf(load([stop("p", "Dallas", -5, on(-5)), stop("d", "Waco", 9, on())]))).toBe("moving");
     expect(phaseOf(load([], { deliveredAt: h(-1) }))).toBe("delivered");
+    // On the receiver's clock, not the reader's.
+    const there = load([stop("p", "Waco", -9), stop("d", "Dallas", -2)], { deliveredAt: h(-1) });
+    expect(loadSays(there, NOW).title).toBe("Delivered 11:00 am CST");
     expect(phaseOf(load([], { status: "invoiced", deliveredAt: h(-1) }))).toBe("invoiced");
     expect(phaseOf(load([], { kind: "administrative" }))).toBe("extra");
   });

@@ -197,7 +197,7 @@ function DefectDetail({ defect }: { defect: Defect }) {
   const { zone } = useFleetClock();
   useTitle(`Defect on ${unitName(unit)}`);
   return (
-    <Clocks zones={[zone]}>
+    <Clocks zones={defect.inspectionIds.length ? [zone] : []}>
       <header className="top">
         <div>
           <p>

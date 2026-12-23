@@ -37,7 +37,7 @@ function Current({ trip, later, now }: { trip: Trip; later: Trip[]; now: number 
   const plan = useQuery(planOf(trip, true, true)).data;
   const { title, tone } = tripSays(trip, useTripItems().get(trip.id), now, plan);
   return (
-    <Clocks zones={zonesOf(trip.stops)}>
+    <Clocks zones={zonesOf([trip.origin, ...[trip, ...later].flatMap(({ stops }) => stops ?? [])])}>
       <div className="trip">
         <div>
           <section className="card" aria-labelledby="current">

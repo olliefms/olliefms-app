@@ -1058,6 +1058,19 @@ nav.actions {
   font: 700 0.85rem / 1.5 var(--font);
   text-align: center;
   white-space: nowrap;
+  z-index: 1;
+}
+/* Points at where the truck is. */
+.pin::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 6px);
+  border: 6px solid transparent;
+  border-top: 8px solid var(--tone);
+}
+.pin.chosen::after {
+  border-top-color: var(--text);
 }
 button.pin {
   cursor: pointer;
@@ -1071,19 +1084,20 @@ button.pin {
   border-color: var(--text);
   color: var(--background);
 }
+/* On a ground of its own, because the map has names of the same cities. */
 .place {
-  padding-left: 12px;
+  margin-left: 8px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface);
   color: var(--text);
   font: 600 0.8rem / 1.2 var(--font);
-  text-shadow:
-    0 0 3px var(--background),
-    0 0 3px var(--background);
 }
 .place::before {
   content: "";
   position: absolute;
-  left: -5px;
-  top: 2px;
+  left: -13px;
+  top: calc(50% - 5px);
   width: 10px;
   height: 10px;
   border: 2px solid var(--text);

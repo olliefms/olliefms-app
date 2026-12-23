@@ -16,6 +16,7 @@ import {
   type Route,
   routeNotes,
   startOf,
+  trailsOf,
   useRoute,
   wantsTrail,
 } from "../map/route.js";
@@ -537,8 +538,10 @@ function TripNotes({ trip }: { trip: Trip }) {
   return (
     <section className="card">
       <h2>Notes</h2>
-      <Notes title="Driver notes" words={trip.notes} />
-      {office && <Notes title="Internal notes" words={trip.internalNotes} />}
+      <div className="pair">
+        <Notes title="Driver notes" words={trip.notes} />
+        {office && <Notes title="Internal notes" words={trip.internalNotes} />}
+      </div>
     </section>
   );
 }
@@ -661,15 +664,16 @@ export function TripMap({ trip, now }: { trip: Trip; now: number }) {
   });
   const over = !isOpen(trip);
   const at = useMemo(() => stopsAt(trip, places, route), [trip, places, route]);
-  const lines = useMemo(() => {
-    const seen = trail.data ?? [];
-    const began = seen[0]?.at ?? Number.POSITIVE_INFINITY;
-    const left = (trip.stops ?? []).filter(({ skipped }) => !skipped);
-    const covered = new Set(
-      left.flatMap(({ id }, i) => (Date.parse(left[i - 1]?.actualDeparture ?? "") >= began ? [id] : [])),
-    );
-    return linesOf(route, { trail: seen, covered, truck: moving ? latest : undefined, stops: at, over });
-  }, [trip, route, trail.data, latest, moving, at, over]);
+  const lines = useMemo(
+    () =>
+      linesOf(route, {
+        trails: trailsOf(trip.stops ?? [], trail.data ?? []),
+        truck: moving ? latest : undefined,
+        stops: at,
+        over,
+      }),
+    [trip, route, trail.data, latest, moving, at, over],
+  );
   const start = useMemo(() => startOf(route), [route]);
   const first = trip.stops?.find(({ skipped }) => !skipped);
   const scene = useMemo(

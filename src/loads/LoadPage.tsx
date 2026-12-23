@@ -88,8 +88,10 @@ function Detail({ load }: { load: Load }) {
           <Freight load={load} />
           <section className="card">
             <h2>Notes</h2>
-            <Notes title="Driver instructions" words={load.specialInstructions} />
-            <Notes title="Internal notes" words={load.notes} />
+            <div className="pair">
+              <Notes title="Driver instructions" words={load.specialInstructions} />
+              <Notes title="Internal notes" words={load.notes} />
+            </div>
           </section>
         </div>
         <div>

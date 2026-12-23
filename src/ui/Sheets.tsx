@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import { useOnline } from "../app.js";
+import { useTerminals } from "../fleet/queries.js";
 import { Glyph } from "./Glyph.js";
 
 type Make = (close: () => void) => ReactNode;
@@ -12,6 +13,9 @@ export const useSheets = () => useContext(Show);
 export function Sheets({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState<{ make: Make; key: number }>();
   const { pathname } = useLocation();
+  // A form starts from today, and whose today that is comes with the terminals. Asked for here, it is
+  // nearly always known before anybody opens one.
+  const { isLoading } = useTerminals();
   const close = useCallback(() => setOpen(undefined), []);
   const show = useCallback((make: Make) => setOpen({ make, key: Date.now() }), []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: another page has no use for this one's sheet
@@ -19,7 +23,7 @@ export function Sheets({ children }: { children: ReactNode }) {
   return (
     <Show value={show}>
       {children}
-      {open && <div key={open.key}>{open.make(close)}</div>}
+      {open && !isLoading && <div key={open.key}>{open.make(close)}</div>}
     </Show>
   );
 }

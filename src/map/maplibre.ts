@@ -10,6 +10,7 @@ import {
   setWorkerUrl,
 } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
+import { closest } from "./photos.js";
 import type { Background, MapOptions, MapProvider, MapView, Scene } from "./provider.js";
 
 setWorkerUrl(workerUrl);
@@ -188,6 +189,8 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
       pictured = false;
       lost.clear();
       bare = false;
+      // Closer than its photos go there is nothing more to see. A street map is drawn, and has no end.
+      map.setMaxZoom(aerial ? closest(style) : null);
       setStyle(style);
       tell("there");
     } catch {

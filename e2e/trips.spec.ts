@@ -336,6 +336,7 @@ test("all trips can be searched, and the address keeps the search", async ({ pag
 test("a truck's quiet tablet is told apart from its trip, on a trip or parked", async ({ page }) => {
   // The server waits an hour at least before it says so, so here its answer is put in place.
   const seen = new Date(Date.now() - 5 * 3_600_000).toISOString();
+  const truckId = (await meanwhile("GET", `trips/${world.trips.late}`)).truck.id;
   const quiet = (id: string, number: string, related: object[], facts: object) => ({
     kind: "tablet_silent",
     key: `tablet_silent:${id}`,
@@ -343,7 +344,7 @@ test("a truck's quiet tablet is told apart from its trip, on a trip or parked", 
     section: "trips",
     dueAt: seen,
     subject: { type: "device", id, label: `Cab ${number}` },
-    related: [{ type: "truck", id, label: number }, ...related],
+    related: [{ type: "truck", id: truckId, label: number }, ...related],
     facts,
     fixes: ["devices.revoke"],
   });
@@ -363,7 +364,7 @@ test("a truck's quiet tablet is told apart from its trip, on a trip or parked", 
   });
   await signIn(page, await someone("owner"));
   const working = page.getByRole("listitem").filter({ hasText: "truck 701's tablet for 5h" });
-  await expect(working).toContainText("Last on power, battery 80%, 2 unsent.");
+  await expect(working).toContainText("Cab 701: last on power, battery 80%, 2 unsent.");
   await expect(working.getByRole("button").first()).toBeVisible();
   const parked = page.getByRole("link", { name: "No contact from truck 702's tablet since it was paired" });
   await expect(parked).toHaveAttribute("href", "/settings/tablets");

@@ -7,7 +7,7 @@ import { leftSays } from "../compliance/model.js";
 import { MapFrame } from "../map/MapFrame.js";
 import { OLD } from "../map/route.js";
 import { useDevices } from "../settings/queries.js";
-import { healthSays } from "../settings/tablets.js";
+import { healthSays, STATUS as TABLET_STATUS } from "../settings/tablets.js";
 import { ago, dayFull, dayOf, duration, when } from "../time.js";
 import { beforeRest, routeName, running } from "../trips/model.js";
 import { useCan, useHours, useNow, useOpenTrips, usePositions, useTrucks } from "../trips/queries.js";
@@ -178,7 +178,7 @@ function TruckNow({ truck }: { truck: Truck }) {
         )}
         {tablets?.map((tablet) => (
           <Row key={tablet.id} name="Tablet">
-            {healthSays(tablet, now)}
+            {[tablet.name, TABLET_STATUS[tablet.status], healthSays(tablet, now)].filter(Boolean).join(" · ")}
           </Row>
         ))}
       </dl>

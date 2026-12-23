@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import {
   type Item,
   stillTrue,
+  tabletStill,
   tabletWords,
   tripSays,
   tripWords,
@@ -83,6 +84,8 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
   const from = closed.isPending ? earliest : Math.max(earliest, Math.floor(first / HOUR) * HOUR);
   const byId = new Map(trips.map((trip) => [trip.id, trip]));
   const items = (attention.data ?? []).filter((item) => {
+    if (item.kind === "tablet_silent")
+      return tabletStill(item, byId.get(tabletWords(item, now).trip?.id ?? ""));
     const trip = byId.get(item.subject.id);
     return !trip || stillTrue(item, trip);
   });

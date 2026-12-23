@@ -261,7 +261,11 @@ to an hour. The export needs server commit `f07a1b4` or later. See the server's 
 
 ### When a company's account is closed
 
-A server that hosts many companies can close one, for example when it cancels. Its owners see it coming here and,
+A server that hosts many companies can suspend one, which refuses every request: the app then says that the account is
+suspended, before and after sign-in, and nothing else works. For an app on another address than the server, that needs
+the server to list the app in `CORS_ORIGINS`, and a server from after commit `f07a1b4`.
+
+It can also close one, for example when it cancels. Its owners see it coming here and,
 in the last two weeks, on every page. Once it is closed, people can still sign in, and see only that the account is
 closed. Owners also get the export and, when the server has an `ACCOUNT_URL`, a link to reactivate the account. The app
 reads no other records meanwhile, deletes nothing, and opens where people were once the account is active

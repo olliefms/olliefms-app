@@ -12,12 +12,13 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-route
 import { AccountingSection } from "./accounting/AccountingSection.js";
 import type { Me, Session } from "./auth/session.js";
 import { BillingSection } from "./billing/BillingSection.js";
+import { ask } from "./company.js";
 import { ComplianceSection } from "./compliance/ComplianceSection.js";
 import type { AppConfig } from "./config.js";
 import { CustomersSection } from "./customers/CustomersSection.js";
 import { ExpensesSection } from "./expenses/ExpensesSection.js";
 import { ClosedPage } from "./export/ClosedPage.js";
-import { noteClosed } from "./export/closed.js";
+import { isSuspended, noteClosed, renewalRefused, SUSPENDED } from "./export/closed.js";
 import { useDownloadsEnd } from "./export/Export.js";
 import type { Extension } from "./extensions/extensions.js";
 import { ExtensionPage } from "./extensions/Frame.js";
@@ -35,7 +36,7 @@ import { NoticesSection, OpenNotice, useOpened } from "./notices/NoticesSection.
 import { useNoticesLive } from "./notices/queries.js";
 import { About } from "./pages/About.js";
 import { Account } from "./pages/Account.js";
-import { Notice, SignedOut } from "./pages/SignedOut.js";
+import { Notice, SignedOut, Suspended } from "./pages/SignedOut.js";
 import { PaySection } from "./pay/PaySection.js";
 import { tell } from "./problem.js";
 import { refused } from "./save.js";
@@ -103,7 +104,7 @@ const overBecause = (e: unknown) =>
   (e instanceof OllieAuthError && e.signedOut) || (e instanceof OllieApiError && e.status === 401);
 
 function Pages({ signInProblem }: { signInProblem?: string }) {
-  const { session } = useInstall();
+  const { session, config } = useInstall();
   const signedIn = useSyncExternalStore(session.onChange, session.signedIn);
   const [ended, setEnded] = useState(false);
   const location = useLocation();
@@ -111,11 +112,22 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
   const me = useQuery({
     queryKey: ["me"],
     enabled: signedIn,
-    queryFn: () => session.readMe(),
+    // Kept as an answer, not as an error: an error is forgotten while it is asked again, and the app would open.
+    queryFn: async (): Promise<Me | typeof SUSPENDED> => {
+      try {
+        return await session.readMe();
+      } catch (e) {
+        if (isSuspended(e) || (renewalRefused(e) && (await ask(config.server)) === SUSPENDED))
+          return SUSPENDED;
+        throw e;
+      }
+    },
     retry: false, // the SDK has already tried again
     // Somebody may be switching the account back on in another window.
-    refetchInterval: ({ state }) =>
-      (state.data ?? session.lastMe())?.company?.status === "closed" ? MINUTE : false,
+    refetchInterval: ({ state }) => {
+      const last = state.data ?? session.lastMe();
+      return last === SUSPENDED || last?.company?.status === "closed" ? MINUTE : false;
+    },
   });
   const over = signedIn && overBecause(me.error);
   useEffect(() => {
@@ -131,6 +143,33 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
         <Route
           path="*"
           element={<SignedOut returnTo={here} ended={ended || over} problem={signInProblem} />}
+        />
+      </Routes>
+    );
+
+  if (me.data === SUSPENDED)
+    return (
+      <Routes>
+        <Route path="/about" element={<About alone />} />
+        <Route
+          path="*"
+          element={
+            <Suspended>
+              <div className="actions">
+                <button
+                  type="button"
+                  className="button"
+                  disabled={me.isFetching}
+                  onClick={() => me.refetch()}
+                >
+                  Check again
+                </button>
+                <button type="button" className="button quiet" onClick={() => session.forget()}>
+                  Sign out on this device only
+                </button>
+              </div>
+            </Suspended>
+          }
         />
       </Routes>
     );
@@ -169,7 +208,7 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
     return (
       <MeContext value={who}>
         <Routes>
-          <Route path="/about" element={<About />} />
+          <Route path="/about" element={<About alone />} />
           <Route path="*" element={<ClosedPage />} />
         </Routes>
       </MeContext>
@@ -274,7 +313,10 @@ export function App(props: {
           retry: (tried, e) => !refused(e) && tried < 3,
         },
       },
-      queryCache: new QueryCache({ onError: told }),
+      queryCache: new QueryCache({
+        // Reading who is asking must not set itself off again.
+        onError: (e, { queryKey }) => (queryKey[0] === "me" ? tell(e) : told(e)),
+      }),
       mutationCache: new MutationCache({ onError: told }),
     });
     function told(e: Error) {

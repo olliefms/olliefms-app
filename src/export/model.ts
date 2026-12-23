@@ -40,11 +40,13 @@ const WHY = { canceled: "Canceled.", paused: "Paused.", unpaid: "Payment overdue
 export function closingSays(company: Company, now = Date.now()): string | undefined {
   const { closing, status } = company;
   if (!closing) return undefined;
-  const { from, reason, recordsKeptUntil } = closing;
+  const { from, reason, recordsKeptUntil, deletion } = closing;
   return [
     WHY[reason],
     status === "closed" ? `Closed since ${day(from, now)}.` : `The account closes ${day(from, now)}.`,
-    recordsKeptUntil && `Records are kept until ${day(recordsKeptUntil, now)}.`,
+    deletion
+      ? `Everything is deleted for good on or after ${day(deletion.after, now)}, unless the account is reactivated first.`
+      : recordsKeptUntil && `Records are kept until ${day(recordsKeptUntil, now)}.`,
   ]
     .filter(Boolean)
     .join(" ");
@@ -56,3 +58,5 @@ export const closesSoon = (company: Company | undefined, now = Date.now()) =>
 /** Where the account is switched back on. Only an address a browser may open. */
 export const accountLink = (company: Company): string | undefined =>
   company.accountUrl && /^https?:\/\//i.test(company.accountUrl) ? company.accountUrl : undefined;
+
+export const deletionPlanned = (company: Company) => !!company.closing?.deletion;

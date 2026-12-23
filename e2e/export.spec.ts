@@ -207,3 +207,67 @@ test("signing out ends a download without asking, and saves nothing", async ({ p
   await signedOut(page);
   expect(asked).toEqual(["beforeunload"]);
 });
+
+/** How a server answers everything for a company it has suspended. */
+const suspended = (page: Page) =>
+  page.route(/^http:\/\/localhost:3000\/(v1|idp\/token|\.well-known)/, (route) =>
+    // Who is asking is answered first, as on a server: what else was asked is refused after that.
+    new Promise((resolve) => setTimeout(resolve, route.request().url().endsWith("/v1/me") ? 0 : 200)).then(
+      () =>
+        route.fulfill({
+          status: 403,
+          contentType: "application/problem+json",
+          json: {
+            type: "https://olliefms.org/problems/tenant-suspended",
+            title: "Tenant Suspended",
+            status: 403,
+            detail: "This fleet's service is suspended",
+          },
+        }),
+    ),
+  );
+
+test("says that the account is suspended, before sign-in and after", async ({ page }) => {
+  await suspended(page);
+  await page.goto("/");
+  await heading(page, "This account is suspended");
+  await expect(page.getByRole("button", { name: "Sign in" })).toHaveCount(0);
+  await page.unrouteAll();
+  await signIn(page, await someone(), "/facilities");
+  await heading(page, "Facilities");
+  await suspended(page);
+  let asked = 0;
+  page.on("request", (request) => {
+    if (request.url().startsWith(SERVER)) asked += 1;
+  });
+  await page
+    .getByRole("link", { name: "Trips" })
+    .first()
+    .click({ timeout: 3_000 })
+    .catch(() => {});
+  await heading(page, "This account is suspended");
+  // It waits to be asked, or for a minute.
+  await page.waitForTimeout(2_000);
+  const before = asked;
+  await page.waitForTimeout(5_000);
+  expect(asked).toBe(before);
+  // Opened anew it says so too, with a sign-in that is still good or has to be renewed.
+  for (const spent of [false, true]) {
+    if (spent)
+      await page.evaluate(() => {
+        const key = Object.keys(localStorage).find((k) => k.startsWith("olliefms.tokens:")) ?? "";
+        const tokens = JSON.parse(localStorage.getItem(key) ?? "{}");
+        localStorage.setItem(key, JSON.stringify({ ...tokens, expires_at: 1, expiresAt: 1 }));
+      });
+    await page.reload();
+    await heading(page, "This account is suspended");
+    await page.waitForTimeout(1_500);
+    const after = asked;
+    await page.waitForTimeout(4_000);
+    expect(asked).toBe(after);
+    await expect(page.getByRole("button", { name: "Check again" })).toBeVisible();
+  }
+  await page.unrouteAll();
+  await page.getByRole("button", { name: "Check again" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: /Trips|Facilities/ })).toBeVisible();
+});

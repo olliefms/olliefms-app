@@ -7,7 +7,7 @@ import { plain } from "../problem.js";
 import { setHere } from "../time.js";
 import { Tips } from "../ui/Glyph.js";
 import { Export } from "./Export.js";
-import { accountLink, closingSays, seesExport } from "./model.js";
+import { accountLink, closingSays, deletionPlanned, seesExport } from "./model.js";
 
 /**
  * All there is of the app while the company's account is closed: what happened, its records for whoever may
@@ -35,7 +35,9 @@ export function ClosedPage() {
   return (
     <Outside title="This account is closed" wide>
       <Tips />
-      <p>{closingSays(company) ?? "Nothing was deleted. For access, ask the account's owner."}</p>
+      <p className={deletionPlanned(company) ? "problem" : undefined}>
+        {closingSays(company) ?? "Nothing was deleted. For access, ask the account's owner."}
+      </p>
       <div className="actions">
         {link && (
           <a className="button" href={link}>

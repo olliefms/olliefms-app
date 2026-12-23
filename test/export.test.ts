@@ -21,6 +21,7 @@ describe("what a closed company's page says", () => {
       from: "2026-12-20T18:00:00Z",
       reason: "canceled" as const,
       recordsKeptUntil: "2027-12-20T18:00:00Z",
+      deletion: null,
     };
     expect(closingSays(company("closed", closing), NOW)).toBe(
       "Canceled. Closed since Sun, Dec 20. Records are kept until Mon, Dec 20 2027.",
@@ -32,15 +33,25 @@ describe("what a closed company's page says", () => {
           from: "2026-12-30T18:00:00Z",
           reason: "unpaid",
           recordsKeptUntil: null,
+          deletion: null,
         }),
         NOW,
       ),
     ).toBe("Payment overdue. The account closes Wed, Dec 30.");
+    const going = { ...closing, deletion: { after: "2027-01-05T18:00:00Z", reason: "requested" as const } };
+    expect(closingSays({ ...company("closed", null), closing: going }, NOW)).toBe(
+      "Canceled. Closed since Sun, Dec 20. Everything is deleted for good on or after Tue, Jan 5 2027, unless the account is reactivated first.",
+    );
     expect(closingSays(company("closed", null), NOW)).toBeUndefined();
   });
 
   it("warns on every page only in the last two weeks", () => {
-    const from = (at: string) => ({ from: at, reason: "paused" as const, recordsKeptUntil: null });
+    const from = (at: string) => ({
+      from: at,
+      reason: "paused" as const,
+      recordsKeptUntil: null,
+      deletion: null,
+    });
     expect(closesSoon(company("active", from("2027-01-05T00:00:00Z")), NOW)).toBe(true);
     expect(closesSoon(company("active", from("2027-01-08T00:00:00Z")), NOW)).toBe(false);
     expect(closesSoon(company("active", null), NOW)).toBe(false);

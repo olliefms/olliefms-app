@@ -25,6 +25,7 @@ import { LoadsSection } from "./loads/LoadsSection.js";
 import { LoadsTrip } from "./loads/LoadsTrip.js";
 import { MaintenanceSection } from "./maintenance/MaintenanceSection.js";
 import { MapPage } from "./map/MapPage.js";
+import { MeSection } from "./me/MeSection.js";
 import { NoticesSection, OpenNotice, useOpened } from "./notices/NoticesSection.js";
 import { useKeptPush, useNoticesLive } from "./notices/queries.js";
 import { About } from "./pages/About.js";
@@ -212,6 +213,7 @@ function Section({ section }: { section: SectionEntry }) {
   if (section.id === "accounting") return <AccountingSection />;
   if (section.id === "fuel-tax") return <FuelTaxSection />;
   if (section.id === "driver-pay") return <PaySection />;
+  if (section.id === "me") return <MeSection />;
   if (section.id === "map") return <MapPage />;
   return <SettingsSection />;
 }

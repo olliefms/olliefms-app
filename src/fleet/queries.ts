@@ -106,7 +106,7 @@ export function useFleetSave<T, R>(change: (input: T, idempotencyKey: string) =>
   const queries = useQueryClient();
   // Trips name their truck, trailers and drivers.
   const read = () => {
-    for (const key of ["trucks", "trailers", "drivers", "trips", "attention", "compliance"])
+    for (const key of ["trucks", "trailers", "drivers", "trips", "attention", "compliance", "permit-book"])
       queries.invalidateQueries({ queryKey: [key] });
   };
   return useSave(async (input: T, idempotencyKey) => {

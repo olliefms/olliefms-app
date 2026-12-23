@@ -17,6 +17,12 @@ it("has no Loads for somebody shown only their own, who finds them on their trip
   expect(ids("trips:read:self", "loads:read:self", "loads:read")).toEqual(["trips", "loads"]);
 });
 
+it("has a driver's own records only for somebody who drives", () => {
+  const read = me("me:read");
+  expect(sectionsFor({ ...read, driverProfileId: null })).toEqual([]);
+  expect(sectionsFor({ ...read, driverProfileId: "d1" }).map(({ id }) => id)).toEqual(["me"]);
+});
+
 it("opens on the section last used, unless it is gone", () => {
   const both = me("trips:read", "loads:read");
   expect(homeSection(both)?.id).toBe("trips");

@@ -3,7 +3,8 @@ import type { QueryClient } from "@tanstack/react-query";
 import { DAY } from "./time.js";
 
 // What stays in the browser for opening the app with no connection: the open trips with their plans, what needs
-// somebody about them, and where the trucks were. A stop has the phone numbers a driver needs with no signal.
+// somebody about them, where the trucks were, and
+// what a driver has to show at an inspection. A stop has the phone numbers a driver needs with no signal.
 // Tips about a stop are kept as a driver reads them, without who wrote or reported them. No money, and no list of
 // what drivers have left to drive.
 
@@ -16,6 +17,7 @@ const KEPT = [
   "plans",
   "tips/trip",
   "positions",
+  "permit-book",
 ];
 /** Older than this says more wrong than right about a trip. */
 const LONGEST = 3 * DAY;

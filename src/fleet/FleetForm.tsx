@@ -1,5 +1,5 @@
 import type { OllieClient } from "@olliefms/sdk";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { useNavigate } from "react-router";
 import { useInstall, useOnline, useTitle } from "../app.js";
 import { openedOn } from "../save.js";
@@ -12,6 +12,7 @@ import {
   draftOf,
   FORMS,
   fleetPath,
+  type Group,
   type Kind,
   nameOf,
   STARTS,
@@ -65,47 +66,32 @@ export function FleetForm({ kind, thing: given }: { kind: Kind; thing?: Thing })
   };
   const set = (name: string, value: string) => setNow((all) => ({ ...all, [name]: value }));
   const shown = new Set(boxes.map(({ name }) => name));
+  const groups = FORMS[kind]
+    .map(({ title, boxes }) => ({ title, boxes: boxes.filter(({ name }) => shown.has(name)) }))
+    .filter(({ boxes }) => boxes.length);
   const home = now.terminalId ?? "";
   const bases = (terminals.data ?? []).filter((t) => !t.archived || t.id === home);
   return (
     <>
       <h1>{title}</h1>
       <form className="form" onSubmit={send}>
-        {FORMS[kind].map((group, i) => {
-          const theirs = group.boxes.filter(({ name }) => shown.has(name));
-          if (!theirs.length) return null;
-          return (
-            <fieldset key={group.title} className="card">
-              <legend>{group.title}</legend>
-              <div className={theirs[0]?.kind === "area" ? undefined : "pair"}>
-                {theirs.map((box) => (
-                  <OneBox
-                    key={box.name}
-                    box={box}
-                    value={now[box.name] ?? ""}
-                    needed={neededNow(box, now)}
-                    set={(value) => set(box.name, value)}
-                  />
+        <Boxes groups={groups} now={now} set={set}>
+          {(bases.length > 0 || home) && (
+            <label className="field">
+              Home terminal
+              <select value={home} onChange={(e) => set("terminalId", e.target.value)}>
+                <option value="">{thing ? "None" : "Default"}</option>
+                {home && !bases.some(({ id }) => id === home) && <option value={home}>Current</option>}
+                {bases.map(({ id, name, archived }) => (
+                  <option key={id} value={id}>
+                    {name}
+                    {archived && ", no longer used"}
+                  </option>
                 ))}
-                {i === 0 && (bases.length > 0 || home) && (
-                  <label className="field">
-                    Home terminal
-                    <select value={home} onChange={(e) => set("terminalId", e.target.value)}>
-                      <option value="">{thing ? "None" : "Default"}</option>
-                      {home && !bases.some(({ id }) => id === home) && <option value={home}>Current</option>}
-                      {bases.map(({ id, name, archived }) => (
-                        <option key={id} value={id}>
-                          {name}
-                          {archived && ", no longer used"}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-              </div>
-            </fieldset>
-          );
-        })}
+              </select>
+            </label>
+          )}
+        </Boxes>
         {save.error && (
           <p className="problem" role="alert">
             {save.error.message}
@@ -124,8 +110,35 @@ export function FleetForm({ kind, thing: given }: { kind: Kind; thing?: Thing })
   );
 }
 
+/** The boxes of a form, in their groups. What is passed inside goes with the first group. */
+export function Boxes(props: {
+  groups: Group[];
+  now: Draft;
+  set: (name: string, value: string) => void;
+  children?: ReactNode;
+}) {
+  const { groups, now, set, children } = props;
+  return groups.map(({ title, boxes }, i) => (
+    <fieldset key={title} className="card">
+      <legend>{title}</legend>
+      <div className={boxes[0]?.kind === "area" ? undefined : "pair"}>
+        {boxes.map((box) => (
+          <OneBox
+            key={box.name}
+            box={box}
+            value={now[box.name] ?? ""}
+            needed={neededNow(box, now)}
+            set={(value) => set(box.name, value)}
+          />
+        ))}
+        {i === 0 && children}
+      </div>
+    </fieldset>
+  ));
+}
+
 /** Someone with no address yet is asked for one in this country first. */
-const withStarts = (was: Draft): Draft =>
+export const withStarts = (was: Draft): Draft =>
   "mailingAddress.country" in was && !was["mailingAddress.country"]
     ? { ...was, "mailingAddress.country": "US" }
     : was;

@@ -8,7 +8,7 @@ import { Glyph } from "../ui/Glyph.js";
 import { Icon } from "../ui/Icon.js";
 import { Reading } from "../ui/Reading.js";
 import { Choices } from "./Choices.js";
-import { type Notice, pageOf } from "./model.js";
+import { type Notice, noticePage, pageOf } from "./model.js";
 import { useMarkRead, useUnread } from "./queries.js";
 import { WebhookPage, Webhooks } from "./Webhooks.js";
 
@@ -115,7 +115,7 @@ function Row({ notice }: { notice: Notice }) {
   const may = useCan()("notifications.markRead");
   const online = useOnline();
   const mark = useMarkRead();
-  const page = pageOf(notice, me);
+  const page = noticePage(notice, me);
   const read = () => may && !notice.readAt && mark.mutate({ id: notice.id });
   return (
     <li className={`notice-row${notice.readAt ? "" : " unread"}`}>
@@ -199,10 +199,9 @@ export function OpenNotice() {
   useEffect(() => {
     if (Number.isSafeInteger(id) && id > 0) mutate({ id });
   }, [id, mutate]);
-  const page = pageOf(
-    { path: asked.get("path"), entityKind: asked.get("kind"), entityId: asked.get("of") },
-    me,
-  );
+  const own = pageOf({ path: asked.get("self") }, me);
+  const page =
+    own ?? pageOf({ path: asked.get("path"), entityKind: asked.get("kind"), entityId: asked.get("of") }, me);
   return <Navigate to={page ?? "/notifications/all"} replace />;
 }
 

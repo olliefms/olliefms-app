@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { type Choice, kindsOf, pageOf } from "../src/notices/model.js";
+import { type Choice, kindsOf, type Notice, noticePage, pageOf } from "../src/notices/model.js";
 import { deviceName } from "../src/notices/push.js";
 import { clock, dayOf, device, here, midnight, setHere } from "../src/time.js";
 
@@ -20,6 +20,16 @@ describe("the page a notification opens", () => {
     [{ path: null }, undefined],
   ])("%j opens %j", (about, page) => {
     expect(pageOf(about, billing)).toBe(page);
+  });
+  it("is a driver's own where the server names one, for somebody who drives", () => {
+    const notice = { path: "/drivers/d1", payload: { selfPath: "/me/driver" } } as unknown as Notice;
+    const office = who("drivers:read", "me:read");
+    expect(noticePage(notice, { ...office, driverProfileId: "d1" })).toBe("/me/driver");
+    expect(noticePage(notice, { ...office, driverProfileId: null })).toBe("/fleet/drivers/d1");
+    expect(noticePage({ ...notice, payload: { selfPath: "/me/x/../../y" } }, office)).toBe(
+      "/fleet/drivers/d1",
+    );
+    expect(noticePage({ ...notice, payload: { selfPath: 7 } }, office)).toBe("/fleet/drivers/d1");
   });
   it("is none for somebody without that section", () => {
     expect(pageOf({ path: "/invoices/i1" }, who("trips:read"))).toBeUndefined();

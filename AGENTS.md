@@ -58,8 +58,9 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
 - `src/notices/`: notifications: the list, each person's choices, and showing them while the app is closed. The
   server words them. `push.ts` keeps this browser's subscription right, and `public/push.js` is the part of the
   service worker that shows and opens them. `pageOf` turns the server's paths into this app's; none is followed as it is.
+- `src/me/`: a driver's own permit book, license and contact details, at the paths the server's reminders name.
 - `src/kept.ts`: the copy of the trips in the browser's database, for opening with no connection. It holds no
-  money, and of people only names and the numbers to call at a stop. Add a read to `KEPT` only if that stays so.
+  money, and of people only names, the numbers to call at a stop and a driver's own cab papers. Add a read to `KEPT` only if that stays so.
 - `src/live.ts`: one events stream for every open tab, and what to read again after a change.
 - `src/shell/`: the menu and the frame. `src/pages/`: the pages. `src/ui/`: shared pieces.
 - `test/`: Vitest. `e2e/`: Playwright, against a real server.

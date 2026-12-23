@@ -29,7 +29,7 @@ export function DriverPage() {
     <Known id={id} />
   ) : (
     <Reading query={query} what="Driver">
-      <Pay driver={{ id, name: payees.find((one) => one.id === id)?.name ?? "A driver" }} />
+      <Pay driver={{ id, name: payees.find((one) => one.id === id)?.name ?? "Driver" }} />
     </Reading>
   );
 }
@@ -71,19 +71,17 @@ function Pay({ driver, profile }: { driver: Person; profile?: Driver }) {
         <div className="actions">
           {may("settlements.create") && !through && statements.data && !has && (
             <Opens main sheet={(close) => <StartOne driver={driver} close={close} />}>
-              Start a statement
+              Start statement
             </Opens>
           )}
           {may("payAdjustments.create") && (
-            <Opens sheet={(close) => <AddAdjustment driver={driver} close={close} />}>
-              Add an adjustment
-            </Opens>
+            <Opens sheet={(close) => <AddAdjustment driver={driver} close={close} />}>Add adjustment</Opens>
           )}
         </div>
       </header>
       {through && (
         <p className="old">
-          Their work goes on{" "}
+          Pays to{" "}
           <Link to={`/driver-pay/drivers/${through}`}>
             {payees.find(({ id }) => id === through)?.name ?? "another driver"}
           </Link>
@@ -99,10 +97,10 @@ function Pay({ driver, profile }: { driver: Person; profile?: Driver }) {
               today={today}
               named={false}
               whole={!statements.data?.nextCursor}
-              empty="There are none yet."
+              empty="None yet."
             />
             {statements.data?.nextCursor && (
-              <p className="muted">These are the newest. Older ones are under Statements.</p>
+              <p className="muted">Showing the newest. See Statements for older ones.</p>
             )}
           </Reading>
           <Reading query={adjustments} what="Adjustments">
@@ -110,7 +108,7 @@ function Pay({ driver, profile }: { driver: Person; profile?: Driver }) {
               adjustments={adjustments.data?.adjustments ?? []}
               more={adjustments.data?.more}
               today={today}
-              empty="None wait for a statement."
+              empty="None pending."
             />
           </Reading>
         </div>
@@ -164,12 +162,9 @@ function DriverRates({ driver }: { driver: Driver }) {
       <section className="card">
         <h2>Rates</h2>
         {terminals.isLoading ? (
-          <p className="muted">Reading…</p>
+          <p className="muted">Loading…</p>
         ) : (
-          <p className="old">
-            {driver.name}'s rates can depend on the terminal's, and those can't be read now, so none are
-            shown.
-          </p>
+          <p className="old">{driver.name}'s rates are unavailable: terminal rates couldn't be loaded.</p>
         )}
       </section>
     );
@@ -180,7 +175,7 @@ function DriverRates({ driver }: { driver: Driver }) {
       {may("drivers.update") && holds("pay:write") && (
         <div className="actions">
           <Opens sheet={(close) => <RatesForm driver={driver} terminal={terminal} close={close} />}>
-            Change rates
+            Edit rates
           </Opens>
         </div>
       )}
@@ -203,9 +198,9 @@ export function Deductions({ driver }: { driver: Person }) {
   const shown = [...all.filter((one) => !over(one)), ...all.filter(over)];
   return (
     <section className="card list">
-      <h2>Taken regularly</h2>
+      <h2>Recurring deductions</h2>
       <Reading query={query} what="Deductions">
-        {!all.length && <p className="muted">Nothing is.</p>}
+        {!all.length && <p className="muted">None.</p>}
         <ul>
           {shown.map((deduction) => {
             const about = `, ${TAKES[deduction.kind]} ${deduction.description ?? ""}`;
@@ -235,7 +230,7 @@ export function Deductions({ driver }: { driver: Person }) {
                           <DeductionForm driver={driver} deduction={deduction} close={close} />
                         )}
                       >
-                        Change
+                        Edit
                       </Opens>
                     )}
                     <button
@@ -244,7 +239,7 @@ export function Deductions({ driver }: { driver: Person }) {
                       disabled={save.isPending || !online}
                       onClick={() => save.mutate({ id: deduction.id, archived: !deduction.archived })}
                     >
-                      <Glyph>{deduction.archived ? "Start again" : "Stop"}</Glyph>
+                      <Glyph>{deduction.archived ? "Resume" : "Stop"}</Glyph>
                       <span className="hidden">{about}</span>
                     </button>
                   </div>
@@ -260,9 +255,7 @@ export function Deductions({ driver }: { driver: Person }) {
         )}
         {may("payDeductions.create") && (
           <div className="actions">
-            <Opens sheet={(close) => <DeductionForm driver={driver} close={close} />}>
-              Take something regularly
-            </Opens>
+            <Opens sheet={(close) => <DeductionForm driver={driver} close={close} />}>Add deduction</Opens>
           </div>
         )}
       </Reading>
@@ -274,7 +267,7 @@ const MOVED = {
   deposit: "Paid in",
   withdrawal: "Paid out",
   interest: "Interest",
-  opening: "Held before it was kept here",
+  opening: "Opening balance",
 };
 
 export function Escrows({ driver }: { driver: Person }) {
@@ -286,7 +279,7 @@ export function Escrows({ driver }: { driver: Person }) {
     <section className="card list">
       <h2>Escrow</h2>
       <Reading query={query} what="Escrow accounts">
-        {!query.data?.length && <p className="muted">No money is held for this driver.</p>}
+        {!query.data?.length && <p className="muted">No escrow accounts.</p>}
         <ul>
           {query.data?.map((escrow) => (
             <OneEscrow key={escrow.id} driver={driver} escrow={escrow} />
@@ -294,7 +287,7 @@ export function Escrows({ driver }: { driver: Person }) {
         </ul>
         {may("escrowAccounts.create") && (
           <div className="actions">
-            <Opens sheet={(close) => <EscrowForm driver={driver} close={close} />}>Open an account</Opens>
+            <Opens sheet={(close) => <EscrowForm driver={driver} close={close} />}>Open account</Opens>
           </div>
         )}
       </Reading>
@@ -318,12 +311,12 @@ function OneEscrow({ driver, escrow }: { driver: Person; escrow: Escrow }) {
         {escrow.closedOn
           ? `Closed ${dayFull(escrow.closedOn, today)}`
           : escrow.targetAmount
-            ? `Target ${money(escrow.targetAmount)}${escrow.balance >= escrow.targetAmount ? ", which it has reached, so deposits have stopped" : ""}`
-            : "No target is set"}
+            ? `Target ${money(escrow.targetAmount)}${escrow.balance >= escrow.targetAmount ? " (reached, deposits stopped)" : ""}`
+            : "No target"}
         {!escrow.closedOn &&
           !!escrow.minimumAmount &&
           escrow.balance < escrow.minimumAmount &&
-          `. Below the ${money(escrow.minimumAmount)} it is meant to keep`}
+          `. Below the ${money(escrow.minimumAmount)} minimum`}
       </p>
       <Entries escrow={escrow} today={today} />
       {writes && (
@@ -334,10 +327,10 @@ function OneEscrow({ driver, escrow }: { driver: Person; escrow: Escrow }) {
               sheet={(close) => (
                 <Sure
                   reads={PAY}
-                  title={`Open ${escrow.name} again?`}
-                  submit="Open it again"
-                  dismiss="Leave it"
-                  words="It can take deposits again."
+                  title={`Reopen ${escrow.name}?`}
+                  submit="Reopen"
+                  dismiss="Cancel"
+                  words="Deposits can resume."
                   done={`${escrow.name} is open again.`}
                   change={(idempotencyKey) =>
                     client.escrowAccounts.update(escrow.id, { closedOn: null }, { idempotencyKey })
@@ -346,7 +339,7 @@ function OneEscrow({ driver, escrow }: { driver: Person; escrow: Escrow }) {
                 />
               )}
             >
-              Open again
+              Reopen
             </Opens>
           ) : (
             <>
@@ -354,11 +347,11 @@ function OneEscrow({ driver, escrow }: { driver: Person; escrow: Escrow }) {
                 about={about}
                 sheet={(close) => <EscrowForm driver={driver} escrow={escrow} close={close} />}
               >
-                Change
+                Edit
               </Opens>
               {may("escrowAccounts.entries.create") && (
                 <Opens about={about} sheet={(close) => <EscrowEntry escrow={escrow} close={close} />}>
-                  Add interest or a balance
+                  Add interest or opening balance
                 </Opens>
               )}
               {escrow.balance === 0 && (
@@ -368,10 +361,10 @@ function OneEscrow({ driver, escrow }: { driver: Person; escrow: Escrow }) {
                     <Sure
                       reads={PAY}
                       title={`Close ${escrow.name}?`}
-                      submit="Close it"
-                      dismiss="Keep it open"
-                      words="It takes no more money. What went through it stays on record."
-                      done={`${escrow.name} is closed.`}
+                      submit="Close"
+                      dismiss="Cancel"
+                      words="No more deposits. History is kept."
+                      done={`${escrow.name} closed.`}
                       change={(idempotencyKey) =>
                         client.escrowAccounts.update(escrow.id, { closedOn: today }, { idempotencyKey })
                       }
@@ -400,7 +393,7 @@ function Entries({ escrow, today }: { escrow: Escrow; today: string }) {
   if (!entries.length) return null;
   return (
     <details>
-      <summary>What went in and out</summary>
+      <summary>Transactions</summary>
       <ul className="parts">
         {entries.map((entry) => (
           <li key={entry.id} className="split">

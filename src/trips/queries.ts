@@ -61,6 +61,9 @@ export function useMakesTrips(): boolean {
   return can(me, "trips.create") && reach(me, "trips.list") !== "own";
 }
 
+/** Whether this person is shown only the trips they are on, as a driver is. */
+export const useOwnTrips = (): boolean => reach(useMe(), "trips.list") === "own";
+
 /** Whether this person holds a scope, for what no operation of its own asks for. */
 export function useHolds(): (scope: string) => boolean {
   const me = useMe();

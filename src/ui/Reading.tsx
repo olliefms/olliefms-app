@@ -29,7 +29,7 @@ export function Reading({ query, what, children }: { query: Read; what: string; 
     <>
       {query.error && Date.now() - query.dataUpdatedAt > MINUTE && (
         <p className="old" role="status">
-          {what} as of {when(query.dataUpdatedAt)}. Newer ones can't be read right now.
+          {what} as of {when(query.dataUpdatedAt)}. Couldn't refresh.
         </p>
       )}
       {children}

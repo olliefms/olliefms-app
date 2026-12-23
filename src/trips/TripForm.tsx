@@ -282,8 +282,7 @@ export function TripForm({ trip: given }: { trip?: Trip }) {
       <h1>{title}</h1>
       {closed && (
         <p className="old">
-          This trip is {trip.status === "completed" ? "closed" : "cancelled"}, so only its number and notes
-          can change.
+          {trip.status === "completed" ? "Closed" : "Canceled"}: only its number and notes can change.
         </p>
       )}
       <form className="form" onSubmit={send}>
@@ -315,11 +314,7 @@ export function TripForm({ trip: given }: { trip?: Trip }) {
             {mayStops && (
               <fieldset className="card" id="trip-stops" tabIndex={-1}>
                 <legend>Stops</legend>
-                {!stops.length && (
-                  <p className="muted">
-                    Bring in the stops of a load, or add ones of the trip's own, such as fuel or the shop.
-                  </p>
-                )}
+                {!stops.length && <p className="muted">Add a load's stops, or stops such as fuel or shop.</p>}
                 {stops.map((stop, i) => (
                   <StopBoxes
                     key={stop.key}
@@ -336,7 +331,7 @@ export function TripForm({ trip: given }: { trip?: Trip }) {
                 )}
                 <div className="actions">
                   <button type="button" className="button quiet" onClick={() => stopRows.add(freshStop())}>
-                    Add another stop
+                    Add stop
                   </button>
                 </div>
               </fieldset>
@@ -344,14 +339,14 @@ export function TripForm({ trip: given }: { trip?: Trip }) {
           </>
         )}
         <fieldset className="card">
-          <legend>About it</legend>
+          <legend>Details</legend>
           <div className="pair">
             <label className="field">
               Trip number
               <input
                 maxLength={64}
                 required={!!trip}
-                placeholder={trip ? undefined : "Left empty, the next one"}
+                placeholder={trip ? undefined : "Assigned automatically"}
                 value={fields.tripNumber}
                 onChange={set("tripNumber")}
               />
@@ -389,12 +384,12 @@ export function TripForm({ trip: given }: { trip?: Trip }) {
           </div>
           <div className="pair">
             <label className="field">
-              Notes for the driver
+              Driver notes
               <textarea rows={3} maxLength={10_000} value={fields.notes} onChange={set("notes")} />
             </label>
             {office && (
               <label className="field">
-                Notes for the office only
+                Office notes
                 <textarea
                   rows={3}
                   maxLength={10_000}
@@ -412,7 +407,7 @@ export function TripForm({ trip: given }: { trip?: Trip }) {
         )}
         <div className="actions">
           <button type="submit" className="button" disabled={save.isPending || !online || !!asked}>
-            {save.isPending ? "Saving…" : trip ? "Save changes" : "Make the trip"}
+            {save.isPending ? "Saving…" : trip ? "Save changes" : "Create trip"}
           </button>
           <button
             type="button"
@@ -496,9 +491,9 @@ function CrewBoxes(props: {
               change(labels.map((_, n) => (n === i ? e.target.value : (ids[n] ?? ""))).filter(Boolean))
             }
           >
-            <option value="">{i ? "None" : "Not decided yet"}</option>
+            <option value="">{i ? "None" : "Unassigned"}</option>
             {ids[i] && !options.some(({ id }) => id === ids[i]) && (
-              <option value={ids[i]}>One not on the list</option>
+              <option value={ids[i]}>Current driver (not listed)</option>
             )}
             {options
               .filter(({ id }) => id === ids[i] || !ids.includes(id))
@@ -516,7 +511,7 @@ function CrewBoxes(props: {
       <legend>Truck and crew</legend>
       {error && (
         <p className="problem" role="alert">
-          Some of these can't be read. {error.message}
+          Some couldn't be loaded. {error.message}
         </p>
       )}
       <div className="pair">
@@ -527,7 +522,7 @@ function CrewBoxes(props: {
             required={running}
             onChange={(e) => set(withTruck(crew, truckOf(e.target.value), truckOf(crew.truckId)))}
           >
-            <option value="">Not decided yet</option>
+            <option value="">Unassigned</option>
             {trucks.map(({ id, name }) => (
               <option key={id} value={id}>
                 {name}
@@ -561,10 +556,10 @@ function TripBefore(props: {
   if (!truckId && !value) return null;
   return (
     <label className="field">
-      Follows this truck's trip
+      Previous trip
       <select value={value} onChange={(e) => set(e.target.value)}>
         <option value="">None</option>
-        {value && !known && <option value={value}>As it is now</option>}
+        {value && !known && <option value={value}>Current</option>}
         {trips.map((trip) => (
           <option key={trip.id} value={trip.id}>
             {trip.tripNumber}, {routeName(trip)}, {STATUS[trip.status].toLowerCase()}
@@ -628,13 +623,13 @@ function AddLoad(props: {
       }
       setSaid(
         stops.length
-          ? `${found.loadNumber} is on the trip, at its end.`
+          ? `${found.loadNumber} added to the end of the trip.`
           : found.stops?.length
-            ? `Every stop of ${found.loadNumber} is on a trip already.`
-            : `${found.loadNumber} has no stops to work.`,
+            ? `All stops of ${found.loadNumber} are already on a trip.`
+            : `${found.loadNumber} has no stops.`,
       );
     } catch (e) {
-      setSaid(plain(e, "The load can't be read."));
+      setSaid(plain(e, "Couldn't open the load."));
     } finally {
       setBusy(false);
     }
@@ -643,7 +638,7 @@ function AddLoad(props: {
     <div className="bring" ref={area} tabIndex={-1}>
       <Pick
         key={turn}
-        label="Bring in a load"
+        label="Add load"
         of="open-loads"
         optional
         disabled={busy}
@@ -699,7 +694,7 @@ function StopBoxes(props: {
       ) : (
         <div className="pair">
           <label className="field">
-            What for
+            Type
             <select value={stop.kind} onChange={(e) => set({ kind: e.target.value as OwnKind })}>
               {Object.entries(KINDS).map(([value, label]) => (
                 <option key={value} value={value}>
@@ -718,7 +713,7 @@ function StopBoxes(props: {
           />
           <ZoneAsked place={stop.place} value={stop.zone} set={(zone) => set({ zone })} />
           <label className="field">
-            Planned for, local time there
+            Planned (local)
             <input
               type="datetime-local"
               required={!!stop.end}
@@ -727,7 +722,7 @@ function StopBoxes(props: {
             />
           </label>
           <label className="field">
-            Until, for a window
+            Window end
             <input
               type="datetime-local"
               min={stop.start || undefined}
@@ -738,7 +733,7 @@ function StopBoxes(props: {
         </div>
       )}
       <label className="field">
-        Notes for the driver at this stop
+        Stop notes
         <textarea
           rows={2}
           maxLength={10_000}
@@ -747,12 +742,12 @@ function StopBoxes(props: {
         />
       </label>
       {past ? (
-        <p className="muted">Already reached, so it stays where it is.</p>
+        <p className="muted">Already reached: can't be moved.</p>
       ) : (
         <div className="actions">
           {!load && addPlace && (
             <button type="button" className="button quiet" onClick={addPlace}>
-              The place isn't listed
+              Add place
             </button>
           )}
           {up && (

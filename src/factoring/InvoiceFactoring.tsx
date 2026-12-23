@@ -30,12 +30,12 @@ export function InvoiceFactoring({ invoice, today }: { invoice: Invoice; today: 
       <section className="card">
         <h2>Factoring</h2>
         <p className="muted">
-          Its customer pays you.
-          {old && soldOn && " The factor bought it, and it came back to you."}
+          Customer pays you.
+          {old && soldOn && " Returned by the factor."}
         </p>
         {!old && (
           <Opens sheet={(close) => <Sell invoice={invoice} factors={factors} close={close} />}>
-            Sell it to a factor
+            Sell to factor
           </Opens>
         )}
         {old && soldOn && <CameBack invoice={invoice} factors={factors} scheduleId={old.id} />}
@@ -51,7 +51,7 @@ export function InvoiceFactoring({ invoice, today }: { invoice: Invoice; today: 
         <dl className="facts">
           {factor && (
             <>
-              <dt>{fundedOn ? "Bought by" : isOwed(invoice) ? "To be sold to" : "Assigned to"}</dt>
+              <dt>{fundedOn ? "Bought by" : isOwed(invoice) ? "Factor" : "Assigned to"}</dt>
               <dd>
                 <Link to={`/billing/factoring/factors/${factor.id}`}>{factor.name}</Link>
               </dd>
@@ -62,18 +62,18 @@ export function InvoiceFactoring({ invoice, today }: { invoice: Invoice; today: 
             {schedule ? (
               <Link to={`/billing/factoring/${schedule.id}`}>{schedule.number}</Link>
             ) : (
-              <Link to="/billing/factoring">Not on one yet</Link>
+              <Link to="/billing/factoring">Not scheduled</Link>
             )}
           </dd>
           {fundedOn && (
             <>
-              <dt>Paid us</dt>
+              <dt>Funded</dt>
               <dd>{dayFull(fundedOn, today)}</dd>
             </>
           )}
           {recourseOn && isOwed(invoice) && (
             <>
-              <dt>Can be charged back from</dt>
+              <dt>Recourse from</dt>
               <dd className={recourseOn <= today ? "late" : ""}>{dayFull(recourseOn, today)}</dd>
             </>
           )}
@@ -81,8 +81,8 @@ export function InvoiceFactoring({ invoice, today }: { invoice: Invoice; today: 
         {factor && !noticeAcknowledged && isOwed(invoice) && (
           <p className="late">
             {notice?.releasedOn
-              ? `${factor.name} released ${invoice.billTo.name}, so it may pay you and not ${factor.name}.`
-              : `${invoice.billTo.name} hasn't accepted the notice to pay ${factor.name}, and may still pay you.`}
+              ? `${factor.name} released ${invoice.billTo.name}: it may pay you instead of ${factor.name}.`
+              : `${invoice.billTo.name} hasn't accepted the notice for ${factor.name} and may still pay you.`}
           </p>
         )}
         {factor && !schedule && isOwed(invoice) && may("invoices.setFactoring") && (
@@ -90,10 +90,10 @@ export function InvoiceFactoring({ invoice, today }: { invoice: Invoice; today: 
             sheet={(close) => (
               <Sure
                 title={`Don't sell ${invoice.invoiceNumber}`}
-                submit="Collect it ourselves"
-                dismiss="Still sell it"
-                words="Its customer is to pay you. The invoice is made again with your address, so send it to them."
-                done={`${invoice.invoiceNumber} is yours to collect.`}
+                submit="Collect directly"
+                dismiss="Cancel"
+                words="The invoice is reissued with your remit-to. Resend it to the customer."
+                done={`${invoice.invoiceNumber} reassigned to you.`}
                 reads={BILLING_READS}
                 change={(idempotencyKey) =>
                   client.invoices.setFactoring(invoice.id, { factorId: null }, { idempotencyKey })
@@ -102,7 +102,7 @@ export function InvoiceFactoring({ invoice, today }: { invoice: Invoice; today: 
               />
             )}
           >
-            Don't sell it
+            Don't sell
           </Opens>
         )}
       </Reading>
@@ -121,20 +121,20 @@ function CameBack(props: { invoice: Invoice; factors: Factor[]; scheduleId: stri
   if (back)
     return (
       <p className="muted">
-        If that was entered by mistake, undo it first in{" "}
+        To correct a mistake, undo it in{" "}
         <Link to={`/billing/factoring/factors/${factorId}`}>{factorName}'s ledger</Link>.
       </p>
     );
   if (!factors.some(({ id }) => id === factorId))
-    return <p className="muted">{factorName} is no longer in use, so it can't be given back.</p>;
+    return <p className="muted">{factorName} is archived, so it can't be reassigned.</p>;
   return (
     <Opens
       sheet={(close) => (
         <Sure
-          title={`Give ${invoice.invoiceNumber} back to ${factorName}`}
-          submit="Give it back"
-          dismiss="Keep it"
-          words={`${factorName} bought the invoice and still holds it. The invoice is made again with ${factorName}'s address, so send it to its customer.`}
+          title={`Reassign ${invoice.invoiceNumber} to ${factorName}`}
+          submit="Reassign"
+          dismiss="Cancel"
+          words={`${factorName} still holds the invoice. It's reissued with ${factorName}'s remit-to. Resend it to the customer.`}
           done={`${factorName} holds ${invoice.invoiceNumber} again.`}
           reads={BILLING_READS}
           change={(idempotencyKey) =>
@@ -144,7 +144,7 @@ function CameBack(props: { invoice: Invoice; factors: Factor[]; scheduleId: stri
         />
       )}
     >
-      Give it back to {factorName}
+      Reassign to {factorName}
     </Opens>
   );
 }
@@ -160,8 +160,8 @@ function Sell(props: { invoice: Invoice; factors: Factor[]; close: () => void })
   );
   return (
     <Sheet
-      title={`Sell ${invoice.invoiceNumber} to a factor`}
-      submit="Sell it"
+      title={`Sell ${invoice.invoiceNumber} to factor`}
+      submit="Sell"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -170,7 +170,7 @@ function Sell(props: { invoice: Invoice; factors: Factor[]; close: () => void })
           { factorId: typed("factorId") },
           {
             onSuccess: () => {
-              say(`${invoice.invoiceNumber} waits for the factor's next schedule.`);
+              say(`${invoice.invoiceNumber} is ready for the next schedule.`);
               close();
             },
           },
@@ -178,10 +178,7 @@ function Sell(props: { invoice: Invoice; factors: Factor[]; close: () => void })
       }
     >
       {choice("factorId", "To", Object.fromEntries(factors.map((factor) => [factor.id, factor.name])))}
-      <p className="muted">
-        The invoice is made again with the factor's address on it. If you sent it already, its customer has
-        the old one.
-      </p>
+      <p className="muted">The invoice is reissued with the factor's remit-to. Resend it if already sent.</p>
     </Sheet>
   );
 }

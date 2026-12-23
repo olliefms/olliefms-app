@@ -1,6 +1,5 @@
 import { OllieApiError } from "@olliefms/sdk";
 import { useState } from "react";
-import { Link } from "react-router";
 import { useInstall, useTitle } from "../app.js";
 import { useNames } from "../expenses/queries.js";
 import { refused } from "../save.js";
@@ -19,13 +18,12 @@ import { findHolders, holderOf } from "../ui/units.js";
 import type { Device } from "./model.js";
 import { READS, useDevices, useSettingsSave } from "./queries.js";
 
-const STATUS = { active: "", disabled: "Turned off", revoked: "Retired" };
+const STATUS = { active: "", disabled: "Off", revoked: "Retired" };
 const secretOf = (device: Device, secret: string): [string, string][] => [
-  ["Tablet's id", device.id],
+  ["Tablet ID", device.id],
   ["Secret", secret],
 ];
-const SECRET =
-  "Type these into the tablet, or keep them somewhere safe until you do. The secret isn't shown again, but you can always make a new one.";
+const SECRET = "Enter these on the tablet. The secret won't be shown again.";
 
 export function Tablets() {
   const may = useCan();
@@ -34,33 +32,26 @@ export function Tablets() {
   const { params, set } = useAsked();
   const all = params.get("retired") === "true";
   useTitle("Truck tablets");
-  const name = (device: Device) => names.get(device.truckId) ?? "Truck not shown";
+  const name = (device: Device) => names.get(device.truckId) ?? "Truck unavailable";
   const rows = (query.data ?? [])
     .filter(({ status }) => all || status !== "revoked")
     .sort((a, b) => name(a).localeCompare(name(b), "en", { numeric: true }));
   return (
     <>
-      <p>
-        <Link to="/settings">Settings</Link>
-      </p>
       <header className="top">
         <h1>Truck tablets</h1>
         {may("devices.enrol") && may("trucks.list") && (
           <Opens main sheet={(close) => <AddTablet close={close} />}>
-            Add a tablet
+            Add tablet
           </Opens>
         )}
       </header>
-      <p className="lead">
-        A tablet belongs to a truck, not a person. It reports where the truck is, and works for whoever is
-        driving it.
-      </p>
       <search className="filters">
         <label className="field">
           Show
           <select value={all ? "true" : ""} onChange={(e) => set("retired", e.target.value)}>
             <option value="">In use</option>
-            <option value="true">Retired ones too</option>
+            <option value="true">Include retired</option>
           </select>
         </label>
       </search>
@@ -74,7 +65,7 @@ export function Tablets() {
                   <span className="muted">{name(device)}</span>
                 </span>
                 <span className="muted">
-                  {device.lastUnlockAt ? `Last unlocked ${when(device.lastUnlockAt)}` : "Not set up yet"}
+                  {device.lastUnlockAt ? `Last unlocked ${when(device.lastUnlockAt)}` : "Not set up"}
                 </span>
                 <span className="late">{STATUS[device.status]}</span>
                 {device.status !== "revoked" && may("devices.revoke") && <Acts device={device} />}
@@ -83,7 +74,7 @@ export function Tablets() {
           </ul>
           {!rows.length && (
             <p className="muted" role="status">
-              There are no tablets here yet.
+              No tablets.
             </p>
           )}
         </section>
@@ -104,9 +95,9 @@ function Acts({ device }: { device: Device }) {
         sheet={(close) => (
           <Sure
             title={`Retire ${device.name}?`}
-            submit="Retire it"
-            dismiss="Keep it"
-            words={`It stops working at once, for good. Do this when it is lost, broken or leaves the truck. To use it again, add it anew.`}
+            submit="Retire"
+            dismiss="Cancel"
+            words={`It stops working immediately. This can't be undone.`}
             done={`${device.name} is retired.`}
             change={(idempotencyKey) => client.devices.revoke(device.id, { idempotencyKey })}
             reads={READS}
@@ -129,16 +120,16 @@ function AddTablet({ close }: { close: () => void }) {
   const save = useSettingsSave((body: { truckId: string; name: string }) => client.devices.enrol(body));
   return (
     <Sheet
-      title="Add a tablet"
-      submit="Add it"
+      title="Add tablet"
+      submit="Add"
       busy={save.isPending}
       problem={
         save.error && refused(save.error)
           ? save.error instanceof OllieApiError && save.error.code === "insufficient_scope"
-            ? "A tablet can do what its driver does, and you can only add one if you can do all of that too. Ask an owner or a fleet manager."
+            ? "You don't have enough access to add a tablet. Ask an owner or fleet manager."
             : save.error.message
           : save.error
-            ? `${save.error.message} Look at the list before you try again: if the tablet is there, make a new secret for it.`
+            ? `${save.error.message} Check the list first: if it was added, create a new secret for it.`
             : undefined
       }
       close={close}
@@ -148,7 +139,7 @@ function AddTablet({ close }: { close: () => void }) {
           { truckId: holderOf(truck).id, name: boxes.typed("name") },
           {
             onSuccess: ({ device, secret }) => {
-              say(`${device.name} is added.`);
+              say(`${device.name} added.`);
               close();
               show((shut) => (
                 <Once
@@ -170,7 +161,7 @@ function AddTablet({ close }: { close: () => void }) {
         value={truck}
         onChange={setTruck}
       />
-      {boxes.line("name", "What to call it, such as Cab tablet", { required: true, most: 80 })}
+      {boxes.line("name", "Name", { required: true, most: 80 })}
     </Sheet>
   );
 }
@@ -181,8 +172,8 @@ function NewSecret({ device, close }: { device: Device; close: () => void }) {
   const save = useSettingsSave((_: null) => client.devices.rotateSecret(device.id));
   return (
     <Sheet
-      title={`A new secret for ${device.name}?`}
-      submit="Make it"
+      title={`New secret for ${device.name}?`}
+      submit="Create"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -202,7 +193,7 @@ function NewSecret({ device, close }: { device: Device; close: () => void }) {
         })
       }
     >
-      <p>The tablet stops working until the new secret is typed into it.</p>
+      <p>The tablet stops working until the new secret is entered.</p>
     </Sheet>
   );
 }

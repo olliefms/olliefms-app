@@ -30,7 +30,7 @@ export function UpdateNotice() {
   if (!offered) return null;
   return (
     <div className="banner floating" role="status">
-      <span>A new version of the app is ready.</span>
+      <span>New version available.</span>
       <button type="button" className="button" onClick={() => location.reload()}>
         Reload
       </button>

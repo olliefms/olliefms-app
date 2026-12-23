@@ -60,14 +60,14 @@ import { ChangeBooks } from "./Setup.js";
 const PARTS = {
   accounts: "Accounts",
   entries: "Journal",
-  rules: "What goes where",
-  closes: "Closed months",
+  rules: "Posting rules",
+  closes: "Month close",
 };
 export function BooksViews({ part, books }: { part: keyof typeof PARTS; books: Books }) {
   useTitle(PARTS[part]);
   return (
     <>
-      <nav className="views below" aria-label="The books">
+      <nav className="views below" aria-label="Books">
         {Object.entries(PARTS).map(([key, words]) => (
           <NavLink key={key} to={`/accounting/books${key === "accounts" ? "" : `/${key}`}`} end>
             {words}
@@ -108,13 +108,13 @@ function Accounts({ books }: { books: Books }) {
       <section className="card">
         <div className="split">
           <p>
-            The books start on {dayFull(books.startsOn, today)}
+            Start date {dayFull(books.startsOn, today)}
             {books.closedThrough
-              ? ` and are closed through ${dayFull(books.closedThrough, today)}`
-              : ", and no month is closed yet"}
-            . Reports count money {BASES[books.basis].toLowerCase()}.
+              ? ` · Closed through ${dayFull(books.closedThrough, today)}`
+              : " · No month closed"}
+            . Report basis: {BASES[books.basis].toLowerCase()}.
           </p>
-          {writes && <Opens sheet={(close) => <ChangeBooks close={close} />}>Change the set-up</Opens>}
+          {writes && <Opens sheet={(close) => <ChangeBooks close={close} />}>Edit setup</Opens>}
         </div>
       </section>
       <Reading query={query} what="Accounts">
@@ -145,12 +145,12 @@ function Accounts({ books }: { books: Books }) {
         <div className="actions">
           {writes && (
             <Opens main sheet={(close) => <AccountForm close={close} />}>
-              Add an account
+              Add account
             </Opens>
           )}
           {archived.length > 0 && (
             <button type="button" className="button quiet" onClick={() => setOld(!old)}>
-              <Glyph>{old ? "Hide archived ones" : `Show ${archived.length} archived`}</Glyph>
+              <Glyph>{old ? "Hide archived" : `Show ${archived.length} archived`}</Glyph>
             </button>
           )}
         </div>
@@ -188,15 +188,15 @@ function AccountForm({ account, close }: { account?: Account; close: () => void 
     if (!Object.keys(body).length) return close();
     save.mutate(body, {
       onSuccess: (saved) => {
-        say(`${accountName(saved)} is ${given ? "changed" : "added"}.`);
+        say(`${accountName(saved)} ${given ? "saved" : "added"}.`);
         close();
       },
     });
   };
   return (
     <Sheet
-      title={given ? `Change ${accountName(given)}` : "Add an account"}
-      submit={given ? "Save changes" : "Add it"}
+      title={given ? `Edit ${accountName(given)}` : "Add account"}
+      submit={given ? "Save changes" : "Add"}
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -208,15 +208,15 @@ function AccountForm({ account, close }: { account?: Account; close: () => void 
           required
           maxLength={20}
           pattern="[A-Za-z0-9][A-Za-z0-9.\-]*"
-          title="Letters, digits, dots and dashes"
+          title="Letters, digits, dots, dashes"
           value={now.number}
           onChange={(e) => set("number", e.target.value)}
         />
       </label>
       {boxes.line("name", "Name", { required: true, most: 100 })}
-      {boxes.choice("type", "Kind", ONE_TYPE, given ? undefined : "Choose one")}
-      {given && <p className="muted">The kind can change only while nothing uses the account.</p>}
-      {boxes.line("description", "What it is for", { most: 500 })}
+      {boxes.choice("type", "Type", ONE_TYPE, given ? undefined : "Choose one")}
+      {given && <p className="muted">The type is locked once the account is used.</p>}
+      {boxes.line("description", "Description", { most: 500 })}
     </Sheet>
   );
 }
@@ -253,15 +253,15 @@ export function AccountPage({ books }: { books: Books }) {
               <BasisBox value={params.get("basis") ?? ""} onChange={(basis) => set("basis", basis)} />
             </div>
             {good ? (
-              <Reading query={{ ...query, data: ledger }} what="What went through it">
+              <Reading query={{ ...query, data: ledger }} what="Activity">
                 {ledger && <Ledger ledger={ledger} />}
               </Reading>
             ) : (
-              <p className="old">The first day is after the last.</p>
+              <p className="old">Start date is after end date.</p>
             )}
           </>
         ) : (
-          <p className="muted">There is no such account.</p>
+          <p className="muted">Account not found.</p>
         )
       }
     </RecordPage>
@@ -273,7 +273,7 @@ function Ledger({ ledger }: { ledger: NonNullable<ReturnType<typeof useLedger>["
     <>
       <NotPosted count={ledger.notPosted} />
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a table wider than the screen is scrolled by keyboard */}
-      <section className="card scroll" aria-label="What went through it" tabIndex={0}>
+      <section className="card scroll" aria-label="Activity" tabIndex={0}>
         <h2>
           {dayFull(ledger.from, today)} to {dayFull(ledger.to, today)}
         </h2>
@@ -281,7 +281,7 @@ function Ledger({ ledger }: { ledger: NonNullable<ReturnType<typeof useLedger>["
           <thead>
             <tr>
               <th scope="col">Day</th>
-              <th scope="col">What</th>
+              <th scope="col">Description</th>
               <th scope="col">Debit</th>
               <th scope="col">Credit</th>
               <th scope="col">Balance</th>
@@ -290,7 +290,7 @@ function Ledger({ ledger }: { ledger: NonNullable<ReturnType<typeof useLedger>["
           <tbody>
             <tr>
               <td />
-              <td>Before that</td>
+              <td>Opening balance</td>
               <td />
               <td />
               <td>{money(ledger.openingBalance)}</td>
@@ -313,8 +313,8 @@ function Ledger({ ledger }: { ledger: NonNullable<ReturnType<typeof useLedger>["
             ))}
           </tbody>
         </table>
-        {!ledger.items.length && <p className="muted">Nothing went through it in those days.</p>}
-        {ledger.more && <p className="old">There is more than is shown here. Choose fewer days.</p>}
+        {!ledger.items.length && <p className="muted">No activity in this period.</p>}
+        {ledger.more && <p className="old">Too many to show. Choose a shorter period.</p>}
       </section>
     </>
   );
@@ -335,12 +335,12 @@ function AccountHead({ account }: { account: Account }) {
           <h1>{title}</h1>
           <p className="muted">
             {ONE_TYPE[account.type]}
-            {account.controlledBy && ". It follows your records, so nothing is written to it by hand"}
+            {account.controlledBy && ". Posted automatically"}
           </p>
         </div>
         {writes && (
           <div className="actions">
-            <Opens sheet={(close) => <AccountForm account={account} close={close} />}>Change</Opens>
+            <Opens sheet={(close) => <AccountForm account={account} close={close} />}>Edit</Opens>
             {!account.controlledBy && (
               <button
                 type="button"
@@ -348,12 +348,11 @@ function AccountHead({ account }: { account: Account }) {
                 disabled={save.isPending || !online}
                 onClick={() =>
                   save.mutate(!account.archived, {
-                    onSuccess: ({ archived }) =>
-                      say(`${title} is ${archived ? "archived. What it holds stays" : "in use again"}.`),
+                    onSuccess: ({ archived }) => say(`${title} ${archived ? "archived" : "restored"}.`),
                   })
                 }
               >
-                <Glyph>{account.archived ? "Use it again" : "Archive"}</Glyph>
+                <Glyph>{account.archived ? "Restore" : "Archive"}</Glyph>
               </button>
             )}
           </div>
@@ -373,8 +372,8 @@ function AccountHead({ account }: { account: Account }) {
 // ---- the journal ----
 
 const KINDS: Record<Entry["kind"], string> = {
-  posted: "From a record",
-  manual: "By hand",
+  posted: "Automatic",
+  manual: "Manual",
   reversal: "Reversals",
 };
 function Entries() {
@@ -393,7 +392,7 @@ function Entries() {
       <search className="filters">
         <label className="field">
           Search
-          <input type="search" maxLength={100} placeholder="What it says" {...box} />
+          <input type="search" maxLength={100} placeholder="Description" {...box} />
         </label>
         <label className="field">
           Show
@@ -407,18 +406,18 @@ function Entries() {
                 {words}
               </option>
             ))}
-            <option value="late">Late: the month was closed</option>
+            <option value="late">Posted late: month closed</option>
           </select>
         </label>
       </search>
       {writes && (
         <p>
           <Link className="button" to="/accounting/books/entries/new">
-            <Glyph>Write an entry</Glyph>
+            <Glyph>New entry</Glyph>
           </Link>
         </p>
       )}
-      <Reading query={query} what="The journal">
+      <Reading query={query} what="Journal">
         {query.data?.more && <Some what="entries" />}
         <section className="card list" aria-label="Entries">
           <h2>Entries</h2>
@@ -442,7 +441,7 @@ function Entries() {
               ))}
             </ul>
           ) : (
-            <p className="muted">There are no such entries.</p>
+            <p className="muted">No entries found.</p>
           )}
         </section>
       </Reading>
@@ -485,9 +484,7 @@ function EntryDetail({ entry }: { entry: Entry }) {
           <h1>{title}</h1>
           <p className="muted">
             {dayFull(entry.entryOn, today)}
-            {entry.belongsOn !== entry.entryOn &&
-              `, for ${dayFull(entry.belongsOn, today)}: that month was closed`}
-            .{" "}
+            {entry.belongsOn !== entry.entryOn && `, for ${dayFull(entry.belongsOn, today)} (month closed)`}.{" "}
             {entry.source ? (
               <>
                 Posted from{" "}
@@ -499,31 +496,31 @@ function EntryDetail({ entry }: { entry: Entry }) {
                 , and follows it.
               </>
             ) : (
-              "Written by hand."
+              "Manual entry."
             )}{" "}
             {entry.reversesId && (
-              <Link to={`/accounting/books/entries/${entry.reversesId}`}>See what it reverses</Link>
+              <Link to={`/accounting/books/entries/${entry.reversesId}`}>View original</Link>
             )}
             {entry.reversedById && (
-              <Link to={`/accounting/books/entries/${entry.reversedById}`}>See what reversed it</Link>
+              <Link to={`/accounting/books/entries/${entry.reversedById}`}>View reversal</Link>
             )}
           </p>
         </div>
         {writes && entry.kind === "manual" && !entry.reversedById && (
           <div className="actions">
-            <Opens sheet={(close) => <Reverse entry={entry} close={close} />}>Reverse it</Opens>
+            <Opens sheet={(close) => <Reverse entry={entry} close={close} />}>Reverse</Opens>
           </div>
         )}
       </header>
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a table wider than the screen is scrolled by keyboard */}
-      <section className="card scroll" aria-label="Its lines" tabIndex={0}>
+      <section className="card scroll" aria-label="Lines" tabIndex={0}>
         <table className="sums">
           <thead>
             <tr>
               <th scope="col">Account</th>
               <th scope="col">Debit</th>
               <th scope="col">Credit</th>
-              {parted && <th scope="col">Counts</th>}
+              {parted && <th scope="col">Basis</th>}
             </tr>
           </thead>
           <tbody>
@@ -538,9 +535,7 @@ function EntryDetail({ entry }: { entry: Entry }) {
                 </th>
                 <td>{line.debit ? money(line.debit) : ""}</td>
                 <td>{line.credit ? money(line.credit) : ""}</td>
-                {parted && (
-                  <td>{{ both: "Always", accrual: "When earned", cash: "When paid" }[line.basis]}</td>
-                )}
+                {parted && <td>{{ both: "Both", accrual: "Accrual", cash: "Cash" }[line.basis]}</td>}
               </tr>
             ))}
           </tbody>
@@ -559,7 +554,7 @@ function Reverse({ entry, close }: { entry: Entry; close: () => void }) {
   return (
     <Sheet
       title={`Reverse entry ${entry.number}`}
-      submit="Reverse it"
+      submit="Reverse"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -571,28 +566,28 @@ function Reverse({ entry, close }: { entry: Entry; close: () => void }) {
           },
           {
             onSuccess: ({ entryOn }) => {
-              say(`The entry is reversed on ${dayFull(entryOn, today)}.`);
+              say(`Entry reversed on ${dayFull(entryOn, today)}.`);
               close();
             },
           },
         )
       }
     >
-      <p>A second entry takes this one back out. Both stay in the journal.</p>
-      {boxes.day("entryOn", "Date of the reversal", { min: entry.entryOn })}
-      <p className="muted">Left empty, it is the entry's own day, or the first open one after it.</p>
-      {boxes.line("memo", "What it says", { most: 500 })}
+      <p>Creates an offsetting entry.</p>
+      {boxes.day("entryOn", "Reversal date", { min: entry.entryOn })}
+      <p className="muted">Default: the entry date, or the next open day.</p>
+      {boxes.line("memo", "Description", { most: 500 })}
     </Sheet>
   );
 }
 
-const COUNTS = { both: "Always", accrual: "Only when earned (accrual)", cash: "Only when paid (cash)" };
+const COUNTS = { both: "Both", accrual: "Accrual only", cash: "Cash only" };
 export function EntryForm({ books }: { books: Books }) {
   const { client } = useInstall().session;
   const go = useNavigate();
   const online = useOnline();
   const { today } = useFleetClock();
-  useTitle("Write an entry");
+  useTitle("New entry");
   const boxes = useBoxes({ entryOn: today, memo: "", basis: "both" });
   const { typed } = boxes;
   const [first] = useState(() => [freshEntryRow(), freshEntryRow()]);
@@ -622,7 +617,7 @@ export function EntryForm({ books }: { books: Books }) {
     setSent(body);
     save.mutate(body, {
       onSuccess: (entry) => {
-        say(`Entry ${entry.number} is written.`);
+        say(`Entry ${entry.number} saved.`);
         go(`/accounting/books/entries/${entry.id}`);
       },
       onError: (e) => {
@@ -652,22 +647,22 @@ export function EntryForm({ books }: { books: Books }) {
   );
   return (
     <>
-      <h1>Write an entry</h1>
+      <h1>New entry</h1>
       <p className="muted">
-        For what no record says: a loan, depreciation, an owner's draw, or opening balances dated{" "}
-        {dayFull(addDays(books.startsOn, -1), today)}. An entry can't be changed later, only reversed.
+        For loans, depreciation, draws, or opening balances dated{" "}
+        {dayFull(addDays(books.startsOn, -1), today)}. Entries can't be edited, only reversed.
       </p>
       <form className="form" onSubmit={send}>
         <fieldset className="card" disabled={!!sent}>
-          <legend>The entry</legend>
-          {boxes.line("memo", "What it is", { required: true, most: 500 })}
+          <legend>Entry details</legend>
+          {boxes.line("memo", "Description", { required: true, most: 500 })}
           <div className="pair">
             {boxes.day("entryOn", "Date", { required: true, min })}
-            {boxes.choice("basis", "Counts", COUNTS)}
+            {boxes.choice("basis", "Basis", COUNTS)}
           </div>
         </fieldset>
         <fieldset className="card" disabled={!!sent}>
-          <legend>Its lines</legend>
+          <legend>Lines</legend>
           {rows.rows.map((row, i) => (
             <fieldset key={row.key} id={rowId(row.key)} tabIndex={-1} className="stop">
               <legend>Line {i + 1}</legend>
@@ -702,27 +697,24 @@ export function EntryForm({ books }: { books: Books }) {
             className="button quiet"
             onClick={() => rows.add(freshEntryRow())}
           >
-            <Glyph>Add a line</Glyph>
+            <Glyph>Add line</Glyph>
           </button>
           <p role="status" className="muted">
             {off
-              ? `${money(Math.abs(off))} more in ${off > 0 ? "debits" : "credits"} so far.`
+              ? `Out of balance: ${money(Math.abs(off))} more in ${off > 0 ? "debits" : "credits"}.`
               : rows.rows.some(({ debit }) => Number(debit))
-                ? "Debits and credits come to the same."
+                ? "Balanced."
                 : ""}
           </p>
         </fieldset>
         {(problem || save.error) && (
           <p className="problem" role="alert">
-            {problem ||
-              (sent
-                ? "No answer came, so it may be written already. Send it again to be sure: it is written only once."
-                : save.error?.message)}
+            {problem || (sent ? "No response. Save again: it won't be duplicated." : save.error?.message)}
           </p>
         )}
         <div className="actions">
           <button type="submit" className="button" disabled={save.isPending || !online}>
-            {save.isPending ? "Saving…" : "Write the entry"}
+            {save.isPending ? "Saving…" : "Save entry"}
           </button>
           <Link className="button quiet" to="/accounting/books/entries">
             Cancel
@@ -745,12 +737,8 @@ function Rules({ books }: { books: Books }) {
   for (const rule of query.data ?? []) byKey.set(rule.key, [...(byKey.get(rule.key) ?? []), rule]);
   return (
     <Reading query={query} what="Rules">
-      <section className="card list" aria-label="Where your records are posted">
-        <h2>Where your records are posted</h2>
-        <p className="muted">
-          Each amount on an invoice, a payment, an expense or a driver statement goes to one of these
-          accounts.
-        </p>
+      <section className="card list" aria-label="Posting rules">
+        <h2>Posting rules</h2>
         <ul>
           {[...byKey.values()].map((rules) => {
             const sorted = [...rules].sort((a, b) => (a.from ?? "").localeCompare(b.from ?? ""));
@@ -773,7 +761,7 @@ function Rules({ books }: { books: Books }) {
                         about={`where ${last.label} goes`}
                         sheet={(close) => <RuleForm rule={last} books={books} close={close} />}
                       >
-                        Change
+                        Edit
                       </Opens>
                     )}
                   </div>
@@ -797,7 +785,7 @@ function RuleForm({ rule, books, close }: { rule: Rule; books: Books; close: () 
   );
   return (
     <Sheet
-      title={`Where ${rule.label} goes`}
+      title={`Posting rule: ${rule.label}`}
       submit="Save changes"
       busy={save.isPending}
       problem={save.error?.message}
@@ -808,7 +796,7 @@ function RuleForm({ rule, books, close }: { rule: Rule; books: Books; close: () 
           { accountId: typed("account"), ...(typed("from") ? { from: typed("from") } : {}) },
           {
             onSuccess: () => {
-              say("The rule is changed, and what it touches is being posted again.");
+              say("Rule saved. Reposting affected records.");
               close();
             },
           },
@@ -825,8 +813,8 @@ function RuleForm({ rule, books, close }: { rule: Rule; books: Books; close: () 
         <>
           {boxes.day("from", "From", books.closedThrough ? { min: addDays(books.closedThrough, 1) } : {})}
           <p className="muted">
-            Left empty, it counts from {books.closedThrough ? "the first open day" : "the beginning"}. What is
-            posted on or after that day moves with it.
+            Default: {books.closedThrough ? "the first open day" : "the beginning"}. Records posted from that
+            date are reposted.
           </p>
         </>
       )}
@@ -861,7 +849,7 @@ function Closes({ books }: { books: Books }) {
                   </p>
                   {one.reopened && (
                     <p className="muted">
-                      Opened again {when(one.reopened.at)}: {one.reopened.reason}
+                      Reopened {when(one.reopened.at)}: {one.reopened.reason}
                     </p>
                   )}
                   {writes && one === last && (
@@ -869,10 +857,10 @@ function Closes({ books }: { books: Books }) {
                       about={monthName(one.through)}
                       sheet={(close) => (
                         <ReasonSheet
-                          title={`Open ${monthName(one.through)} again`}
-                          submit="Open it again"
-                          words="Changes that had to wait move back to their own days, so reports of that month can change. To reach an earlier month, open this one first."
-                          done={`${monthName(one.through)} is open again.`}
+                          title={`Reopen ${monthName(one.through)}`}
+                          submit="Reopen"
+                          words="Late changes move back into this month, so its reports can change. Months reopen latest first."
+                          done={`${monthName(one.through)} reopened.`}
                           change={(reason, idempotencyKey) =>
                             client.accounting.reopen({ reason }, { idempotencyKey })
                           }
@@ -880,24 +868,21 @@ function Closes({ books }: { books: Books }) {
                         />
                       )}
                     >
-                      Open again
+                      Reopen
                     </Opens>
                   )}
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="muted">None yet. The page Today says when a month is ready to close.</p>
+            <p className="muted">No months closed.</p>
           )}
         </Reading>
       </section>
-      <section className="card list" aria-label="Files for another program">
-        <h2>Files for another program</h2>
-        <p className="muted">
-          Every entry not sent before, as one CSV file to bring into QuickBooks, Xero or whatever your
-          accountant uses.
-        </p>
-        {writes && <Opens sheet={(close) => <MakeExport books={books} close={close} />}>Make a file</Opens>}
+      <section className="card list" aria-label="Exports">
+        <h2>Exports</h2>
+        <p className="muted">CSV of all unexported entries, for QuickBooks, Xero or other software.</p>
+        {writes && <Opens sheet={(close) => <MakeExport books={books} close={close} />}>Create file</Opens>}
         {problem && (
           <p className="problem" role="alert">
             {problem}
@@ -926,7 +911,7 @@ function Closes({ books }: { books: Books }) {
                       download(
                         client.accounting.exportCsv(file.id),
                         `journal-${file.number}-${file.through}.csv`,
-                      ).catch((e) => setProblem(`The file can't be downloaded. ${plain(e)}`));
+                      ).catch((e) => setProblem(`Download failed. ${plain(e)}`));
                     }}
                   >
                     <Glyph>Download</Glyph>
@@ -953,8 +938,8 @@ function MakeExport({ books, close }: { books: Books; close: () => void }) {
   );
   return (
     <Sheet
-      title="Make a file for another program"
-      submit="Make the file"
+      title="Create export"
+      submit="Create file"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -963,20 +948,16 @@ function MakeExport({ books, close }: { books: Books; close: () => void }) {
           { through: boxes.typed("through"), basis: boxes.typed("basis") as Basis },
           {
             onSuccess: ({ number, entryCount }) => {
-              say(
-                `File ${number} is made, with ${entryCount} entr${entryCount === 1 ? "y" : "ies"}. Download it below.`,
-              );
+              say(`File ${number} created with ${entryCount} entr${entryCount === 1 ? "y" : "ies"}.`);
               close();
             },
           },
         )
       }
     >
-      <p className="muted">
-        Best once the month is closed. An entry goes in one file only, so nothing is brought over twice.
-      </p>
+      <p className="muted">Best after month close. Each entry is exported once.</p>
       {boxes.day("through", "Entries through", { required: true, max: monthEnd(today) })}
-      {boxes.choice("basis", "Money counts", BASES)}
+      {boxes.choice("basis", "Basis", BASES)}
     </Sheet>
   );
 }

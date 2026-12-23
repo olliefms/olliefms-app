@@ -12,7 +12,7 @@ async function entries(page: Page): Promise<string[]> {
   const phone = page.getByRole("button", { name: "More" });
   if (await phone.isVisible()) {
     const bar = await page
-      .getByRole("navigation", { name: "Sections on a phone" })
+      .getByRole("navigation", { name: "Main sections" })
       .getByRole("link")
       .allInnerTexts();
     await phone.click();
@@ -22,7 +22,7 @@ async function entries(page: Page): Promise<string[]> {
   }
   return [
     ...(await page.getByRole("navigation", { name: "Sections" }).getByRole("link").allInnerTexts()),
-    ...(await page.getByRole("navigation", { name: "You and this app" }).getByRole("link").allInnerTexts()),
+    ...(await page.getByRole("navigation", { name: "Account and app" }).getByRole("link").allInnerTexts()),
   ];
 }
 
@@ -71,7 +71,7 @@ test("shows each person only the sections their scopes allow", async ({ page, br
   expect(seen).not.toContain("Map");
   expect(seen).not.toContain("Settings");
   await theirs.goto("/map");
-  await heading(theirs, "You don't have access to this section");
+  await heading(theirs, "No access");
   await theirs.context().close();
 });
 
@@ -125,7 +125,7 @@ test("the About screen is open to anyone, and links to this version's source", a
   await page.goto("/about");
   await expect(page.getByText("Copyright © 2026 OG Holdings US, Inc.")).toBeVisible();
   await expect(page.getByText("no warranty")).toBeVisible();
-  await expect(page.getByRole("link", { name: "source code" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: /source code/i })).toHaveAttribute(
     "href",
     /\/tree\/[0-9a-f]{40}$/,
   );
@@ -192,11 +192,11 @@ test("says what is wrong when the install isn't set up", async ({ page }) => {
 test("shows the notices when the app can't start, whatever the reason", async ({ page, context }) => {
   const notices = async () => {
     await expect(page.getByText("Copyright © 2026 OG Holdings US, Inc.")).toBeVisible();
-    await expect(page.getByRole("link", { name: "source code" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /source code/i })).toBeVisible();
   };
   await page.route("**/config.json", (route) => route.fulfill({ status: 502 }));
   await page.goto("/about");
-  await heading(page, "The app can't open right now");
+  await heading(page, "The app can't open");
   await notices();
   await context.addInitScript(() => {
     Object.defineProperty(window, "localStorage", {
@@ -225,9 +225,9 @@ test("offers a new version, and leaves the page alone until told", async ({ page
   await page.route("**/version.json", (route) => route.fulfill({ json: { build: "newer" } }));
   await page.clock.install();
   await page.goto("/about");
-  await heading(page, "About this app");
+  await heading(page, "About");
   await page.clock.runFor(61 * 60 * 1000);
-  const offer = page.getByText("A new version of the app is ready.");
+  const offer = page.getByText("New version available.");
   await expect(offer).toBeVisible();
   await page.getByRole("button", { name: "Later" }).click();
   await expect(offer).toBeHidden();
@@ -281,5 +281,5 @@ test("once kept, pages still come from the host with its current headers", async
   status = 502;
   const page2 = await page.reload();
   expect(page2?.headers()["x-settings"]).toBeUndefined();
-  await heading(page, "About this app");
+  await heading(page, "About");
 });

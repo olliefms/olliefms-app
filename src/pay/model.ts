@@ -27,13 +27,13 @@ export const PAID_BY: Record<NonNullable<Statement["payment"]>["method"], string
   check: "Check",
   cash: "Cash",
   card: "Card",
-  other: "Another way",
+  other: "Other",
 };
 export const ADJUSTS: Record<Adjustment["kind"], string> = {
   bonus: "Bonus",
   other_earning: "Other pay",
-  escrow_withdrawal: "Paid out of escrow",
-  advance: "Advance, taken back",
+  escrow_withdrawal: "Escrow withdrawal",
+  advance: "Advance repayment",
   chargeback: "Chargeback",
   other_deduction: "Other deduction",
 };
@@ -44,7 +44,7 @@ export const effect = ({ kind, amount }: Pick<Adjustment, "kind" | "amount">): n
 
 export const TAKES: Record<Deduction["kind"], string> = {
   insurance: "Insurance",
-  eld: "Logging device",
+  eld: "ELD",
   truck_lease: "Truck lease",
   trailer_rent: "Trailer rent",
   plates_permits: "Plates and permits",
@@ -54,35 +54,35 @@ export const TAKES: Record<Deduction["kind"], string> = {
 };
 export const HOW_OFTEN: Record<Deduction["frequency"], string> = {
   every_statement: "Every statement",
-  monthly: "Once a month",
+  monthly: "Monthly",
 };
 export const PERIODS: Record<Schedule["frequency"], string> = {
-  weekly: "Every week",
-  biweekly: "Every two weeks",
-  semimonthly: "Twice a month, to the 15th and to its end",
-  monthly: "Every month",
+  weekly: "Weekly",
+  biweekly: "Biweekly",
+  semimonthly: "Semimonthly (15th and month end)",
+  monthly: "Monthly",
 };
 export const METHODS: Record<Method, string> = {
-  per_mile: "By the mile",
-  percent: "A percentage of the load",
-  hourly: "By the hour",
-  flat: "A flat amount for each trip",
+  per_mile: "Per mile",
+  percent: "Percentage of load",
+  hourly: "Hourly",
+  flat: "Flat per trip",
 };
 
 type Unit = "dollars" | "percent" | "minutes";
 export const RATES: Record<Exclude<RateName, "payMethod">, { label: string; unit: Unit; most: number }> = {
   loadedRatePerMile: { label: "Per loaded mile", unit: "dollars", most: 9999.9999 },
   deadheadRatePerMile: { label: "Per empty mile", unit: "dollars", most: 9999.9999 },
-  flatPerTrip: { label: "For each trip", unit: "dollars", most: 9999.9999 },
+  flatPerTrip: { label: "Per trip", unit: "dollars", most: 9999.9999 },
   hourlyRate: { label: "Per hour", unit: "dollars", most: 9999.9999 },
-  revenuePercent: { label: "Of the line haul", unit: "percent", most: 100 },
-  fuelSurchargePercent: { label: "Of the fuel surcharge", unit: "percent", most: 100 },
-  accessorialPercent: { label: "Of detention and other extras", unit: "percent", most: 100 },
-  extraStopFee: { label: "Each stop past the first two", unit: "dollars", most: 9999.9999 },
+  revenuePercent: { label: "% of line haul", unit: "percent", most: 100 },
+  fuelSurchargePercent: { label: "% of fuel surcharge", unit: "percent", most: 100 },
+  accessorialPercent: { label: "% of accessorials", unit: "percent", most: 100 },
+  extraStopFee: { label: "Extra stop (after two)", unit: "dollars", most: 9999.9999 },
   detentionRatePerHour: { label: "Detention, per hour", unit: "dollars", most: 9999.9999 },
   freeDwellMinutes: { label: "Free time before detention", unit: "minutes", most: 10_080 },
-  lateGraceMinutes: { label: "Late by this still earns detention", unit: "minutes", most: 1440 },
-  tonuPay: { label: "Truck ordered, not used", unit: "dollars", most: 9999.9999 },
+  lateGraceMinutes: { label: "Late arrival grace for detention", unit: "minutes", most: 1440 },
+  tonuPay: { label: "TONU", unit: "dollars", most: 9999.9999 },
 };
 export type Rate = keyof typeof RATES;
 const WAITING: Rate[] = ["extraStopFee", "detentionRatePerHour", "freeDwellMinutes", "lateGraceMinutes"];
@@ -137,7 +137,7 @@ export function parts(pay: TripPay): { label: string; amount: number | null }[] 
   add(`The trip${rate("flatPerTrip")}`, pay.flat.amount);
   add(
     pay.hourly.hours === null
-      ? "Hours not known"
+      ? "Hours missing"
       : `${NUMBER.format(pay.hourly.hours)} hours${rate("hourlyRate")}`,
     pay.hourly.amount,
   );
@@ -147,12 +147,12 @@ export function parts(pay: TripPay): { label: string; amount: number | null }[] 
   );
   add(
     pay.detention.minutes === null
-      ? "Detention, its free or late time not set"
+      ? "Detention (free or late time not set)"
       : `${NUMBER.format(pay.detention.minutes)} min of detention${rate("detentionRatePerHour")} an hour`,
     pay.detention.amount,
   );
-  add(`Truck ordered, not used${pay.tonu.amount === null ? ", no rate set" : ""}`, pay.tonu.amount);
-  if (pay.method === "percent") add("Percentage of the loads", pay.percent.amount);
+  add(`TONU${pay.tonu.amount === null ? ", no rate set" : ""}`, pay.tonu.amount);
+  if (pay.method === "percent") add("Percentage of loads", pay.percent.amount);
   return rows;
 }
 
@@ -163,10 +163,10 @@ export function sharedLoads(pay: TripPay): { load: string; share: string; rows: 
     load: load.loadNumber,
     share:
       load.share === null
-        ? "This trip's share isn't known until every trip that carried it has its loaded miles"
+        ? "Share pending: loaded miles missing on another trip"
         : load.share === 1
           ? ""
-          : `This trip carried ${NUMBER.format(load.share * 100)}% of it`,
+          : `${NUMBER.format(load.share * 100)}% of load`,
     rows: (
       [
         ["revenue", "revenuePercent", "line haul"],
@@ -240,11 +240,11 @@ export function grouped(lines: Line[]) {
   return [
     { title: "Trips", lines: lines.filter(({ kind }) => kind === "trip_pay") },
     {
-      title: "Added",
+      title: "Additions",
       lines: lines.filter(({ kind, amount }) => kind !== "trip_pay" && (amount ?? 0) >= 0),
     },
     {
-      title: "Taken off",
+      title: "Deductions",
       lines: lines.filter(({ kind, amount }) => kind !== "trip_pay" && (amount ?? 0) < 0),
     },
   ].filter((group) => group.lines.length);
@@ -267,14 +267,14 @@ export function statementSays(statement: Statement, today: string): { title: str
   const missing = new Set(statement.incompleteTripIds).size;
   if (status === "draft")
     return missing
-      ? { title: `${missing} trip${missing === 1 ? "'s" : "s'"} pay isn't known`, tone: "bad" }
-      : { title: "To check and approve", tone: "watch" };
+      ? { title: `Pay incomplete for ${missing} trip${missing === 1 ? "" : "s"}`, tone: "bad" }
+      : { title: "Needs approval", tone: "watch" };
   if (payment)
     return { title: `Paid ${dayFull(payment.paidOn, today)}, ${PAID_BY[payment.method]}`, tone: "good" };
-  if (!netPay) return { title: "Approved, nothing to pay", tone: "quiet" };
-  if (payDate < today) return { title: `Was to be paid ${dayFull(payDate, today)}`, tone: "bad" };
-  if (payDate === today) return { title: "To be paid today", tone: "watch" };
-  return { title: `To be paid ${dayFull(payDate, today)}`, tone: "quiet" };
+  if (!netPay) return { title: "Approved, zero pay", tone: "quiet" };
+  if (payDate < today) return { title: `Pay date was ${dayFull(payDate, today)}`, tone: "bad" };
+  if (payDate === today) return { title: "Pay date today", tone: "watch" };
+  return { title: `Pay date ${dayFull(payDate, today)}`, tone: "quiet" };
 }
 
 const lineOf = ({ itemKey, tripId, expenseId, adjustmentId, deductionId, amount, occurredOn }: Line) => [
@@ -316,6 +316,6 @@ export const scheduleSays = (schedule: Schedule): string =>
 
 /** Why a run left a driver out. */
 export const SKIPPED: Record<string, string> = {
-  "pay-schedule-missing": "no pay schedule is set for them",
-  "settlement-period": "a statement for that period or a later one is approved already",
+  "pay-schedule-missing": "no pay schedule",
+  "settlement-period": "already has an approved statement for this or a later period",
 };

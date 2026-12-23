@@ -99,9 +99,7 @@ describe("a pasted remittance", () => {
     ]) {
       const { shares, total, left } = place(line);
       expect({ shares, total }, line).toEqual({ shares: {}, total: 0 });
-      expect(left, line).toEqual([
-        `"${line.replaceAll("\t", " ")}": it isn't clear what was paid. Enter it for INV-1 yourself.`,
-      ]);
+      expect(left, line).toEqual([`"${line.replaceAll("\t", " ")}": amount unclear. Enter it for INV-1.`]);
     }
   });
   it("puts nothing in the amount that belongs to no invoice", () => {
@@ -132,11 +130,9 @@ describe("a pasted remittance", () => {
     ]) {
       const { left, ...found } = place(text, { "INV-1": 300, "INV-2": 80 });
       expect(found, text).toEqual(full);
-      expect(left, text).toContain("No line gives an amount, so each invoice is paid in full.");
+      expect(left, text).toContain("No amounts given: paying each invoice in full.");
     }
-    expect(place("INV-1 80.00\nINV-2").left).toEqual([
-      '"INV-2" has no amount, so nothing is put against INV-2.',
-    ]);
+    expect(place("INV-1 80.00\nINV-2").left).toEqual(['"INV-2": no amount, so not applied to INV-2.']);
     expect(place("Load 1234\nInvoice 5678", { "1234": 10, "5678": 20 }).total).toBe(30);
   });
   it("takes back what the customer took back", () => {
@@ -154,7 +150,7 @@ describe("a pasted remittance", () => {
       expect(place(`INV-1 1,000.00\nINV-1 ${back}`), back).toEqual(pays({ "INV-1": "949.90" }, 949.9));
       const { shares, total, left } = place(`INV-1 1,000.00\nINV-2 ${back}`);
       expect({ shares, total }, back).toEqual({ shares: { "INV-1": "1000.00" }, total: 949.9 });
-      expect(left[0], back).toBe("INV-2: $50.10 is taken back.");
+      expect(left[0], back).toBe("INV-2: $50.10 deducted.");
     }
   });
   it("pays each invoice no more than it owes, and checks the customer's own total", () => {
@@ -164,8 +160,8 @@ describe("a pasted remittance", () => {
     });
     expect({ shares, total }).toEqual({ shares: { "INV-1": "100.00", "INV-2": "30.00" }, total: 150.3 });
     expect(left).toEqual([
-      "INV-1 is paid $20.30 more than it owes, which stays on account.",
-      "The remittance comes to $200.00, and what could be read to $150.30. Go by what reached your bank.",
+      "INV-1 overpaid by $20.30. The excess stays unapplied.",
+      "Remittance total $200.00, lines total $150.30. Check against your deposit.",
     ]);
   });
   it("doesn't choose between two invoices", () => {
@@ -173,7 +169,7 @@ describe("a pasted remittance", () => {
     expect(found).toEqual({
       shares: {},
       total: 0,
-      left: ['"INV-1 INV-2 $500.00" could be INV-1 or INV-2. Nothing is put against them.'],
+      left: ['"INV-1 INV-2 $500.00": could be INV-1 or INV-2. Not applied.'],
     });
   });
 });

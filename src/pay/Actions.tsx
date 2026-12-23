@@ -61,7 +61,7 @@ export function Run({ close }: { close: () => void }) {
           const known = drivers.flatMap((id) => names.get(id) ?? []);
           return (
             <p key={reason}>
-              {drivers.length} left out, because {SKIPPED[reason] ?? reason}
+              {drivers.length} skipped, {(SKIPPED[reason] ?? reason).toLowerCase()}
               {known.length === drivers.length ? `: ${known.join(", ")}.` : "."}
             </p>
           );
@@ -71,7 +71,7 @@ export function Run({ close }: { close: () => void }) {
   return (
     <Sheet
       title="Start statements"
-      submit="Start them"
+      submit="Start"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -88,7 +88,7 @@ export function Run({ close }: { close: () => void }) {
               say(
                 count
                   ? `${count} statement${count === 1 ? " is" : "s are"} started.`
-                  : "Nobody has anything to settle for that period who hasn't a draft already.",
+                  : "Nothing new to settle for that period.",
               );
               close();
             },
@@ -97,12 +97,11 @@ export function Run({ close }: { close: () => void }) {
       }
     >
       <p className="muted">
-        Every driver with something to settle, and no draft yet, gets one. Nothing is paid and no driver is
-        told until a statement is approved. A driver who is archived isn't included: start theirs on their own
-        pay page.
+        Creates a draft for each driver with pay to settle. Drivers don't see it until you approve. Start
+        archived drivers from their own page.
       </p>
       <label className="field">
-        A day in the pay period, empty for the latest that has ended
+        Date in pay period (default: latest ended)
         <input
           type="date"
           value={form.periodEnd}
@@ -111,9 +110,9 @@ export function Run({ close }: { close: () => void }) {
       </label>
       {bases.length > 1 && (
         <label className="field">
-          For
+          Drivers
           <select value={form.terminalId} onChange={(e) => setForm({ ...form, terminalId: e.target.value })}>
-            <option value="">Every terminal's drivers</option>
+            <option value="">All terminals</option>
             {bases.map(({ id, name }) => (
               <option key={id} value={id}>
                 Drivers of {name}
@@ -127,9 +126,9 @@ export function Run({ close }: { close: () => void }) {
 }
 
 const DAYS = {
-  latest: "The latest pay period that has ended",
-  with: "The pay period with a certain day in it",
-  own: "Days I choose myself",
+  latest: "Latest ended pay period",
+  with: "Pay period containing a date",
+  own: "Custom dates",
 };
 /** Starts one driver's draft, on dates of one's own choosing if need be. */
 export function StartOne(props: { driver: { id: string; name: string }; close: () => void }) {
@@ -155,8 +154,8 @@ export function StartOne(props: { driver: { id: string; name: string }; close: (
   );
   return (
     <Sheet
-      title={`Start a statement for ${driver.name}`}
-      submit="Start it"
+      title={`Start statement: ${driver.name}`}
+      submit="Start"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -177,7 +176,7 @@ export function StartOne(props: { driver: { id: string; name: string }; close: (
       }
     >
       <label className="field">
-        For
+        Pay period
         <select value={days} onChange={(e) => setDays(e.target.value as keyof typeof DAYS)}>
           {Object.entries(DAYS).map(([value, words]) => (
             <option key={value} value={value}>
@@ -186,14 +185,14 @@ export function StartOne(props: { driver: { id: string; name: string }; close: (
           ))}
         </select>
       </label>
-      {days === "with" && box("periodEnd", "A day in the pay period")}
+      {days === "with" && box("periodEnd", "Date in pay period")}
       {days === "own" && (
         <>
           <div className="pair">
             {box("periodStart", "First day")}
             {box("periodEnd", "Last day", form.periodStart)}
           </div>
-          {box("payDate", "To be paid")}
+          {box("payDate", "Pay date")}
         </>
       )}
     </Sheet>
@@ -207,20 +206,20 @@ export function Totals({ statement }: { statement: Statement }) {
   return (
     <dl className="facts">
       <div>
-        <dt>{short ? "Earned, so far as known" : "Earned"}</dt>
+        <dt>{short ? "Earned (incomplete)" : "Earned"}</dt>
         <dd>{money(earnings)}</dd>
       </div>
       <div>
-        <dt>Taken off</dt>
+        <dt>Deductions</dt>
         <dd>{money(deductions)}</dd>
       </div>
       <div className="total">
         <dt>{status === "paid" ? "Paid" : "To pay"}</dt>
-        <dd>{short ? "Not known yet" : money(netPay)}</dd>
+        <dd>{short ? "Pending" : money(netPay)}</dd>
       </div>
       {carriedOut > 0 && !short && (
         <div>
-          <dt>Owed from the next statement</dt>
+          <dt>Owed, carried to next statement</dt>
           <dd>{money(carriedOut)}</dd>
         </div>
       )}
@@ -228,8 +227,7 @@ export function Totals({ statement }: { statement: Statement }) {
   );
 }
 
-const CHANGED =
-  "Somebody else changed this statement while it was open here. Nothing is approved. Open it again to see how it is now.";
+const CHANGED = "Someone else changed this statement. Not approved. Reopen it to see the changes.";
 function Approve({ statement: given, close }: { statement: Statement; close: () => void }) {
   const { client } = useInstall().session;
   // What is approved is what is shown here, whatever has been added since.
@@ -252,27 +250,27 @@ function Approve({ statement: given, close }: { statement: Statement; close: () 
   return (
     <Sheet
       title={`Approve ${statement.driverName}'s statement?`}
-      submit="Approve it"
-      dismiss="Not yet"
+      submit="Approve"
+      dismiss="Cancel"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
       onSubmit={() =>
         save.mutate(null, {
           onSuccess: (approved) => {
-            say(`${nameSays(approved)} is approved.`);
+            say(`${nameSays(approved)} approved.`);
             close();
           },
         })
       }
     >
       <p className="muted">
-        {periodSays(statement, today)}. To be paid {dayFull(statement.payDate, today)}.
+        {periodSays(statement, today)}. Pay date {dayFull(statement.payDate, today)}.
       </p>
       <Totals statement={statement} />
       <p>
-        {statement.driverName} is told and can read it. The trips, expenses and adjustments it counts can't
-        change unless it is opened again.
+        {statement.driverName} is notified. Its trips, expenses and adjustments are locked until it's
+        reopened.
       </p>
     </Sheet>
   );
@@ -295,7 +293,7 @@ export function Pay({ statements: given, close }: { statements: Statement[]; clo
         const now = await client.settlements.get(statement.id);
         // Opened again and approved for another amount since: that isn't what was paid.
         if (now.status !== "paid" && (now.status !== "approved" || now.netPay !== statement.netPay))
-          failed.push(`${nameSays(statement)}: it was changed meanwhile, so look at it first.`);
+          failed.push(`${nameSays(statement)}: changed since loaded. Review it first.`);
         else
           await client.settlements.pay(statement.id, input.body, {
             idempotencyKey: `${idempotencyKey}-${statement.id}`,
@@ -310,8 +308,8 @@ export function Pay({ statements: given, close }: { statements: Statement[]; clo
   });
   return (
     <Sheet
-      title={one ? `Record payment of ${nameSays(one)}` : "Record a pay day"}
-      submit={one ? "Record it" : `Record ${paying.length} as paid`}
+      title={one ? `Record payment of ${nameSays(one)}` : "Record payments"}
+      submit={one ? "Record" : `Record ${paying.length} as paid`}
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -328,8 +326,8 @@ export function Pay({ statements: given, close }: { statements: Statement[]; clo
             onSuccess: (failed) => {
               const done = paying.length - failed.length;
               const words = one
-                ? `${nameSays(one)} is recorded as paid.`
-                : `${done} statement${done === 1 ? " is" : "s are"} recorded as paid.`;
+                ? `${nameSays(one)} marked paid.`
+                : `${done} statement${done === 1 ? "" : "s"} marked paid.`;
               if (failed.length) say(`${done ? `${words} ` : ""}Not recorded: ${failed.join(" ")}`, true);
               else say(words);
               close();
@@ -338,9 +336,7 @@ export function Pay({ statements: given, close }: { statements: Statement[]; clo
         );
       }}
     >
-      <p className="muted">
-        This records a payment you made. It moves no money, and a paid statement never changes again.
-      </p>
+      <p className="muted">Records the payment only. No money is sent. Paid statements can't be changed.</p>
       {!one && (
         <fieldset className="ticks">
           <legend>Statements</legend>
@@ -365,7 +361,7 @@ export function Pay({ statements: given, close }: { statements: Statement[]; clo
       )}
       <p>
         <strong>{money(total)}</strong>
-        {!one && " in all"}
+        {!one && " total"}
       </p>
       <div className="pair">
         <label className="field">
@@ -378,7 +374,7 @@ export function Pay({ statements: given, close }: { statements: Statement[]; clo
           />
         </label>
         <label className="field">
-          How
+          Method
           <select required value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}>
             <option value="">Choose one</option>
             {Object.entries(PAID_BY).map(([value, label]) => (
@@ -390,7 +386,7 @@ export function Pay({ statements: given, close }: { statements: Statement[]; clo
         </label>
       </div>
       <label className="field">
-        {one ? "Check or trace number" : "Trace number, if they share one"}
+        {one ? "Check or trace number" : "Shared trace number"}
         <input
           maxLength={120}
           value={form.reference}
@@ -467,11 +463,11 @@ function Edit({ statement: given, close }: { statement: Statement; close: () => 
             {day("periodStart", "First day")}
             {day("periodEnd", "Last day", form.periodStart)}
           </div>
-          {day("payDate", "To be paid")}
-          {note("driverNotes", "Notes printed on it for the driver")}
+          {day("payDate", "Pay date")}
+          {note("driverNotes", "Driver notes")}
         </>
       )}
-      {note("internalNotes", "Notes for the office only")}
+      {note("internalNotes", "Office notes")}
     </Sheet>
   );
 }
@@ -490,7 +486,7 @@ export function StatementActions({ statement }: { statement: Statement }) {
     try {
       await download(client.settlements.pdf(id), `${statement.number ?? `${driverName} draft`}.pdf`);
     } catch (e) {
-      setProblem(plain(e, "It can't be downloaded."));
+      setProblem(plain(e, "Download failed."));
     }
   };
   return (
@@ -516,7 +512,7 @@ export function StatementActions({ statement }: { statement: Statement }) {
               />
             )}
           >
-            Add to it
+            Add adjustment
           </Opens>
         )}
         {status !== "draft" && may("payAdjustments.create") && (
@@ -529,7 +525,7 @@ export function StatementActions({ statement }: { statement: Statement }) {
               />
             )}
           >
-            Correct on the next one
+            Correct on next statement
           </Opens>
         )}
         {status !== "paid" && may("settlements.update") && (
@@ -545,17 +541,17 @@ export function StatementActions({ statement }: { statement: Statement }) {
             sheet={(close) => (
               <Sure
                 reads={PAY}
-                title={`Open ${nameSays(statement)} again?`}
-                submit="Open it again"
-                dismiss="Leave it"
-                words="It is a draft again and keeps its number. The driver can't read it until it is approved again."
-                done={`${nameSays(statement)} is a draft again.`}
+                title={`Reopen ${nameSays(statement)}?`}
+                submit="Reopen"
+                dismiss="Cancel"
+                words="Returns to draft and is hidden from the driver until approved."
+                done={`${nameSays(statement)} reopened.`}
                 change={(idempotencyKey) => client.settlements.reopen(id, { idempotencyKey })}
                 close={close}
               />
             )}
           >
-            Open again
+            Reopen
           </Opens>
         )}
         {status === "draft" && may("settlements.delete") && (
@@ -564,10 +560,10 @@ export function StatementActions({ statement }: { statement: Statement }) {
               <Sure
                 reads={PAY}
                 title={`Delete ${driverName}'s draft?`}
-                submit="Delete it"
-                dismiss="Keep it"
-                words="What it counts isn't lost. It waits for the driver's next statement."
-                done={`${driverName}'s draft is deleted.`}
+                submit="Delete"
+                dismiss="Cancel"
+                words="Its items move to the driver's next statement."
+                done={`${driverName}'s draft deleted.`}
                 change={() => client.settlements.delete(id)}
                 after={() => go("/driver-pay")}
                 close={close}
@@ -607,12 +603,12 @@ export function Hold({ id, line, held }: { id: string; line: Line; held: boolean
           save.mutate(itemKey, {
             onSuccess: () =>
               say(
-                `${line.description} ${held ? "is back on this statement" : "waits for the next statement"}.`,
+                `${line.description} ${held ? "added back to this statement" : "held for the next statement"}.`,
               ),
           })
         }
       >
-        <Glyph>{held ? "Count it now" : "Hold for the next one"}</Glyph>
+        <Glyph>{held ? "Include now" : "Hold for next statement"}</Glyph>
         <span className="hidden">, {line.description}</span>
       </button>
       {save.error && (
@@ -642,7 +638,7 @@ export function FillIn({ line }: { line: Line }) {
       about={`, ${line.description}`}
       sheet={(close) => <ReadTrip id={tripId} line={line} close={close} />}
     >
-      Fill in what is missing
+      Complete pay details
     </Opens>
   );
 }
@@ -681,7 +677,7 @@ function Missing(props: { trip: Result<"trips.get">; given: Lacks; driverId: str
   const save = usePaySave(
     async (body: Correction, idempotencyKey) => {
       const now = await client.trips.get(trip.id);
-      const changed = `The pay for ${trip.tripNumber} was filled in while this was open. Open it again to see how it is now.`;
+      const changed = `Pay for ${trip.tripNumber} was updated by someone else. Reopen to see it.`;
       // The server checks the values themselves. A rate can also be there now by way of the driver or terminal.
       const held = now.pay?.find((one) => one.driverId === driverId)?.rates;
       const asked = body.payRates ?? body.driverRates?.[0]?.payRates ?? {};
@@ -721,7 +717,7 @@ function Missing(props: { trip: Result<"trips.get">; given: Lacks; driverId: str
     <Sheet
       title={`${driver}'s pay for ${trip.tripNumber}`}
       submit={cannot ? "Close" : "Save"}
-      dismiss={cannot ? "Go back" : "Cancel"}
+      dismiss={cannot ? "Back" : "Cancel"}
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -747,7 +743,7 @@ function Missing(props: { trip: Result<"trips.get">; given: Lacks; driverId: str
           { ...part((name) => Number(form[name])), was: part(() => null) },
           {
             onSuccess: () => {
-              say(`The pay for ${trip.tripNumber} is filled in.`);
+              say(`Pay for ${trip.tripNumber} saved.`);
               close();
             },
           },
@@ -755,21 +751,21 @@ function Missing(props: { trip: Result<"trips.get">; given: Lacks; driverId: str
       }}
     >
       {!closed ? (
-        <p>{trip.tripNumber} isn't closed any more, so change it on its own page.</p>
+        <p>{trip.tripNumber} is no longer closed. Edit it on the trip page.</p>
       ) : (
         <>
           {need.others && (
             <p>
-              Other trips carried part of the same load, and this trip's share is worked out from the loaded
-              miles of each. Enter them on the trips that have none. They can't all be 0.
+              The load is split by loaded miles across trips. Enter the miles missing on each. They can't all
+              be 0.
             </p>
           )}
-          {nothing && !need.others && <p>Nothing is missing any more.</p>}
+          {nothing && !need.others && <p>Pay details are complete.</p>}
           <div className="pair">
             {need.miles.map((name) =>
               box(name, name === "loadedMiles" ? "Loaded miles" : "Empty miles", 99_999, "0.1"),
             )}
-            {need.hours && box("hours", "Hours worked", 744, "0.01")}
+            {need.hours && box("hours", "Hours", 744, "0.01")}
             {need.rates.map((name: Rate) =>
               box(
                 name,
@@ -781,12 +777,10 @@ function Missing(props: { trip: Result<"trips.get">; given: Lacks; driverId: str
           </div>
           {need.rates.length > 0 && (
             <p className="muted">
-              What you enter counts for this trip only
+              Applies to this trip only
               {trip.drivers.length > 1 &&
-                (need.miles.length
-                  ? ", the rates for this driver alone and the miles for both"
-                  : ", and for this driver alone")}
-              . Set the driver's own rates so that the next trip has them.
+                (need.miles.length ? ". Rates apply to this driver, miles to both" : " and this driver")}
+              . Set driver rates to apply them to future trips.
             </p>
           )}
         </>

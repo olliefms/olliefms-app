@@ -38,7 +38,7 @@ function Head({ view }: { view: Kind | "today" }) {
     <header className="top">
       <h1>Fleet</h1>
       <div className="actions">
-        <nav className="views" aria-label="What to look at">
+        <nav className="views" aria-label="Views">
           <NavLink to="/fleet" end>
             Today
           </NavLink>
@@ -79,11 +79,11 @@ function Today() {
   if (!missing) return null;
   const sees = { trucks: may("trucks.list"), drivers: may("drivers.list") };
   return (
-    <Reading query={missing} what="The fleet">
+    <Reading query={missing} what="Fleet lists">
       <div className="today">
         <div>
           {found.unchecked.length > 0 && (
-            <Rows title="Trailers drivers added, to check" kind="trailer" things={found.unchecked}>
+            <Rows title="Driver-added trailers to review" kind="trailer" things={found.unchecked}>
               {(trailer) => ({
                 more: `${trailerSays(trailer as Trailer)}, added ${ago((trailer as Trailer).createdAt, now)}`,
                 does: "checked",
@@ -92,20 +92,20 @@ function Today() {
           )}
           {sees.trucks && (
             <Rows
-              title="Trucks without a driver"
+              title="Unassigned trucks"
               kind="truck"
               things={found.empty.sort(byNumber)}
-              empty="Every truck in service has a driver."
+              empty="All trucks assigned."
             >
               {(truck) => ({ more: truckSays(truck as Truck), does: "seat" })}
             </Rows>
           )}
           {sees.drivers && (
             <Rows
-              title="Drivers without a truck"
+              title="Unassigned drivers"
               kind="driver"
               things={found.walking.sort((a, b) => a.name.localeCompare(b.name))}
-              empty="Every driver has a truck."
+              empty="All drivers assigned."
             >
               {(driver) => ({ more: CLASSED[(driver as Driver).classification], does: "seat" })}
             </Rows>
@@ -129,14 +129,14 @@ function Today() {
                   </li>
                 ))}
               </ul>
-              {!found.off.length && <p className="muted">Every truck and trailer can be dispatched.</p>}
+              {!found.off.length && <p className="muted">None.</p>}
             </section>
           )}
         </div>
         <div>
           {sees.trucks && (
             <section className="card list">
-              <h2>Who is in what{found.working.length > 0 && `, ${found.working.length} trucks`}</h2>
+              <h2>Assignments{found.working.length > 0 && `, ${found.working.length} trucks`}</h2>
               <ul>
                 {found.working.sort(byNumber).map((truck) => (
                   <li key={truck.id} className="lineup">
@@ -147,7 +147,7 @@ function Today() {
                       {truck.driverIds.map((id, i) => (
                         <span key={id}>
                           {i > 0 && " and "}
-                          <FleetLink kind="driver" id={id} name={names.get(id) ?? "A driver"} />
+                          <FleetLink kind="driver" id={id} name={names.get(id) ?? "Driver"} />
                         </span>
                       ))}
                     </span>
@@ -161,7 +161,7 @@ function Today() {
                   </li>
                 ))}
               </ul>
-              {!found.working.length && <p className="muted">No truck has a driver yet.</p>}
+              {!found.working.length && <p className="muted">No assignments.</p>}
             </section>
           )}
           {found.dropped.length > 0 && (
@@ -174,15 +174,15 @@ function Today() {
                     {trailerSays(trailer)}
                     <p className="muted">
                       {trailer.droppedAt
-                        ? `${places.get(trailer.droppedFacilityId ?? "") ?? "Place not said"}, since ${dayFull(dayOf(trailer.droppedAt), today)}`
-                        : "Not hooked by anyone yet"}
+                        ? `${places.get(trailer.droppedFacilityId ?? "") ?? "Location unknown"}, since ${dayFull(dayOf(trailer.droppedAt), today)}`
+                        : "Never hooked"}
                     </p>
                   </li>
                 ))}
               </ul>
               {found.dropped.length > MOST && (
                 <p>
-                  <Link to="/fleet/trailers">See all trailers</Link>
+                  <Link to="/fleet/trailers">All trailers</Link>
                 </p>
               )}
             </section>
@@ -240,11 +240,11 @@ function All({ kind }: { kind: Kind }) {
     if ("driverIds" in thing)
       return [
         truckSays(thing),
-        thing.driverIds.map((id) => names.get(id) ?? "A driver").join(" and ") || "No driver",
+        thing.driverIds.map((id) => names.get(id) ?? "Driver").join(" and ") || "No driver",
         thing.outOfService ? "Out of service" : "",
       ];
     const number = thing.truckId && numbers.get(thing.truckId);
-    const where = number ? `Truck ${number}` : thing.truckId ? "In a truck" : "No truck";
+    const where = number ? `Truck ${number}` : thing.truckId ? "Assigned truck" : "No truck";
     if ("name" in thing)
       return [
         CLASSED[thing.classification],
@@ -256,7 +256,7 @@ function All({ kind }: { kind: Kind }) {
     return [
       trailerSays(thing),
       where,
-      thing.outOfService ? "Out of service" : thing.needsReview ? "To check" : "",
+      thing.outOfService ? "Out of service" : thing.needsReview ? "Review" : "",
     ];
   };
   return (
@@ -311,7 +311,7 @@ function All({ kind }: { kind: Kind }) {
             disabled={things.isFetchingNextPage}
             onClick={() => things.fetchNextPage()}
           >
-            {things.isFetchingNextPage ? "Reading…" : "Show more"}
+            {things.isFetchingNextPage ? "Loading…" : "Show more"}
           </button>
         )}
       </Reading>

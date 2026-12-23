@@ -12,7 +12,7 @@ export function Notice({ title, children }: { title: string; children?: ReactNod
       <Brand on="background" />
       <h1>{title}</h1>
       {children}
-      <Link to="/about">About this app</Link>
+      <Link to="/about">About</Link>
     </main>
   );
 }
@@ -34,7 +34,7 @@ export function SignedOut(props: { returnTo: string; ended: boolean; problem: st
   };
   return (
     <Notice title={`Sign in to ${theme.brand.name}`}>
-      {props.ended && !problem && <p role="status">You were signed out. Sign in again to carry on.</p>}
+      {props.ended && !problem && <p role="status">You were signed out.</p>}
       {problem && (
         <p className="problem" role="alert">
           {problem}

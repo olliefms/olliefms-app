@@ -89,7 +89,7 @@ export function contrast(a: string, b: string): number {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
-/** Whether a logo on this colour should be the one for dark backgrounds. */
+/** Whether a logo on this color should be the one for dark backgrounds. */
 export const isDark = (hex: string) => luminance(hex) < 0.18;
 
 type Raw = Record<string, unknown>;
@@ -210,7 +210,7 @@ export function parseTheme(raw: unknown, url: string): Theme {
       if (value === undefined) continue;
       if (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value)) palette[color] = value.toLowerCase();
       else {
-        wrong.push(`colors.${mode}.${color} must be a colour such as #0e5a47`);
+        wrong.push(`colors.${mode}.${color} must be a color such as #0e5a47`);
         readable = false;
       }
     }

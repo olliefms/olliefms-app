@@ -89,5 +89,10 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
   a mouse; phones keep finger-sized controls.
   Put an action's words in `<Glyph>` (`src/ui/Glyph.tsx`): with a mouse it is an icon with a tooltip, on a
   touchscreen and in forms the words. No two actions side by side may share an icon.
+- **Words are short and standard.** A label is the trade's usual term in a word or three ("Driver", "Reason",
+  "Unapplied payments"). Don't explain what a screen, field or button already shows. A sentence under one earns its
+  place only by saying what can't be seen: a consequence, a default, or why something is refused.
+- **Somebody who sees only their own records gets a page made for one person,** not a dispatcher's page with one
+  row in it: see `src/trips/Mine.tsx`. `reach(me, operation)` says which they are.
 - **WCAG 2.2 AA:** works by keyboard, never says something by colour alone.
 - Licence texts and the designation file change only with the owner's approval.

@@ -27,7 +27,7 @@ import { useHoldings, useRecords } from "./queries.js";
 import { EditRecord, NewRecord } from "./RecordForm.js";
 import { RecordPage } from "./RecordPage.js";
 
-const VIEWS = { today: "Running out", holders: "By driver or truck", all: "All records" };
+const VIEWS = { today: "Expiring", holders: "By driver or truck", all: "All records" };
 
 function Views({ view }: { view: keyof typeof VIEWS }) {
   useTitle(view === "today" ? "Compliance" : `Compliance, ${VIEWS[view].toLowerCase()}`);
@@ -37,7 +37,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
       <header className="top">
         <h1>Compliance</h1>
         <div className="actions">
-          <nav className="views" aria-label="What to look at">
+          <nav className="views" aria-label="Views">
             <NavLink to="/compliance" end>
               {VIEWS.today}
             </NavLink>
@@ -46,7 +46,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
           </nav>
           {may("compliance.records.create") && (
             <Link className="button" to="/compliance/new">
-              <Glyph>Add a record</Glyph>
+              <Glyph>Add record</Glyph>
             </Link>
           )}
         </div>
@@ -65,7 +65,7 @@ function Missing({ holdings }: { holdings: ReturnType<typeof useHoldings> }) {
           {null}
         </Reading>
       ))}
-      {holdings.more && <p className="old">There are more records than this page can show.</p>}
+      {holdings.more && <p className="old">Not all records are shown.</p>}
     </>
   );
 }
@@ -81,12 +81,12 @@ function Today() {
       <section className="card list" aria-labelledby="needs">
         <h2 id="needs">
           {!attention.data
-            ? "What needs you"
+            ? "Needs attention"
             : items.length
-              ? `${items.length} need${items.length === 1 ? "s" : ""} you`
-              : "Nothing needs you"}
+              ? `${items.length} need${items.length === 1 ? "s" : ""} attention`
+              : "Nothing needs attention"}
         </h2>
-        <Reading query={attention} what="What needs you">
+        <Reading query={attention} what="Needs attention">
           <ul>
             {items.map((item) => {
               const { title, tone, more } = complianceWords(item, today);
@@ -116,7 +116,7 @@ function Today() {
         <Missing holdings={holdings} />
         {holdings.pending ? (
           <p className="muted" role="status">
-            Reading records…
+            Loading records…
           </p>
         ) : (
           <Ahead papers={papers} today={today} />
@@ -135,7 +135,7 @@ const monthName = (month: string, style: "short" | "long") =>
 
 const NEXT = 90;
 
-/** What runs out over the next year, month by month, and the papers of the one chosen. */
+/** What expires in the next 12 months, month by month, and the papers of the one chosen. */
 function Ahead({ papers, today }: { papers: Paper[]; today: string }) {
   const [params] = useSearchParams();
   const year = yearAhead(papers, today);
@@ -149,7 +149,7 @@ function Ahead({ papers, today }: { papers: Paper[]; today: string }) {
   return (
     <>
       <section className="card">
-        <h2>What runs out over the next year</h2>
+        <h2>Expirations, next 12 months</h2>
         <ol className="year">
           {year.map(({ month, count }) => (
             <li key={month}>
@@ -172,18 +172,17 @@ function Ahead({ papers, today }: { papers: Paper[]; today: string }) {
           ))}
         </ol>
       </section>
-      <PaperRows title="Run out already" papers={over} today={today} />
+      <PaperRows title="Expired" papers={over} today={today} />
       <PaperRows
-        title={chosen ? `Runs out in ${monthName(chosen, "long")}` : `Runs out in the next ${NEXT} days`}
+        title={chosen ? `Expires in ${monthName(chosen, "long")}` : `Expires within ${NEXT} days`}
         papers={next}
         today={today}
-        empty="Nothing does."
+        empty="None."
       />
       {undated.length > 0 && (
         <p className="card">
-          {undated.length === 1 ? "One date isn't" : `${undated.length} dates aren't`} on record, so nobody is
-          reminded of {undated.length === 1 ? "it" : "them"}.{" "}
-          <Link to="/compliance/holders?show=missing">See which</Link>
+          {undated.length === 1 ? "1 missing date" : `${undated.length} missing dates`}: no reminders for{" "}
+          {undated.length === 1 ? "it" : "them"}. <Link to="/compliance/holders?show=missing">View</Link>
         </p>
       )}
     </>
@@ -239,9 +238,9 @@ function PaperRows(props: {
 }
 
 const SHOW = {
-  "": "Everything",
-  missing: "Without a date on record",
-  company: "The company",
+  "": "All",
+  missing: "No date on record",
+  company: "Company",
   driver: "Drivers",
   truck: "Trucks",
   trailer: "Trailers",
@@ -286,13 +285,13 @@ function Holders() {
       <Missing holdings={holdings} />
       {holdings.pending ? (
         <p className="muted" role="status">
-          Reading records…
+          Loading records…
         </p>
       ) : (
         <>
           {all.length > MOST && (
             <p className="old">
-              These are the first {MOST} of {all.length}. Search to find the others.
+              Showing the first {MOST} of {all.length}. Search for others.
             </p>
           )}
           {all.slice(0, MOST).map(({ holder, papers }) => (
@@ -304,7 +303,7 @@ function Holders() {
               holder={false}
             />
           ))}
-          {!all.length && <p className="card muted">There is nothing like that.</p>}
+          {!all.length && <p className="card muted">No matches.</p>}
         </>
       )}
     </>
@@ -322,7 +321,7 @@ function HolderPage({ kind }: { kind: HolderKind }) {
   const past = papers.length
     ? []
     : (holdings.found.records ?? []).filter(({ holder }) => kind !== "company" && holder.id === id);
-  const name = papers[0]?.holder.name ?? past[0]?.holder.label ?? (kind === "company" ? "The company" : "");
+  const name = papers[0]?.holder.name ?? past[0]?.holder.label ?? (kind === "company" ? "Company" : "");
   useTitle(name || "Compliance");
   if (!holdings.pending && !holdings.failed.length && !name) return <NotFound />;
   const about =
@@ -338,20 +337,20 @@ function HolderPage({ kind }: { kind: HolderKind }) {
         <h1>{name || "Compliance"}</h1>
         {name && !past.length && may("compliance.records.create") && (
           <Link className="button" to={`/compliance/new${about}`}>
-            <Glyph>Add a record</Glyph>
+            <Glyph>Add record</Glyph>
           </Link>
         )}
       </header>
       <Missing holdings={holdings} />
       {holdings.pending ? (
         <p className="muted" role="status">
-          Reading records…
+          Loading records…
         </p>
       ) : past.length ? (
         <section className="card list">
-          <h2>Papers</h2>
+          <h2>Records</h2>
           <p className="muted">
-            {name} {kind === "driver" ? "has left" : "is archived"}, so nobody is reminded of these.
+            {name} {kind === "driver" ? "has left" : "is archived"} (no reminders)
           </p>
           <ul>
             {past.map((record) => (
@@ -362,13 +361,7 @@ function HolderPage({ kind }: { kind: HolderKind }) {
           </ul>
         </section>
       ) : (
-        <PaperRows
-          title="Papers"
-          papers={papers}
-          today={today}
-          holder={false}
-          empty="None are on record yet."
-        />
+        <PaperRows title="Records" papers={papers} today={today} holder={false} empty="No records yet." />
       )}
     </>
   );
@@ -398,7 +391,7 @@ function All() {
       <search className="filters">
         <label className="field">
           Search
-          <input type="search" maxLength={100} placeholder="Name, number, issuer or who holds it" {...box} />
+          <input type="search" maxLength={100} placeholder="Name, number, issuer or holder" {...box} />
         </label>
         <label className="field">
           Kind
@@ -417,7 +410,7 @@ function All() {
             value={status in RECORD_STATUS ? status : ""}
             onChange={(e) => set("status", e.target.value)}
           >
-            <option value="">Any but archived</option>
+            <option value="">Active</option>
             {Object.entries(RECORD_STATUS).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
@@ -427,10 +420,10 @@ function All() {
         </label>
       </search>
       <Reading query={query} what="Records">
-        {query.data?.more && <p className="old">There are more records than this page can show.</p>}
+        {query.data?.more && <p className="old">Not all records are shown.</p>}
         <section className="card list loads">
           <h2>Records{records.length > 0 && ` (${records.length})`}</h2>
-          {!records.length && <p className="muted">There are no such records.</p>}
+          {!records.length && <p className="muted">No records found.</p>}
           <ul>
             {records.map((record) => (
               <li key={record.id} className="load">
@@ -439,7 +432,7 @@ function All() {
                     <strong>{record.label}</strong>
                   </Link>
                   <span className="muted">
-                    {record.holder.kind === "company" ? "The company" : record.holder.label}
+                    {record.holder.kind === "company" ? "Company" : record.holder.label}
                   </span>
                 </span>
                 <span className={`say tone-${recordTone(record)}`}>{RECORD_STATUS[record.status]}</span>

@@ -22,7 +22,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
       <header className="top">
         <h1>Loads</h1>
         <div className="actions">
-          <nav className="views" aria-label="How far to look">
+          <nav className="views" aria-label="Views">
             <NavLink to="/loads" end>
               {VIEWS.today}
             </NavLink>

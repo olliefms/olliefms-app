@@ -48,7 +48,7 @@ export function JobRows(props: {
               </span>
               <span className={`say tone-${tone}`}>{says}</span>
               <span className="muted">{job.vendor}</span>
-              <span className="amount">{isOpenJob(job) && job.outOfService && "Off the road"}</span>
+              <span className="amount">{isOpenJob(job) && job.outOfService && "Out of service"}</span>
             </li>
           );
         })}
@@ -82,7 +82,7 @@ export function DueRows(props: { title: React.ReactNode; due: Due[]; today: stri
               <span className="amount">
                 {service.openMaintenanceId ? (
                   <Link to={`/maintenance/jobs/${service.openMaintenanceId}`}>
-                    See the job<span className="hidden"> for {service.serviceName}</span>
+                    View job<span className="hidden"> for {service.serviceName}</span>
                   </Link>
                 ) : (
                   <AddWork
@@ -94,7 +94,7 @@ export function DueRows(props: { title: React.ReactNode; due: Due[]; today: stri
                         category: service.category,
                       },
                     }}
-                    label="Book it"
+                    label="Schedule"
                     of={`${service.serviceName}, ${unitName(unit)}`}
                     quiet
                   />

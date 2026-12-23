@@ -34,8 +34,8 @@ export function LoadPage({ id }: { id: string }) {
   if (query.error instanceof OllieApiError && query.error.status === 404 && !query.data)
     return (
       <>
-        <h1>There's no such load</h1>
-        <p className="lead">It may have been deleted, or the address is wrong.</p>
+        <h1>Load not found</h1>
+        <p className="lead">It may have been deleted.</p>
         <Link className="button" to="/loads">
           Go to Loads
         </Link>
@@ -63,7 +63,7 @@ function Detail({ load }: { load: Load }) {
     return (
       <>
         <h1>{load.loadNumber}</h1>
-        <p className="card notes">{load.specialInstructions ?? "There are no special instructions."}</p>
+        <p className="card notes">{load.specialInstructions ?? "No instructions."}</p>
       </>
     );
   return (
@@ -86,7 +86,7 @@ function Detail({ load }: { load: Load }) {
       <div className="trip">
         <div>
           <DoNext load={load} now={now} />
-          <Cancelled load={load} />
+          <Canceled load={load} />
           {load.kind !== "administrative" && <Asked load={load} now={now} />}
           <Carried load={load} now={now} />
           <Freight load={load} />
@@ -108,7 +108,7 @@ function DoNext({ load, now }: { load: Load; now: number }) {
   if (!items.length) return null;
   return (
     <section className="card list">
-      <h2>Do next</h2>
+      <h2>Next steps</h2>
       <ul>
         {items.map((item) => {
           const { title, tone, more } = loadWords(item, load, now);
@@ -124,17 +124,17 @@ function DoNext({ load, now }: { load: Load; now: number }) {
 }
 
 const CANCELLED = {
-  tonu: "A truck was ordered and not used",
-  customer_cancelled: "The customer cancelled it",
-  no_driver_available: "No driver was available",
+  tonu: "TONU (truck ordered, not used)",
+  customer_cancelled: "Customer canceled",
+  no_driver_available: "No driver available",
   equipment_failure: "Equipment failed",
   weather: "Weather",
-  other: "Another reason",
+  other: "Other",
 };
-const Cancelled = ({ load }: { load: Load }) =>
+const Canceled = ({ load }: { load: Load }) =>
   load.cancellation && (
     <section className="card">
-      <h2>Cancelled {when(load.cancellation.cancelledAt)}</h2>
+      <h2>Canceled {when(load.cancellation.cancelledAt)}</h2>
       <p>
         {CANCELLED[load.cancellation.reason]}. {load.cancellation.note}
       </p>
@@ -142,22 +142,22 @@ const Cancelled = ({ load }: { load: Load }) =>
   );
 
 const ISSUES = {
-  closed: "The place is closed at the booked time.",
-  appointment_required: "The place takes appointments only, and none is booked.",
+  closed: "Closed at the scheduled time.",
+  appointment_required: "Appointment required, none scheduled.",
 };
 
 function stopSays(stop: LoadStop, now: number): string {
   const { trip, timezone } = stop;
   if (trip?.actualDeparture) return `Done, left ${when(trip.actualDeparture, timezone, now)}`;
-  if (trip?.actualArrival) return `There since ${when(trip.actualArrival, timezone, now)}`;
+  if (trip?.actualArrival) return `Arrived ${when(trip.actualArrival, timezone, now)}`;
   return trip ? `On ${trip.tripNumber}` : "Not on a trip";
 }
 
 function Asked({ load, now }: { load: Load; now: number }) {
   return (
     <section className="card list">
-      <h2>What {load.customer?.name ?? "the customer"} asked for</h2>
-      {!load.stops?.length && <p className="muted">No stops are entered yet.</p>}
+      <h2>Order</h2>
+      {!load.stops?.length && <p className="muted">No stops.</p>}
       <ol>
         {load.stops?.map((stop) => (
           <li key={stop.id}>
@@ -198,7 +198,7 @@ function Carried({ load, now }: { load: Load; now: number }) {
   if (!trips.length) return null;
   return (
     <section className="card list">
-      <h2>Carried by</h2>
+      <h2>Trip</h2>
       <ul>
         {trips.map(({ id, tripNumber }) => {
           const trip = open.data?.trips.find((t) => t.id === id);
@@ -220,7 +220,7 @@ function Carried({ load, now }: { load: Load; now: number }) {
 
 function Freight({ load }: { load: Load }) {
   const facts: [string, ReactNode][] = [
-    ["Customer's reference", load.customerRef],
+    ["Customer reference", load.customerRef],
     ["Commodity", load.commodity],
     ["Equipment", load.equipmentType && EQUIPMENT[load.equipmentType]],
     ["Weight", load.weightLbs && `${load.weightLbs.toLocaleString("en-US")} lb`],
@@ -238,7 +238,7 @@ function Freight({ load }: { load: Load }) {
   const known = facts.filter(([, value]) => value || value === 0);
   return (
     <section className="card">
-      <h2>{load.kind === "administrative" ? "About it" : "Freight"}</h2>
+      <h2>{load.kind === "administrative" ? "Details" : "Freight"}</h2>
       {known.length ? (
         <dl className="facts">
           {known.map(([name, value]) => (
@@ -249,18 +249,18 @@ function Freight({ load }: { load: Load }) {
           ))}
         </dl>
       ) : (
-        <p className="muted">Nothing is entered yet.</p>
+        <p className="muted">None.</p>
       )}
       <LoadMiles load={load} />
       {load.specialInstructions && (
         <>
-          <h3>For the driver</h3>
+          <h3>Driver instructions</h3>
           <p className="notes">{load.specialInstructions}</p>
         </>
       )}
       {load.notes && (
         <>
-          <h3>For the office</h3>
+          <h3>Office notes</h3>
           <p className="notes">{load.notes}</p>
         </>
       )}
@@ -274,7 +274,7 @@ function Money({ load }: { load: Load }) {
   const extra = (load.billableExpenses ?? []).filter(({ billed }) => !billed);
   return (
     <section className="card">
-      <h2>What the customer pays</h2>
+      <h2>Charges</h2>
       <dl className="facts">
         {load.rateItems.map((line) => (
           <div key={line.id}>
@@ -291,15 +291,14 @@ function Money({ load }: { load: Load }) {
         </div>
         {!!load.miles && load.rateTotal > 0 && (
           <div>
-            <dt>For each loaded mile</dt>
+            <dt>Per loaded mile</dt>
             <dd>{money(load.rateTotal / load.miles)}</dd>
           </div>
         )}
       </dl>
       {extra.length > 0 && (
         <p className="muted">
-          {extra.length} approved expense{extra.length === 1 ? "" : "s"} can be billed to the customer, and{" "}
-          {extra.length === 1 ? "isn't" : "aren't"} in this total:{" "}
+          {extra.length} approved billable expense{extra.length === 1 ? "" : "s"} not in this total:{" "}
           {extra.map(({ id, category, amount }, i) => {
             const words = `${CATEGORIES[category].toLowerCase()}, ${money(amount)}`;
             return (
@@ -341,7 +340,7 @@ function Invoice({ load }: { load: Load }) {
           , dated {dayName(invoice.invoicedOn)}, due {dayName(invoice.dueOn)}. {PAID[invoice.status]}.
         </p>
       ) : (
-        <p className="muted">Not invoiced yet.</p>
+        <p className="muted">Not invoiced.</p>
       )}
       {(!invoice || added) && may("invoices.create") && (
         <div className="actions">
@@ -361,7 +360,7 @@ function Documents({ load }: { load: Load }) {
       error={error}
       documents={documents.map(({ document, trip }) => ({
         document,
-        ...(trip ? { note: `Filed with ${trip}, not with this load` } : {}),
+        ...(trip ? { note: `Filed with ${trip}` } : {}),
       }))}
     />
   );

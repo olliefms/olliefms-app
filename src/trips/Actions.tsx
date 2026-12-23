@@ -14,11 +14,11 @@ import { useCan, useChange, useDrivers, useTrip, useTripSave } from "./queries.j
 type CheckCallBody = Body<"checkCalls.create">;
 
 const STATUSES: [CheckCallBody["status"], string][] = [
-  ["en_route", "On the way"],
+  ["en_route", "En route"],
   ["at_stop", "At the stop"],
   ["delayed", "Delayed"],
-  ["issue", "Has a problem"],
-  ["other", "Something else"],
+  ["issue", "Issue"],
+  ["other", "Other"],
 ];
 const REASONS: [NonNullable<CheckCallBody["delayReason"]>, string][] = [
   ["traffic", "Traffic"],
@@ -35,7 +35,7 @@ const DUTY: [DutyStatus, string][] = [
   ["on_duty", "On duty"],
   ["driving", "Driving"],
   ["off_duty", "Off duty"],
-  ["sleeper", "In the sleeper"],
+  ["sleeper", "Sleeper berth"],
 ];
 const LEFT: ["drive" | "window" | "cycle", string, string][] = [
   ["drive", "Driving", "11:00"],
@@ -85,7 +85,7 @@ function CheckCall({ trip, close }: { trip: Trip; close: () => void }) {
       }
     >
       <label className="field">
-        How is it going?
+        Status
         <select
           value={form.status}
           onChange={(e) =>
@@ -104,7 +104,7 @@ function CheckCall({ trip, close }: { trip: Trip; close: () => void }) {
       </label>
       {form.status === "delayed" && (
         <label className="field">
-          Why?
+          Reason
           <select
             value={form.delayReason ?? "other"}
             onChange={(e) => set({ delayReason: e.target.value as CheckCallBody["delayReason"] })}
@@ -118,7 +118,7 @@ function CheckCall({ trip, close }: { trip: Trip; close: () => void }) {
         </label>
       )}
       <label className="field">
-        Where is the truck?
+        Location
         <input
           maxLength={200}
           value={form.location ?? ""}
@@ -127,7 +127,7 @@ function CheckCall({ trip, close }: { trip: Trip; close: () => void }) {
       </label>
       {stop && !stop.actualArrival && (
         <label className="field">
-          <Zoned words={`New ETA in ${place(stop)}, if it changed`} zone={zone} />
+          <Zoned words={`New ETA (${place(stop)})`} zone={zone} />
           <input
             type="datetime-local"
             value={form.eta ?? ""}
@@ -146,7 +146,7 @@ function CheckCall({ trip, close }: { trip: Trip; close: () => void }) {
       </label>
       {mayHours && (
         <details className="field">
-          <summary>Hours the driver has left</summary>
+          <summary>Driver hours remaining</summary>
           {trip.drivers.length > 1 && (
             <label className="field">
               Driver
@@ -160,14 +160,14 @@ function CheckCall({ trip, close }: { trip: Trip; close: () => void }) {
             </label>
           )}
           <label className="field">
-            On the log now
+            Duty status
             <select
               value={left.status}
               required={given}
               onInvalid={(e) => e.currentTarget.closest("details")?.setAttribute("open", "")}
               onChange={(e) => setLeft({ ...left, status: e.target.value as DutyStatus })}
             >
-              <option value="">Not given</option>
+              <option value="">Not set</option>
               {DUTY.map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
@@ -231,7 +231,7 @@ function StopTime({ trip, stop: live, close }: { trip: Trip; stop: Stop; close: 
     >
       {already && (
         <p className="old" role="status">
-          Recorded meanwhile: {when(already, stop.timezone)}. Saving replaces it.
+          Recorded in the meantime: {when(already, stop.timezone)}. Saving replaces it.
         </p>
       )}
       <label className="field">
@@ -243,12 +243,12 @@ function StopTime({ trip, stop: live, close }: { trip: Trip; stop: Stop; close: 
 }
 
 const CANCELLED: [Body<"trips.cancel">["reason"], string][] = [
-  ["customer_cancelled", "The customer cancelled it"],
-  ["tonu", "The truck was ordered and not used"],
-  ["no_driver_available", "No driver was available"],
+  ["customer_cancelled", "Customer canceled"],
+  ["tonu", "TONU (truck ordered, not used)"],
+  ["no_driver_available", "No driver available"],
   ["equipment_failure", "Equipment failed"],
   ["weather", "Weather"],
-  ["other", "Something else"],
+  ["other", "Other"],
 ];
 
 function Cancel({ trip, close }: { trip: Trip; close: () => void }) {
@@ -260,16 +260,16 @@ function Cancel({ trip, close }: { trip: Trip; close: () => void }) {
   return (
     <Sheet
       title={`Cancel ${trip.tripNumber}`}
-      submit="Cancel the trip"
+      submit="Cancel trip"
       dismiss="Keep it"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
       onSubmit={() => save.mutate(form, { onSuccess: close })}
     >
-      <p className="muted">Its loads aren't cancelled with it. They wait for another trip.</p>
+      <p className="muted">Its loads become unassigned.</p>
       <label className="field">
-        Why?
+        Reason
         <select
           value={form.reason}
           onChange={(e) => setForm({ ...form, reason: e.target.value as typeof form.reason })}
@@ -304,8 +304,8 @@ function Delete({ trip, close }: { trip: Trip; close: () => void }) {
   return (
     <Sheet
       title={`Delete ${trip.tripNumber}?`}
-      submit="Delete it"
-      dismiss="Keep it"
+      submit="Delete"
+      dismiss="Cancel"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -313,12 +313,12 @@ function Delete({ trip, close }: { trip: Trip; close: () => void }) {
         save.mutate(null, {
           onSuccess: () => {
             go("/trips");
-            say(`${trip.tripNumber} is deleted.`);
+            say(`${trip.tripNumber} deleted.`);
           },
         })
       }
     >
-      <p>For a trip made by mistake. It can't be brought back, and its loads wait for another trip.</p>
+      <p>This can't be undone. Its loads become unassigned.</p>
     </Sheet>
   );
 }
@@ -407,9 +407,9 @@ export function TripActions({ trip, full = false }: { trip: Trip; full?: boolean
         {full &&
           trip.status === "dispatched" &&
           !trip.stops?.some((stop) => stop.actualArrival || stop.skipped) &&
-          step("undispatch", "Take back the dispatch")}
+          step("undispatch", "Undo dispatch")}
         {full && trip.status === "completed" && step("reopen", "Reopen")}
-        {full && trip.status === "cancelled" && step("reinstate", "Bring back")}
+        {full && trip.status === "cancelled" && step("reinstate", "Restore")}
         {full &&
           (trip.status === "planned" || trip.status === "assigned" || trip.status === "dispatched") &&
           !trip.stops?.some((stop) => stop.actualDeparture) &&

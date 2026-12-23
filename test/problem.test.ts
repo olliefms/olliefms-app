@@ -19,7 +19,7 @@ describe("what a person is told", () => {
   it("names the fields only where the sentence doesn't", () => {
     const errors = [{ path: "dueOn", message: "is before the bill" }];
     expect(plain(refusal({ detail: "One or more fields are invalid", errors }, 400))).toBe(
-      "Check what you entered. due on: is before the bill",
+      "Check your entries. due on: is before the bill",
     );
   });
   it("says which line and box is meant, not what the program calls it", () => {
@@ -37,9 +37,9 @@ describe("what a person is told", () => {
     expect(plain(e)).toContain("don't have access");
   });
   it("has words where the server had none", () => {
-    expect(plain(refusal({ title: "Internal Server Error" }, 500))).toContain("The server had a problem");
+    expect(plain(refusal({ title: "Internal Server Error" }, 500))).toContain("Server error");
     expect(plain(refusal({}, 502))).toContain("Try again");
-    expect(plain(new OllieNetworkError("loads.list", { cause: undefined }))).toContain("can't be reached");
+    expect(plain(new OllieNetworkError("loads.list", { cause: undefined }))).toContain("Can't reach");
     expect(plain("odd")).toBe("Something went wrong.");
   });
 });

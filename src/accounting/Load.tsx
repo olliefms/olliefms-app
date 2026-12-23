@@ -19,12 +19,12 @@ const MOST = 900_000;
 const COLUMNS: Record<Column, string> = {
   date: "Date",
   description: "Description",
-  amount: "Amount, if there is one column for it",
-  moneyIn: "Money in, if it has its own column",
-  moneyOut: "Money out, if it has its own column",
-  direction: "Debit or credit, if a column says so",
+  amount: "Amount (single column)",
+  moneyIn: "Money in",
+  moneyOut: "Money out",
+  direction: "Debit/credit indicator",
   reference: "Check or reference number",
-  id: "The bank's own number for each line, if it has one",
+  id: "Transaction ID",
 };
 const DATES = { mdy: "Month first, 12/31/2026", dmy: "Day first, 31/12/2026", ymd: "Year first, 2026-12-31" };
 
@@ -70,9 +70,8 @@ export function LoadStatement({ account, close }: { account: BankAccount; close:
     if (!chosen) return;
     const csv = await chosen.text();
     if (/^%PDF|^PK/.test(csv))
-      return setProblem("That isn't a CSV file. On your bank's site, look for Export or Download, then CSV.");
-    if (csv.length > MOST)
-      return setProblem("That file is too long. Export fewer months at a time, and load each file.");
+      return setProblem("Not a CSV file. Export the statement from your bank as CSV.");
+    if (csv.length > MOST) return setProblem("File too long. Export a shorter period.");
     setFile({ name: chosen.name, csv });
   };
   const found = file ? headings(file.csv) : [];
@@ -98,29 +97,26 @@ export function LoadStatement({ account, close }: { account: BankAccount; close:
   const shown = preview.data;
   return (
     <Sheet
-      title={`Load a statement of ${account.name}`}
-      submit={shown?.added ? `Load ${shown.added} line${shown.added === 1 ? "" : "s"}` : "Load it"}
+      title={`Import statement: ${account.name}`}
+      submit={shown?.added ? `Import ${shown.added} line${shown.added === 1 ? "" : "s"}` : "Import"}
       busy={save.isPending}
       problem={problem || save.error?.message}
       close={close}
       onSubmit={() => {
-        if (!shown) return setProblem(file ? "The file can't be read yet." : "Choose a file first.");
-        if (!shown.added) return setProblem("There is nothing new in this file.");
+        if (!shown) return setProblem(file ? "Map the columns first." : "Choose a file first.");
+        if (!shown.added) return setProblem("No new lines in this file.");
         setProblem("");
         save.mutate(body, {
           onSuccess: ({ added }) => {
-            say(`${added} line${added === 1 ? " is" : "s are"} loaded. Match them next.`);
+            say(`${added} line${added === 1 ? "" : "s"} imported.`);
             close();
           },
         });
       }}
     >
-      <p className="muted">
-        Save the statement on your bank's site as a CSV file. Files may overlap: lines that are there already
-        aren't added again.
-      </p>
+      <p className="muted">CSV from your bank. Overlapping lines are skipped.</p>
       <label className="field">
-        The file
+        File
         <input
           type="file"
           accept=".csv,.txt,text/csv,text/plain"
@@ -128,11 +124,11 @@ export function LoadStatement({ account, close }: { account: BankAccount; close:
           onChange={(e) => choose(e.target.files?.[0])}
         />
       </label>
-      {file && preview.isFetching && !shown && <p role="status">Reading the file…</p>}
+      {file && preview.isFetching && !shown && <p role="status">Reading file…</p>}
       {file && preview.error && (
         <p className="problem" role="alert">
           {preview.error.message}
-          {refused(preview.error) && " Say below which column is which."}
+          {refused(preview.error) && " Map the columns below."}
         </p>
       )}
       {file && preview.error && !refused(preview.error) && (
@@ -155,13 +151,13 @@ export function LoadStatement({ account, close }: { account: BankAccount; close:
             </div>
             {shown.known > 0 && (
               <div>
-                <dt>There already</dt>
+                <dt>Duplicates</dt>
                 <dd>{shown.known}</dd>
               </div>
             )}
             {shown.reconciled > 0 && (
               <div>
-                <dt>Left out, their days are reconciled</dt>
+                <dt>Skipped (already reconciled)</dt>
                 <dd>{shown.reconciled}</dd>
               </div>
             )}
@@ -174,7 +170,7 @@ export function LoadStatement({ account, close }: { account: BankAccount; close:
               <dd>{money(Math.abs(shown.moneyOut))}</dd>
             </div>
           </dl>
-          <h3>The first lines, as they are read</h3>
+          <h3>Preview</h3>
           <ul className="plain">
             {shown.lines.slice(0, 5).map((line, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: a file can hold the same line twice
@@ -187,7 +183,7 @@ export function LoadStatement({ account, close }: { account: BankAccount; close:
       )}
       {file && (
         <details open={columnsOpen} onToggle={(e) => setColumnsOpen(e.currentTarget.open)}>
-          <summary>Something is read wrongly</summary>
+          <summary>Adjust columns</summary>
           <label className="field">
             Dates
             <select
@@ -208,14 +204,14 @@ export function LoadStatement({ account, close }: { account: BankAccount; close:
                 checked={!!format.flip}
                 onChange={(e) => setFormat({ ...format, flip: e.target.checked })}
               />
-              Money in and money out are the wrong way round
+              Reverse signs
             </label>
           </div>
           {Object.entries(COLUMNS).map(([name, words]) => (
             <label key={name} className="field">
               {words}
               <select value={at(name as Column)} onChange={(e) => column(name as Column, e.target.value)}>
-                <option value="">{format.columns ? "Not in the file" : "Found by its heading"}</option>
+                <option value="">{format.columns ? "None" : "Auto-detected"}</option>
                 {found.map((heading, i) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: two columns can have one heading
                   <option key={i} value={i + 1}>
@@ -225,7 +221,7 @@ export function LoadStatement({ account, close }: { account: BankAccount; close:
               </select>
             </label>
           ))}
-          <p className="muted">Your choices are kept for this account's next file.</p>
+          <p className="muted">Saved for this account's next import.</p>
         </details>
       )}
     </Sheet>

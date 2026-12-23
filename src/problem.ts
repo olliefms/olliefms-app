@@ -22,8 +22,7 @@ export function where(path: string): string {
  */
 export function plain(e: unknown, otherwise = "Something went wrong."): string {
   if (e instanceof OllieApiError) {
-    if (e.code === "insufficient_scope")
-      return "You don't have access to this. Ask whoever manages your company's users.";
+    if (e.code === "insufficient_scope") return "You don't have access. Ask your administrator.";
     // A title only names the kind of answer, which for a fault of the server's own says nothing.
     const said = e.detail ?? (e.status < 500 ? e.title : undefined);
     // The server says what is wrong once for the whole request, and again for each field. The
@@ -31,13 +30,12 @@ export function plain(e: unknown, otherwise = "Something went wrong."): string {
     const fields = [
       ...new Set(e.fields.map(({ path, message }) => (path ? `${where(path)}: ${message}` : message))),
     ].join("; ");
-    if (fields && (!said || /fields? (is|are) invalid/i.test(said)))
-      return `Check what you entered. ${fields}`;
+    if (fields && (!said || /fields? (is|are) invalid/i.test(said))) return `Check your entries. ${fields}`;
     if (said) return /[.!?]$/.test(said) ? said : `${said}.`;
-    return e.status >= 500 ? "The server had a problem. Try again in a moment." : otherwise;
+    return e.status >= 500 ? "Server error. Try again in a moment." : otherwise;
   }
-  if (e instanceof OllieNetworkError) return "The server can't be reached. Check your connection.";
-  if (e instanceof OllieTimeoutError) return "The server didn't answer in time.";
+  if (e instanceof OllieNetworkError) return "Can't reach the server. Check your connection.";
+  if (e instanceof OllieTimeoutError) return "The server took too long to respond.";
   return e instanceof Error ? e.message : otherwise;
 }
 

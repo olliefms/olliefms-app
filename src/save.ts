@@ -54,7 +54,7 @@ export function useHeld<T, R>(save: UseMutationResult<R, Error, T>) {
     held: !!sent,
     problem:
       sent && save.error
-        ? `${save.error instanceof OllieApiError ? save.error.message : "No answer came."} It may be saved already. Press the button again to be sure: it is counted only once. If you close this instead, look whether it is there before you enter it again.`
+        ? `${save.error instanceof OllieApiError ? save.error.message : "No response."} It may already be saved. Try again here: it won't be duplicated. If you close this, check the list first.`
         : save.error?.message,
     send: (body: T, onSuccess: (result: R) => void) => {
       const now = sent ?? { body };
@@ -96,9 +96,7 @@ export function openedOn(what: string) {
   let sent: string | undefined;
   return async (idempotencyKey: string, changed: () => Promise<boolean>) => {
     if (sent !== idempotencyKey && (await changed()))
-      throw new Error(
-        `Somebody else changed the same part of this ${what} while it was open here. Nothing is saved. Open it again to see how it is now.`,
-      );
+      throw new Error(`Someone else changed this ${what}. Not saved. Reopen it to see the changes.`);
     sent = idempotencyKey;
   };
 }

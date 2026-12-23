@@ -44,16 +44,18 @@ function Board({ loads, more, now }: { loads: Load[]; more: boolean; now: number
   const inPhase = (...phases: string[]) => sorted.filter((load) => phases.includes(phaseOf(load)));
   return (
     <>
-      {more && <p className="old">There are more loads around today than this page can show.</p>}
+      {more && <p className="old">Not all loads are shown.</p>}
       <div className="today">
         <div>
           <section className="card list" aria-labelledby="needs">
             <h2 id="needs">
-              {!attention.data || items.length
-                ? `${attention.data ? `${items.length} need${items.length === 1 ? "s" : ""}` : "What needs"} you`
-                : "Nothing needs you"}
+              {items.length
+                ? `${items.length} need${items.length === 1 ? "s" : ""} attention`
+                : !attention.data
+                  ? "Needs attention"
+                  : "Nothing needs attention"}
             </h2>
-            <Reading query={attention} what="What needs you">
+            <Reading query={attention} what="Needs attention">
               <ul>
                 {items.map((item) => {
                   const load = byId.get(item.subject.id);
@@ -85,32 +87,32 @@ function Board({ loads, more, now }: { loads: Load[]; more: boolean; now: number
         </div>
         <div>
           <LoadRows
-            title="Not on a trip"
+            title="Unassigned"
             loads={inPhase("uncovered")}
             now={now}
             items={about}
-            empty="Every load in the next week is on a trip."
+            empty="No unassigned loads in the next 7 days."
           />
-          <LoadRows title="Moving" loads={inPhase("moving")} now={now} items={about} />
-          <LoadRows title="On a trip, not picked up yet" loads={inPhase("planned")} now={now} items={about} />
+          <LoadRows title="In transit" loads={inPhase("moving")} now={now} items={about} />
+          <LoadRows title="Awaiting pickup" loads={inPhase("planned")} now={now} items={about} />
           <LoadRows
-            title="Delivered in the last week, not invoiced"
+            title="Delivered, not invoiced (7 days)"
             loads={inPhase("delivered")}
             now={now}
             items={about}
           />
           <LoadRows
-            title="No dates yet"
+            title="No dates"
             loads={others.filter((load) => phaseOf(load) !== "extra")}
             now={now}
-            note={`Among the ${NEWEST} newest open loads.`}
+            note={`Newest ${NEWEST} open loads only.`}
           />
           <LoadRows
             title="Billing only, not invoiced"
             loads={[...inPhase("extra"), ...others.filter((load) => phaseOf(load) === "extra")]}
             now={now}
             items={about}
-            note={`Among the ${NEWEST} newest open loads.`}
+            note={`Newest ${NEWEST} open loads only.`}
           />
         </div>
       </div>

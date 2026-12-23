@@ -68,7 +68,7 @@ function List() {
             </Link>
           )}
           {may("settings.requiredDocuments.put") && may("settings.requiredDocuments.get") && (
-            <Opens sheet={(close) => <UsualPapers close={close} />}>Usual papers</Opens>
+            <Opens sheet={(close) => <UsualPapers close={close} />}>Default documents</Opens>
           )}
         </div>
       </header>
@@ -102,7 +102,7 @@ function List() {
                 <span className="muted">{terms(customer.paymentTermsDays)}</span>
                 <span className="late">
                   {customer.creditExposure?.overLimit
-                    ? "Over its credit limit"
+                    ? "Over credit limit"
                     : customer.creditExposure && customer.creditExposure.overdue > 0
                       ? `${money(customer.creditExposure.overdue)} overdue`
                       : ""}
@@ -115,12 +115,10 @@ function List() {
           </ul>
           {!rows.length && (
             <p className="muted" role="status">
-              There are no such customers.
+              No customers found.
             </p>
           )}
-          {owing && (
-            <p className="muted">The amounts are what each one owes, with its loads not yet invoiced.</p>
-          )}
+          {owing && <p className="muted">Amounts include uninvoiced loads.</p>}
         </section>
         {customers.hasNextPage && (
           <button
@@ -129,7 +127,7 @@ function List() {
             disabled={customers.isFetchingNextPage}
             onClick={() => customers.fetchNextPage()}
           >
-            {customers.isFetchingNextPage ? "Reading…" : "Show more"}
+            {customers.isFetchingNextPage ? "Loading…" : "Show more"}
           </button>
         )}
       </Reading>
@@ -138,12 +136,12 @@ function List() {
 }
 
 const WAYS = {
-  email: "By email",
-  portal: "Uploaded to the customer's site",
-  mail: "By post",
+  email: "Email",
+  portal: "Customer portal",
+  mail: "Mail",
   none: "Not sent",
-  factoring: "Through the factor",
-  edi: "By EDI",
+  factoring: "Via factor",
+  edi: "EDI",
 };
 
 function Page() {
@@ -195,7 +193,7 @@ function Detail({ customer }: { customer: Customer }) {
           )}
         </div>
       </header>
-      {customer.archived && <p className="old">This customer is archived, and takes no new loads.</p>}
+      {customer.archived && <p className="old">Archived: no new loads.</p>}
       <div className="trip">
         <div>{may("loads.list") && <Loads id={customer.id} />}</div>
         <div>
@@ -221,8 +219,8 @@ function Detail({ customer }: { customer: Customer }) {
                   <dd>{customer.invoiceEmails.join(", ")}</dd>
                 </>
               )}
-              <dt>With each invoice</dt>
-              <dd>{customer.requiredDocuments.map(paper).join(", ") || "Nothing more"}</dd>
+              <dt>Required documents</dt>
+              <dd>{customer.requiredDocuments.map(paper).join(", ") || "None"}</dd>
             </dl>
           </section>
           <section className="card">
@@ -266,7 +264,7 @@ function Detail({ customer }: { customer: Customer }) {
 }
 
 function Loads({ id }: { id: string }) {
-  return <LoadPages pages={useLoadPages({ customerId: id })} title="Newest loads shown" customer={false} />;
+  return <LoadPages pages={useLoadPages({ customerId: id })} title="Recent loads" customer={false} />;
 }
 
 const AGES = {
@@ -290,9 +288,9 @@ function Owes({ customer }: { customer: Customer }) {
   if (!exposure && !account) return null;
   return (
     <section className="card">
-      <h2>What it owes</h2>
+      <h2>Receivables</h2>
       {exposure?.overLimit && creditLimit !== null && (
-        <p className="late">Over its credit limit by {money(exposure.total - creditLimit)}</p>
+        <p className="late">Over credit limit by {money(exposure.total - creditLimit)}</p>
       )}
       <dl className="facts">
         {account
@@ -312,21 +310,21 @@ function Owes({ customer }: { customer: Customer }) {
             )}
         {account && account.credit > 0 && (
           <>
-            <dt>Its credit with us</dt>
+            <dt>Credit</dt>
             <dd>{money(account.credit)}</dd>
           </>
         )}
         {exposure && (
           <>
-            <dt>Loads not invoiced yet</dt>
+            <dt>Uninvoiced loads</dt>
             <dd>{money(exposure.uninvoiced)}</dd>
           </>
         )}
         <dt>Credit limit</dt>
-        <dd>{creditLimit === null ? "None set" : money(creditLimit)}</dd>
+        <dd>{creditLimit === null ? "None" : money(creditLimit)}</dd>
         {account && account.payHistory.averageDaysToPay !== null && (
           <>
-            <dt>Usually pays in</dt>
+            <dt>Average days to pay</dt>
             <dd>{Math.round(account.payHistory.averageDaysToPay)} days</dd>
           </>
         )}
@@ -455,7 +453,7 @@ function Form({ customer }: { customer?: Customer }) {
           {box("line1", "Address", {
             required: !!(form.city || form.state || form.postalCode || form.line2),
           })}
-          {box("line2", "Second line")}
+          {box("line2", "Address line 2")}
           <div className="pair">
             {box("city", "City", { required: addressed, maxLength: 100 })}
             {box("state", "State or province, such as TX", { required: addressed, maxLength: 64 })}
@@ -475,25 +473,25 @@ function Form({ customer }: { customer?: Customer }) {
         </fieldset>
         <fieldset className="card">
           <legend>Billing</legend>
-          {box("invoiceEmails", "Email invoices to, separated by commas", { maxLength: 2000 })}
+          {box("invoiceEmails", "Invoice emails (comma-separated)", { maxLength: 2000 })}
           <div className="pair">
-            {box("paymentTermsDays", "Days to pay, empty for due on receipt", {
+            {box("paymentTermsDays", "Terms, days (blank: due on receipt)", {
               type: "number",
               min: 0,
               max: 365,
             })}
-            {box("creditLimit", "Credit limit, $, empty for none", { type: "number", min: 0, step: 0.01 })}
+            {box("creditLimit", "Credit limit, $ (blank: none)", { type: "number", min: 0, step: 0.01 })}
           </div>
           <fieldset>
-            <legend>Papers needed before it can be invoiced</legend>
-            {!customer && !required && <p className="muted">With none ticked, it needs your usual papers.</p>}
+            <legend>Documents required to invoice</legend>
+            {!customer && !required && <p className="muted">None selected: uses your defaults.</p>}
             <PaperTicks ticked={required ?? []} set={setRequired} />
           </fieldset>
         </fieldset>
         <fieldset className="card">
           <legend>Notes</legend>
           <label className="field">
-            For the office
+            Office notes
             <textarea
               rows={4}
               maxLength={10_000}
@@ -509,7 +507,7 @@ function Form({ customer }: { customer?: Customer }) {
         )}
         <div className="actions">
           <button type="submit" className="button" disabled={save.isPending || !online}>
-            {save.isPending ? "Saving…" : customer ? "Save changes" : "Add the customer"}
+            {save.isPending ? "Saving…" : customer ? "Save changes" : "Add customer"}
           </button>
           <button
             type="button"
@@ -549,7 +547,7 @@ function UsualPapers({ close }: { close: () => void }) {
   });
   const fresh = query.isFetchedAfterMount ? query : { ...query, data: undefined };
   return (
-    <ReadingSheet query={fresh} what="Usual papers" close={close}>
+    <ReadingSheet query={fresh} what="Default documents" close={close}>
       {fresh.data && <UsualPapersForm was={fresh.data} close={close} />}
     </ReadingSheet>
   );
@@ -573,7 +571,7 @@ function UsualPapersForm(props: { was: Result<"settings.requiredDocuments.get">;
   });
   return (
     <Sheet
-      title="Usual papers"
+      title="Default documents"
       submit="Save"
       busy={save.isPending}
       problem={save.error?.message}
@@ -583,26 +581,23 @@ function UsualPapersForm(props: { was: Result<"settings.requiredDocuments.get">;
           { requiredDocuments: papers, podFromBol },
           {
             onSuccess: () => {
-              say("The usual papers are saved.");
+              say("Default documents saved.");
               close();
             },
           },
         )
       }
     >
-      <p className="muted">
-        What a new customer asks for with each invoice, when you name nothing else. Customers you already have
-        keep their own.
-      </p>
+      <p className="muted">Applies to new customers only.</p>
       <fieldset>
-        <legend>Papers needed before a load can be invoiced</legend>
+        <legend>Documents required to invoice</legend>
         <PaperTicks ticked={papers} set={setPapers} />
       </fieldset>
       <fieldset>
-        <legend>Signed bills of lading</legend>
+        <legend>Signed BOL</legend>
         <label>
           <input type="checkbox" checked={podFromBol} onChange={(e) => setPodFromBol(e.target.checked)} />
-          Count one as the proof of delivery too
+          Accept as proof of delivery
         </label>
       </fieldset>
     </Sheet>

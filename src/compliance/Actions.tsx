@@ -89,7 +89,7 @@ function DateForm(props: { holder: Holder; field: Field; was: string | null; clo
           {
             onSuccess: (wrong) => {
               say(
-                `${holder.name}'s ${what.toLowerCase()} ${inspection ? (on < today ? "was due" : "is due") : on < today ? "ran out" : "runs out"} ${dayFull(on, today)}.${wrong}`,
+                `${holder.name}'s ${what.toLowerCase()} ${inspection ? (on < today ? "was due" : "is due") : on < today ? "expired" : "expires"} ${dayFull(on, today)}.${wrong}`,
                 !!wrong,
               );
               close();
@@ -100,17 +100,17 @@ function DateForm(props: { holder: Holder; field: Field; was: string | null; clo
     >
       <p className="muted">
         {was
-          ? `On record now: ${dayFull(was, today)}.`
-          : `No date is on record yet${inspection ? "" : ", so nobody is reminded"}.`}
+          ? `Current: ${dayFull(was, today)}.`
+          : `No date on record${inspection ? "" : " (no reminders)"}.`}
         {inspection &&
           may("maintenance.create") &&
-          " Recording the inspection itself in Maintenance moves this date by itself."}
+          " Recording the inspection in Maintenance updates this date."}
       </p>
       <label className="field">
-        {inspection ? "Next one is due" : "New one runs out"}
+        {inspection ? "Next due" : "New expiration"}
         <input type="date" required max="2099-12-31" value={on} onChange={(e) => setOn(e.target.value)} />
       </label>
-      {may("documents.create") && <ScanBox label="A scan of it, if you have one" onChange={setFiles} />}
+      {may("documents.create") && <ScanBox label="Document" onChange={setFiles} />}
     </Sheet>
   );
 }
@@ -126,10 +126,10 @@ export function PolicyPapers({
 }) {
   return (
     <label className="field">
-      What is it?
+      Document type
       <select value={type} onChange={(e) => onChange(e.target.value as PolicyPaper)}>
         <option value="certificate_of_insurance">Certificate of insurance</option>
-        <option value="insurance">The policy, or another paper of it</option>
+        <option value="insurance">Policy document</option>
       </select>
     </label>
   );
@@ -167,7 +167,7 @@ function Renew({ record: given, close }: { record: ComplianceRecord; close: () =
   return (
     <Sheet
       title={`Renew ${record.label}`}
-      submit="Record the renewal"
+      submit="Record renewal"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -185,7 +185,7 @@ function Renew({ record: given, close }: { record: ComplianceRecord; close: () =
           },
           {
             onSuccess: ({ next, wrong }) => {
-              say(`The next term of ${record.label} is on record.${wrong}`, !!wrong);
+              say(`Next term of ${record.label} added.${wrong}`, !!wrong);
               close();
               go(`/compliance/records/${next.id}`);
             },
@@ -194,18 +194,18 @@ function Renew({ record: given, close }: { record: ComplianceRecord; close: () =
       }
     >
       <p className="muted">
-        {record.holder.kind === "company" ? "The company" : record.holder.label}.{" "}
-        {record.expiresOn && `This term runs out ${dayFull(record.expiresOn, today)}. `}
-        It stays as history. The rest of its details are carried over
-        {insured && ", with its coverages and what is listed on it"}.
+        {record.holder.kind === "company" ? "Company" : record.holder.label}.{" "}
+        {record.expiresOn && `Current term expires ${dayFull(record.expiresOn, today)}. `}
+        Other details carry over
+        {insured && ", including coverages and listed items"}.
       </p>
       <div className="pair">
         <label className="field">
-          {record.expiresOn ? "Starts, empty for the day after" : "Starts"}
+          {record.expiresOn ? "Starts (default: next day)" : "Starts"}
           <input type="date" value={form.validFrom} onChange={(e) => set({ validFrom: e.target.value })} />
         </label>
         <label className="field">
-          Runs out
+          Expires
           <input
             type="date"
             required={!!record.expiresOn}
@@ -220,7 +220,7 @@ function Renew({ record: given, close }: { record: ComplianceRecord; close: () =
           <input maxLength={100} value={form.number} onChange={(e) => set({ number: e.target.value })} />
         </label>
         <label className="field">
-          {insured ? "Insurer" : "Who issued it"}
+          {insured ? "Insurer" : "Issued by"}
           <input maxLength={200} value={form.issuer} onChange={(e) => set({ issuer: e.target.value })} />
         </label>
         {insured && (
@@ -236,9 +236,7 @@ function Renew({ record: given, close }: { record: ComplianceRecord; close: () =
           </label>
         )}
       </div>
-      {may("documents.create") && (
-        <ScanBox label="A scan of the new one, if you have it" onChange={setFiles} />
-      )}
+      {may("documents.create") && <ScanBox label="New document" onChange={setFiles} />}
       {insured && files.length > 0 && <PolicyPapers type={paper} onChange={setPaper} />}
     </Sheet>
   );
@@ -261,8 +259,8 @@ function Renewed({ id, close }: { id: string; close: () => void }) {
   const go = useNavigate();
   return (
     <Sheet
-      title="It is renewed already"
-      submit="See the next term"
+      title="Already renewed"
+      submit="View next term"
       dismiss="Close"
       busy={false}
       close={close}
@@ -271,7 +269,7 @@ function Renewed({ id, close }: { id: string; close: () => void }) {
         go(`/compliance/records/${id}`);
       }}
     >
-      <p className="muted">Somebody recorded its next term.</p>
+      <p className="muted">The next term is already recorded.</p>
     </Sheet>
   );
 }
@@ -301,7 +299,7 @@ export function RenewButton({ paper, quiet = false }: { paper: Renewable; quiet?
         )
       }
     >
-      <Glyph>{field && paper.on === undefined ? "Add its date" : "Record renewal"}</Glyph>
+      <Glyph>{field && paper.on === undefined ? "Set date" : "Record renewal"}</Glyph>
       <span className="hidden">
         : {holder.name}, {what}
       </span>
@@ -336,7 +334,7 @@ export function ItemActions({ item }: { item: Item }) {
     );
   }
   if (!operations.includes("compliance.records.renew")) return null;
-  const holder: Holder = { kind: "company", id: "company", name: item.related[0]?.label ?? "The company" };
+  const holder: Holder = { kind: "company", id: "company", name: item.related[0]?.label ?? "Company" };
   return (
     <div className="actions">
       <RenewButton paper={{ holder, record: { id: subject.id }, what: subject.label, on: facts.dueOn }} />
@@ -352,17 +350,14 @@ function Archive({ record, close }: { record: ComplianceRecord; close: () => voi
   return (
     <Sheet
       title={`Archive ${record.label}?`}
-      submit="Archive it"
-      dismiss="Keep it"
+      submit="Archive"
+      dismiss="Cancel"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
       onSubmit={() => save.mutate(true, { onSuccess: close })}
     >
-      <p className="muted">
-        It leaves the lists, nobody is reminded of it, and trucks are dispatched without asking for it.
-        Nothing is deleted, and you can bring it back.
-      </p>
+      <p className="muted">Stops reminders and dispatch checks. You can restore it later.</p>
     </Sheet>
   );
 }
@@ -389,7 +384,7 @@ function AddScan({ record, close }: { record: ComplianceRecord; close: () => voi
       onSubmit={() => save.mutate([type, ...fileNames(files)].join("\n"), { onSuccess: close })}
     >
       {insurance && <PolicyPapers type={paper} onChange={setPaper} />}
-      <ScanBox label="PDF, or pictures of its pages in order" required onChange={setFiles} />
+      <ScanBox label="PDF or page images" required onChange={setFiles} />
     </Sheet>
   );
 }
@@ -411,8 +406,8 @@ function SendCertificate({ record, close }: { record: ComplianceRecord; close: (
   );
   return (
     <Sheet
-      title={`Send the certificate for ${record.label}`}
-      submit="Send it"
+      title={`Send certificate: ${record.label}`}
+      submit="Send"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -425,16 +420,16 @@ function SendCertificate({ record, close }: { record: ComplianceRecord; close: (
           },
           {
             onSuccess: ({ to }) => {
-              say(`The certificate is on its way to ${to.join(", ")}.`);
+              say(`Certificate queued to send to ${to.join(", ")}.`);
               close();
             },
           },
         )
       }
     >
-      <p className="muted">The newest certificate on file for this policy is sent as a PDF.</p>
+      <p className="muted">Sends the latest certificate on file as a PDF.</p>
       <label className="field">
-        Email it to, separated by commas
+        To (comma-separated)
         <input
           required
           maxLength={2000}
@@ -444,7 +439,7 @@ function SendCertificate({ record, close }: { record: ComplianceRecord; close: (
       </label>
       {may("customers.list") && (
         <Pick
-          label="The customer it is for, if it is one of yours"
+          label="Customer"
           of="customers"
           optional
           find={findCustomers(client)}
@@ -453,7 +448,7 @@ function SendCertificate({ record, close }: { record: ComplianceRecord; close: (
         />
       )}
       <label className="field">
-        A message with it
+        Message
         <textarea
           rows={3}
           maxLength={2000}
@@ -479,8 +474,8 @@ function AskAgent({ record, close }: { record: ComplianceRecord; close: () => vo
   const additional = named && !form.additional ? "no" : form.additional;
   return (
     <Sheet
-      title="Ask the agent for a certificate"
-      submit="Send the request"
+      title="Request certificate from agent"
+      submit="Send request"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -499,7 +494,7 @@ function AskAgent({ record, close }: { record: ComplianceRecord; close: () => vo
           {
             onSuccess: ({ to, holderName, additionalInsured }) => {
               say(
-                `${to} is asked for a certificate naming ${holderName}${additionalInsured ? " as additional insured" : ""}.`,
+                `Certificate requested from ${to}, naming ${holderName}${additionalInsured ? " as additional insured" : ""}.`,
               );
               close();
             },
@@ -507,10 +502,10 @@ function AskAgent({ record, close }: { record: ComplianceRecord; close: () => vo
         )
       }
     >
-      <p className="muted">It is emailed to {record.insurance?.agentEmail}, who answers your company.</p>
+      <p className="muted">Sent to {record.insurance?.agentEmail}. Replies go to your company.</p>
       {may && (
         <Pick
-          label="Customer to name on it"
+          label="Certificate holder (customer)"
           of="customers"
           optional
           find={findCustomers(client)}
@@ -521,7 +516,7 @@ function AskAgent({ record, close }: { record: ComplianceRecord; close: () => vo
       {named && (
         <>
           <label className="field">
-            {may ? "Or somebody else's name" : "Who to name on it"}
+            {may ? "Or other name" : "Certificate holder"}
             <input
               required
               maxLength={200}
@@ -530,7 +525,7 @@ function AskAgent({ record, close }: { record: ComplianceRecord; close: () => vo
             />
           </label>
           <label className="field">
-            Their address
+            Address
             <input
               maxLength={300}
               value={form.holderAddress}
@@ -540,15 +535,15 @@ function AskAgent({ record, close }: { record: ComplianceRecord; close: () => vo
         </>
       )}
       <label className="field">
-        Name them as additional insured?
+        Additional insured?
         <select value={additional} onChange={(e) => setForm({ ...form, additional: e.target.value })}>
-          {customer && <option value="">If their requirements on record ask for it</option>}
+          {customer && <option value="">If the customer requires it</option>}
           <option value="yes">Yes</option>
           <option value="no">No</option>
         </select>
       </label>
       <label className="field">
-        A message with it
+        Message
         <textarea
           rows={3}
           maxLength={2000}
@@ -592,7 +587,7 @@ export function RecordActions({ record }: { record: ComplianceRecord }) {
           disabled={!online || restore.isPending}
           onClick={() => restore.mutate(false)}
         >
-          <Glyph>Bring it back</Glyph>
+          <Glyph>Restore</Glyph>
         </button>
         {restore.error && (
           <p className="problem" role="alert">
@@ -611,14 +606,14 @@ export function RecordActions({ record }: { record: ComplianceRecord }) {
       )}
       {may("compliance.records.update") &&
         may("documents.create") &&
-        button("Add a document", (close) => <AddScan record={record} close={close} />)}
+        button("Add document", (close) => <AddScan record={record} close={close} />)}
       {record.insurance &&
         may("compliance.certificates.send") &&
         sends &&
-        button("Send the certificate", (close) => <SendCertificate record={record} close={close} />)}
+        button("Send certificate", (close) => <SendCertificate record={record} close={close} />)}
       {record.insurance?.agentEmail &&
         may("compliance.certificates.request") &&
-        button("Ask for a certificate", (close) => <AskAgent record={record} close={close} />)}
+        button("Request certificate", (close) => <AskAgent record={record} close={close} />)}
       {may("compliance.records.update") &&
         button("Archive", (close) => <Archive record={record} close={close} />)}
     </div>
@@ -641,7 +636,7 @@ export function AddToPolicy({ record, close }: { record: ComplianceRecord; close
   return (
     <Sheet
       title={`List on ${record.label}`}
-      submit="Add it"
+      submit="Add"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -676,7 +671,7 @@ export function AddToPolicy({ record, close }: { record: ComplianceRecord; close
       />
       <div className="pair">
         <label className="field">
-          Covered from, empty for today
+          Covered from (default: today)
           <input
             type="date"
             value={form.addedOn}
@@ -716,17 +711,17 @@ export function TakeOffPolicy(props: {
   );
   return (
     <Sheet
-      title={`Take ${name} off this policy?`}
-      submit="Take it off"
-      dismiss="Keep it"
+      title={`Remove ${name} from this policy?`}
+      submit="Remove"
+      dismiss="Cancel"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
       onSubmit={() => save.mutate(removedOn ? { removedOn } : {}, { onSuccess: close })}
     >
-      <p className="muted">This changes only your own record. Tell the insurer too.</p>
+      <p className="muted">Updates your record only. Notify the insurer.</p>
       <label className="field">
-        Off it from{!later && ", empty for today"}
+        Removed as of{!later && " (default: today)"}
         <input
           type="date"
           required={!!later}

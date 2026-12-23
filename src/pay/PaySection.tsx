@@ -27,7 +27,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
       <header className="top">
         <h1>Driver pay</h1>
         <div className="actions">
-          <nav className="views" aria-label="What to look at">
+          <nav className="views" aria-label="Views">
             <NavLink to="/driver-pay" end>
               {VIEWS.today}
             </NavLink>
@@ -56,7 +56,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
 }
 
 const SOON = 7;
-const Some = () => <p className="old">There are more statements than this page can show.</p>;
+const Some = () => <p className="old">Not all statements are shown.</p>;
 
 function Today() {
   const may = useCan();
@@ -85,10 +85,10 @@ function Today() {
         <section className="card list" aria-labelledby="needs">
           <h2 id="needs">
             {!drafts.data
-              ? "Statements to check"
+              ? "Statements to review"
               : open.length
-                ? `${open.length} statement${open.length === 1 ? "" : "s"} to check`
-                : "No statement needs checking"}
+                ? `${open.length} statement${open.length === 1 ? "" : "s"} to review`
+                : "No statements to review"}
           </h2>
           <Reading query={drafts} what="Statements">
             {drafts.data?.more && <Some />}
@@ -105,7 +105,7 @@ function Today() {
                     facts={[
                       `${periodSays(statement, today)}.`,
                       !stuck && `${money(statement.netPay)} to pay ${dayFull(statement.payDate, today)}.`,
-                      statement.payDate < today && "Its pay date has passed.",
+                      statement.payDate < today && "Past pay date.",
                     ]}
                   >
                     {!stuck && may("settlements.approve") && (
@@ -128,16 +128,11 @@ function Today() {
       <div>
         <Reading query={approved} what="Statements to pay">
           {approved.data?.more && <Some />}
-          <StatementRows
-            title="To pay today"
-            statements={due}
-            today={today}
-            empty="Nothing approved is due to be paid."
-          >
+          <StatementRows title="Due today" statements={due} today={today} empty="No statements to pay.">
             {due.length > 0 && may("settlements.pay") && (
               <div className="actions">
                 <Opens main sheet={(close) => <Pay statements={due} close={close} />}>
-                  {due.length === 1 ? "Record its payment" : "Record as paid"}
+                  {due.length === 1 ? "Record payment" : "Record as paid"}
                 </Opens>
               </div>
             )}
@@ -166,10 +161,10 @@ function Today() {
         </Reading>
         {schedule.data === null && (
           <section className="card">
-            <h2>No pay schedule is set</h2>
+            <h2>No pay schedule</h2>
             <p>
-              Statements need one to know which days they cover. <Link to="/driver-pay/rates">Set one</Link>,
-              for the company or for each terminal.
+              Required to create statements. <Link to="/driver-pay/rates">Set a schedule</Link> for the
+              company or each terminal.
             </p>
           </section>
         )}
@@ -179,11 +174,11 @@ function Today() {
             more={adjustments.data?.more}
             today={today}
             names={names}
-            empty={may("payAdjustments.create") ? "None wait for a statement." : undefined}
+            empty={may("payAdjustments.create") ? "None pending." : undefined}
           >
             {may("payAdjustments.create") && (
               <div className="actions">
-                <Opens sheet={(close) => <AddAdjustment close={close} />}>Add an adjustment</Opens>
+                <Opens sheet={(close) => <AddAdjustment close={close} />}>Add adjustment</Opens>
               </div>
             )}
           </AdjustmentRows>
@@ -226,7 +221,7 @@ function Statements({ own = false }: { own?: boolean }) {
           <label className="field">
             Driver
             <select value={driverId} onChange={(e) => set("driver", e.target.value)}>
-              <option value="">Everybody</option>
+              <option value="">All</option>
               {payees.map(({ id, name }) => (
                 <option key={id} value={id}>
                   {name}
@@ -248,7 +243,7 @@ function Statements({ own = false }: { own?: boolean }) {
         </search>
       )}
       <Reading query={pages} what="Statements">
-        {!statements.length && <p className="muted">There are no such statements.</p>}
+        {!statements.length && <p className="muted">No statements found.</p>}
         {byPayDate(statements).map(({ day, statements: theirs }) => (
           <StatementRows
             key={day}
@@ -266,7 +261,7 @@ function Statements({ own = false }: { own?: boolean }) {
             disabled={pages.isFetchingNextPage}
             onClick={() => pages.fetchNextPage()}
           >
-            {pages.isFetchingNextPage ? "Reading…" : "Show more"}
+            {pages.isFetchingNextPage ? "Loading…" : "Show more"}
           </button>
         )}
       </Reading>
@@ -287,11 +282,11 @@ function Drivers() {
           <input type="search" maxLength={100} placeholder="Name" {...box} />
         </label>
       </search>
-      {!everybody && <p className="muted">These are the drivers with a statement.</p>}
+      {!everybody && <p className="muted">Drivers with a statement only.</p>}
       <Reading query={query} what="Drivers">
         <section className="card list">
           <h2>Drivers ({found.length})</h2>
-          {!found.length && <p className="muted">There are no such drivers.</p>}
+          {!found.length && <p className="muted">No drivers found.</p>}
           <ul>
             {found.map(({ id, name }) => (
               <li key={id}>
@@ -316,12 +311,12 @@ function Setup() {
     <>
       <Reading query={schedule} what="Pay schedule">
         <section className="card">
-          <h2>The company's pay schedule</h2>
-          <p>{schedule.data ? `${scheduleSays(schedule.data)}.` : "None is set."}</p>
+          <h2>Company pay schedule</h2>
+          <p>{schedule.data ? `${scheduleSays(schedule.data)}.` : "Not set."}</p>
           {may("settings.paySchedule.put") && (
             <div className="actions">
               <Opens sheet={(close) => <ScheduleForm schedule={schedule.data ?? null} close={close} />}>
-                {schedule.data ? "Change it" : "Set it"}
+                {schedule.data ? "Edit" : "Set"}
               </Opens>
             </div>
           )}
@@ -329,19 +324,11 @@ function Setup() {
       </Reading>
       {terminals.isEnabled && (
         <Reading query={terminals} what="Terminals">
-          {!open.length && (
-            <p className="muted">
-              Rates and schedules can also be kept for each terminal. There are no terminals yet.
-            </p>
-          )}
+          {!open.length && <p className="muted">No terminals.</p>}
           {open.map((terminal) => (
             <section key={terminal.id} className="card">
               <h2>{terminal.name}</h2>
-              <p>
-                {terminal.paySchedule
-                  ? `${scheduleSays(terminal.paySchedule)}.`
-                  : "Paid on the company's schedule."}
-              </p>
+              <p>{terminal.paySchedule ? `${scheduleSays(terminal.paySchedule)}.` : "Company schedule."}</p>
               {terminal.payRates && <RateFacts own={terminal.payRates} />}
               {may("terminals.update") && (
                 <div className="actions">
@@ -350,7 +337,7 @@ function Setup() {
                       about={` of ${terminal.name}`}
                       sheet={(close) => <RatesForm terminal={terminal} close={close} />}
                     >
-                      Change rates
+                      Edit rates
                     </Opens>
                   )}
                   {holds("driver-settlements:write") && (
@@ -360,7 +347,7 @@ function Setup() {
                         <ScheduleForm schedule={terminal.paySchedule} terminal={terminal} close={close} />
                       )}
                     >
-                      Change schedule
+                      Edit schedule
                     </Opens>
                   )}
                 </div>
@@ -394,10 +381,7 @@ function Mine() {
           </div>
         </div>
       ) : (
-        <p className="muted">
-          Your sign-in isn't linked to a driver yet, so there are no statements to show. Ask your office to
-          link it.
-        </p>
+        <p className="muted">Your account isn't linked to a driver. Ask your office to link it.</p>
       )}
     </>
   );

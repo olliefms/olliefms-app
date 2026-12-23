@@ -60,12 +60,12 @@ function MakeInvoice({ load, more = [], close }: { load: Load; more?: Load[]; cl
     <Sheet
       title={
         adds
-          ? `Bill what was added to ${load.loadNumber}`
+          ? `Bill additions to ${load.loadNumber}`
           : more.length
             ? `One invoice for ${loads.length} loads`
             : `Invoice ${load.loadNumber}`
       }
-      submit={form.send ? "Make it and send it" : "Make the invoice"}
+      submit={form.send ? "Create and send" : "Create invoice"}
       busy={save.isPending}
       problem={missing ? undefined : save.error?.message}
       close={close}
@@ -85,7 +85,7 @@ function MakeInvoice({ load, more = [], close }: { load: Load; more?: Load[]; cl
           },
           {
             onSuccess: (invoice) => {
-              say(`${invoice.invoiceNumber} is made${form.send ? ", and is on its way" : ""}.`);
+              say(`${invoice.invoiceNumber} created${form.send ? " and queued to send" : ""}.`);
               close();
               go(`/billing/invoices/${invoice.id}`);
             },
@@ -119,16 +119,16 @@ function MakeInvoice({ load, more = [], close }: { load: Load; more?: Load[]; cl
       )}
       {total !== before && (
         <p className="old" role="status">
-          Somebody changed the charges while this was open. They came to {money(before)}.
+          The charges changed while this was open. Previous total: {money(before)}.
         </p>
       )}
       <div className="pair">
         <label className="field">
-          Invoice date, empty for today
+          Invoice date (default: today)
           <input type="date" value={form.invoicedOn} onChange={(e) => set({ invoicedOn: e.target.value })} />
         </label>
         <label className="field">
-          Due, empty for the customer's terms
+          Due date (default: terms)
           <input
             type="date"
             min={form.invoicedOn || undefined}
@@ -138,7 +138,7 @@ function MakeInvoice({ load, more = [], close }: { load: Load; more?: Load[]; cl
         </label>
       </div>
       <label className="field">
-        Notes printed on it
+        Invoice notes
         <textarea
           rows={2}
           maxLength={2000}
@@ -149,25 +149,22 @@ function MakeInvoice({ load, more = [], close }: { load: Load; more?: Load[]; cl
       {delivery?.effectiveMethod === "email" &&
         (delivery.autoSend ? (
           <p className="muted">
-            It is emailed to {customer?.invoiceEmails.join(", ")} as soon as it is made, unless a factor is to
-            be paid.
+            Emailed to {customer?.invoiceEmails.join(", ")} when created, unless factored.
           </p>
         ) : (
           <label>
             <input type="checkbox" checked={form.send} onChange={(e) => set({ send: e.target.checked })} />
-            Email it now{customer?.invoiceEmails.length ? ` to ${customer.invoiceEmails.join(", ")}` : ""}
+            Email now{customer?.invoiceEmails.length ? ` to ${customer.invoiceEmails.join(", ")}` : ""}
           </label>
         ))}
-      {!mayRead && (
-        <p className="muted">Customers set to be emailed on their own are sent it as soon as it is made.</p>
-      )}
+      {!mayRead && <p className="muted">Sent automatically if the customer is set to email.</p>}
       {asks && (
         <>
           <p className="problem" role="alert">
-            {missing?.message ?? "The customer's papers aren't all on file."}
+            {missing?.message ?? "Required documents are missing."}
           </p>
           <label className="field">
-            To invoice without them, say why
+            Reason to invoice without them
             <input
               maxLength={500}
               required
@@ -194,7 +191,7 @@ export function BillLoad({ load, id, quiet = false }: { load?: Load; id: string;
       disabled={!online}
       onClick={() => show((close) => <ReadLoad id={id} close={close} />)}
     >
-      <Glyph>{load?.status === "invoiced" ? "Bill what was added" : "Make invoice"}</Glyph>
+      <Glyph>{load?.status === "invoiced" ? "Bill additions" : "Create invoice"}</Glyph>
     </button>
   );
 }
@@ -229,7 +226,7 @@ function ReadLoad({ id, close }: { id: string; close: () => void }) {
   );
 }
 
-const WAYS = { email: "Email", portal: "Uploaded to the customer's site", mail: "Post" } as const;
+const WAYS = { email: "Email", portal: "Customer portal", mail: "Mail" } as const;
 type Way = keyof typeof WAYS;
 
 function Send({ invoice, close }: { invoice: Invoice; close: () => void }) {
@@ -258,7 +255,7 @@ function Send({ invoice, close }: { invoice: Invoice; close: () => void }) {
   return (
     <Sheet
       title={`${method === "portal" || method === "mail" ? "Record how you sent" : "Send"} ${invoice.invoiceNumber}`}
-      submit={method === "portal" || method === "mail" ? "Record it" : "Send it"}
+      submit={method === "portal" || method === "mail" ? "Record" : "Send"}
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -277,8 +274,8 @@ function Send({ invoice, close }: { invoice: Invoice; close: () => void }) {
             onSuccess: () => {
               say(
                 method === "email"
-                  ? `${invoice.invoiceNumber} is on its way.`
-                  : `${invoice.invoiceNumber} is recorded as sent.`,
+                  ? `${invoice.invoiceNumber} is queued to send.`
+                  : `${invoice.invoiceNumber} marked sent.`,
               );
               close();
             },
@@ -287,12 +284,12 @@ function Send({ invoice, close }: { invoice: Invoice; close: () => void }) {
       }
     >
       {invoice.factorId ? (
-        <p className="old">This one is to be paid to a factor, which is sent it with its schedule.</p>
+        <p className="old">Factored: sent to the factor with its schedule.</p>
       ) : (
-        usual === "none" && <p className="old">This customer is set to be sent no invoices.</p>
+        usual === "none" && <p className="old">This customer isn't sent invoices.</p>
       )}
       <label className="field">
-        How
+        Method
         <select required value={method} onChange={(e) => setChosen(e.target.value as Way)}>
           {!method && <option value="">Choose one</option>}
           {Object.entries(WAYS).map(([value, label]) => (
@@ -304,7 +301,7 @@ function Send({ invoice, close }: { invoice: Invoice; close: () => void }) {
       </label>
       {method === "email" ? (
         <label className="field">
-          To, separated by commas
+          To (comma-separated)
           <input required maxLength={2000} value={to} onChange={(e) => setTo(e.target.value)} />
         </label>
       ) : (
@@ -322,7 +319,7 @@ function Send({ invoice, close }: { invoice: Invoice; close: () => void }) {
               />
             </label>
             <label className="field">
-              Sent on, empty for today
+              Sent (default: today)
               <input
                 type="date"
                 value={form.sentOn}
@@ -333,7 +330,7 @@ function Send({ invoice, close }: { invoice: Invoice; close: () => void }) {
         </>
       )}
       <label className="field">
-        {method === "email" ? "A line to add to the message" : "Note"}
+        {method === "email" ? "Message" : "Note"}
         <textarea
           rows={2}
           maxLength={1000}
@@ -358,8 +355,8 @@ function LogCall({ id, number, close }: { id: string; number: string; close: () 
   const today = dayOf(Date.now());
   return (
     <Sheet
-      title={`Log a call or email about ${number}`}
-      submit="Save it"
+      title={`Log contact about ${number}`}
+      submit="Save"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -376,24 +373,24 @@ function LogCall({ id, number, close }: { id: string; number: string; close: () 
       }
     >
       <label className="field">
-        What was said
+        Notes
         <textarea rows={3} required maxLength={2000} {...box("note")} />
       </label>
       <label className="field">
-        Who you spoke to
+        Contact
         <input maxLength={200} {...box("contact")} />
       </label>
       <div className="pair">
         <label className="field">
-          They promised to pay on
+          Promised payment date
           <input type="date" min={today} {...box("promisedOn")} />
         </label>
         <label className="field">
-          Ask again on
+          Follow up on
           <input type="date" min={today} {...box("followUpOn")} />
         </label>
       </div>
-      <p className="muted">It leaves your list until then. With neither day, it stays.</p>
+      <p className="muted">Hidden from your list until then.</p>
     </Sheet>
   );
 }
@@ -411,8 +408,8 @@ function Lower({ invoice, close }: { invoice: Invoice; close: () => void }) {
   );
   return (
     <Sheet
-      title={`Lower what ${invoice.invoiceNumber} owes`}
-      submit="Take it off"
+      title={`Reduce balance: ${invoice.invoiceNumber}`}
+      submit="Reduce balance"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -453,7 +450,7 @@ function Lower({ invoice, close }: { invoice: Invoice; close: () => void }) {
         </label>
       </div>
       <label className="field">
-        Why
+        Reason
         <select
           required
           value={form.reason}
@@ -510,7 +507,7 @@ function Correct({ invoice, close }: { invoice: Invoice; close: () => void }) {
       close={close}
       onSubmit={() => (Object.keys(changed).length ? save.mutate(changed, { onSuccess: close }) : close())}
     >
-      <p className="muted">To change the charges or who it is billed to, void it and make another.</p>
+      <p className="muted">To change charges or the customer, void it and create a new one.</p>
       <label className="field">
         Number
         <input required maxLength={64} {...box("invoiceNumber")} />
@@ -526,7 +523,7 @@ function Correct({ invoice, close }: { invoice: Invoice; close: () => void }) {
         </label>
       </div>
       <label className="field">
-        Notes printed on it
+        Invoice notes
         <textarea rows={3} maxLength={2000} {...box("notes")} />
       </label>
     </Sheet>
@@ -548,8 +545,8 @@ export function Void(props: {
   return (
     <Sheet
       title={props.title ?? `Void ${props.what}`}
-      submit={props.submit ?? "Void it"}
-      dismiss="Keep it"
+      submit={props.submit ?? "Void"}
+      dismiss="Cancel"
       busy={save.isPending}
       problem={save.error?.message}
       close={props.close}
@@ -557,7 +554,7 @@ export function Void(props: {
     >
       <p className="muted">{props.more}</p>
       <label className="field">
-        Why?
+        Reason
         <input required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
     </Sheet>
@@ -580,7 +577,7 @@ export function InvoiceActions({ invoice }: { invoice: Invoice }) {
     try {
       await save(client.invoices.pdf(invoice.id), `${invoice.invoiceNumber}.pdf`);
     } catch (e) {
-      setProblem(plain(e, "It can't be downloaded."));
+      setProblem(plain(e, "Download failed."));
     }
   };
   const button = (words: string, sheet: Parameters<typeof show>[0], quiet = true) => (
@@ -599,7 +596,7 @@ export function InvoiceActions({ invoice }: { invoice: Invoice }) {
         {owed &&
           may("invoices.send") &&
           button(
-            invoice.lastSentAt ? "Send again" : "Send",
+            invoice.lastSentAt ? "Resend" : "Send",
             (close) => <Send invoice={invoice} close={close} />,
             !!invoice.lastSentAt,
           )}
@@ -618,13 +615,13 @@ export function InvoiceActions({ invoice }: { invoice: Invoice }) {
         )}
         {owed &&
           may("invoices.addCollectionNote") &&
-          button("Log a call", (close) => (
+          button("Log contact", (close) => (
             <LogCall id={invoice.id} number={invoice.invoiceNumber} close={close} />
           ))}
         {owed &&
           invoice.balance !== undefined &&
           may("invoices.adjust") &&
-          button("Lower the balance", (close) => <Lower invoice={invoice} close={close} />)}
+          button("Reduce balance", (close) => <Lower invoice={invoice} close={close} />)}
         {invoice.status !== "void" &&
           may("invoices.update") &&
           button("Correct", (close) => <Correct invoice={invoice} close={close} />)}
@@ -633,7 +630,7 @@ export function InvoiceActions({ invoice }: { invoice: Invoice }) {
           button("Void", (close) => (
             <Void
               what={invoice.invoiceNumber}
-              more="It stays on record under its number, and its loads can be corrected and invoiced again."
+              more="The number is kept. Its loads can be invoiced again."
               change={(reason, idempotencyKey) =>
                 client.invoices.void(invoice.id, { reason }, { idempotencyKey })
               }
@@ -688,7 +685,7 @@ export function ItemActions({ item }: { item: Item }) {
           disabled={!online}
           onClick={() => show((close) => <LogCall id={id} number={label} close={close} />)}
         >
-          <Glyph>Log a call</Glyph>
+          <Glyph>Log contact</Glyph>
         </button>
       )}
       {(short ? may("invoices.adjust") : may("invoices.send")) && (
@@ -698,7 +695,7 @@ export function ItemActions({ item }: { item: Item }) {
           disabled={!online}
           onClick={() => show((close) => <ReadInvoice id={id} close={close} of={short ? Lower : Send} />)}
         >
-          <Glyph>{short ? "Write off the rest" : "Send it"}</Glyph>
+          <Glyph>{short ? "Write off balance" : "Send"}</Glyph>
         </button>
       )}
     </div>

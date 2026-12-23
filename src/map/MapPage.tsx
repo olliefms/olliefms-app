@@ -27,9 +27,9 @@ interface Row extends Position {
   trip?: Trip;
   title: string;
   tone: Tone;
-  group: "Needs you" | "Late or held up" | "On time" | "Not rolling" | "Trucks";
+  group: "Needs attention" | "Late or delayed" | "On time" | "Not rolling" | "Trucks";
 }
-const GROUPS: Row["group"][] = ["Needs you", "Late or held up", "On time", "Not rolling", "Trucks"];
+const GROUPS: Row["group"][] = ["Needs attention", "Late or delayed", "On time", "Not rolling", "Trucks"];
 
 const ACTIVE = ["in_transit", "dispatched", "assigned", "planned"];
 
@@ -71,7 +71,7 @@ function Trucks() {
         // Without the trips, all there is to say is where a truck is.
         if (!open.data) return { ...at, title: "", tone: "quiet", group: "Trucks" };
         const trip = byTruck.get(at.truck.id);
-        if (!trip) return { ...at, title: "On no trip", tone: "quiet", group: "Not rolling" };
+        if (!trip) return { ...at, title: "No trip", tone: "quiet", group: "Not rolling" };
         const item = items.get(trip.id);
         const { title, tone } = tripSays(trip, item, now);
         const rolling = trip.status === "in_transit" || trip.status === "dispatched";
@@ -81,9 +81,9 @@ function Trucks() {
           title,
           tone,
           group: item
-            ? "Needs you"
+            ? "Needs attention"
             : needsSomeone(trip, now)
-              ? "Late or held up"
+              ? "Late or delayed"
               : rolling
                 ? "On time"
                 : "Not rolling",
@@ -127,15 +127,10 @@ function Trucks() {
       <div className="map-list">
         <h1>Map</h1>
         <Reading query={positions} what="Positions">
-          {rows.length === 0 && (
-            <p className="lead">
-              No truck has reported a position yet. They come from drivers' phones, tablets or a tracking
-              service.
-            </p>
-          )}
+          {rows.length === 0 && <p className="lead">No truck positions yet.</p>}
           {open.error && !open.data && (
             <p className="old" role="status">
-              Trips can't be read right now, so this shows only where trucks are.
+              Trips unavailable: showing positions only.
             </p>
           )}
           {GROUPS.map((group) => {

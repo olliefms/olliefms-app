@@ -17,10 +17,10 @@ export const KINDS: Record<RecordKind, string> = {
   insurance: "Insurance",
 };
 export const HOLDERS: Record<HolderKind, string> = {
-  company: "The company",
-  driver: "A driver",
-  truck: "A truck",
-  trailer: "A trailer",
+  company: "Company",
+  driver: "Driver",
+  truck: "Truck",
+  trailer: "Trailer",
 };
 type Coverage = NonNullable<ComplianceRecord["insurance"]>["coverages"][number]["type"];
 export const COVERAGES: Record<Coverage, string> = {
@@ -130,7 +130,7 @@ export function papersOf(
         holder: {
           kind: record.holder.kind,
           id: record.holder.id ?? "company",
-          name: record.holder.kind === "company" ? "The company" : record.holder.label,
+          name: record.holder.kind === "company" ? "Company" : record.holder.label,
         },
         what: record.label,
         on: record.expiresOn,
@@ -163,10 +163,10 @@ const SOON = 30;
 /** How long something has left, in a few words. */
 export function leftSays(on: string | null | undefined, today: string): { title: string; tone: Tone } {
   if (on === undefined) return { title: "No date on record", tone: "watch" };
-  if (on === null) return { title: "Doesn't run out", tone: "quiet" };
+  if (on === null) return { title: "No expiration", tone: "quiet" };
   const left = daysBetween(today, on);
-  if (left < 0) return { title: `Ran out ${days(-left)} ago`, tone: "bad" };
-  if (left === 0) return { title: "Runs out today", tone: "bad" };
+  if (left < 0) return { title: `Expired ${days(-left)} ago`, tone: "bad" };
+  if (left === 0) return { title: "Expires today", tone: "bad" };
   return { title: `${days(left)} left`, tone: left <= SOON ? "watch" : "quiet" };
 }
 
@@ -191,7 +191,7 @@ export function complianceWords(item: Item, today: string): { title: string; ton
     return {
       title: `The ${subject.label} fuel tax return ${left < 0 ? `is ${days(-left)} late` : `is due ${day}`}`,
       tone,
-      more: left < 0 ? `It was due ${day}.` : left > 0 ? `${days(left)} left.` : "That is today.",
+      more: left < 0 ? `Was due ${day}.` : left > 0 ? `${days(left)} left.` : "Due today.",
     };
   const thing = ITEM[facts.item ?? ""];
   const whose = related[0];
@@ -200,16 +200,16 @@ export function complianceWords(item: Item, today: string): { title: string; ton
     : whose
       ? `${named(whose)}: ${subject.label}`
       : subject.label;
-  if (left < 0) return { title: `${what} ran out ${day}`, tone, more: `${days(-left)} ago.` };
-  return { title: `${what} runs out ${day}`, tone, more: left ? `${days(left)} left.` : "That is today." };
+  if (left < 0) return { title: `${what} expired ${day}`, tone, more: `${days(-left)} ago.` };
+  return { title: `${what} expires ${day}`, tone, more: left ? `${days(left)} left.` : "Due today." };
 }
 
 export const RECORD_STATUS: Record<ComplianceRecord["status"], string> = {
   pending: "Starts later",
   active: "In force",
-  expiring: "Runs out soon",
-  expired: "Run out",
-  renewed: "Replaced by its next term",
+  expiring: "Expiring soon",
+  expired: "Expired",
+  renewed: "Replaced by next term",
   archived: "Archived",
 };
 export const recordTone = (record: ComplianceRecord): Tone =>

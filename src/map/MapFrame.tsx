@@ -34,14 +34,13 @@ export function MapFrame(props: {
           dark: shownMode() === "dark",
           still,
           onTruck: (id) => press.current?.(id),
-          onBackground: (read) =>
-            setProblem(read ? undefined : "The map's background can't be read right now."),
+          onBackground: (read) => setProblem(read ? undefined : "Map background unavailable."),
         });
         setView(made);
       })
       .catch((e) => {
         console.warn(e);
-        if (!gone) setProblem("This browser can't show the map right now. The list has the same trucks.");
+        if (!gone) setProblem("This browser can't show the map. Use the list.");
       });
     const stop = onPaint(() => made?.setDark(shownMode() === "dark"));
     return () => {

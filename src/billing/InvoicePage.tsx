@@ -66,7 +66,7 @@ function Detail({ invoice }: { invoice: Invoice }) {
       <div className="trip">
         <div>
           <section className="card">
-            <h2>What it bills</h2>
+            <h2>Charges</h2>
             {invoice.lines ? (
               <dl className="facts">
                 {invoice.lines.map((line) => (
@@ -86,11 +86,11 @@ function Detail({ invoice }: { invoice: Invoice }) {
                 </div>
               </dl>
             ) : (
-              <p className="muted">You can't see its amounts.</p>
+              <p className="muted">Amounts are hidden.</p>
             )}
             {invoice.documentsWaived && (
               <p className="muted">
-                Made without all of the customer's papers. {invoice.documentsWaived.reason}
+                Created without all required documents. {invoice.documentsWaived.reason}
               </p>
             )}
             {invoice.notes && <p className="notes">{invoice.notes}</p>}
@@ -100,7 +100,7 @@ function Detail({ invoice }: { invoice: Invoice }) {
         </div>
         <div>
           <section className="card">
-            <h2>About it</h2>
+            <h2>Details</h2>
             <dl className="facts">
               <dt>{invoice.loads.length === 1 ? "Load" : "Loads"}</dt>
               <dd>
@@ -113,7 +113,7 @@ function Detail({ invoice }: { invoice: Invoice }) {
               </dd>
               {invoice.supplements && (
                 <>
-                  <dt>Adds to</dt>
+                  <dt>Supplements</dt>
                   <dd>
                     <Link to={`/billing/invoices/${invoice.supplements.id}`}>
                       {invoice.supplements.invoiceNumber}
@@ -137,8 +137,8 @@ function Detail({ invoice }: { invoice: Invoice }) {
               </dd>
               {invoice.factorId && (
                 <>
-                  <dt>Paid to</dt>
-                  <dd>{factor ?? "The factor"}</dd>
+                  <dt>Remit to</dt>
+                  <dd>{factor ?? "Factor"}</dd>
                 </>
               )}
             </dl>
@@ -162,10 +162,10 @@ function Paid({ invoice, today }: { invoice: Invoice; today: string }) {
   const adjustments = query.data?.adjustments.filter((entry) => !entry.reversed) ?? [];
   return (
     <section className="card">
-      <h2>What came in</h2>
+      <h2>Payments</h2>
       <Reading query={query} what="Payments">
         {applications.length + adjustments.length === 0 ? (
-          <p className="muted">Nothing yet.</p>
+          <p className="muted">None yet.</p>
         ) : (
           <dl className="facts">
             {applications.map((entry) => (
@@ -193,9 +193,9 @@ function Paid({ invoice, today }: { invoice: Invoice; today: string }) {
                       about={`the ${LOWERINGS[entry.kind].toLowerCase()} of ${money(entry.amount)}`}
                       sheet={(close) => (
                         <Void
-                          title={`Put ${money(entry.amount)} back on ${invoice.invoiceNumber}`}
-                          submit="Put it back"
-                          more="The customer owes it again."
+                          title={`Reverse ${money(entry.amount)} on ${invoice.invoiceNumber}`}
+                          submit="Reverse"
+                          more="The amount is owed again."
                           change={(reason, idempotencyKey) =>
                             client.invoices.reverseAdjustment(
                               invoice.id,
@@ -208,7 +208,7 @@ function Paid({ invoice, today }: { invoice: Invoice; today: string }) {
                         />
                       )}
                     >
-                      Put back
+                      Reverse
                     </Opens>
                   )}
                 </dd>
@@ -216,7 +216,7 @@ function Paid({ invoice, today }: { invoice: Invoice; today: string }) {
             ))}
             {invoice.balance !== undefined && (
               <div className="total">
-                <dt>Still owed</dt>
+                <dt>Balance</dt>
                 <dd>{money(invoice.balance)}</dd>
               </div>
             )}
@@ -236,7 +236,7 @@ function Calls({ id, today }: { id: string; today: string }) {
   if (!query.data?.items.length) return null;
   return (
     <section className="card list">
-      <h2>Calls and emails about it</h2>
+      <h2>Contact log</h2>
       <ul>
         {query.data.items.map((call) => (
           <li key={call.id}>
@@ -260,10 +260,10 @@ function Calls({ id, today }: { id: string; today: string }) {
 
 const WAY = {
   email: "Email",
-  portal: "Uploaded to the customer's site",
-  mail: "Post",
+  portal: "Customer portal",
+  mail: "Mail",
   none: "Not sent",
-  factoring: "Through the factor",
+  factoring: "Via factor",
   edi: "EDI",
 };
 
@@ -278,8 +278,8 @@ function Sent({ invoice, now, today }: { invoice: Invoice; now: number; today: s
   return (
     <section className="card list">
       <h2>Sent</h2>
-      <Reading query={query} what="Sendings">
-        {!query.data?.items.length && <p className="muted">It hasn't been sent yet.</p>}
+      <Reading query={query} what="Delivery">
+        {!query.data?.items.length && <p className="muted">Not sent.</p>}
         <ul>
           {query.data?.items.map((delivery) => (
             <li key={delivery.id}>
@@ -287,7 +287,7 @@ function Sent({ invoice, now, today }: { invoice: Invoice; now: number; today: s
                 <strong>{WAY[delivery.method]}</strong>
                 <span className={delivery.status === "failed" ? "late" : "muted"}>
                   {delivery.status === "queued"
-                    ? "On its way"
+                    ? "Sending"
                     : delivery.status === "failed"
                       ? "Failed"
                       : delivery.sentOn

@@ -42,13 +42,11 @@ export function About() {
           )}
         </dl>
         {config.unknown && (
-          <p className="problem">
-            config.json has settings this version doesn't know: {config.unknown.join(", ")}
-          </p>
+          <p className="problem">Unknown settings in config.json: {config.unknown.join(", ")}</p>
         )}
         {themeProblem && (
           <p className="problem">
-            This install's own theme could not be used, so you're seeing the built-in one: {themeProblem}
+            The custom theme couldn't be loaded. Using the built-in theme: {themeProblem}
           </p>
         )}
       </section>

@@ -43,13 +43,12 @@ export function Week() {
     );
   };
 
-  if (!seesStops)
-    return <p className="card">A week needs the trips' stops, which your access doesn't include.</p>;
+  if (!seesStops) return <p className="card">You don't have access to stops.</p>;
   return (
     <>
       <WeekNav path="/trips/week" first={first} today={today} />
       <Reading query={week} what="Trips">
-        {week.data?.more && <p className="old">There are more trips in this week than this page can show.</p>}
+        {week.data?.more && <p className="old">Not all trips are shown.</p>}
         <div className="card scroll week">
           <table>
             <caption className="hidden">Trips by truck and day</caption>
@@ -70,7 +69,7 @@ export function Week() {
               ).map((lane) => (
                 <tr key={lane.id}>
                   <th scope="row">
-                    {lane.truck?.unitNumber ?? "No truck yet"}
+                    {lane.truck?.unitNumber ?? "No truck"}
                     <span className="muted">{crew(lane.drivers)}</span>
                   </th>
                   {days.map((day) => (
@@ -82,11 +81,11 @@ export function Week() {
               ))}
             </tbody>
           </table>
-          {!placed.length && <p className="muted">No trip runs in these days.</p>}
+          {!placed.length && <p className="muted">No trips.</p>}
         </div>
         {undated.length > 0 && (
           <section className="card list">
-            <h2>No dates yet</h2>
+            <h2>No dates</h2>
             <ul>
               {undated.map((trip) => (
                 <li key={trip.id}>

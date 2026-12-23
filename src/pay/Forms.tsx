@@ -58,9 +58,7 @@ function EscrowChoice(props: { driverId: string; value: string; set: (id: string
         </select>
       </label>
       {escrows.data && !open.length && (
-        <p className="old">
-          This driver has no open escrow account. Open one on the driver's pay page first.
-        </p>
+        <p className="old">No open escrow account. Open one on the driver's pay page.</p>
       )}
     </>
   );
@@ -115,7 +113,7 @@ export function AddAdjustment(props: {
             ? `Add to ${nameSays(statement)}`
             : `Adjust ${props.driver ? `${props.driver.name}'s` : "a driver's"} pay`
       }
-      submit="Add it"
+      submit="Add"
       busy={save.isPending}
       problem={missing ? undefined : save.error?.message}
       close={close}
@@ -140,8 +138,8 @@ export function AddAdjustment(props: {
             onSuccess: () => {
               say(
                 statement
-                  ? "It is on the statement."
-                  : "It waits for the driver's next statement that reaches its day.",
+                  ? "Added to the statement."
+                  : "Added. It goes on the statement that covers its date.",
               );
               close();
             },
@@ -152,12 +150,7 @@ export function AddAdjustment(props: {
         )
       }
     >
-      {corrects && (
-        <p className="muted">
-          An approved statement keeps its lines. The correction goes on the driver's next one, and both name
-          each other.
-        </p>
-      )}
+      {corrects && <p className="muted">The correction is added to the driver's next statement.</p>}
       {!props.driver && (
         <>
           {boxes.choice(
@@ -166,15 +159,11 @@ export function AddAdjustment(props: {
             Object.fromEntries(payees.map(({ id, name }) => [id, name])),
             "Choose one",
           )}
-          {!everybody && (
-            <p className="muted">
-              Only drivers with a statement are listed, as you aren't shown the drivers.
-            </p>
-          )}
+          {!everybody && <p className="muted">Only drivers with a statement are listed.</p>}
         </>
       )}
       <div className="pair">
-        {boxes.choice("kind", "What for", ADJUSTS, "Choose one")}
+        {boxes.choice("kind", "Type", ADJUSTS, "Choose one")}
         {boxes.dollars("amount", "Amount, $", { required: true })}
       </div>
       {now.kind === "escrow_withdrawal" && driverId && (
@@ -185,20 +174,20 @@ export function AddAdjustment(props: {
           set={(id) => set("escrow", id)}
         />
       )}
-      {boxes.line("note", "Why, as the driver reads it", { required: true, most: 1000 })}
+      {boxes.line("note", "Reason (visible to driver)", { required: true, most: 1000 })}
       <div className="pair">
-        {boxes.day("occurredOn", "Day it belongs to", { required: true })}
+        {boxes.day("occurredOn", "Date", { required: true })}
         {boxes.line("reference", "Reference", { most: 120 })}
       </div>
       {charge && (
         <>
-          {may("documents.create") && <ScanBox label="The paper behind it" onChange={setFiles} />}
+          {may("documents.create") && <ScanBox label="Supporting document" onChange={setFiles} />}
           {asks && (
             <p className="problem" role="alert">
-              {missing?.message ?? "A chargeback to this driver needs the paper behind it."}
+              {missing?.message ?? "A supporting document is required for this chargeback."}
             </p>
           )}
-          {boxes.line("waive", "If there is no paper, say why", {
+          {boxes.line("waive", "Reason for no document", {
             required: asks && !files.length,
             most: 500,
           })}
@@ -223,7 +212,7 @@ export function EditAdjustment({ adjustment, close }: { adjustment: Adjustment; 
   });
   return (
     <Sheet
-      title={`Change: ${ADJUSTS[given.kind].toLowerCase()}`}
+      title={`Edit: ${ADJUSTS[given.kind].toLowerCase()}`}
       submit="Save changes"
       busy={save.isPending}
       problem={save.error?.message}
@@ -240,9 +229,9 @@ export function EditAdjustment({ adjustment, close }: { adjustment: Adjustment; 
       }}
     >
       {boxes.dollars("amount", "Amount, $", { required: true })}
-      {boxes.line("note", "Why, as the driver reads it", { required: true, most: 1000 })}
+      {boxes.line("note", "Reason (visible to driver)", { required: true, most: 1000 })}
       <div className="pair">
-        {boxes.day("occurredOn", "Day it belongs to", { required: true })}
+        {boxes.day("occurredOn", "Date", { required: true })}
         {boxes.line("reference", "Reference", { most: 120 })}
       </div>
     </Sheet>
@@ -259,8 +248,8 @@ export function VoidAdjustment({ adjustment, close }: { adjustment: Adjustment; 
   return (
     <Sheet
       title={`Void: ${what}`}
-      submit="Void it"
-      dismiss="Keep it"
+      submit="Void"
+      dismiss="Cancel"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -273,8 +262,8 @@ export function VoidAdjustment({ adjustment, close }: { adjustment: Adjustment; 
         })
       }
     >
-      <p className="muted">No statement counts it any more. It stays on record with your reason.</p>
-      {boxes.line("reason", "Why?", { required: true, most: 500 })}
+      <p className="muted">It's removed from pay and kept on record with your reason.</p>
+      {boxes.line("reason", "Reason", { required: true, most: 500 })}
     </Sheet>
   );
 }
@@ -314,10 +303,8 @@ export function DeductionForm(props: { driver: Person; deduction?: Deduction; cl
   });
   return (
     <Sheet
-      title={
-        given ? `Change ${TAKES[given.kind].toLowerCase()}` : `Take a regular amount off ${driver.name}'s pay`
-      }
-      submit={given ? "Save changes" : "Set it up"}
+      title={given ? `Edit ${TAKES[given.kind].toLowerCase()}` : `Recurring deduction: ${driver.name}`}
+      submit={given ? "Save changes" : "Set up"}
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -335,25 +322,23 @@ export function DeductionForm(props: { driver: Person; deduction?: Deduction; cl
         save.mutate(body, { onSuccess: close });
       }}
     >
-      {!given && boxes.choice("kind", "What for", TAKES, "Choose one")}
+      {!given && boxes.choice("kind", "Type", TAKES, "Choose one")}
       {!given && kind === "escrow_deposit" && (
         <EscrowChoice driverId={driver.id} value={now.escrow ?? ""} set={(id) => set("escrow", id)} />
       )}
       {(kind === "loan" || kind === "escrow_deposit") && (
-        <p className="muted">
-          It is taken only as far as the pay goes. What can't be taken isn't owed from the next statement.
-        </p>
+        <p className="muted">Limited to available pay. Any shortfall isn't carried over.</p>
       )}
-      {boxes.line("description", "Description, printed on the statement")}
+      {boxes.line("description", "Statement description")}
       <div className="pair">
-        {boxes.dollars("amount", "Amount each time, $", { required: true })}
-        {boxes.choice("frequency", "How often", HOW_OFTEN)}
+        {boxes.dollars("amount", "Amount, $", { required: true })}
+        {boxes.choice("frequency", "Frequency", HOW_OFTEN)}
         {boxes.day("startsOn", "Starts", { required: true })}
-        {boxes.day("endsOn", "Ends, if on a day", { min: now.startsOn })}
-        {boxes.dollars("totalAmount", "Stops once this much is paid, $")}
-        {!given && boxes.dollars("startingPaid", "Of that, paid already, $", { zero: true })}
+        {boxes.day("endsOn", "End date", { min: now.startsOn })}
+        {boxes.dollars("totalAmount", "Total to deduct, $")}
+        {!given && boxes.dollars("startingPaid", "Already deducted, $", { zero: true })}
       </div>
-      {boxes.line("leaseReference", "Clause of the lease that allows it", { most: 200 })}
+      {boxes.line("leaseReference", "Lease clause", { most: 200 })}
     </Sheet>
   );
 }
@@ -376,8 +361,8 @@ export function EscrowForm(props: { driver: Person; escrow?: Escrow; close: () =
   });
   return (
     <Sheet
-      title={given ? `Change ${given.name}` : `Open an escrow account for ${driver.name}`}
-      submit={given ? "Save changes" : "Open it"}
+      title={given ? `Edit ${given.name}` : `Open escrow account: ${driver.name}`}
+      submit={given ? "Save changes" : "Open"}
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -398,24 +383,18 @@ export function EscrowForm(props: { driver: Person; escrow?: Escrow; close: () =
       {boxes.line("name", "Name", { required: true, most: 100 })}
       <div className="pair">
         {boxes.dollars("targetAmount", "Target, $")}
-        {boxes.dollars("minimumAmount", "Keep at least, $")}
+        {boxes.dollars("minimumAmount", "Minimum balance, $")}
       </div>
       <p className="muted">
-        Regular deposits stop at the target, and start again on the statement after money is taken out. A
-        statement that would leave less than the least can't be approved. Once a driver's last day has come,
-        no more is taken and all of it can be paid back.
+        Deposits stop at the target and resume after a withdrawal. Statements can't take the balance below the
+        minimum until the driver's last day.
       </p>
-      {!given && (
-        <p className="muted">
-          A regular deduction fills it. An adjustment pays out of it. Both move the money once their statement
-          is approved.
-        </p>
-      )}
+      {!given && <p className="muted">Fund it with a recurring deduction. Withdraw with an adjustment.</p>}
     </Sheet>
   );
 }
 
-const POSTED = { interest: "Interest you pay on it", opening: "What it held before it was kept here" };
+const POSTED = { interest: "Interest", opening: "Opening balance" };
 export function EscrowEntry({ escrow, close }: { escrow: Escrow; close: () => void }) {
   const { client } = useInstall().session;
   const boxes = useBoxes({ kind: "interest", occurredOn: dayOf(Date.now()) });
@@ -425,8 +404,8 @@ export function EscrowEntry({ escrow, close }: { escrow: Escrow; close: () => vo
   );
   return (
     <Sheet
-      title={`Add money to ${escrow.name}`}
-      submit="Add it"
+      title={`Add to ${escrow.name}`}
+      submit="Add"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -442,7 +421,7 @@ export function EscrowEntry({ escrow, close }: { escrow: Escrow; close: () => vo
         )
       }
     >
-      {boxes.choice("kind", "What it is", POSTED)}
+      {boxes.choice("kind", "Type", POSTED)}
       <div className="pair">
         {boxes.dollars("amount", "Amount, $", { required: true })}
         {boxes.day("occurredOn", "Day", { required: true })}
@@ -496,7 +475,7 @@ export function RatesForm(
   const name = driver ? driver.name : terminal.name;
   return (
     <Sheet
-      title={driver ? `How ${name} is paid` : `How drivers of ${name} are paid`}
+      title={`Pay rates: ${name}`}
       submit="Save changes"
       busy={save.isPending}
       problem={save.error?.message}
@@ -514,23 +493,23 @@ export function RatesForm(
         if (!Object.keys(body).length) return close();
         save.mutate(body, {
           onSuccess: () => {
-            say(`How ${driver ? `${name} is` : `drivers of ${name} are`} paid is saved.`);
+            say(`Pay rates saved for ${name}.`);
             close();
           },
         });
       }}
     >
       <p className="muted">
-        Rates are fixed when a trip is dispatched, so these count for trips dispatched from now on.
-        {driver && " A box left empty takes the terminal's rate."}
+        Applies to trips dispatched from now on.
+        {driver && " Blank uses the terminal's rate."}
       </p>
       <label className="field">
         Paid
         <select value={now.payMethod ?? ""} onChange={(e) => set("payMethod", e.target.value)}>
           <option value="">
             {under?.payMethod
-              ? `As at the terminal: ${METHODS[under.payMethod].toLowerCase()}`
-              : "By the mile, as nothing else is said"}
+              ? `Terminal default: ${METHODS[under.payMethod].toLowerCase()}`
+              : "Per mile (default)"}
           </option>
           {Object.entries(METHODS).map(([value, words]) => (
             <option key={value} value={value}>
@@ -553,7 +532,7 @@ export function RatesForm(
                 min={0}
                 max={most}
                 step={unit === "minutes" ? 1 : 0.0001}
-                placeholder={typeof theirs === "number" ? `Terminal's: ${rateSays(rate, theirs)}` : ""}
+                placeholder={typeof theirs === "number" ? `Terminal: ${rateSays(rate, theirs)}` : ""}
                 value={now[rate] ?? ""}
                 onChange={(e) => set(rate, e.target.value)}
               />
@@ -563,9 +542,9 @@ export function RatesForm(
       </div>
       {driver && (
         <label className="field">
-          On whose statement
+          Statement for
           <select value={now.through ?? ""} onChange={(e) => set("through", e.target.value)}>
-            <option value="">Their own</option>
+            <option value="">Driver</option>
             {payees
               .filter(({ id }) => id !== driver.id)
               .map(({ id, name }) => (
@@ -574,7 +553,7 @@ export function RatesForm(
                 </option>
               ))}
             {now.through && !payees.some(({ id }) => id === now.through) && (
-              <option value={now.through}>As it is now</option>
+              <option value={now.through}>Current</option>
             )}
           </select>
         </label>
@@ -612,7 +591,7 @@ export function ScheduleForm(props: { schedule: Schedule | null; terminal?: Term
   );
   return (
     <Sheet
-      title={terminal ? `Pay schedule of ${terminal.name}` : "The company's pay schedule"}
+      title={terminal ? `Pay schedule: ${terminal.name}` : "Company pay schedule"}
       submit="Save changes"
       busy={save.isPending}
       problem={save.error?.message}
@@ -628,7 +607,7 @@ export function ScheduleForm(props: { schedule: Schedule | null; terminal?: Term
             : null,
           {
             onSuccess: () => {
-              say("The pay schedule is saved. Statements started from now on follow it.");
+              say("Pay schedule saved. Applies to new statements.");
               close();
             },
           },
@@ -636,9 +615,9 @@ export function ScheduleForm(props: { schedule: Schedule | null; terminal?: Term
       }
     >
       <label className="field">
-        Statements are made
+        Frequency
         <select value={now.frequency} onChange={(e) => boxes.set("frequency", e.target.value)}>
-          <option value="">{terminal ? "As the company's are" : "On no schedule"}</option>
+          <option value="">{terminal ? "Company schedule" : "No schedule"}</option>
           {Object.entries(PERIODS).map(([value, words]) => (
             <option key={value} value={value}>
               {words}
@@ -648,9 +627,9 @@ export function ScheduleForm(props: { schedule: Schedule | null; terminal?: Term
       </label>
       {now.frequency && (
         <div className="pair">
-          {every && boxes.day("anchor", "First day of any one period", { required: true })}
+          {every && boxes.day("anchor", "First day of a period", { required: true })}
           <label className="field">
-            Paid this many days after a period ends
+            Days from period end to pay date
             <input
               type="number"
               inputMode="numeric"

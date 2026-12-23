@@ -80,14 +80,14 @@ export function TruckPage() {
         <h1>{name}'s miles</h1>
         {may("ifta.tripSheets.create") && (
           <Opens main sheet={(close) => <TripSheetForm truck={truck} close={close} />}>
-            Enter a trip sheet
+            Add trip sheet
           </Opens>
         )}
       </header>
       <search className="filters">{box}</search>
       {recomputing && (
         <p className="old" role="status">
-          Miles in this quarter are being worked out again, so these may still move.
+          Recalculating miles. Figures may change.
         </p>
       )}
       <div className="trip">
@@ -111,14 +111,14 @@ export function TruckPage() {
                       </div>
                     ))}
                     <div className="total">
-                      <dt>In all</dt>
+                      <dt>Total</dt>
                       <dd>{whole(mine.miles)}</dd>
                     </div>
                   </dl>
                   {mine.coverage !== "own" && <p className="old">{NOT_OURS[mine.coverage]}</p>}
                 </>
               ) : (
-                <p className="muted">No miles in this quarter.</p>
+                <p className="muted">No miles this quarter.</p>
               )}
             </section>
           </Reading>
@@ -132,7 +132,7 @@ export function TruckPage() {
               <Positions truck={truck} quarter={quarter} />
             </div>
             {!may("ifta.recomputeDistance") && !may("positions.latest") && (
-              <p className="muted">The server works these miles out every hour.</p>
+              <p className="muted">Updated hourly.</p>
             )}
           </section>
         </div>
@@ -141,8 +141,8 @@ export function TruckPage() {
   );
 }
 const NOT_OURS = {
-  carrier: `Fuel tax for it is filed by the carrier it is leased to, so these miles aren't on your return.`,
-  none: `Its fuel tax is set to "${TAXED.none}", so these miles aren't on your return.`,
+  carrier: `Filed by the lessee carrier: not on your return.`,
+  none: `Fuel tax set to "${TAXED.none}": not on your return.`,
 };
 
 /** A day's states, the most miles first: "TN 212, AR 40". */
@@ -162,7 +162,7 @@ function Days(props: { days: TruckDay[]; truck: { id: string; name: string }; to
   return (
     <section className="card list" aria-labelledby="days">
       <div className="split">
-        <h2 id="days">Day by day</h2>
+        <h2 id="days">By day</h2>
         {check.length > 0 && (
           <label>
             <input
@@ -183,13 +183,7 @@ function Days(props: { days: TruckDay[]; truck: { id: string; name: string }; to
           </label>
         )}
       </div>
-      {!days.length && (
-        <p className="muted">
-          {only
-            ? "Nothing is left to check."
-            : "No positions in this quarter. Miles from trip sheets are listed with the sheets."}
-        </p>
-      )}
+      {!days.length && <p className="muted">{only ? "No issues." : "No positions this quarter."}</p>}
       <ul>
         {days.map((day) => (
           <Day key={day.day} day={day} truck={truck} today={today} />
@@ -211,11 +205,11 @@ function Day({ day, truck, today }: { day: TruckDay; truck: { id: string; name: 
         <span className="amount">{day.source === "gps" ? miles(day.miles) : "Trip sheet"}</span>
       </div>
       {day.source === "gps" ? (
-        <p className="muted">{statesSay(day) || "It didn't move."}</p>
+        <p className="muted">{statesSay(day) || "No movement."}</p>
       ) : (
         <p className="muted">
-          The trip sheet counts for this day.
-          {day.miles > 0 && ` Its positions say ${miles(day.miles)}: ${statesSay(day)}.`}
+          Trip sheet used.
+          {day.miles > 0 && ` Positions: ${miles(day.miles)}: ${statesSay(day)}.`}
         </p>
       )}
       {toCheck(day) && <p className="suggested left">{checkSays(day)}</p>}
@@ -244,7 +238,7 @@ function Day({ day, truck, today }: { day: TruckDay; truck: { id: string; name: 
         )}
         {tripSheetId && may("ifta.tripSheets.update") && (
           <Opens about={`for ${said}`} sheet={(close) => <ChangeSheet id={tripSheetId} close={close} />}>
-            Change the trip sheet
+            Edit trip sheet
           </Opens>
         )}
       </div>
@@ -277,7 +271,7 @@ function SheetRows({ sheets, today }: { sheets: TripSheet[]; today: string }) {
           <div className="actions">
             {!archived && (
               <Opens about={`, ${said}`} sheet={(close) => <ChangeSheet id={sheet.id} close={close} />}>
-                Change
+                Edit
               </Opens>
             )}
             <Opens
@@ -285,15 +279,15 @@ function SheetRows({ sheets, today }: { sheets: TripSheet[]; today: string }) {
               sheet={(close) => (
                 <Sure
                   reads={READS}
-                  title={archived ? "Count this trip sheet again?" : "Set this trip sheet aside?"}
-                  submit={archived ? "Count it" : "Set it aside"}
-                  dismiss="Leave it"
+                  title={archived ? "Include this trip sheet?" : "Exclude this trip sheet?"}
+                  submit={archived ? "Include" : "Exclude"}
+                  dismiss="Cancel"
                   words={
                     archived
-                      ? `Its miles count for ${said} in place of what positions say.`
-                      : `For ${said}, what positions say counts again. The sheet is kept, and can be counted again.`
+                      ? `Replaces position miles for ${said}.`
+                      : `Position miles are used for ${said}. You can include it again later.`
                   }
-                  done={archived ? "The trip sheet counts again." : "The trip sheet is set aside."}
+                  done={archived ? "Trip sheet included." : "Trip sheet excluded."}
                   change={(idempotencyKey) =>
                     client.ifta.tripSheets.update(sheet.id, { archived: !archived }, { idempotencyKey })
                   }
@@ -301,7 +295,7 @@ function SheetRows({ sheets, today }: { sheets: TripSheet[]; today: string }) {
                 />
               )}
             >
-              {archived ? "Count it again" : "Set aside"}
+              {archived ? "Include" : "Exclude"}
             </Opens>
           </div>
         )}
@@ -311,7 +305,7 @@ function SheetRows({ sheets, today }: { sheets: TripSheet[]; today: string }) {
   return (
     <section className="card list" aria-labelledby="sheets">
       <h2 id="sheets">Trip sheets</h2>
-      {live.length ? <ul>{live.map(row)}</ul> : <p className="muted">None counts in this quarter.</p>}
+      {live.length ? <ul>{live.map(row)}</ul> : <p className="muted">None this quarter.</p>}
       {aside.length > 0 && (
         <details>
           <summary>{aside.length} set aside</summary>
@@ -336,7 +330,7 @@ function Positions({ truck, quarter }: { truck: { id: string; name: string }; qu
     try {
       await download(client.ifta.truckPositionsCsv(truck.id, { quarter }), `${truck.name} ${quarter}.csv`);
     } catch (e) {
-      setProblem(plain(e, "They can't be downloaded."));
+      setProblem(plain(e, "Download failed."));
     } finally {
       setBusy(false);
     }
@@ -344,7 +338,7 @@ function Positions({ truck, quarter }: { truck: { id: string; name: string }; qu
   return (
     <>
       <button type="button" className="button quiet" disabled={!online || busy} onClick={get}>
-        <Glyph>{busy ? "Downloading…" : "Download its positions"}</Glyph>
+        <Glyph>{busy ? "Downloading…" : "Download positions"}</Glyph>
       </button>
       {problem && (
         <p className="problem" role="alert">

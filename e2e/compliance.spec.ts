@@ -10,14 +10,14 @@ test("a medical card is renewed from the list, with its scan", async ({ page }) 
   const { driver } = await equipment({ driver: { medicalCardExpiresOn: day(9) } });
   await signIn(page, await someone("safety"), "/compliance");
   await heading(page, "Compliance");
-  const need = page.getByRole("listitem").filter({ hasText: `${driver.name}'s medical card runs out` });
+  const need = page.getByRole("listitem").filter({ hasText: `${driver.name}'s medical card expires` });
   await expect(need).toContainText("9 days left");
   await need.getByRole("button", { name: "Record renewal" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("New one runs out").fill(day(700));
-  await dialog.getByLabel("A scan of it").setInputFiles(pdf);
+  await dialog.getByLabel("New expiration").fill(day(700));
+  await dialog.getByLabel("Document").setInputFiles(pdf);
   await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "medical card runs out" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "medical card expires" })).toBeVisible();
   await expect(need).toHaveCount(0);
   expect((await meanwhile("GET", `drivers/${driver.id}`)).medicalCardExpiresOn).toBe(day(700));
   const { items } = await meanwhile("GET", `documents?driverId=${driver.id}`);
@@ -34,69 +34,69 @@ test("a date another changed meanwhile isn't written over", async ({ page }) => 
   );
   await row.getByRole("button", { name: "Record renewal" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("New one runs out").fill(day(300));
+  await dialog.getByLabel("New expiration").fill(day(300));
   await meanwhile("PATCH", `trucks/${truck.id}`, { registrationExpiresOn: day(365) });
   await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Somebody else changed");
+  await expect(dialog.getByRole("alert")).toContainText("Someone else changed");
   expect((await meanwhile("GET", `trucks/${truck.id}`)).registrationExpiresOn).toBe(day(365));
 });
 test("a permit is added for a truck, renewed and archived", async ({ page }) => {
   const { tag } = await equipment();
   await signIn(page, await someone("safety"), `/compliance/new`);
-  await heading(page, "Add a record");
-  await page.getByLabel("Which one").selectOption({ label: "Kentucky KYU licence" });
-  await page.getByLabel("Who or what holds it").selectOption({ label: "A truck" });
+  await heading(page, "Add record");
+  await page.getByRole("combobox", { name: "Type" }).selectOption({ label: "Kentucky KYU licence" });
+  await page.getByLabel("Holder").selectOption({ label: "Truck" });
   await page.getByRole("combobox", { name: "Truck" }).fill(`9-${tag}`);
   await page.getByRole("option", { name: `Truck 9-${tag}` }).click();
   await page.getByLabel("Number", { exact: true }).fill(`KYU-${tag}`);
-  await page.getByLabel("Runs out, empty if it doesn't").fill(day(20));
+  await page.getByLabel("Expires (blank if never)").fill(day(20));
   await page.getByLabel(/States or provinces/).fill("ky");
-  await page.getByLabel("A scan of it").setInputFiles(pdf);
-  await page.getByRole("button", { name: "Add the record" }).click();
+  await page.getByLabel("Document").setInputFiles(pdf);
+  await page.getByRole("button", { name: "Add record" }).click();
   await heading(page, "Kentucky KYU licence");
-  await expect(page.getByText("Runs out soon, 20 days left")).toBeVisible();
+  await expect(page.getByText("Expiring soon, 20 days left")).toBeVisible();
   await expect(page.getByText(`KYU-${tag}`)).toBeVisible();
   await expect(group(page, "Documents").getByRole("button", { name: /Open/ })).toBeVisible();
 
   await page.getByRole("button", { name: "Record renewal" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Number")).toHaveValue(`KYU-${tag}`);
-  await dialog.getByLabel("Runs out").fill(day(385));
-  await dialog.getByRole("button", { name: "Record the renewal" }).click();
+  await dialog.getByLabel("Expires").fill(day(385));
+  await dialog.getByRole("button", { name: "Record renewal" }).click();
   await expect(page.getByText("Starts later, 385 days left")).toBeVisible();
-  await page.getByRole("link", { name: "The term before" }).click();
-  await expect(page.getByRole("link", { name: "Its next term" })).toBeVisible();
+  await page.getByRole("link", { name: "Previous term" }).click();
+  await expect(page.getByRole("link", { name: "Next term" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Record renewal" })).toHaveCount(0);
 
-  await page.getByRole("link", { name: "Its next term" }).click();
+  await page.getByRole("link", { name: "Next term" }).click();
   await expect(page.getByText("Starts later, 385 days left")).toBeVisible();
   await page.getByRole("button", { name: "Archive" }).click();
-  await dialog.getByRole("button", { name: "Archive it" }).click();
-  await expect(page.getByRole("button", { name: "Bring it back" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Archive" }).click();
+  await expect(page.getByRole("button", { name: "Restore" })).toBeVisible();
 });
 
 test("a policy lists its coverages and the trucks on it", async ({ page }) => {
   const { tag } = await equipment();
   await signIn(page, await someone("safety"), "/compliance/new");
   await page.getByLabel("Kind").selectOption({ label: "Insurance" });
-  await page.getByLabel("Which one").selectOption({ label: "Physical damage" });
-  await page.getByLabel("Who or what holds it").selectOption({ label: "The company" });
+  await page.getByRole("combobox", { name: "Type" }).selectOption({ label: "Physical damage" });
+  await page.getByLabel("Holder").selectOption({ label: "Company" });
   await page.getByLabel("Policy number").fill(`PD-${tag}`);
-  await page.getByLabel("Runs out, empty if it doesn't").fill(day(200));
-  await page.getByLabel("It covers only the trucks and trailers listed on it").check();
-  await page.getByLabel("Add a coverage").selectOption({ label: "Physical damage" });
+  await page.getByLabel("Expires (blank if never)").fill(day(200));
+  await page.getByLabel("Scheduled equipment only").check();
+  await page.getByLabel("Add coverage").selectOption({ label: "Physical damage" });
   await page.getByRole("group", { name: "Physical damage" }).getByLabel("Deductible, $").fill("2500");
-  await page.getByRole("button", { name: "Add the record" }).click();
+  await page.getByRole("button", { name: "Add record" }).click();
   await heading(page, "Physical damage");
   await expect(page.getByRole("row", { name: /Physical damage/ })).toContainText("$2,500.00");
 
-  await page.getByRole("button", { name: "Add to it" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("combobox", { name: "Truck or trailer" }).fill(`9-${tag}`);
   await dialog.getByRole("option", { name: `Truck 9-${tag}` }).click();
   await dialog.getByLabel("Insured value, $").fill("85000");
-  await dialog.getByRole("button", { name: "Add it" }).click();
-  await expect(group(page, "Listed on it")).toContainText("insured for $85,000.00");
+  await dialog.getByRole("button", { name: "Add" }).click();
+  await expect(group(page, "Listed equipment and drivers")).toContainText("insured for $85,000.00");
 
   await page.getByRole("link", { name: "Edit" }).click();
   const sent = page.waitForRequest((r) => r.method() === "PATCH");
@@ -105,9 +105,9 @@ test("a policy lists its coverages and the trucks on it", async ({ page }) => {
   expect((await sent).postDataJSON()).toEqual({ agentName: "Pat Lee" });
   await expect(page.getByText("Pat Lee")).toBeVisible();
 
-  await page.getByRole("button", { name: "Take off" }).click();
-  await dialog.getByRole("button", { name: "Take it off" }).click();
-  await expect(group(page, "Listed on it")).toContainText("Nothing is listed");
+  await page.getByRole("button", { name: "Remove" }).click();
+  await dialog.getByRole("button", { name: "Remove" }).click();
+  await expect(group(page, "Listed equipment and drivers")).toContainText("No equipment listed");
 });
 
 test("the year ahead opens a month, and missing dates are named", async ({ page }) => {
@@ -118,8 +118,8 @@ test("the year ahead opens a month, and missing dates are named", async ({ page 
     new Date(`${far}T12:00:00Z`),
   );
   await page.getByRole("link", { name: new RegExp(`^${month}: \\d`) }).click();
-  await expect(group(page, `Runs out in ${month}`)).toContainText(driver.name);
-  await page.getByRole("link", { name: "See which" }).click();
+  await expect(group(page, `Expires in ${month}`)).toContainText(driver.name);
+  await page.getByRole("link", { name: "View" }).click();
   await page.getByLabel("Search").fill(tag);
   await expect(group(page, driver.name)).toContainText("Medical card");
   await expect(group(page, driver.name)).not.toContainText("Commercial license");
@@ -139,7 +139,7 @@ test("a dispatcher sees the records, and is offered only the dates they may chan
   await expect(row("Medical card").getByRole("button", { name: "Record renewal" })).toBeVisible();
   await expect(row("TWIC card")).toContainText("12 days left");
   await expect(row("TWIC card").getByRole("button")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Add a record" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Add record" })).toHaveCount(0);
   await page.goto(`/compliance/records/${record.id}`);
   await heading(page, "TWIC card");
   await expect(page.getByRole("button", { name: /Record renewal|Archive/ })).toHaveCount(0);
@@ -162,10 +162,10 @@ test("a renewal says when its scan wasn't filed, however late that is known", as
   });
   await page.getByRole("button", { name: "Record renewal" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Runs out").fill(day(400));
-  await dialog.getByLabel("A scan of the new one").setInputFiles(pdf);
-  await dialog.getByRole("button", { name: "Record the renewal" }).click();
-  await expect(page.getByText("Its document wasn't filed, so add it again")).toBeVisible({ timeout: 10_000 });
+  await dialog.getByLabel("Expires").fill(day(400));
+  await dialog.getByLabel("New document").setInputFiles(pdf);
+  await dialog.getByRole("button", { name: "Record renewal" }).click();
+  await expect(page.getByText("The document wasn't saved. Add it again.")).toBeVisible({ timeout: 10_000 });
   await expect(page).not.toHaveURL(new RegExp(record.id));
 });
 
@@ -182,24 +182,24 @@ test("a certificate can be sent once there is one, whoever adds it", async ({ pa
   await expect(group(page, "Documents").getByRole("button", { name: /Open/ })).toHaveCount(1, {
     timeout: 15_000,
   });
-  await expect(page.getByRole("button", { name: "Send the certificate" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Send certificate" })).toHaveCount(0);
   await filed({ type: "certificate_of_insurance", links });
-  await expect(page.getByRole("button", { name: "Send the certificate" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Send certificate" })).toBeVisible({ timeout: 15_000 });
 });
 
 test("another kind of record takes along nothing it has no place for", async ({ page }) => {
   const { driver, tag } = await equipment();
   await signIn(page, await someone("safety"), "/compliance/new");
-  const which = page.getByLabel("Which one");
-  await which.selectOption({ label: "Another one" });
-  await page.getByLabel("Its name").fill("Beer permit");
-  await page.getByLabel("Who or what holds it").selectOption({ label: "A truck" });
+  const which = page.getByRole("combobox", { name: "Type" });
+  await which.selectOption({ label: "Other" });
+  await page.getByLabel("Name").fill("Beer permit");
+  await page.getByLabel("Holder").selectOption({ label: "Truck" });
   await page.getByRole("combobox", { name: "Truck" }).fill(`9-${tag}`);
   await page.getByRole("option", { name: `Truck 9-${tag}` }).click();
   await which.selectOption({ label: "TWIC card" });
   await page.getByRole("combobox", { name: "Driver" }).fill(tag);
   await page.getByRole("option", { name: driver.name }).click();
-  await page.getByRole("button", { name: "Add the record" }).click();
+  await page.getByRole("button", { name: "Add record" }).click();
   await heading(page, "TWIC card");
   await expect(page.getByRole("link", { name: driver.name })).toBeVisible();
 });

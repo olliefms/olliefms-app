@@ -75,7 +75,7 @@ export function PaymentForm({ payment }: { payment?: Payment }) {
   const amount = credit ?? Number(form.amount);
   const shares = sent?.shares ?? said ?? spread(amount, invoices);
   const { applications, adjustments, left } = putAgainst(amount, shares, invoices);
-  const title = payment ? "Use money on account" : "Record a payment";
+  const title = payment ? "Apply payment" : "Record payment";
   useTitle(title);
   const save = useBillingSave(
     (body: Sent["body"], idempotencyKey): Promise<Payment> =>
@@ -107,7 +107,7 @@ export function PaymentForm({ payment }: { payment?: Payment }) {
     save.mutate(body, {
       onSuccess: (saved) => {
         say(
-          `${money(amount - left)} is put against ${applications.length} invoice${applications.length === 1 ? "" : "s"}${left > 0 ? `, and ${money(left)} is on account` : ""}.`,
+          `${money(amount - left)} applied to ${applications.length} invoice${applications.length === 1 ? "" : "s"}${left > 0 ? `, ${money(left)} unapplied` : ""}.`,
         );
         go(`/billing/payments/${saved.id}`);
       },
@@ -125,7 +125,7 @@ export function PaymentForm({ payment }: { payment?: Payment }) {
       <h1>{title}</h1>
       <form className="form" onSubmit={send}>
         <fieldset className="card" disabled={!!sent}>
-          <legend>{payment ? "The money" : "What came in"}</legend>
+          <legend>Payment</legend>
           {payment ? (
             <p>
               {money(amount)} from {payment.customerName}, {METHODS[payment.method].toLowerCase()}
@@ -165,7 +165,7 @@ export function PaymentForm({ payment }: { payment?: Payment }) {
                   <input type="date" required value={form.receivedOn} onChange={set("receivedOn")} />
                 </label>
                 <label className="field">
-                  How
+                  Method
                   <select value={method} onChange={set("method")}>
                     {Object.entries(METHODS).map(([value, label]) => (
                       <option key={value} value={value}>
@@ -198,7 +198,7 @@ export function PaymentForm({ payment }: { payment?: Payment }) {
                     />
                   )}
                 >
-                  Paste a remittance
+                  Paste remittance
                 </Opens>
               </div>
             </>
@@ -206,11 +206,11 @@ export function PaymentForm({ payment }: { payment?: Payment }) {
         </fieldset>
         {customer && (
           <fieldset className="card" disabled={!!sent}>
-            <legend>What it pays</legend>
+            <legend>Applied to</legend>
             <Reading query={owed} what="Invoices">
               {told.length > 0 && (
                 <div className="old" role="status">
-                  <p>Look at these lines of the remittance yourself:</p>
+                  <p>Check these lines:</p>
                   <ul>
                     {told.map((line, i) => (
                       // biome-ignore lint/suspicious/noArrayIndexKey: the lines never move
@@ -220,11 +220,11 @@ export function PaymentForm({ payment }: { payment?: Payment }) {
                 </div>
               )}
               {!invoices.length && (
-                <p className="muted">{customer.label} owes nothing now. The money goes on account.</p>
+                <p className="muted">{customer.label} has no open invoices. The payment stays unapplied.</p>
               )}
               {said && amount > 0 && (
                 <button type="button" className="button quiet" onClick={() => setSaid(undefined)}>
-                  Pay the oldest first
+                  Apply to oldest first
                 </button>
               )}
               {invoices.map((invoice) => (
@@ -236,24 +236,22 @@ export function PaymentForm({ payment }: { payment?: Payment }) {
                   set={(change) => share(invoice.id, change)}
                 />
               ))}
-              {owed.data?.more && <p className="old">There are more invoices than are shown here.</p>}
+              {owed.data?.more && <p className="old">Not all invoices are shown.</p>}
             </Reading>
             <p className={left < 0 ? "late" : "muted"} role="status">
               {left < 0
-                ? `That is ${money(-left)} more than came in.`
+                ? `Over by ${money(-left)}.`
                 : amount > 0 && left > 0
-                  ? `${money(left)} is left, and stays on account.`
+                  ? `${money(left)} unapplied.`
                   : amount > 0
-                    ? "All of it is used."
+                    ? "Fully applied."
                     : ""}
             </p>
           </fieldset>
         )}
         {save.error && (
           <p className="problem" role="alert">
-            {sent
-              ? "No answer came, so it may be saved already. Save it again to be sure: it is counted only once."
-              : save.error.message}
+            {sent ? "No response. Save again: it won't be duplicated." : save.error.message}
           </p>
         )}
         <div className="actions">
@@ -266,7 +264,7 @@ export function PaymentForm({ payment }: { payment?: Payment }) {
               (!sent && (left < 0 || !!(customer && !owed.data) || (!!payment && !applications.length)))
             }
           >
-            {save.isPending ? "Saving…" : payment ? "Use it" : "Save the payment"}
+            {save.isPending ? "Saving…" : payment ? "Apply" : "Save payment"}
           </button>
           <button
             type="button"
@@ -308,8 +306,8 @@ function Remittance(props: {
   const find = async () => {
     setProblem("");
     const { lines, total, left } = remittanceLines(text);
-    if (!lines.length) return setProblem("No line names an invoice.");
-    if (lines.length > MOST_LINES) return setProblem(`At most ${MOST_LINES} lines can be read at once.`);
+    if (!lines.length) return setProblem("No invoice numbers found.");
+    if (lines.length > MOST_LINES) return setProblem(`Maximum ${MOST_LINES} lines.`);
     setBusy(true);
     try {
       const references = [...new Set(lines.flatMap((line) => line.references))];
@@ -327,13 +325,13 @@ function Remittance(props: {
       if (!Object.keys(result.shares).length)
         return setProblem(
           customer
-            ? `None of these lines names an invoice that ${customer.label} still owes.`
-            : "None of these lines names an invoice that is still owed.",
+            ? `No open invoices for ${customer.label} in these lines.`
+            : "No open invoices in these lines.",
         );
       const [only] = result.customers;
       if (!customer && result.customers.size > 1)
         return setProblem(
-          `These lines name invoices of ${[...result.customers.values()].join(" and ")}. Choose who paid first.`,
+          `Lines include invoices for ${[...result.customers.values()].join(" and ")}. Choose the customer first.`,
         );
       found({
         customer: customer ?? (only && { id: only[0], label: only[1] }),
@@ -343,27 +341,23 @@ function Remittance(props: {
       });
       close();
     } catch (e) {
-      setProblem(plain(e, "The invoices can't be found."));
+      setProblem(plain(e, "Invoice lookup failed."));
     } finally {
       setBusy(false);
     }
   };
   return (
     <Sheet
-      title="Paste a remittance"
-      submit="Find the invoices"
+      title="Paste remittance"
+      submit="Match invoices"
       busy={busy}
       problem={problem}
       close={close}
       onSubmit={find}
     >
-      <p className="muted">
-        Copy the list from the customer's email or spreadsheet, one invoice to a line. Its invoice number,
-        load number or your customer's own reference comes first, and what was paid last. Nothing is saved
-        yet.
-      </p>
+      <p className="muted">One invoice per line: invoice, load or reference number first, amount last.</p>
       <label className="field">
-        What they sent
+        Remittance text
         <textarea
           rows={8}
           required
@@ -410,12 +404,12 @@ function Line(props: {
         </label>
         {part && (
           <label className="field">
-            The other {money(rest / 100)}
+            Difference {money(rest / 100)}
             <select value={share.reason} onChange={(e) => set({ reason: e.target.value as Reason | "" })}>
-              <option value="">Is still owed</option>
+              <option value="">Leave open</option>
               {Object.entries(REASONS).map(([value, label]) => (
                 <option key={value} value={value}>
-                  Won't be paid: {label.toLowerCase()}
+                  Write off: {label.toLowerCase()}
                 </option>
               ))}
             </select>

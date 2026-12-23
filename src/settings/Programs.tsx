@@ -25,46 +25,36 @@ import {
 } from "./queries.js";
 
 const KINDS: Record<Program["kind"], string> = {
-  service: "Works on its own",
-  interactive: "People sign in to it",
-  dynamic: "People sign in to it. It registered itself",
+  service: "Service account",
+  interactive: "User sign-in",
+  dynamic: "User sign-in (self-registered)",
 };
 const nameOf = (program: Program) => program.name || program.clientId;
 const usedSays = ({ lastUsedAt }: Program) => (lastUsedAt ? `Last used ${when(lastUsedAt)}` : "Never used");
-const LOST =
-  "Look at the list before you try again: if it is there, open it and make a new secret instead of adding it twice.";
+const LOST = "Check the list first: if it was added, open it and create a new secret.";
 
 export function Programs() {
   const may = useCan();
   const query = usePrograms();
-  useTitle("Connected programs");
+  useTitle("Integrations");
   return (
     <>
-      <p>
-        <Link to="/settings">Settings</Link>
-      </p>
       <header className="top">
-        <h1>Connected programs</h1>
+        <h1>Integrations</h1>
         {query.data && may("idp.clients.create") && (
           <div className="actions">
             <Opens main sheet={(close) => <AddService close={close} />}>
-              Add a program
+              Add integration
             </Opens>
-            <Opens sheet={(close) => <AddApp close={close} />}>Add an app people sign in to</Opens>
+            <Opens sheet={(close) => <AddApp close={close} />}>Add sign-in app</Opens>
           </div>
         )}
       </header>
-      <p className="lead">
-        Other software that works with your company's records. Each gets its own access, which you can take
-        away without touching anybody's account.
-      </p>
-      <Reading query={query} what="Programs">
+      <Reading query={query} what="Integrations">
         {query.data === null ? (
-          <p className="card">
-            Your server uses an outside identity provider, so programs are added there and not here.
-          </p>
+          <p className="card">Integrations are managed by your identity provider.</p>
         ) : (
-          <section className="card list" aria-label="Programs">
+          <section className="card list" aria-label="Integrations">
             <ul>
               {query.data?.map((program) => (
                 <li key={program.clientId} className="load">
@@ -75,7 +65,7 @@ export function Programs() {
                     <span className="muted">{program.description || KINDS[program.kind]}</span>
                   </span>
                   <span className="muted">{usedSays(program)}</span>
-                  <span className="late">{program.status === "disabled" && "Turned off"}</span>
+                  <span className="late">{program.status === "disabled" && "Off"}</span>
                   <span />
                 </li>
               ))}
@@ -93,13 +83,12 @@ function AllWebhooks() {
   const { client } = useInstall().session;
   const query = useAllWebhooks();
   const people = usePeople().data;
-  const whose = (id: string) => people?.find((person) => person.id === id)?.displayName ?? "A program";
+  const whose = (id: string) => people?.find((person) => person.id === id)?.displayName ?? "An integration";
   return (
     <>
       <h2>Webhooks</h2>
       <p className="muted">
-        Addresses that people have their own notifications sent to. Each person sets up theirs under{" "}
-        <Link to="/notifications/webhooks">Notifications</Link>.
+        Users' personal webhooks. Set up under <Link to="/notifications/webhooks">Notifications</Link>.
       </p>
       <Reading query={query} what="Webhooks">
         <section className="card list" aria-label="Webhooks">
@@ -116,18 +105,18 @@ function AllWebhooks() {
                 <span className="muted">
                   {hook.lastSuccessAt ? `Last reached ${when(hook.lastSuccessAt)}` : "Never reached"}
                 </span>
-                <span className="late">{!hook.enabled && "Turned off"}</span>
+                <span className="late">{!hook.enabled && "Off"}</span>
                 {hook.enabled && (
                   <span className="actions">
                     <Opens
                       about={hook.url}
                       sheet={(close) => (
                         <Sure
-                          title="Turn this webhook off?"
-                          submit="Turn it off"
-                          dismiss="Leave it on"
-                          words={`Nothing more is sent to ${hook.url}. ${whose(hook.principalId)} can turn it on again.`}
-                          done="The webhook is turned off."
+                          title="Turn off this webhook?"
+                          submit="Turn off"
+                          dismiss="Cancel"
+                          words={`Stops sending to ${hook.url}. ${whose(hook.principalId)} can turn it on again.`}
+                          done="Webhook turned off."
                           change={(idempotencyKey) =>
                             client.webhooks.adminDisable(hook.id, { idempotencyKey })
                           }
@@ -143,7 +132,7 @@ function AllWebhooks() {
               </li>
             ))}
           </ul>
-          {!query.data?.length && <p className="muted">Nobody has one.</p>}
+          {!query.data?.length && <p className="muted">None.</p>}
         </section>
       </Reading>
     </>
@@ -157,9 +146,9 @@ export function ProgramPage() {
   return (
     <>
       <p>
-        <Link to="/settings/programs">Connected programs</Link>
+        <Link to="/settings/programs">Integrations</Link>
       </p>
-      <Reading query={query} what="This program">
+      <Reading query={query} what="This integration">
         {query.data && <Detail program={query.data} />}
       </Reading>
     </>
@@ -209,15 +198,13 @@ function Detail({ program }: { program: Program }) {
   return (
     <>
       <h1>{name}</h1>
-      {off && <p className="old">This program is turned off, so it can't do anything here.</p>}
-      {self && (
-        <p className="muted">This is the app you are using now, so it can't be turned off from here.</p>
-      )}
-      {!theirs && <p className="muted">It can do more here than you can, so you can't change it.</p>}
+      {off && <p className="old">Off: no access.</p>}
+      {self && <p className="muted">This is the app you're using. It can't be turned off here.</p>}
+      {!theirs && <p className="muted">It has more access than you, so you can't edit it.</p>}
       <div className="trip">
         <div>
           <section className="card">
-            <h2>What it can do</h2>
+            <h2>Access</h2>
             {service ? (
               <>
                 <dl className="facts">
@@ -229,37 +216,34 @@ function Detail({ program }: { program: Program }) {
                   ))}
                 </dl>
                 <p className="muted">
-                  This is chosen once. For other access, add the program again and remove this one.
+                  Access can't be changed. To change it, add a new integration and remove this one.
                 </p>
               </>
             ) : (
               <p>
-                {scopes
-                  ? "Part of what the person signed in to it can do"
-                  : "What the person signed in to it can do"}
-                , and never more.{" "}
-                {program.firstParty ? "People aren't asked first." : "It asks each person first."}
+                {scopes ? "Limited to part of the user's access." : "Same access as the signed-in user."}{" "}
+                {program.firstParty ? "No consent required." : "Requires user consent."}
               </p>
             )}
           </section>
         </div>
         <div>
           <section className="card">
-            <h2>How it connects</h2>
+            <h2>Connection</h2>
             <dl className="facts">
               <div>
-                <dt>Client id</dt>
+                <dt>Client ID</dt>
                 <dd className="address">{clientId}</dd>
               </div>
               {doors && !service && (
                 <div>
-                  <dt>Sign-in address</dt>
+                  <dt>Authorization URL</dt>
                   <dd className="address">{doors.authorize}</dd>
                 </div>
               )}
               {doors && (
                 <div>
-                  <dt>Token address</dt>
+                  <dt>Token URL</dt>
                   <dd className="address">{doors.token}</dd>
                 </div>
               )}
@@ -271,7 +255,7 @@ function Detail({ program }: { program: Program }) {
               )}
               {program.redirectUris.map((uri) => (
                 <div key={uri}>
-                  <dt>Comes back to</dt>
+                  <dt>Redirect URIs</dt>
                   <dd className="address">{uri}</dd>
                 </div>
               ))}
@@ -282,39 +266,37 @@ function Detail({ program }: { program: Program }) {
             </dl>
             {program.type === "confidential" && theirs && may("idp.clients.rotateSecret") && (
               <div className="actions">
-                <Opens sheet={(close) => <NewSecret program={program} close={close} />}>
-                  Make a new secret
-                </Opens>
+                <Opens sheet={(close) => <NewSecret program={program} close={close} />}>New secret</Opens>
               </div>
             )}
           </section>
           {theirs && !self && may("idp.clients.disable") && (
             <section className="card">
-              <h2>{off ? "Let it back in" : "Stop it"}</h2>
+              <h2>{off ? "Turn on" : "Turn off"}</h2>
               <p>
                 {off
                   ? service
-                    ? "It can connect again with the secret and the access it had."
-                    : "People can sign in to it again."
+                    ? "It can connect again with the same secret and access."
+                    : "Users can sign in again."
                   : service
-                    ? "It is shut out at once. You can turn it on again."
-                    : "Nobody can sign in to it. Who is signed in now is out within minutes. You can turn it on again."}
+                    ? "Access is blocked immediately. You can turn it on again."
+                    : "Blocks sign-in and ends sessions within minutes. You can turn it on again."}
               </p>
               <div className="actions">
                 <Opens
                   sheet={(close) => (
                     <Sure
                       title={off ? `Turn ${name} on again?` : `Turn ${name} off?`}
-                      submit={off ? "Turn it on" : "Turn it off"}
+                      submit={off ? "Turn on" : "Turn off"}
                       dismiss="Cancel"
                       words={
                         off
                           ? service
-                            ? "It works as before. If its secret may have got out, make a new one too."
-                            : "Who was signed in to it before has to sign in again."
-                          : "Whatever it does for you stops until it is turned on again."
+                            ? "Restores access. If the secret was exposed, create a new one."
+                            : "Users must sign in again."
+                          : "It stops working until turned on again."
                       }
-                      done={off ? `${name} is on again.` : `${name} is turned off.`}
+                      done={off ? `${name} is on.` : `${name} is off.`}
                       change={(idempotencyKey) =>
                         off
                           ? client.idp.clients.enable(clientId, { idempotencyKey })
@@ -331,10 +313,10 @@ function Detail({ program }: { program: Program }) {
                   sheet={(close) => (
                     <Sure
                       title={`Remove ${name}?`}
-                      submit="Remove it"
-                      dismiss="Keep it"
-                      words={`${service ? "It is" : "It and everybody signed in to it are"} shut out for good. What it entered stays in your records. To use it again, add it anew.${service ? "" : " If whoever runs your server lists it there, it comes back when the server next starts. Turn it off instead to keep it out."}`}
-                      done={`${name} is removed.`}
+                      submit="Remove"
+                      dismiss="Cancel"
+                      words={`${service ? "It is" : "It and its sessions are"} removed permanently. Its records are kept.${service ? "" : " If it's in the server configuration, it returns at the next restart. Turn it off instead."}`}
+                      done={`${name} removed.`}
                       change={(idempotencyKey) => client.idp.clients.remove(clientId, { idempotencyKey })}
                       after={() => go("/settings/programs")}
                       reads={READS}
@@ -353,8 +335,7 @@ function Detail({ program }: { program: Program }) {
   );
 }
 
-const SECRET =
-  "Give these to whoever sets the program up, and to nobody else: with them, anybody can do what it can. The secret isn't shown again, but you can always make a new one.";
+const SECRET = "Keep these private. The secret won't be shown again.";
 
 /** Shows a new secret with what else the program's settings ask for. */
 function useShowSecret() {
@@ -366,13 +347,13 @@ function useShowSecret() {
         title={`Set up ${name}`}
         items={(
           [
-            ["Client id", clientId],
+            ["Client ID", clientId],
             ["Secret", secret],
-            ["Token address", doors?.token],
+            ["Token URL", doors?.token],
             ["Resource", doors?.resource],
           ] as const
         ).flatMap(([label, value]): [string, string][] => (value ? [[label, value]] : []))}
-        words={secret ? SECRET : "Type these into the app's own settings."}
+        words={secret ? SECRET : "Enter these in the app's settings."}
         close={shut}
       />
     ));
@@ -384,12 +365,12 @@ function NewSecret({ program, close }: { program: Program; close: () => void }) 
   const save = useSettingsSave((_: null) => client.idp.clients.rotateSecret(program.clientId));
   return (
     <Sheet
-      title={`A new secret for ${nameOf(program)}?`}
-      submit="Make it"
+      title={`New secret for ${nameOf(program)}?`}
+      submit="Create"
       busy={save.isPending}
       problem={
         save.error && !refused(save.error)
-          ? `${save.error.message} The old secret may have stopped working all the same. Make a new one again until you see it.`
+          ? `${save.error.message} The old secret may no longer work. Create another.`
           : save.error?.message
       }
       close={close}
@@ -403,9 +384,8 @@ function NewSecret({ program, close }: { program: Program; close: () => void }) 
       }
     >
       <p>
-        The old secret stops working at once, so the program can't connect until it has the new one. If the
-        old one got out, turn the program off for an hour as well: what is connected with it now stays so for
-        a while.
+        The old secret stops working immediately. If it was exposed, also turn the integration off for an hour
+        to end open connections.
       </p>
     </Sheet>
   );
@@ -435,10 +415,10 @@ function AddService({ close }: { close: () => void }) {
   );
   return (
     <Sheet
-      title="Add a program"
-      submit="Add it"
+      title="Add integration"
+      submit="Add"
       busy={save.isPending}
-      problem={none ? "Tick at least one thing it can do." : addingSays(save.error)}
+      problem={none ? "Select at least one permission." : addingSays(save.error)}
       close={close}
       onSubmit={() => {
         setNone(!scopes.length);
@@ -454,7 +434,7 @@ function AddService({ close }: { close: () => void }) {
           },
           {
             onSuccess: ({ client: made, clientSecret }) => {
-              say(`${nameOf(made)} is added.`);
+              say(`${nameOf(made)} added.`);
               close();
               show(nameOf(made), made.clientId, clientSecret);
             },
@@ -462,12 +442,9 @@ function AddService({ close }: { close: () => void }) {
         );
       }}
     >
-      <p className="muted">
-        For software that works by itself, such as a tracking service or a report that runs at night. It gets
-        an id and a secret, and only the access you tick.
-      </p>
-      {boxes.line("name", "What to call it", { required: true, most: 80 })}
-      {boxes.line("description", "What it is for, if you like")}
+      <p className="muted">For software that runs on its own. You'll get an ID and a secret.</p>
+      {boxes.line("name", "Name", { required: true, most: 80 })}
+      {boxes.line("description", "Description")}
       {areas.map((area) => (
         <fieldset key={area.key} className="access">
           <legend>{area.label}</legend>
@@ -492,7 +469,7 @@ function AddService({ close }: { close: () => void }) {
       ))}
       {strong.length > 0 && (
         <p className="old" role="status">
-          With this it can change who may do what in your company. Few programs need that.
+          Warning: it can change users' access.
         </p>
       )}
     </Sheet>
@@ -509,8 +486,8 @@ function AddApp({ close }: { close: () => void }) {
   );
   return (
     <Sheet
-      title="Add an app people sign in to"
-      submit="Add it"
+      title="Add sign-in app"
+      submit="Add"
       busy={save.isPending}
       problem={addingSays(save.error)}
       close={close}
@@ -524,7 +501,7 @@ function AddApp({ close }: { close: () => void }) {
           },
           {
             onSuccess: ({ client: made, clientSecret }) => {
-              say(`${nameOf(made)} is added.`);
+              say(`${nameOf(made)} added.`);
               close();
               show(nameOf(made), made.clientId, clientSecret);
             },
@@ -533,11 +510,11 @@ function AddApp({ close }: { close: () => void }) {
       }
     >
       <p className="muted">
-        People sign in to it with their account here. It asks them first, and can do no more than they can.
+        Users sign in with their account here. It asks for consent and can't exceed their access.
       </p>
-      {boxes.line("name", "What people see it called", { required: true, most: 80 })}
+      {boxes.line("name", "Display name", { required: true, most: 80 })}
       <label className="field">
-        The address it comes back to after signing in
+        Redirect URI
         <input
           type="url"
           required
@@ -547,16 +524,16 @@ function AddApp({ close }: { close: () => void }) {
           onChange={(e) => boxes.set("uri", e.target.value)}
         />
       </label>
-      <p className="muted">The app's own instructions name it, often as the redirect or callback URL.</p>
+      <p className="muted">Also called the callback URL.</p>
       <fieldset>
-        <legend>Where it runs</legend>
+        <legend>Client type</legend>
         <label>
           <input type="radio" name="where" checked={secret} onChange={() => setSecret(true)} />
-          On a server, where it can keep a secret
+          Server (confidential)
         </label>
         <label>
           <input type="radio" name="where" checked={!secret} onChange={() => setSecret(false)} />
-          In a browser, or on a phone or a computer
+          Browser, mobile or desktop (public)
         </label>
       </fieldset>
     </Sheet>

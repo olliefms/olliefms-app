@@ -73,17 +73,17 @@ describe("what a review does to a driver's pay", () => {
     expect(payChange({ paidBy, chargeTo, amount: 100 }, approved)).toBe(change);
   });
   it("says what is undone when it is decided again", () => {
-    expect(payWords(0, "Ruben", 400)).toBe("Ruben is no longer paid back $400.00.");
-    expect(payWords(0, "Ruben", -400)).toBe("$400.00 is no longer taken off Ruben's pay.");
+    expect(payWords(0, "Ruben", 400)).toBe("Ruben is no longer reimbursed $400.00.");
+    expect(payWords(0, "Ruben", -400)).toBe("$400.00 is no longer deducted from Ruben.");
     expect(payWords(60, "Ruben", 400)).toBe(
-      "Ruben is paid back $60.00 on their next statement, not paid back $400.00 as before.",
+      "Ruben: reimbursed $60.00 on next statement (was reimbursed $400.00).",
     );
-    expect(payWords(60, "Ruben", 60)).toBe("Ruben is paid back $60.00 on their next statement, as before.");
+    expect(payWords(60, "Ruben", 60)).toBe("Ruben: reimbursed $60.00 on next statement, as before.");
   });
   it("is said in words, and to nobody where no driver is named", () => {
-    expect(payWords(45.2, "Ruben")).toBe("Ruben is paid back $45.20 on their next statement.");
-    expect(payWords(-45.2, "Ruben")).toBe("$45.20 is taken off Ruben's next statement.");
-    expect(payWords(-45.2, undefined)).toBe("No driver is named, so nobody's pay changes.");
+    expect(payWords(45.2, "Ruben")).toBe("Ruben: reimbursed $45.20 on next statement.");
+    expect(payWords(-45.2, "Ruben")).toBe("$45.20 deducted on Ruben's next statement.");
+    expect(payWords(-45.2, undefined)).toBe("No driver: no pay change.");
   });
 });
 

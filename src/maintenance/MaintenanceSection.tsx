@@ -42,7 +42,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
       <header className="top">
         <h1>Maintenance</h1>
         <div className="actions">
-          <nav className="views" aria-label="What to look at">
+          <nav className="views" aria-label="Views">
             <NavLink to="/maintenance" end>
               {VIEWS.today}
             </NavLink>
@@ -92,12 +92,12 @@ function Today() {
         <section className="card list" aria-labelledby="needs">
           <h2 id="needs">
             {!attention.data
-              ? "What needs you"
+              ? "Needs attention"
               : items.length
-                ? `${items.length} need${items.length === 1 ? "s" : ""} you`
-                : "Nothing needs you"}
+                ? `${items.length} need${items.length === 1 ? "s" : ""} attention`
+                : "Nothing needs attention"}
           </h2>
-          <Reading query={attention} what="What needs you">
+          <Reading query={attention} what="Needs attention">
             <ul>
               {items.map((item) => {
                 const { title, tone, more } = maintenanceWords(item, today);
@@ -127,7 +127,7 @@ function Today() {
       <div>
         <Reading query={jobs} what="Work">
           <Calendar jobs={jobs.data?.jobs ?? []} today={today} />
-          <JobRows title="Being worked on, or not booked yet" jobs={loose} today={today} />
+          <JobRows title="In progress or unscheduled" jobs={loose} today={today} />
         </Reading>
         <Reading query={defects} what="Defects">
           <DefectRows
@@ -157,7 +157,7 @@ function OffTheRoad() {
     <section className="card list">
       <h2>Out of service{off.length > 0 && ` (${off.length})`}</h2>
       <Reading query={both} what={both === trucks ? "Trucks" : "Trailers"}>
-        {!off.length && <p className="muted">Every truck and trailer can be dispatched.</p>}
+        {!off.length && <p className="muted">None.</p>}
         <ul>
           {off.map((unit) => (
             <li key={unit.id}>
@@ -177,8 +177,8 @@ function Spent({ today }: { today: string }) {
   const groups = costs.data?.groups ?? [];
   return (
     <section className="card">
-      <h2>Spent so far this month</h2>
-      <Reading query={costs} what="What was spent">
+      <h2>Spent this month</h2>
+      <Reading query={costs} what="Spending">
         {groups.length ? (
           <dl className="facts">
             {groups.map(({ key, approved }) => (
@@ -193,7 +193,7 @@ function Spent({ today }: { today: string }) {
             </div>
           </dl>
         ) : (
-          <p className="muted">No approved expense names a job yet.</p>
+          <p className="muted">No maintenance expenses.</p>
         )}
       </Reading>
     </section>
@@ -221,7 +221,7 @@ function Calendar({ jobs, today }: { jobs: Job[]; today: string }) {
   return (
     <section className="card list">
       <h2>The next {WEEKS} weeks</h2>
-      <Reading query={due} what="What is due">
+      <Reading query={due} what="Due">
         <ul className="legend">
           {(Object.keys(ENTRY) as EntryKind[]).map((kind) => (
             <li key={kind}>
@@ -230,16 +230,16 @@ function Calendar({ jobs, today }: { jobs: Job[]; today: string }) {
             </li>
           ))}
         </ul>
-        {!any && <p className="muted">Nothing is booked, and nothing is known to fall due.</p>}
+        {!any && <p className="muted">Nothing scheduled or due.</p>}
         {inspected.failed && (
           <p className="problem" role="alert">
-            Some annual inspections are missing here: the trucks or trailers can't be read.
+            Some annual inspections couldn't be loaded.
           </p>
         )}
         {without > 0 && (
           <p className="muted">
-            {without === 1 ? "1 service has" : `${without} services have`} no day to show here, only miles or
-            engine hours. <Link to="/maintenance/units">See them by truck</Link>
+            {without === 1 ? "1 service has" : `${without} services have`} no date, only miles or engine
+            hours. <Link to="/maintenance/units">View by truck</Link>
           </p>
         )}
         <div className="weekdays muted" aria-hidden="true">
@@ -305,7 +305,7 @@ function Units() {
           <input type="search" maxLength={64} placeholder="Truck or trailer number" {...box} />
         </label>
       </search>
-      <Reading query={query} what="What is due">
+      <Reading query={query} what="Due">
         {shown.map((services) => {
           const [first] = services;
           return (
@@ -321,9 +321,7 @@ function Units() {
         })}
         {!shown.length && (
           <p className="card muted">
-            {units.size
-              ? "No truck or trailer in a service plan has that number."
-              : "No truck or trailer is in a service plan yet. A service plan says what is due, and how often."}
+            {units.size ? "No matching unit in a service plan." : "No units in a service plan."}
           </p>
         )}
       </Reading>
@@ -354,7 +352,7 @@ function Work() {
         <label className="field">
           Which
           <select value={status ?? ""} onChange={(e) => set("status", e.target.value)}>
-            <option value="">Everything still open</option>
+            <option value="">All open</option>
             {Object.entries(JOB_STATUS).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
@@ -363,7 +361,7 @@ function Work() {
           </select>
         </label>
         <label className="field">
-          Kind of work
+          Type
           <select value={category ?? ""} onChange={(e) => set("kind", e.target.value)}>
             <option value="">Any</option>
             {Object.entries(CATEGORIES).map(([value, label]) => (
@@ -385,10 +383,8 @@ function Work() {
         )}
       </search>
       <Reading query={jobs} what="Work">
-        {jobs.data?.more && (
-          <p className="old">There is more work than this page can show. This is the newest.</p>
-        )}
-        <JobRows title="Work" jobs={jobs.data?.jobs ?? []} today={today} empty="There is no such work." />
+        {jobs.data?.more && <p className="old">Showing the newest.</p>}
+        <JobRows title="Work" jobs={jobs.data?.jobs ?? []} today={today} empty="No jobs found." />
       </Reading>
     </>
   );

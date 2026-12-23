@@ -77,7 +77,7 @@ export function BillSeveral() {
       <p>
         <Link to="/billing">Billing</Link>
       </p>
-      <h1>Bill several loads together</h1>
+      <h1>Bill several loads</h1>
       <div className="form">
         <section className="card">
           <Pick
@@ -102,16 +102,13 @@ export function BillSeveral() {
         {customer && (
           <Reading query={query} what="Loads">
             <fieldset className="card">
-              <legend>What to bill</legend>
+              <legend>Loads</legend>
               {query.data?.more && (
-                <p className="old">
-                  Only the newest {READ.toLocaleString("en-US")} loads were looked through.
-                </p>
+                <p className="old">Only the newest {READ.toLocaleString("en-US")} loads were checked.</p>
               )}
               {!loads.length && (
                 <p className="muted">
-                  {customer.label} has no loads ready to bill. A load is ready once it is delivered and has a
-                  rate.
+                  {customer.label} has no loads ready to bill. Loads must be delivered and rated.
                 </p>
               )}
               {loads.map((load) => (
@@ -126,7 +123,7 @@ export function BillSeveral() {
                     <span className="muted">
                       {load.kind !== "administrative" && `. ${loadRoute(load)}`}
                       {load.status === "cancelled"
-                        ? ". Cancelled, with a fee"
+                        ? ". Canceled, with fee"
                         : load.deliveredAt &&
                           `. Delivered ${dayFull(dayOf(Date.parse(load.deliveredAt)), today)}`}
                     </span>
@@ -135,7 +132,7 @@ export function BillSeveral() {
               ))}
               <p className="muted" role="status">
                 {chosen.length > MOST
-                  ? `One invoice takes at most ${MOST} loads.`
+                  ? `Maximum ${MOST} loads per invoice.`
                   : chosen.length > 0 &&
                     `${chosen.length} load${chosen.length === 1 ? "" : "s"}, ${money(chosen.reduce((sum, load) => sum + cents(billable(load)), 0) / 100)}.`}
               </p>
@@ -149,7 +146,7 @@ export function BillSeveral() {
             disabled={!online || !chosen.length || chosen.length > MOST}
             onClick={() => show((close) => <BillLoads ids={chosen.map((load) => load.id)} close={close} />)}
           >
-            <Glyph>Make one invoice</Glyph>
+            <Glyph>Create one invoice</Glyph>
           </button>
         </div>
       </div>

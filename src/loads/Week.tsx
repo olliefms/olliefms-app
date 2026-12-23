@@ -32,26 +32,24 @@ export function Week() {
     <>
       <WeekNav path="/loads/week" first={first} today={today} />
       <Reading query={query} what="Loads">
-        {query.data?.more && (
-          <p className="old">There are more loads in this week than this page can show.</p>
-        )}
+        {query.data?.more && <p className="old">Not all loads are shown.</p>}
         {days.map((day) => (
           <LoadRows
             key={day}
             title={day === today ? `Today, ${dayName(day)}` : dayName(day)}
             loads={loads.filter((load) => startDay(load) === day)}
             now={now}
-            empty="No load starts on this day."
+            empty="No loads."
           />
         ))}
         <LoadRows title="Started before this week" loads={running} now={now} />
         <LoadRows
-          title="On a trip this week, with no time booked"
+          title="On a trip, no appointment"
           loads={loads.filter((load) => startDay(load) === undefined)}
           now={now}
         />
         <p className="muted">
-          Cancelled loads are left out. <Link to="/loads/all">All loads</Link> has them.
+          Excludes canceled loads. <Link to="/loads/all">All loads</Link> has them.
         </p>
       </Reading>
     </>

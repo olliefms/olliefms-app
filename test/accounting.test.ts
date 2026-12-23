@@ -188,7 +188,7 @@ describe("closing a month", () => {
       "1 expense waits for review",
       "2 delivered loads aren't invoiced: $3,100.00",
       "Checking is not reconciled yet",
-      "1100 Receivables is $2.00 away from its records",
+      "1100 Receivables is off by $2.00",
     ]);
   });
   it("leaves the server's own words about records out", () => {

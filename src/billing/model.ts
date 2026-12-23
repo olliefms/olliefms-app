@@ -18,7 +18,7 @@ export const METHODS: Record<Method, string> = {
   card: "Card",
   cash: "Cash",
   other: "Other",
-  paid_to_factor: "Paid to the factor",
+  paid_to_factor: "Paid to factor",
 };
 export const REASONS: Record<Reason, string> = {
   rate_dispute: "Rate disputed",
@@ -29,7 +29,7 @@ export const REASONS: Record<Reason, string> = {
   damage_claim: "Damage claim",
   quick_pay_discount: "Quick pay discount",
   missing_documents: "Missing documents",
-  other: "Something else",
+  other: "Other",
 };
 export const LOWERINGS: Record<Lowering, string> = {
   short_pay: "Short pay",
@@ -77,14 +77,14 @@ export function billingWords(
   const { facts, subject } = item;
   const sum = (amount: number | undefined) => (amount === undefined ? "" : `, ${money(amount)}`);
   const said = facts.promisedOn
-    ? `Payment was promised for ${dayFull(facts.promisedOn, today)}.`
+    ? `Payment promised ${dayFull(facts.promisedOn, today)}.`
     : facts.followUpOn
-      ? `You set ${dayFull(facts.followUpOn, today)} to ask again.`
+      ? `Follow-up due ${dayFull(facts.followUpOn, today)}.`
       : "";
   switch (item.kind) {
     case "load_ready_to_invoice":
       return {
-        title: `${subject.label} is ready to invoice${sum(facts.amount)}`,
+        title: `${subject.label} ready to invoice${sum(facts.amount)}`,
         tone: "watch",
         more: facts.deliveredAt ? `Delivered ${when(facts.deliveredAt, undefined, now)}.` : "",
       };

@@ -13,58 +13,58 @@ export type Role = "owner" | "fleet_manager" | "dispatcher" | "billing" | "safet
 
 /** The server's ready-made sets of access. Only for giving them to people: nothing here is decided by one. */
 export const ROLES: Record<Role, { label: string; gives: string }> = {
-  owner: { label: "Owner", gives: "Everything, the company's own settings and who is an owner among it" },
-  fleet_manager: { label: "Fleet manager", gives: "Everything but the company's own settings" },
+  owner: { label: "Owner", gives: "Full access, including company settings and owners" },
+  fleet_manager: { label: "Fleet manager", gives: "Full access except company settings" },
   dispatcher: {
     label: "Dispatcher",
     gives:
-      "Loads and what they are charged, invoices, trips, customers, expenses, and drivers and equipment, birth dates and licence numbers among it",
+      "Loads, rates, invoices, trips, customers, expenses, drivers and equipment, including birth dates and license numbers",
   },
-  billing: { label: "Billing", gives: "Loads, invoices, payments, driver pay, fuel tax and the books" },
+  billing: { label: "Billing", gives: "Loads, invoices, payments, driver pay, fuel tax and accounting" },
   safety: {
     label: "Safety",
     gives:
-      "Drivers, birth dates and licence numbers among it, equipment, maintenance, permits, hours and fuel tax",
+      "Drivers, equipment, maintenance, permits, hours and fuel tax, including birth dates and license numbers",
   },
-  driver: { label: "Driver", gives: "Their own trips, hours, papers, expenses and pay, and nobody else's" },
+  driver: { label: "Driver", gives: "Own trips, hours, documents, expenses and pay only" },
 };
 export const roleName = (role: string): string => ROLES[role as Role]?.label ?? role;
 
 /** Each kind of record, what it is called in the server's scopes, and what else than see and change there is. */
 const AREAS: [name: string, label: string, more?: Record<string, string>][] = [
   ["loads", "Loads", { cancel: "cancel", invoice: "invoice" }],
-  ["rates", "What customers are charged"],
+  ["rates", "Rates and charges"],
   ["customers", "Customers"],
-  ["revenue-settlements", "Customers' payments"],
+  ["revenue-settlements", "Customer payments"],
   ["trips", "Trips"],
   ["stops", "Stops"],
   ["check-calls", "Check calls"],
-  ["positions", "Where trucks are", { write: "report" }],
-  ["hos", "Drivers' hours"],
-  ["facilities", "Places"],
+  ["positions", "Truck positions", { write: "report" }],
+  ["hos", "Driver hours"],
+  ["facilities", "Locations"],
   ["drivers", "Drivers"],
   ["assets", "Trucks and trailers"],
   ["pay", "Pay rates"],
-  ["driver-settlements", "Drivers' statements"],
+  ["driver-settlements", "Driver statements"],
   ["expenses", "Expenses", { review: "review" }],
   ["maintenance", "Maintenance"],
-  ["compliance", "Permits, insurance and licences"],
+  ["compliance", "Compliance records"],
   ["scale-tickets", "Scale tickets"],
   ["blobs", "Documents"],
   ["ifta", "Fuel tax"],
-  ["accounting", "The books"],
+  ["accounting", "Accounting"],
   ["terminals", "Terminals"],
   ["devices", "Truck tablets"],
-  ["events", "The history of changes"],
-  ["users", "People and their access"],
-  ["system", "The company's own settings", { admin: "change" }],
+  ["events", "Audit history"],
+  ["users", "Users and access"],
+  ["system", "Company settings", { admin: "edit" }],
 ];
-const VERBS: Record<string, string> = { read: "see", write: "change", delete: "delete" };
+const VERBS: Record<string, string> = { read: "view", write: "edit", delete: "delete" };
 /** Everybody who signs in has these, for themselves. */
 const EVERYBODYS: Record<string, string> = {
-  me: "Its own account",
-  notifications: "Its own notifications",
-  webhooks: "Its own webhooks",
+  me: "Own account",
+  notifications: "Own notifications",
+  webhooks: "Own webhooks",
 };
 
 export interface Access {
@@ -100,20 +100,20 @@ export function areasOf(scopes: readonly string[], prefix: string, program = fal
   const at = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length);
   return [...areas.values()].sort((a, b) => at(a.key) - at(b.key));
 }
-/** "See, change", with what somebody may do only to their own records after it. */
+/** "View, edit", with what somebody may do only to their own records after it. */
 export function areaSays({ can }: Area): string {
   const all = can.filter(({ own }) => !own).map(({ verb }) => verb);
   const own = can.filter((access) => access.own && !all.includes(access.verb)).map(({ verb }) => verb);
   const words = all.join(", ");
   if (!own.length) return capital(words);
-  return capital(words ? `${words}, and ${own.join(", ")} their own` : `${own.join(", ")}, only their own`);
+  return capital(words ? `${words}; own only: ${own.join(", ")}` : `${own.join(", ")} (own only)`);
 }
 export const capital = (words: string): string => `${words[0]?.toUpperCase() ?? ""}${words.slice(1)}`;
 
 /** What stays given when a tick is set or taken away: nobody can change what they can't see. */
 export function ticked(extra: string[], area: Area, { scope, own }: Access, on: boolean): string[] {
   const alike = area.can.filter((access) => access.own === own);
-  const see = alike.find(({ verb }) => verb === "see")?.scope;
+  const see = alike.find(({ verb }) => verb === "view")?.scope;
   if (on) return [...new Set([...extra, scope, ...(see ? [see] : [])])];
   const gone = scope === see ? alike.map((access) => access.scope) : [scope];
   return extra.filter((other) => !gone.includes(other));
@@ -136,48 +136,47 @@ export interface Rule {
   takes: { from: number; to: number } | Record<string, string> | "days";
 }
 /** The server's fleet settings in plain words. One it has that isn't here is still shown, in its own. */
-export const RULES: { title: string; about: string; rules: Record<string, Rule> }[] = [
+export const RULES: { title: string; about?: string; rules: Record<string, Rule> }[] = [
   {
     title: "Arrivals and departures",
-    about: "Written down by themselves as trucks reach and leave their stops.",
+    about: "Recorded automatically from truck positions.",
     rules: {
       GEOFENCE: {
-        label: "Fill in times from trucks' positions",
-        takes: { on: "Arrivals and departures", arrival: "Arrivals only", off: "Neither" },
+        label: "Automatic times",
+        takes: { on: "Arrivals and departures", arrival: "Arrivals only", off: "Off" },
       },
       GEOFENCE_RADIUS_METERS: {
-        label: "How near counts as there, at places with no size of their own",
+        label: "Default geofence radius",
         unit: "meters",
         takes: { from: 50, to: 5000 },
       },
       GEOFENCE_DWELL_SECONDS: {
-        label: "How long a truck has to stay in or out before it counts",
+        label: "Time inside or outside before recording",
         unit: "seconds",
         takes: { from: 0, to: 3600 },
       },
     },
   },
   {
-    title: "What needs somebody",
-    about: "When a truck, a trip or a load shows up on the lists of what needs you.",
+    title: "Attention thresholds",
     rules: {
       RUNNING_LATE_NOTIFY_MINUTES: {
-        label: "Running late, once it is this late",
+        label: "Trip late by",
         unit: "minutes",
         takes: { from: 1, to: 1440 },
       },
       ATTENTION_SILENT_MINUTES: {
-        label: "Nothing heard from a truck for",
+        label: "No contact from truck for",
         unit: "minutes",
         takes: { from: 15, to: 1440 },
       },
       ATTENTION_FREE_MINUTES: {
-        label: "Held at a stop for",
+        label: "Detained at a stop for",
         unit: "minutes",
         takes: { from: 0, to: 1440 },
       },
       ATTENTION_PICKUP_HOURS: {
-        label: "A load without a truck, this long before its pickup",
+        label: "Unassigned load before pickup",
         unit: "hours",
         takes: { from: 1, to: 336 },
       },
@@ -185,65 +184,62 @@ export const RULES: { title: string; about: string; rules: Record<string, Rule> 
   },
   {
     title: "Hours of service",
-    about: "What plans go by when they work out whether a driver can make it.",
     rules: {
       HOS_CYCLE: {
-        label: "The limit your drivers run under",
+        label: "Cycle",
         takes: { "70_8": "70 hours in 8 days", "60_7": "60 hours in 7 days" },
       },
       HOS_AVERAGE_SPEED_MPH: { label: "Average speed", unit: "mph", takes: { from: 20, to: 75 } },
       HOS_SERVICE_MINUTES: {
-        label: "Time at a stop nobody has been to yet",
+        label: "Default time per stop",
         unit: "minutes",
         takes: { from: 0, to: 1440 },
       },
       HOS_PRE_TRIP_MINUTES: {
-        label: "Pre-trip inspection after a rest",
+        label: "Pre-trip inspection",
         unit: "minutes",
         takes: { from: 0, to: 120 },
       },
       HOS_SPLIT_SLEEPER: {
         label: "Split sleeper rests",
-        takes: { suggest: "Suggested where one makes a late trip on time", off: "Not suggested" },
+        takes: { suggest: "Suggest when it avoids being late", off: "Not suggested" },
       },
     },
   },
   {
-    title: "Maintenance and paperwork",
-    about: "How early service and expiring papers are brought up.",
+    title: "Maintenance and compliance",
     rules: {
       MAINTENANCE_DUE_SOON_DAYS: {
-        label: "Service is due soon within",
+        label: "Service due within",
         unit: "days",
         takes: { from: 0, to: 365 },
       },
       MAINTENANCE_DUE_SOON_MILES: {
-        label: "Service is due soon within",
+        label: "Service due within",
         unit: "miles",
         takes: { from: 0, to: 100_000 },
       },
       MAINTENANCE_DUE_SOON_ENGINE_HOURS: {
-        label: "Service is due soon within",
+        label: "Service due within",
         unit: "engine hours",
         takes: { from: 0, to: 10_000 },
       },
       COMPLIANCE_NOTICE_DAYS: {
-        label: "Say that a paper expires, this many days before",
+        label: "Expiration notice",
         unit: "days",
         takes: "days",
       },
     },
   },
   {
-    title: "Customers' tracking links",
-    about: "How long a link to follow a load keeps working.",
+    title: "Customer tracking links",
     rules: {
       TRACKING_EXPIRE_AFTER_DELIVERY_DAYS: {
-        label: "After the load is delivered",
+        label: "After delivery",
         unit: "days",
         takes: { from: 0, to: 90 },
       },
-      TRACKING_MAX_DAYS: { label: "At most, whatever happens", unit: "days", takes: { from: 1, to: 365 } },
+      TRACKING_MAX_DAYS: { label: "Maximum", unit: "days", takes: { from: 1, to: 365 } },
     },
   },
 ];
@@ -263,7 +259,7 @@ export function rulesOf(settings: Setting[]) {
   const others = settings.filter(({ name }) => !known.has(name));
   groups.push({
     title: "Other settings",
-    about: "Newer than this version of the app.",
+    about: "Not recognized by this app version.",
     rows: others.map((setting) => ({ setting, rule: undefined })),
   });
   return groups.filter(({ rows }) => rows.length);

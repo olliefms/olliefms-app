@@ -74,7 +74,7 @@ export function Pick(props: {
         aria-activedescendant={shown && data[at] ? `${id}-${at}` : undefined}
         disabled={disabled}
         required={!optional}
-        ref={(box) => box?.setCustomValidity(value || !typed ? "" : "Choose one from the list")}
+        ref={(box) => box?.setCustomValidity(value || !typed ? "" : "Select from the list")}
         value={typed}
         onFocus={() => setOpen(!value)}
         onBlur={() => setOpen(false)}
@@ -118,11 +118,7 @@ export function Pick(props: {
               </div>
             ))}
           </div>
-          {error ? (
-            <p role="alert">{error.message}</p>
-          ) : (
-            !data.length && <p className="muted">Nothing found.</p>
-          )}
+          {error ? <p role="alert">{error.message}</p> : !data.length && <p className="muted">No matches.</p>}
         </div>
       )}
     </div>

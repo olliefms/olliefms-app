@@ -31,7 +31,7 @@ import {
 import { useFactor, useFactoringSave, useSchedule, useSchedules } from "./queries.js";
 
 const READS = ["factoring", "invoices"];
-const VIA = { email: "By email", portal: "Uploaded to its site", module: "Straight to its system" } as const;
+const VIA = { email: "Email", portal: "Factor portal", module: "Direct integration" } as const;
 
 export function SchedulePage() {
   const { id = "" } = useParams();
@@ -75,7 +75,7 @@ function Detail({ schedule }: { schedule: Schedule }) {
     try {
       await download(client.factoringSchedules.pdf(schedule.id), `${schedule.factorName} ${name}.pdf`);
     } catch (e) {
-      setProblem(plain(e, "It can't be downloaded."));
+      setProblem(plain(e, "Download failed."));
     }
   };
   return (
@@ -93,17 +93,17 @@ function Detail({ schedule }: { schedule: Schedule }) {
         <div className="actions">
           {draft && live.length > 0 && may("factoringSchedules.submit") && (
             <Opens main sheet={(close) => <Submit schedule={schedule} close={close} />}>
-              Send to the factor
+              Send to factor
             </Opens>
           )}
           {schedule.status === "submitted" && live.length > 0 && may("factoringSchedules.fund") && (
             <Opens main sheet={(close) => <Fund schedule={schedule} close={close} />}>
-              Record what it paid
+              Record funding
             </Opens>
           )}
           {more.length > 0 && factor && !factor.archivedAt && may("factoringSchedules.addInvoices") && (
             <Opens sheet={(close) => <PutOn schedule={schedule} invoices={more} close={close} />}>
-              Put more on it
+              Add invoices
             </Opens>
           )}
           {schedule.pdf && (
@@ -120,7 +120,7 @@ function Detail({ schedule }: { schedule: Schedule }) {
       )}
       {schedule.submitError && (
         <p className="problem">
-          The factor's system didn't take it. {schedule.submitError} Send it again, or another way.
+          Rejected by the factor's system. {schedule.submitError} Resend, or use another method.
         </p>
       )}
       <div className="trip">
@@ -128,7 +128,7 @@ function Detail({ schedule }: { schedule: Schedule }) {
           <section className="card list loads">
             <h2>Invoices ({live.length})</h2>
             {!live.length && (
-              <p className="muted">{draft ? "None are on it yet." : "The factor turned all of them down."}</p>
+              <p className="muted">{draft ? "No invoices." : "All declined by the factor."}</p>
             )}
             <ul>
               {live.map((entry) => (
@@ -145,11 +145,11 @@ function Detail({ schedule }: { schedule: Schedule }) {
                         about={entry.invoiceNumber}
                         sheet={(close) => (
                           <Sure
-                            title={`Take ${entry.invoiceNumber} off this schedule`}
-                            submit="Take it off"
-                            dismiss="Keep it on"
-                            words="It is still to be sold, and can go on another."
-                            done={`${entry.invoiceNumber} is taken off.`}
+                            title={`Remove ${entry.invoiceNumber} from this schedule`}
+                            submit="Remove"
+                            dismiss="Cancel"
+                            words="It can go on another schedule."
+                            done={`${entry.invoiceNumber} removed.`}
                             reads={READS}
                             change={(idempotencyKey) =>
                               client.factoringSchedules.removeInvoice(schedule.id, entry.invoiceId, {
@@ -160,7 +160,7 @@ function Detail({ schedule }: { schedule: Schedule }) {
                           />
                         )}
                       >
-                        Take off
+                        Remove
                       </Opens>
                     )}
                     {schedule.status === "submitted" && may("factoringSchedules.reject") && (
@@ -168,9 +168,9 @@ function Detail({ schedule }: { schedule: Schedule }) {
                         about={entry.invoiceNumber}
                         sheet={(close) => (
                           <Void
-                            title={`${schedule.factorName} turned ${entry.invoiceNumber} down`}
-                            submit="Record it"
-                            more={`${entry.customerName} is to pay you and not the factor. Send the customer the invoice again: it has your address now.`}
+                            title={`${schedule.factorName} declined ${entry.invoiceNumber}`}
+                            submit="Record"
+                            more={`${entry.customerName} now pays you. Resend the invoice, which has your remit-to.`}
                             change={(reason, idempotencyKey) =>
                               client.factoringSchedules.reject(
                                 schedule.id,
@@ -183,7 +183,7 @@ function Detail({ schedule }: { schedule: Schedule }) {
                           />
                         )}
                       >
-                        Turned down
+                        Declined
                       </Opens>
                     )}
                   </span>
@@ -195,7 +195,7 @@ function Detail({ schedule }: { schedule: Schedule }) {
           </section>
           {turnedDown.length > 0 && (
             <section className="card list">
-              <h2>Turned down</h2>
+              <h2>Declined</h2>
               <ul>
                 {turnedDown.map((entry) => (
                   <li key={entry.invoiceId}>
@@ -214,7 +214,7 @@ function Detail({ schedule }: { schedule: Schedule }) {
         </div>
         <div>
           <section className="card">
-            <h2>About it</h2>
+            <h2>Details</h2>
             <dl className="facts">
               <dt>Started</dt>
               <dd>{when(schedule.createdAt)}</dd>
@@ -238,7 +238,7 @@ function Detail({ schedule }: { schedule: Schedule }) {
                 factor &&
                 live.length > 0 && (
                   <>
-                    <dt>By its terms it pays</dt>
+                    <dt>Expected advance</dt>
                     <dd>
                       {money(
                         expected(
@@ -287,11 +287,9 @@ function SubmitForm(props: { schedule: Schedule; factor: Factor; close: () => vo
   return (
     <Sheet
       title={
-        method === "portal"
-          ? `Record how schedule ${schedule.number} was sent`
-          : `Send schedule ${schedule.number}`
+        method === "portal" ? `Mark schedule ${schedule.number} as sent` : `Send schedule ${schedule.number}`
       }
-      submit={method === "portal" ? "Record it" : "Send it"}
+      submit={method === "portal" ? "Record" : "Send"}
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -312,9 +310,7 @@ function SubmitForm(props: { schedule: Schedule; factor: Factor; close: () => vo
           {
             onSuccess: () => {
               say(
-                method === "portal"
-                  ? "It is recorded as sent. Its PDF can be downloaded now."
-                  : `Schedule ${schedule.number} is on its way to ${factor.name}.`,
+                method === "portal" ? "Marked sent." : `Schedule ${schedule.number} sent to ${factor.name}.`,
               );
               close();
             },
@@ -322,18 +318,15 @@ function SubmitForm(props: { schedule: Schedule; factor: Factor; close: () => vo
         )
       }
     >
-      {choice("method", "How", {
+      {choice("method", "Method", {
         ...(factor.module ? { module: VIA.module } : {}),
         email: VIA.email,
         portal: VIA.portal,
       })}
       {method === "email" && (
         <>
-          <p className="muted">
-            The schedule goes first, then each invoice in an email of its own, with the papers its customer
-            asks for.
-          </p>
-          {line("to", "To, separated by commas", { required: true, most: 2000 })}
+          <p className="muted">Sends the schedule, then one email per invoice with its documents.</p>
+          {line("to", "To (comma-separated)", { required: true, most: 2000 })}
         </>
       )}
       {method === "portal" && (
@@ -341,7 +334,7 @@ function SubmitForm(props: { schedule: Schedule; factor: Factor; close: () => vo
           {factor.portalUrl && /^https?:/i.test(factor.portalUrl) && (
             <p>
               <a href={factor.portalUrl} target="_blank" rel="noreferrer">
-                Open the factor's site
+                Open portal
               </a>
             </p>
           )}
@@ -395,12 +388,12 @@ function FundForm(props: { schedule: Schedule; factor: Factor; close: () => void
     setFigures(live.map(({ invoiceId }) => ({ invoiceId, advance: "", fee: "", reserve: "" })));
   return (
     <Sheet
-      title={`What ${factor.name} paid for schedule ${schedule.number}`}
-      submit="Record it"
+      title={`Funding from ${factor.name} for schedule ${schedule.number}`}
+      submit="Record"
       busy={save.isPending}
       problem={
         mismatch
-          ? `That doesn't add up: these figures come to ${money(mismatch.expected ?? 0)}, and you entered ${money(Number(typed("deposit")))}. Correct the deposit, add any wire or other fee it took, or enter each invoice as its report shows it.`
+          ? `Figures total ${money(mismatch.expected ?? 0)}, deposit is ${money(Number(typed("deposit")))}. Correct the deposit, add fees, or enter each invoice from the report.`
           : save.error?.message
       }
       close={close}
@@ -416,7 +409,7 @@ function FundForm(props: { schedule: Schedule; factor: Factor; close: () => void
           },
           {
             onSuccess: () => {
-              say(`Schedule ${schedule.number} is paid, and matches to the cent.`);
+              say(`Schedule ${schedule.number} funded and balanced.`);
               close();
             },
             onError: (e) => {
@@ -431,13 +424,13 @@ function FundForm(props: { schedule: Schedule; factor: Factor; close: () => void
       }}
     >
       <p className="muted">
-        {live.length} invoice{live.length === 1 ? "" : "s"} for {money(schedule.total)}. By its terms it pays{" "}
+        {live.length} invoice{live.length === 1 ? "" : "s"} for {money(schedule.total)}. Expected advance{" "}
         {money(should)}.
       </p>
       <div className="pair">
-        {dollars("deposit", "What reached your bank, $", { required: true, zero: true })}
+        {dollars("deposit", "Deposit, $", { required: true, zero: true })}
         {day("fundedOn", "Paid on", { required: true, max: today })}
-        {dollars("otherFees", "Wire or other fees it took, $", { zero: true })}
+        {dollars("otherFees", "Wire and other fees, $", { zero: true })}
       </div>
       {figures && shown ? (
         shown.map((of) => {
@@ -471,7 +464,7 @@ function FundForm(props: { schedule: Schedule; factor: Factor; close: () => void
         })
       ) : (
         <button type="button" className="button quiet" onClick={own}>
-          <Glyph>Enter each invoice from its report</Glyph>
+          <Glyph>Enter by invoice</Glyph>
         </button>
       )}
       {line("note", "Note", { most: 500 })}

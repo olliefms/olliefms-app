@@ -16,11 +16,11 @@ import { READS, useModule, useModuleSettings, useModules, useSettingsSave } from
 
 const wrongWith = ({ enabled, events, connection }: Module) =>
   connection?.status === "error"
-    ? "Lost its connection"
+    ? "Connection lost"
     : enabled && events?.error
       ? "Stopped"
       : enabled && connection?.status === "not_connected"
-        ? "Not connected yet"
+        ? "Not connected"
         : undefined;
 
 export function Modules() {
@@ -28,14 +28,7 @@ export function Modules() {
   useTitle("Modules");
   return (
     <>
-      <p>
-        <Link to="/settings">Settings</Link>
-      </p>
       <h1>Modules</h1>
-      <p className="lead">
-        Additions to your server. Whoever runs the server installs them; you choose here which ones your
-        company uses, and how.
-      </p>
       <Reading query={query} what="Modules">
         {query.data?.length ? (
           <section className="card list" aria-label="Modules">
@@ -56,7 +49,7 @@ export function Modules() {
             </ul>
           </section>
         ) : (
-          <p className="card">Your server has none installed.</p>
+          <p className="card">No modules installed.</p>
         )}
       </Reading>
     </>
@@ -96,12 +89,12 @@ function Detail({ module }: { module: Module }) {
               sheet={(close) => (
                 <Sure
                   title={enabled ? `Turn ${title} off?` : `Turn ${title} on?`}
-                  submit={enabled ? "Turn it off" : "Turn it on"}
+                  submit={enabled ? "Turn off" : "Turn on"}
                   dismiss="Cancel"
                   words={
                     enabled
-                      ? "It does nothing until it is on again, and won't hear of what happens meanwhile. Its settings and what it keeps stay."
-                      : "It starts with what happens from now on, not with what is already there."
+                      ? "It misses events while off. Settings and data are kept."
+                      : "It processes new events only."
                   }
                   done={enabled ? `${title} is off.` : `${title} is on.`}
                   change={(idempotencyKey) =>
@@ -120,16 +113,16 @@ function Detail({ module }: { module: Module }) {
       {module.description && <p className="lead">{module.description}</p>}
       {stopped && (
         <div className="problem">
-          <p>It stopped following what happens here. It says: {events.error}</p>
+          <p>Stopped with an error: {events.error}</p>
           {may("modules.update") && (
             <Opens
               sheet={(close) => (
                 <Sure
-                  title={`Let ${title} go on?`}
-                  submit="Go on"
+                  title={`Resume ${title}?`}
+                  submit="Resume"
                   dismiss="Cancel"
-                  words="It picks up where it stopped. If what stopped it is still wrong, it stops again."
-                  done={`${title} goes on.`}
+                  words="Resumes where it stopped."
+                  done={`${title} resumed.`}
                   change={(idempotencyKey) =>
                     client.modules.update(name, { enabled: true }, { idempotencyKey })
                   }
@@ -138,7 +131,7 @@ function Detail({ module }: { module: Module }) {
                 />
               )}
             >
-              Let it go on
+              Resume
             </Opens>
           )}
         </div>
@@ -150,7 +143,7 @@ function Detail({ module }: { module: Module }) {
         </div>
         <div>
           <section className="card">
-            <h2>About it</h2>
+            <h2>Details</h2>
             <dl className="facts">
               <div>
                 <dt>Status</dt>
@@ -165,14 +158,14 @@ function Detail({ module }: { module: Module }) {
                 <dd>{module.version}</dd>
               </div>
               <div>
-                <dt>Licence</dt>
+                <dt>License</dt>
                 <dd>{module.license}</dd>
               </div>
             </dl>
             {module.scopes.length > 0 && (
               <>
-                <h3>Access it adds</h3>
-                <p className="muted">You give these to people under People, by the names here.</p>
+                <h3>Scopes added</h3>
+                <p className="muted">Assign these in Users.</p>
                 <dl className="facts">
                   {module.scopes.map((scope) => (
                     <div key={scope.name}>
@@ -208,20 +201,20 @@ function Connection({
   );
   return (
     <section className="card">
-      <h2>Its connection</h2>
+      <h2>Connection</h2>
       {asked.get("connect") === "error" && status !== "connected" && (
         <p className="problem" role="alert">
-          That didn't connect. Try again, and allow it on the other side when you are asked.
+          Connection failed. Try again and approve access when asked.
         </p>
       )}
       <p>
         {status === "connected"
           ? `Connected${account ? ` to ${account}` : ""}${connectedAt ? ` since ${when(connectedAt)}` : ""}.`
           : status === "error"
-            ? `The connection${account ? ` to ${account}` : ""} stopped working. Connect it again.`
-            : "Not connected. You sign in at the other side, and come back here."}
+            ? `Connection${account ? ` to ${account}` : ""} lost. Reconnect.`
+            : "Not connected."}
       </p>
-      {status === "error" && error && <p className="muted">It says: {error}</p>}
+      {status === "error" && error && <p className="muted">Message: {error}</p>}
       {save.error && (
         <p className="problem" role="alert">
           {save.error.message}
@@ -250,9 +243,9 @@ function Connection({
             sheet={(close) => (
               <Sure
                 title={`Disconnect ${title}?`}
-                submit="Disconnect it"
-                dismiss="Keep it"
-                words="Your server forgets how to get in there, and asks the other side to forget it too. What was already sent stays on both sides."
+                submit="Disconnect"
+                dismiss="Cancel"
+                words="Access is revoked. Data already sent isn't removed."
                 done={`${title} is disconnected.`}
                 change={() => client.modules.disconnect(name)}
                 reads={READS}
@@ -270,8 +263,7 @@ function Connection({
 
 type Values = Result<"modules.settings.get">;
 const valueSays = (field: Field, { values, secrets }: Values): string => {
-  if (field.secret)
-    return (secrets as Record<string, boolean>)[field.name] ? "Set, and not shown" : "Not set";
+  if (field.secret) return (secrets as Record<string, boolean>)[field.name] ? "Set (hidden)" : "Not set";
   const value = (values as Record<string, unknown>)[field.name];
   if (value === undefined || value === null || value === "") return "Not set";
   return typeof value === "boolean" ? (value ? "Yes" : "No") : String(value);
@@ -285,8 +277,8 @@ function Settings({ module }: { module: Module }) {
   const fields = now && fieldsOf(now.schema);
   return (
     <section className="card">
-      <h2>Its settings</h2>
-      <Reading query={{ ...query, data: now }} what="Its settings">
+      <h2>Settings</h2>
+      <Reading query={{ ...query, data: now }} what="Settings">
         {now && fields && (
           <>
             <dl className="facts rules">
@@ -301,9 +293,7 @@ function Settings({ module }: { module: Module }) {
               ))}
             </dl>
             {may("modules.settings.put") && (
-              <Opens sheet={(close) => <SettingsForm module={module} was={now} close={close} />}>
-                Change
-              </Opens>
+              <Opens sheet={(close) => <SettingsForm module={module} was={now} close={close} />}>Edit</Opens>
             )}
           </>
         )}
@@ -351,7 +341,7 @@ function SettingsForm({ module, was: first, close }: { module: Module; was: Valu
       onSubmit={() =>
         save.mutate(settingsBody(fields, now, forget), {
           onSuccess: () => {
-            say(`${module.title}'s settings are saved.`);
+            say(`${module.title} settings saved.`);
             close();
           },
         })
@@ -414,7 +404,7 @@ function SettingsForm({ module, was: first, close }: { module: Module; was: Valu
                 required={required && standard === undefined && !(held && !forget.includes(name))}
                 placeholder={
                   held
-                    ? "Set. Type here only to change it"
+                    ? "Set. Enter a new value to replace it"
                     : standard === undefined || secret
                       ? undefined
                       : `When empty: ${standard}`
@@ -432,7 +422,7 @@ function SettingsForm({ module, was: first, close }: { module: Module; was: Valu
                     setForget(e.target.checked ? [...forget, name] : forget.filter((other) => other !== name))
                   }
                 />
-                Forget it
+                Clear
                 <span className="hidden">, {label}</span>
               </label>
             )}

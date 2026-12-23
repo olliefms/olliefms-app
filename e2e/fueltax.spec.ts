@@ -1,14 +1,13 @@
 import { clientCredentials, createClient } from "@olliefms/sdk";
 import { expect, type Page, test } from "@playwright/test";
 import { day, equipment } from "./fleet.js";
-import { heading, meanwhile, signIn, someone } from "./people.js";
+import { button, heading, meanwhile, signIn, someone } from "./people.js";
 import { SERVER } from "./setup.js";
 
 // Nobody reads these pages on the fleet's own clock, so a time shown on the reader's would be seen.
 test.use({ timezoneId: "Pacific/Auckland" });
 
-const press = (page: Page, name: string | RegExp) =>
-  page.getByRole("button", { name, exact: typeof name === "string" }).click();
+const press = (page: Page, name: string | RegExp) => button(page, name, typeof name === "string").click();
 const sheet = (page: Page) => page.getByRole("dialog");
 const card = (page: Page, name: string | RegExp) =>
   page.locator("section.card").filter({ has: page.getByRole("heading", { level: 2, name }) });
@@ -68,43 +67,43 @@ test("a return is put right, recorded as filed, and amended", async ({ page }) =
   // Fuel tax was set up here only now, so nobody says this older quarter is late.
   await heading(page, "No filing on record");
   await expect(card(page, "By state")).toContainText("Tennessee");
-  const check = card(page, "To check before filing");
-  await expect(check).toContainText("1 fuel purchase names no state");
-  await expect(card(page, "In all")).toContainText("6.00");
+  const check = card(page, "Check before filing");
+  await expect(check).toContainText("1 fuel purchase without a state");
+  await expect(card(page, "Total")).toContainText("6.00");
 
-  await check.getByRole("button", { name: /Change the expense/ }).click();
+  await check.getByRole("button", { name: /Edit expense/ }).click();
   await sheet(page).getByLabel("State or province").fill("TN");
-  await press(page, "Save it");
+  await press(page, "Save");
   await expect(check).toHaveCount(0);
   // 67 gallons burned in Tennessee and 100 bought there, and 33 burned in Arkansas.
   await expect(card(page, "By state").getByRole("row", { name: /^Tennessee/ })).toContainText("-$8.91");
 
-  await press(page, "Record its filing");
+  await press(page, "Record filing");
   await sheet(page).getByLabel("Confirmation number").fill("TN-4471");
-  await press(page, "Record it");
-  await said(page, `${title} is recorded as filed.`);
+  await press(page, "Record");
+  await said(page, `${title} marked filed.`);
   await heading(page, /^Filed/);
-  await expect(card(page, "The filing")).toContainText("TN-4471");
-  await expect(page.getByRole("button", { name: /^Record (its|an) / })).toHaveCount(0);
+  await expect(card(page, "Filing")).toContainText("TN-4471");
+  await expect(page.getByRole("button", { name: /^Record (an? )?(amended )?filing/ })).toHaveCount(0);
 
-  await press(page, "Correct the record");
+  await press(page, "Edit filing record");
   await sheet(page).getByLabel("Confirmation number").fill("TN-4472");
   await sheet(page)
-    .getByLabel(/^Paid with it/)
+    .getByLabel(/^Amount paid/)
     .fill("12.50");
   await press(page, "Save");
-  await said(page, "The filing's record is corrected.");
-  await expect(card(page, "The filing")).toContainText("TN-4472");
-  await expect(card(page, "The filing")).toContainText("$12.50");
+  await said(page, "Filing record saved.");
+  await expect(card(page, "Filing")).toContainText("TN-4472");
+  await expect(card(page, "Filing")).toContainText("$12.50");
 
   await drove(truck.id, on(11), { AR: 300 });
   await page.reload();
   await heading(page, /^Changed since it was filed/);
-  await expect(card(page, "What changed since it was filed")).toContainText("+300");
-  await press(page, "Record an amended filing");
-  await press(page, "Record it");
+  await expect(card(page, "Changes since filing")).toContainText("+300");
+  await press(page, "Record amended filing");
+  await press(page, "Record");
   await heading(page, /^Filed/);
-  await page.getByRole("link", { name: /^The first filing/ }).click();
+  await page.getByRole("link", { name: /^First filing/ }).click();
   await heading(page, /^As filed/);
   await expect(card(page, "By state").getByRole("row", { name: /^Arkansas/ })).toContainText("200");
   const file = page.waitForEvent("download");
@@ -118,10 +117,10 @@ test("a filing isn't recorded with other figures than those shown", async ({ pag
   await drove(truck.id, on(3), { TN: 300 });
   await fueled(truck.id, on(3));
   await signIn(page, await someone("safety"), `/fuel-tax/returns/${name}`);
-  await press(page, "Record its filing");
+  await press(page, "Record filing");
   await drove(truck.id, on(4), { AR: 150 });
-  await press(page, "Record it");
-  await expect(sheet(page).getByRole("alert")).toContainText("The figures changed while this was open");
+  await press(page, "Record");
+  await expect(sheet(page).getByRole("alert")).toContainText("The figures changed");
   expect((await meanwhile("GET", `ifta/returns/${name}`)).versions).toEqual([]);
 });
 
@@ -131,18 +130,18 @@ test("a filing whose answer is lost is recorded once", async ({ page }) => {
   await drove(truck.id, on(3), { TN: 300 });
   await fueled(truck.id, on(3));
   await signIn(page, await someone("owner"), `/fuel-tax/returns/${name}`);
-  await press(page, "Record its filing");
+  await press(page, "Record filing");
   const lost = (url: URL) => url.pathname.endsWith("/filings");
   await page.route(lost, async (route) => {
     if (route.request().method() !== "POST") return route.continue();
     await route.fetch();
     await route.abort();
   });
-  await press(page, "Record it");
+  await press(page, "Record");
   await expect(sheet(page).getByRole("alert")).toBeVisible({ timeout: 20_000 });
   await page.unrouteAll();
-  await press(page, "Record it");
-  await said(page, `${title} is recorded as filed.`);
+  await press(page, "Record");
+  await said(page, `${title} marked filed.`);
   await expect(sheet(page)).toHaveCount(0);
   await heading(page, /^Filed/);
   expect((await meanwhile("GET", `ifta/returns/${name}`)).versions).toHaveLength(1);
@@ -151,7 +150,7 @@ test("a filing whose answer is lost is recorded once", async ({ page }) => {
   await fueled(truck.id, on(5), { truckId: null });
   await page.reload();
   await heading(page, /^Filed/);
-  await expect(card(page, "New since it was filed")).toContainText("1 fuel purchase names no truck");
+  await expect(card(page, "New since it was filed")).toContainText("1 fuel purchase without a truck");
 });
 
 test("a filing tried again isn't recorded once its figures have changed", async ({ page }) => {
@@ -160,17 +159,17 @@ test("a filing tried again isn't recorded once its figures have changed", async 
   await drove(truck.id, on(3), { TN: 300 });
   await fueled(truck.id, on(3));
   await signIn(page, await someone("owner"), `/fuel-tax/returns/${name}`);
-  await press(page, "Record its filing");
+  await press(page, "Record filing");
   await page.route(
     (url) => url.pathname.endsWith("/filings"),
     (route) => route.abort(),
   );
-  await press(page, "Record it");
+  await press(page, "Record");
   await expect(sheet(page).getByRole("alert")).toBeVisible({ timeout: 20_000 });
   await page.unrouteAll();
   await drove(truck.id, on(4), { AR: 150 });
-  await press(page, "Record it");
-  await expect(sheet(page).getByRole("alert")).toContainText("The figures changed while this was open");
+  await press(page, "Record");
+  await expect(sheet(page).getByRole("alert")).toContainText("The figures changed");
   expect((await meanwhile("GET", `ifta/returns/${name}`)).versions).toEqual([]);
 });
 
@@ -180,15 +179,15 @@ test("a return with no tax rate, or with miles on the move, can't be filed yet",
   await drove(truck.id, on(3), { TN: 300 });
   await fueled(truck.id, on(3), { fuelType: "gasoline" });
   await signIn(page, await someone("owner"), `/fuel-tax/returns/${name}`);
-  await expect(page.getByText("A tax rate is missing, so the sum isn't complete.")).toBeVisible();
-  await expect(card(page, "To check before filing")).toContainText("Whoever runs your server");
-  await expect(page.getByRole("button", { name: /Record its/ })).toHaveCount(0);
+  await expect(page.getByText("A tax rate is missing.")).toBeVisible();
+  await expect(card(page, "Check before filing")).toContainText("your server operator");
+  await expect(page.getByRole("button", { name: /^Record (amended )?filing/ })).toHaveCount(0);
 
   const other = quarterFor(6);
   await drove(truck.id, other.on(3), { TN: 300 });
   await fueled(truck.id, other.on(3));
   await page.goto(`/fuel-tax/returns/${other.name}`);
-  await expect(page.getByRole("button", { name: /Record its/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Record (amended )?filing/ })).toBeVisible();
   await page.route(
     (url) => url.pathname.endsWith(`/ifta/returns/${other.name}`),
     async (route) => {
@@ -197,8 +196,8 @@ test("a return with no tax rate, or with miles on the move, can't be filed yet",
     },
   );
   await page.reload();
-  await expect(page.getByText("Its miles are being worked out again")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Record its/ })).toHaveCount(0);
+  await expect(page.getByText("Recalculating miles")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Record (amended )?filing/ })).toHaveCount(0);
 });
 
 /** An hour west through Memphis yesterday at noon, with 20 minutes in it that nothing was heard. */
@@ -236,7 +235,7 @@ test("a day the positions got wrong is corrected with a trip sheet", async ({ pa
   await signIn(page, await someone("fleet_manager"), `/fuel-tax/miles?quarter=${quarterOf(day(-1))}`);
   await page.getByRole("link", { name: `Truck ${truck.unitNumber}` }).click();
   await heading(page, `Truck ${truck.unitNumber}'s miles`);
-  const days = card(page, "Day by day");
+  const days = card(page, "By day");
   await expect(days).toContainText("estimated");
   await days.getByText("1 border crossed").click();
   await expect(days).toContainText("Tennessee to Arkansas");
@@ -253,47 +252,45 @@ test("a day the positions got wrong is corrected with a trip sheet", async ({ pa
   await expect(sheet(page).getByLabel("State or province").first()).not.toHaveValue("");
   await sheet(page).getByLabel("Miles", { exact: true }).first().fill("44");
   await sheet(page).getByLabel("Miles", { exact: true }).last().fill("21");
-  await expect(sheet(page)).toContainText("65 miles in all");
-  await sheet(page).getByLabel("Some of these aren't taxed").first().check();
-  await sheet(page).getByLabel("Miles not taxed").fill("4");
+  await expect(sheet(page)).toContainText("65 miles total");
+  await sheet(page).getByLabel("Includes non-taxable miles").first().check();
+  await sheet(page).getByLabel("Non-taxable miles", { exact: true }).fill("4");
   await sheet(page)
-    .getByLabel(/^Why, such/)
+    .getByLabel(/^Reason, such/)
     .fill("Quarry road");
-  await press(page, "Enter it");
-  await said(page, "The trip sheet counts in place of those days' positions.");
+  await press(page, "Save");
+  await said(page, "Trip sheet added.");
   await expect(card(page, "By state")).toContainText("65");
-  await expect(days).toContainText("The trip sheet counts for this day.");
+  await expect(days).toContainText("Trip sheet used.");
 
-  await card(page, "Trip sheets")
-    .getByRole("button", { name: /^Change/ })
-    .click();
-  await press(page, "Add a state");
+  await card(page, "Trip sheets").getByRole("button", { name: /^Edit/ }).click();
+  await press(page, "Add state");
   await sheet(page).getByLabel("State or province").last().selectOption("TN");
   await sheet(page).getByLabel("Miles", { exact: true }).last().fill("5");
   await press(page, "Save changes");
-  await expect(sheet(page).getByRole("alert")).toContainText("TN is there twice");
+  await expect(sheet(page).getByRole("alert")).toContainText("TN is listed twice");
   await press(page, "Remove state 3");
-  await sheet(page).getByLabel("Highways taken").fill("I-40");
+  await sheet(page).getByLabel("Routes").fill("I-40");
   await press(page, "Save changes");
-  await said(page, "The trip sheet is changed.");
+  await said(page, "Trip sheet saved.");
   await expect(card(page, "Trip sheets")).toContainText("I-40");
 
-  await press(page, "Enter a trip sheet");
+  await press(page, "Add trip sheet");
   await sheet(page).getByLabel("First day").fill(day(-1));
   await sheet(page).getByLabel("Last day").fill(day(-1));
   await sheet(page).getByLabel("State or province").selectOption("TN");
   await sheet(page).getByLabel("Miles", { exact: true }).fill("9");
-  await press(page, "Enter it");
-  await expect(sheet(page).getByRole("alert")).toContainText("already covers some of these days");
+  await press(page, "Save");
+  await expect(sheet(page).getByRole("alert")).toContainText("overlaps these days");
   await press(page, "Cancel");
 
-  await press(page, /^Set aside/);
-  await press(page, "Set it aside");
-  await said(page, "The trip sheet is set aside.");
+  await press(page, /^Exclude/);
+  await press(page, "Exclude");
+  await said(page, "Trip sheet excluded.");
   await expect(days).toContainText("estimated");
-  await press(page, "Work out miles again");
-  await press(page, "Work them out again");
-  await said(page, "The miles are being worked out again.");
+  await press(page, "Recalculate miles");
+  await press(page, "Recalculate");
+  await expect(page.getByText("Recalculating miles.").first()).toBeVisible();
 });
 
 test("the section opens on this quarter, what is due, and how it is set up", async ({ page }) => {
@@ -301,11 +298,11 @@ test("the section opens on this quarter, what is due, and how it is set up", asy
   await heading(page, "Fuel tax");
   await expect(page.getByRole("heading", { name: /this quarter$/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: /so far$/ })).toBeVisible();
-  await expect(card(page, "Your set-up")).toContainText("Tennessee");
+  await expect(card(page, "Setup")).toContainText("Tennessee");
   await page.getByRole("link", { name: "Returns" }).click();
-  await expect(card(page, "Returns, by quarter").getByRole("heading", { level: 3 })).toHaveCount(5);
-  await press(page, "Show an earlier year");
-  await expect(card(page, "Returns, by quarter").getByRole("heading", { level: 3 })).toHaveCount(9);
+  await expect(card(page, "Returns by quarter").getByRole("heading", { level: 3 })).toHaveCount(5);
+  await press(page, "Show earlier year");
+  await expect(card(page, "Returns by quarter").getByRole("heading", { level: 3 })).toHaveCount(9);
 });
 
 test("a fleet with no fuel tax set-up is offered one", async ({ page }) => {
@@ -325,10 +322,10 @@ test("a fleet with no fuel tax set-up is offered one", async ({ page }) => {
     },
   );
   await signIn(page, await someone("owner"), "/fuel-tax");
-  await press(page, "Set it up");
-  await sheet(page).getByLabel("Base state, where you file").selectOption("AR");
-  await sheet(page).getByRole("button", { name: "Set it up" }).click();
-  await said(page, "Fuel tax is set up.");
+  await press(page, "Set up");
+  await sheet(page).getByLabel("Base state").selectOption("AR");
+  await sheet(page).getByRole("button", { name: "Set up" }).click();
+  await said(page, "Fuel tax set up.");
   expect(sent).toEqual({ baseJurisdiction: "AR", licenseRecordId: null, notes: null });
 });
 
@@ -347,7 +344,7 @@ test("what a carrier charged for fuel tax is held against the truck's own miles"
   });
   // Whoever keeps the bills isn't told where trucks are, and learns their numbers from the miles.
   await signIn(page, await someone("billing"), `/fuel-tax/returns/${name}`);
-  const row = card(page, "Trucks another carrier files for").getByRole("row", {
+  const row = card(page, "Trucks filed by another carrier").getByRole("row", {
     name: new RegExp(truck.unitNumber),
   });
   // 100 gallons burned in Arkansas, less the tax paid on as many in Tennessee.
@@ -355,6 +352,6 @@ test("what a carrier charged for fuel tax is held against the truck's own miles"
   await expect(row).toContainText("$78.50 too much");
   await row.getByRole("link", { name: new RegExp(truck.unitNumber) }).click();
   await heading(page, `Truck ${truck.unitNumber}'s miles`);
-  await expect(page.getByText("aren't on your return")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Download its positions" })).toHaveCount(0);
+  await expect(page.getByText("not on your return")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download positions" })).toHaveCount(0);
 });

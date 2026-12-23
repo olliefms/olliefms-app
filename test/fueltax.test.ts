@@ -79,7 +79,7 @@ describe("how a return stands", () => {
     expect(returnSays(shown(), "2026-12-22", "2026-01-05")).toEqual({ title: "50 days late", tone: "bad" });
     expect(returnSays(shown(), "2026-10-20", "2026-01-05").title).toBe("Due Mon, Nov 2");
     expect(returnSays(shown(), "2026-11-02", "2026-01-05").title).toBe("Due today");
-    expect(returnSays(shown(), "2026-09-30", "2026-01-05").title).toBe("Under way");
+    expect(returnSays(shown(), "2026-09-30", "2026-01-05").title).toBe("In progress");
   });
   it("says what a change since it was filed comes to", () =>
     expect(
@@ -100,7 +100,7 @@ describe("how a return stands", () => {
   });
   it("tells a sum to pay from one to get back", () => {
     expect(dueSays(3)).toBe("$3.00 to pay");
-    expect(dueSays(-3)).toBe("$3.00 to get back");
+    expect(dueSays(-3)).toBe("$3.00 credit");
     expect(dueSays(0)).toBe("Nothing to pay");
   });
 });
@@ -111,10 +111,10 @@ describe("why a return can't be filed", () => {
     expect(cannotFile(shown(), today)).toBeUndefined());
   it("is a quarter not over, one too old, miles on the move, or a missing rate", () => {
     expect(cannotFile(shown({ quarter: "2026-Q4" }), today)).toContain("from Fri, Jan 1 2027");
-    expect(cannotFile(shown({ quarter: "2022-Q2" }), today)).toContain("older");
+    expect(cannotFile(shown({ quarter: "2022-Q2" }), today)).toContain("retention");
     expect(cannotFile(shown({ quarter: "2022-Q3" }), today)).toBeUndefined();
-    expect(cannotFile(shown({ recomputing: true }), today)).toContain("worked out again");
-    expect(cannotFile(shown({ draft: figures({ baseJurisdiction: null }) }), today)).toContain("set up");
+    expect(cannotFile(shown({ recomputing: true }), today)).toContain("Recalculating");
+    expect(cannotFile(shown({ draft: figures({ baseJurisdiction: null }) }), today)).toContain("Set up");
     const warnings: Warning[] = [{ code: "missing_rate", message: "No diesel rate for AR" }];
     expect(cannotFile(shown({ draft: figures({ warnings }) }), today)).toContain("rate is missing");
   });
@@ -149,13 +149,13 @@ describe("a filing found there on a second try", () => {
 });
 
 it("tells what is new to check from what was there when it was filed", () => {
-  const nameless: Warning = { code: "fuel_without_truck", message: "A fuel purchase names no truck" };
+  const nameless: Warning = { code: "fuel_without_truck", message: "A fuel purchase without a truck" };
   expect(newSince([nameless], [nameless])).toEqual([]);
   expect(newSince([nameless, nameless], [nameless])).toEqual([nameless]);
 });
 
 it("tells things that read the same once, and those of two expenses apart", () => {
-  const nameless: Warning = { code: "fuel_without_truck", message: "A fuel purchase names no truck" };
+  const nameless: Warning = { code: "fuel_without_truck", message: "A fuel purchase without a truck" };
   expect(told([nameless, nameless])).toEqual([{ warning: nameless, times: 2 }]);
   expect(
     told([
@@ -197,7 +197,7 @@ it("groups what to check by kind, what changes the sum first", () => {
   expect(all.map(({ code, title, warnings }) => [code, title(warnings.length)])).toEqual([
     ["missing_rate", "1 tax rate is missing"],
     ["jumps", "2 trucks' tracks jumped"],
-    ["new_kind", "1 other thing to check"],
+    ["new_kind", "1 other issue"],
   ]);
 });
 
@@ -225,10 +225,10 @@ describe("a trip sheet", () => {
   const line = (jurisdiction: string, miles: string, exemptMiles = "") =>
     freshLine({ jurisdiction, miles, exemptMiles });
   it("stays within a quarter and names each state once", () => {
-    expect(sheetProblem("2026-12-02", "2026-12-01", [])).toContain("before the first");
-    expect(sheetProblem("2026-09-30", "2026-10-01", [])).toContain("one quarter");
+    expect(sheetProblem("2026-12-02", "2026-12-01", [])).toContain("before start date");
+    expect(sheetProblem("2026-09-30", "2026-10-01", [])).toContain("span quarters");
     expect(sheetProblem("2026-12-01", "2026-12-01", [line("TN", "1"), line("TN", "2")])).toContain("twice");
-    expect(sheetProblem("2026-12-01", "2026-12-01", [line("TN", "1", "2")])).toContain("not taxed");
+    expect(sheetProblem("2026-12-01", "2026-12-01", [line("TN", "1", "2")])).toContain("non-taxable");
     expect(sheetProblem("2026-12-01", "2026-12-02", [line("TN", "1"), line("AR", "2")])).toBeUndefined();
   });
   it("is held against the odometer", () => {

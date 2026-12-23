@@ -38,9 +38,9 @@ it("groups what there is to hear about, and shows a type it doesn't know", () =>
     ["webhook.disabled", "ifta.due", "parking.spot_lost", "stop.running_late"].map(choice),
   );
   expect(groups.map(([group, kinds]) => [group, kinds.map(({ label }) => label)])).toEqual([
-    ["Trips", ["A trip is running late"]],
-    ["Money", ["A fuel tax return is due"]],
-    ["Other", ["A webhook of yours is turned off", "Parking spot lost"]],
+    ["Trips", ["Trip running late"]],
+    ["Billing and pay", ["Fuel tax return due"]],
+    ["Other", ["Webhook turned off", "Parking spot lost"]],
   ]);
 });
 

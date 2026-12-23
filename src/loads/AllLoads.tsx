@@ -9,7 +9,7 @@ import { LoadRows } from "./Rows.js";
 const STATUS: Record<NonNullable<Load["status"]>, string> = {
   open: "Open",
   invoiced: "Invoiced",
-  cancelled: "Cancelled",
+  cancelled: "Canceled",
 };
 
 /** Loads a page at a time, newest first. */
@@ -51,7 +51,7 @@ export function LoadPages(props: {
         title={title}
         loads={pages.data?.pages.flatMap((page) => page.items) ?? []}
         now={now}
-        empty="There are no such loads."
+        empty="No loads found."
         {...(customer === undefined ? {} : { customer })}
       />
       {pages.hasNextPage && (
@@ -61,7 +61,7 @@ export function LoadPages(props: {
           disabled={pages.isFetchingNextPage}
           onClick={() => pages.fetchNextPage()}
         >
-          {pages.isFetchingNextPage ? "Reading…" : "Show more"}
+          {pages.isFetchingNextPage ? "Loading…" : "Show more"}
         </button>
       )}
     </Reading>

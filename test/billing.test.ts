@@ -40,7 +40,7 @@ describe("how an invoice stands", () => {
     });
     expect(
       billingWords(item("invoice_overdue", { dueOn: "2026-12-10", promisedOn: "2026-12-20" }), TODAY),
-    ).toMatchObject({ title: "INV-1 is 12 days late", more: "Payment was promised for Sun, Dec 20." });
+    ).toMatchObject({ title: "INV-1 is 12 days late", more: "Payment promised Sun, Dec 20." });
     expect(billingWords(item("invoice_short_paid", { balance: 50, amountPaid: 100 }), TODAY)).toMatchObject({
       title: "INV-1 was paid short, $50.00 still owed",
       more: "$100.00 came in.",

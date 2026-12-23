@@ -81,7 +81,7 @@ function Now({ shown }: { shown: Return }) {
         <div className="actions">
           {files && !why && status !== "filed" && (
             <Opens main sheet={(close) => <RecordFiling given={shown} close={close} />}>
-              {status === "draft" ? "Record its filing" : "Record an amended filing"}
+              {status === "draft" ? "Record filing" : "Record amended filing"}
             </Opens>
           )}
           <Again from={from} to={to} />
@@ -89,12 +89,12 @@ function Now({ shown }: { shown: Return }) {
       </header>
       {recomputing && (
         <p className="old" role="status">
-          Its miles are being worked out again, so these figures may still move.
+          Recalculating miles. Figures may change.
         </p>
       )}
       {status !== "filed" && files && why && !recomputing && (
         <p className="muted">
-          {why} {!draft.baseJurisdiction && <Link to="/fuel-tax">See the set-up</Link>}
+          {why} {!draft.baseJurisdiction && <Link to="/fuel-tax">View setup</Link>}
         </p>
       )}
       <div className="trip">
@@ -104,17 +104,13 @@ function Now({ shown }: { shown: Return }) {
           {fresh.length > 0 && (
             <section className="card list" aria-labelledby="fresh">
               <h2 id="fresh">New since it was filed</h2>
-              <p className="muted">
-                None of this changed the figures. It may be missing from the return you filed.
-              </p>
+              <p className="muted">Figures unchanged, but the filed return may be missing these.</p>
               <Worries warnings={fresh} quarter={quarter} />
             </section>
           )}
           {check.length > 0 && (
             <section className="card list" aria-labelledby="check">
-              <h2 id="check">
-                {status === "filed" ? "Left as it was when filed" : "To check before filing"}
-              </h2>
+              <h2 id="check">{status === "filed" ? "Open when filed" : "Check before filing"}</h2>
               <Worries warnings={check} quarter={quarter} />
             </section>
           )}
@@ -151,7 +147,7 @@ function Filed({ quarter, version }: { quarter: string; version: number }) {
             </div>
           </header>
           <p>
-            <Link to={`/fuel-tax/returns/${quarter}`}>See the return as it is now</Link>
+            <Link to={`/fuel-tax/returns/${quarter}`}>View current figures</Link>
           </p>
           <div className="trip">
             <div>
@@ -160,7 +156,7 @@ function Filed({ quarter, version }: { quarter: string; version: number }) {
             <div>
               <Sums figures={data.figures} due={dueDay(quarter)} today={today} />
               <section className="card">
-                <h2>The filing</h2>
+                <h2>Filing</h2>
                 <FilingFacts filing={data} />
               </section>
               <Downloads quarter={quarter} version={version} />
@@ -176,7 +172,7 @@ function Sums({ figures, due, today }: { figures: Figures; due: string; today: s
   const { fuel, totalMiles, gallons, tax, surcharge, totalDue, baseJurisdiction, trucks } = figures;
   return (
     <section className="card">
-      <h2>In all</h2>
+      <h2>Total</h2>
       <dl className="facts">
         <div>
           <dt>Trucks</dt>
@@ -195,8 +191,8 @@ function Sums({ figures, due, today }: { figures: Figures; due: string; today: s
         </div>
         {fuel.map(({ fuelType, mpg }) => (
           <div key={fuelType}>
-            <dt>Miles to the gallon{fuel.length > 1 && `, ${FUEL[fuelType].toLowerCase()}`}</dt>
-            <dd>{mpg?.toFixed(2) ?? "Not known"}</dd>
+            <dt>MPG{fuel.length > 1 && `, ${FUEL[fuelType].toLowerCase()}`}</dt>
+            <dd>{mpg?.toFixed(2) ?? "Unknown"}</dd>
           </div>
         ))}
         <div>
@@ -210,14 +206,13 @@ function Sums({ figures, due, today }: { figures: Figures; due: string; today: s
           </div>
         )}
         <div className="total">
-          <dt>The return</dt>
+          <dt>Return</dt>
           <dd>{dueSays(totalDue)}</dd>
         </div>
       </dl>
       <p className="muted">
         Due {dayFull(due, today)}
-        {baseJurisdiction && ` in ${placeName(baseJurisdiction)}`}. Interest and penalties for filing late
-        aren't counted.
+        {baseJurisdiction && ` in ${placeName(baseJurisdiction)}`}. Excludes late interest and penalties.
       </p>
     </section>
   );
@@ -229,7 +224,7 @@ function States({ figures }: { figures: Figures }) {
     return (
       <section className="card">
         <h2>By state</h2>
-        <p className="muted">No truck on this return has miles or fuel in the quarter.</p>
+        <p className="muted">No miles or fuel this quarter.</p>
       </section>
     );
   return fuel.map(({ fuelType, totalMiles, taxableMiles }) => {
@@ -269,17 +264,17 @@ function States({ figures }: { figures: Figures }) {
                     <td>{whole(line.taxPaidGallons)}</td>
                     <td>{line.rate === null ? "Missing" : `$${line.rate.toFixed(4)}`}</td>
                     {surcharged && <td>{money(line.surcharge)}</td>}
-                    <td>{line.rate === null ? "Not known" : money(line.due)}</td>
+                    <td>{line.rate === null ? "Unknown" : money(line.due)}</td>
                   </>
                 ) : (
-                  <td colSpan={surcharged ? 6 : 5}>Not in IFTA, so not taxed here</td>
+                  <td colSpan={surcharged ? 6 : 5}>Non-IFTA</td>
                 )}
               </tr>
             ))}
           </tbody>
           <tfoot>
             <tr>
-              <th scope="row">In all</th>
+              <th scope="row">Total</th>
               <td>{whole(totalMiles)}</td>
               <td>{whole(taxableMiles)}</td>
               <td>{whole(rows.reduce((n, line) => n + line.taxableGallons, 0))}</td>
@@ -304,7 +299,7 @@ function Changed({ changes }: { changes: NonNullable<Return["changedSinceFiled"]
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard can scroll it only when it is on it
     <section className="card scroll" tabIndex={0} aria-labelledby="changed">
-      <h2 id="changed">What changed since it was filed</h2>
+      <h2 id="changed">Changes since filing</h2>
       <table className="sums">
         <thead>
           <tr>
@@ -331,16 +326,13 @@ function Changed({ changes }: { changes: NonNullable<Return["changedSinceFiled"]
         </tbody>
         <tfoot>
           <tr>
-            <th scope="row">In all</th>
+            <th scope="row">Total</th>
             <td colSpan={3} />
             <td>{signed(changes.totalDue, money)}</td>
           </tr>
         </tfoot>
       </table>
-      <p className="muted">
-        Whether to amend the return is between you and your base state. If you do, record the amended filing
-        here.
-      </p>
+      <p className="muted">Check with your base state whether to amend, then record it here.</p>
     </section>
   );
 }
@@ -358,20 +350,20 @@ function FilingFacts({ filing }: { filing: Filing }) {
         </div>
         <div>
           <dt>Confirmation</dt>
-          <dd>{confirmation ?? "Not on record"}</dd>
+          <dd>{confirmation ?? "Not recorded"}</dd>
         </div>
         <div>
-          <dt>Paid with it</dt>
-          <dd>{amountPaid === null ? "Not on record" : money(amountPaid)}</dd>
+          <dt>Amount paid</dt>
+          <dd>{amountPaid === null ? "Not recorded" : money(amountPaid)}</dd>
         </div>
         <div>
-          <dt>Keep its records until</dt>
+          <dt>Keep records until</dt>
           <dd>{dayFull(keepUntil, today)}</dd>
         </div>
       </dl>
       {notes && <p>{notes}</p>}
       {may("ifta.returns.updateFiling") && (
-        <Opens sheet={(close) => <CorrectFiling given={filing} close={close} />}>Correct the record</Opens>
+        <Opens sheet={(close) => <CorrectFiling given={filing} close={close} />}>Edit filing record</Opens>
       )}
     </>
   );
@@ -382,7 +374,7 @@ function Filings(props: { latest: Filing; versions: Return["versions"]; quarter:
   const { today } = useFleetClock();
   return (
     <section className="card">
-      <h2>{versions.length > 1 ? "The latest filing" : "The filing"}</h2>
+      <h2>{versions.length > 1 ? "Latest filing" : "Filing"}</h2>
       <FilingFacts filing={latest} />
       <ul className="plain">
         {[...versions]
@@ -390,7 +382,7 @@ function Filings(props: { latest: Filing; versions: Return["versions"]; quarter:
           .map(({ version, filedOn }) => (
             <li key={version}>
               <Link to={`/fuel-tax/returns/${quarter}?version=${version}`}>
-                {version > 1 ? `Amendment ${version - 1}` : "The first filing"}, as filed{" "}
+                {version > 1 ? `Amendment ${version - 1}` : "First filing"}, as filed{" "}
                 {dayFull(filedOn, today)}
               </Link>
             </li>
@@ -408,16 +400,15 @@ function CarrierCheck({ quarter }: { quarter: string }) {
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard can scroll it only when it is on it
     <section className="card scroll" tabIndex={0} aria-labelledby="carriers">
-      <h2 id="carriers">Trucks another carrier files for</h2>
+      <h2 id="carriers">Trucks filed by another carrier</h2>
       <p className="muted">
-        They aren't on this return. This compares what their carrier charged for fuel tax with what their own
-        miles and fuel come to.
+        Not on this return. Compares fuel tax charged by the carrier with calculated tax.
       </p>
       <table className="sums">
         <thead>
           <tr>
             <th scope="col">Truck</th>
-            <th scope="col">Comes to</th>
+            <th scope="col">Calculated</th>
             <th scope="col">Charged</th>
             <th scope="col">Difference</th>
           </tr>

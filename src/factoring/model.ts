@@ -19,20 +19,20 @@ export const KINDS: Record<Entry["kind"], string> = {
 };
 /** What is entered by hand from the factor's report. The rest is written when a schedule is paid. */
 export const BY_HAND = {
-  reserve_release: "It released reserve",
-  chargeback: "It charged an invoice back",
-  chargeback_fee: "It took a chargeback fee",
-  repurchase: "We bought an invoice back",
-  other_fee: "It took another fee",
+  reserve_release: "Reserve release",
+  chargeback: "Chargeback",
+  chargeback_fee: "Chargeback fee",
+  repurchase: "Buyback",
+  other_fee: "Other fee",
 } as const;
 
 export const SENDS: Record<Factor["sends"], string> = {
-  factor_sends: "The factor sends them",
-  carrier_sends: "We send them",
+  factor_sends: "Factor",
+  carrier_sends: "Us",
 };
 export const MODES: Record<CustomerFactoring["mode"], string> = {
-  factored: "Sold to a factor",
-  no_buy: "The factor won't buy them",
+  factored: "Sold to factor",
+  no_buy: "Not purchased",
   direct: "Paid to us",
 };
 
@@ -42,14 +42,14 @@ export function scheduleSays(schedule: Schedule): { title: string; tone: Tone } 
   switch (schedule.status) {
     case "draft":
       return schedule.submitError
-        ? { title: "Couldn't be sent", tone: "bad" }
+        ? { title: "Send failed", tone: "bad" }
         : { title: "Not sent yet", tone: "watch" };
     case "submitting":
-      return { title: "On its way", tone: "quiet" };
+      return { title: "Sending", tone: "quiet" };
     case "submitted":
       return onIt(schedule).length
-        ? { title: "Waiting for the money", tone: "watch" }
-        : { title: "All turned down", tone: "quiet" };
+        ? { title: "Awaiting funding", tone: "watch" }
+        : { title: "All declined", tone: "quiet" };
     default:
       return { title: "Paid", tone: "good" };
   }

@@ -17,10 +17,10 @@ export const STATUS: Record<Status, string> = {
   planned: "Planned",
   assigned: "Not dispatched",
   dispatched: "Dispatched",
-  in_transit: "Under way",
+  in_transit: "In transit",
   delivered: "Delivered",
   completed: "Closed",
-  cancelled: "Cancelled",
+  cancelled: "Canceled",
 };
 
 const VERB: Record<Stop["type"], [doing: string, done: string]> = {
@@ -85,7 +85,7 @@ export const arrival = (stop: Stop): string | null =>
   stop.actualArrival ?? stop.eta ?? stop.appointmentStart ?? null;
 
 export function appointment(stop: Stop, now = Date.now()): string | undefined {
-  if (stop.unscheduled) return "No appointment yet";
+  if (stop.unscheduled) return "No appointment";
   if (!stop.appointmentStart) return undefined;
   const { appointmentStart, appointmentEnd, timezone } = stop;
   const sameDay = appointmentEnd && dayOf(appointmentStart, timezone) === dayOf(appointmentEnd, timezone);
@@ -101,7 +101,7 @@ export function appointment(stop: Stop, now = Date.now()): string | undefined {
  */
 export function headline(trip: Trip, now = Date.now(), plan?: HoursPlan): { title: string; tone: Tone } {
   const stop = currentStop(trip);
-  if (trip.status === "cancelled") return { title: "Cancelled", tone: "quiet" };
+  if (trip.status === "cancelled") return { title: "Canceled", tone: "quiet" };
   if (trip.status === "completed") return { title: `Closed, ${routeName(trip)}`, tone: "quiet" };
   if (trip.status === "delivered") return { title: `Done, ${routeName(trip)}`, tone: "good" };
   if (!stop) return { title: routeName(trip), tone: "quiet" };
@@ -110,10 +110,10 @@ export function headline(trip: Trip, now = Date.now(), plan?: HoursPlan): { titl
     const what =
       trip.status === "planned"
         ? !trip.truck
-          ? "No truck yet"
+          ? "No truck"
           : trip.drivers.length
             ? "Planned"
-            : "No driver yet"
+            : "No driver"
         : "Not dispatched";
     return {
       title: `${what}, ${routeName(trip)}`,
@@ -137,19 +137,19 @@ export function headline(trip: Trip, now = Date.now(), plan?: HoursPlan): { titl
   if (due < now)
     return eta && eta >= now
       ? { title: `${duration((eta - due) / MINUTE)} late to ${place(stop)}`, tone: "bad" }
-      : { title: `At least ${duration((now - due) / MINUTE)} late to ${place(stop)}`, tone: "bad" };
+      : { title: `${duration((now - due) / MINUTE)}+ late to ${place(stop)}`, tone: "bad" };
   const short = plan?.verdict === "late" && plan.stops.find((s) => s.lateMinutes > 0);
   if (short) {
     const where = trip.stops?.find((s) => s.id === short.tripStopId);
     return {
-      title: `Short of hours, about ${duration(short.lateMinutes)} late to ${where ? place(where) : short.name}`,
+      title: `Short on hours, about ${duration(short.lateMinutes)} late to ${where ? place(where) : short.name}`,
       tone: "bad",
     };
   }
   if (eta && now - eta > 15 * MINUTE)
-    return { title: `Expected in ${place(stop)} ${duration((now - eta) / MINUTE)} ago`, tone: "watch" };
+    return { title: `ETA to ${place(stop)} passed ${duration((now - eta) / MINUTE)} ago`, tone: "watch" };
   const begun = trip.stops?.some((s) => s.actualArrival);
-  return { title: begun ? `On the way to ${place(stop)}` : `Dispatched, ${routeName(trip)}`, tone: "good" };
+  return { title: begun ? `En route to ${place(stop)}` : `Dispatched, ${routeName(trip)}`, tone: "good" };
 }
 
 export interface Segment {

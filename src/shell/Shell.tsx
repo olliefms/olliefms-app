@@ -1,4 +1,4 @@
-import { can } from "@olliefms/sdk";
+import { can, reach } from "@olliefms/sdk";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { useInstall, useOnline } from "../app.js";
@@ -62,7 +62,9 @@ export function Shell(props: {
 
   const counts = useCounts();
   const link = (section: Section) => {
-    const count = counts.get(section.id) ?? 0;
+    // A driver's page is about the trip they are on, and has no list for a number to count.
+    const own = section.id === "trips" && reach(me, "trips.list") === "own";
+    const count = own ? 0 : (counts.get(section.id) ?? 0);
     return (
       <NavLink key={section.id} to={`/${section.id}`} onClick={() => setOpen(false)}>
         <Icon name={section.icon} />
@@ -98,24 +100,21 @@ export function Shell(props: {
   return (
     <div className="shell" data-navigation={theme.navigation}>
       <a className="skip" href="#main">
-        Skip to the page
+        Skip to content
       </a>
       <header className="menu">
         <Link to="/" className="home">
           <Brand on="nav" />
         </Link>
         <nav aria-label="Sections">{sections.map(link)}</nav>
-        <nav aria-label="You and this app" className="own">
+        <nav aria-label="Account and app" className="own">
           {own}
         </nav>
       </header>
       <div className="page">
         {(!online || stale) && (
           <div className="banner" role="status">
-            <span>
-              {online ? "The server can't be reached." : "You're offline."} You can look around, but nothing
-              can be changed.
-            </span>
+            <span>{online ? "Can't reach the server." : "You're offline."} Changes can't be saved.</span>
             <button type="button" className="button quiet" onClick={retry}>
               Try again
             </button>
@@ -127,7 +126,7 @@ export function Shell(props: {
           <Sheets>{children}</Sheets>
         </main>
       </div>
-      <nav className="bar" aria-label="Sections on a phone">
+      <nav className="bar" aria-label="Main sections">
         {onBar.map(link)}
         <button
           type="button"
@@ -149,7 +148,7 @@ export function Shell(props: {
             type="button"
             className="scrim"
             tabIndex={-1}
-            aria-label="Close the menu"
+            aria-label="Close menu"
             onClick={() => setOpen(false)}
           />
           <nav id="more" className="more" aria-label="More">

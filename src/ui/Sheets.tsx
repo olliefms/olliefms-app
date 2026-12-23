@@ -42,7 +42,7 @@ export function Opens(props: {
       onClick={() => show(props.sheet)}
     >
       <Glyph>{props.children}</Glyph>
-      {props.about && <span className="hidden"> {props.about}</span>}
+      {props.about && <span className="hidden">{props.about.replace(/^(?!,)/, " ")}</span>}
     </button>
   );
 }

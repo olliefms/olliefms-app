@@ -36,19 +36,19 @@ export interface Group {
 export type Draft = Record<string, string>;
 
 export const OWNED: Record<Truck["ownership"], string> = {
-  fleet: "The company",
-  leased: "A leasing company",
-  owner_operator: "An owner-operator",
+  fleet: "Company",
+  leased: "Leasing company",
+  owner_operator: "Owner-operator",
 };
 export const TRAILER_OWNED: Record<Trailer["ownership"], string> = {
-  fleet: "The company",
+  fleet: "Company",
   carrier: "Another carrier",
-  customer: "A customer",
-  other: "Somebody else",
+  customer: "Customer",
+  other: "Other",
 };
 export const TAXED: Record<Truck["iftaCoverage"], string> = {
-  own: "In our fuel tax return",
-  carrier: "By the carrier it is leased to",
+  own: "Our IFTA return",
+  carrier: "Lessee carrier's return",
   none: "Not needed",
 };
 export const CLASSED: Record<Driver["classification"], string> = {
@@ -76,14 +76,14 @@ const plates: Box[] = [
     label: "VIN",
     most: 17,
     pattern: "[A-HJ-NPR-Za-hj-npr-z0-9]+",
-    hint: "Letters and digits, without I, O or Q",
+    hint: "No I, O or Q",
   },
   { name: "plate", label: "Plate", most: 20 },
-  { name: "plateState", label: "Plate's state, such as TX", most: 3 },
+  { name: "plateState", label: "Plate state, such as TX", most: 3 },
 ];
 const dates: Box[] = [
   { name: "inspectionDueOn", label: "Annual inspection due", kind: "date" },
-  { name: "registrationExpiresOn", label: "Registration runs out", kind: "date" },
+  { name: "registrationExpiresOn", label: "Registration expires", kind: "date" },
 ];
 const notes: Group = {
   title: "Notes",
@@ -106,8 +106,8 @@ export const FORMS: Record<Kind, Group[]> = {
     {
       title: "Ownership and fuel tax",
       boxes: [
-        { name: "ownership", label: "Belongs to", kind: "choice", options: Object.entries(OWNED) },
-        { name: "ownerName", label: "Owner's name, if not the company", most: 200 },
+        { name: "ownership", label: "Owner", kind: "choice", options: Object.entries(OWNED) },
+        { name: "ownerName", label: "Owner name", most: 200 },
         { name: "iftaCoverage", label: "Fuel tax", kind: "choice", options: Object.entries(TAXED) },
         { name: "axles", label: "Axles", kind: "number", min: 1, max: 20, step: 1 },
         {
@@ -142,8 +142,8 @@ export const FORMS: Record<Kind, Group[]> = {
     {
       title: "Ownership",
       boxes: [
-        { name: "ownership", label: "Belongs to", kind: "choice", options: Object.entries(TRAILER_OWNED) },
-        { name: "ownerName", label: "Owner's name, if not the company", most: 200 },
+        { name: "ownership", label: "Owner", kind: "choice", options: Object.entries(TRAILER_OWNED) },
+        { name: "ownerName", label: "Owner name", most: 200 },
       ],
     },
     notes,
@@ -157,32 +157,32 @@ export const FORMS: Record<Kind, Group[]> = {
         { name: "email", label: "Email", most: 254, type: "email" },
         {
           name: "classification",
-          label: "Drives as",
+          label: "Driver type",
           kind: "choice",
           options: Object.entries(CLASSED),
         },
         { name: "hiredOn", label: "Hired", kind: "date" },
-        { name: "terminatedOn", label: "Last day, if leaving", kind: "date" },
+        { name: "terminatedOn", label: "Termination date", kind: "date" },
       ],
     },
     {
       title: "License and medical card",
       boxes: [
         { name: "licenseNumber", label: "License number", most: 40 },
-        { name: "licenseState", label: "License's state, such as TX", most: 3 },
-        { name: "licenseExpiresOn", label: "License runs out", kind: "date" },
+        { name: "licenseState", label: "License state, such as TX", most: 3 },
+        { name: "licenseExpiresOn", label: "License expires", kind: "date" },
         {
           name: "cdlClass",
           label: "Class",
           kind: "choice",
           options: [
-            ["", "Not said"],
+            ["", "Not set"],
             ["A", "A"],
             ["B", "B"],
             ["C", "C"],
           ],
         },
-        { name: "medicalCardExpiresOn", label: "Medical card runs out", kind: "date" },
+        { name: "medicalCardExpiresOn", label: "Medical card expires", kind: "date" },
         { name: "dateOfBirth", label: "Date of birth", kind: "date" },
         {
           name: "cdlEndorsements",
@@ -193,18 +193,18 @@ export const FORMS: Record<Kind, Group[]> = {
       ],
     },
     {
-      title: "In an emergency",
+      title: "Emergency contact",
       boxes: [
-        { name: "emergencyContact.name", label: "Contact's name", most: 200 },
-        { name: "emergencyContact.phone", label: "Contact's phone", most: 40, type: "tel" },
-        { name: "emergencyContact.relationship", label: "Who they are to the driver", most: 60 },
+        { name: "emergencyContact.name", label: "Name", most: 200 },
+        { name: "emergencyContact.phone", label: "Phone", most: 40, type: "tel" },
+        { name: "emergencyContact.relationship", label: "Relationship", most: 60 },
       ],
     },
     {
       title: "Home address",
       boxes: [
         { name: "mailingAddress.line1", label: "Address", most: 200 },
-        { name: "mailingAddress.line2", label: "Address, second line", most: 200 },
+        { name: "mailingAddress.line2", label: "Address line 2", most: 200 },
         { name: "mailingAddress.city", label: "City", most: 100 },
         { name: "mailingAddress.state", label: "State or province, such as TX", most: 60 },
         { name: "mailingAddress.postalCode", label: "Postal code", most: 20 },
@@ -212,7 +212,7 @@ export const FORMS: Record<Kind, Group[]> = {
       ],
     },
     {
-      title: "On the road",
+      title: "Preferences",
       boxes: [
         { name: "hasPet", label: "Travels with a pet", kind: "yesno" },
         { name: "smokes", label: "Smokes or vapes", kind: "yesno" },

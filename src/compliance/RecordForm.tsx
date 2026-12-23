@@ -165,7 +165,7 @@ function Form({ record: given, types }: { record?: ComplianceRecord; types: Reco
   const def = types.find((t) => t.kind === kind && t.type === type);
   const holders = def?.holders ?? [];
   const holder = holders.length === 1 ? holders[0] : holds;
-  const title = record ? `Edit ${record.label}` : "Add a record";
+  const title = record ? `Edit ${record.label}` : "Add record";
   useTitle(title);
   const [guard] = useState(() => openedOn("record"));
   const save = useComplianceSave(
@@ -248,7 +248,7 @@ function Form({ record: given, types }: { record?: ComplianceRecord; types: Reco
       <form className="form" onSubmit={send}>
         {!record && (
           <fieldset className="card">
-            <legend>What it is</legend>
+            <legend>Type</legend>
             <div className="pair">
               <label className="field">
                 Kind
@@ -267,7 +267,7 @@ function Form({ record: given, types }: { record?: ComplianceRecord; types: Reco
                 </select>
               </label>
               <label className="field">
-                Which one
+                Type
                 <select
                   required
                   value={type}
@@ -286,16 +286,16 @@ function Form({ record: given, types }: { record?: ComplianceRecord; types: Reco
                     .filter((t) => t.kind === kind)
                     .map((t) => (
                       <option key={t.type} value={t.type}>
-                        {t.type === "other" ? "Another one" : t.label}
+                        {t.type === "other" ? "Other" : t.label}
                       </option>
                     ))}
                 </select>
               </label>
             </div>
-            {type === "other" && box("name", "Its name", { required: true })}
+            {type === "other" && box("name", "Name", { required: true })}
             {holders.length > 1 && (
               <label className="field">
-                Who or what holds it
+                Holder
                 <select
                   required
                   value={holds}
@@ -326,13 +326,13 @@ function Form({ record: given, types }: { record?: ComplianceRecord; types: Reco
           </fieldset>
         )}
         <fieldset className="card">
-          <legend>Its details</legend>
-          {record && box("name", "Name of your own for it", { required: record.type === "other" })}
+          <legend>Details</legend>
+          {record && box("name", "Custom name", { required: record.type === "other" })}
           <div className="pair">
             {box("number", insurance ? "Policy number" : "Number", { maxLength: 100 })}
-            {box("issuer", insurance ? "Insurer" : "Who issued it")}
+            {box("issuer", insurance ? "Insurer" : "Issued by")}
             <label className="field">
-              Good from
+              Effective
               <input
                 type="date"
                 value={form.validFrom}
@@ -340,7 +340,7 @@ function Form({ record: given, types }: { record?: ComplianceRecord; types: Reco
               />
             </label>
             <label className="field">
-              Runs out, empty if it doesn't
+              Expires (blank if never)
               <input
                 type="date"
                 min={form.validFrom || undefined}
@@ -351,24 +351,24 @@ function Form({ record: given, types }: { record?: ComplianceRecord; types: Reco
             </label>
           </div>
           <label className="field">
-            States or provinces it is good in, such as KY, NM
+            States or provinces, such as KY, NM
             <input
               maxLength={400}
               pattern="[A-Za-z]{2,3}([\s,;]+[A-Za-z]{2,3})*[\s,;]*"
-              title="Two-letter codes, separated by commas"
+              title="Comma-separated codes"
               value={form.jurisdictions}
               onChange={(e) => set({ jurisdictions: e.target.value })}
             />
           </label>
-          {check("carryInCab", "The driver carries it in the cab")}
+          {check("carryInCab", "Kept in cab")}
           <label className="field">
-            Once it has run out
+            When expired
             <select
               value={form.enforcement}
               onChange={(e) => set({ enforcement: e.target.value as RecordDraft["enforcement"] })}
             >
-              <option value="warn">Warn whoever dispatches a truck</option>
-              <option value="block">Don't let a truck be dispatched</option>
+              <option value="warn">Warn at dispatch</option>
+              <option value="block">Block dispatch</option>
             </select>
           </label>
           <label className="field">
@@ -384,7 +384,7 @@ function Form({ record: given, types }: { record?: ComplianceRecord; types: Reco
         {insurance && (
           <>
             <fieldset className="card">
-              <legend>The policy</legend>
+              <legend>Policy</legend>
               <div className="pair">
                 {box("namedInsured", "Named insured")}
                 <label className="field">
@@ -401,9 +401,9 @@ function Form({ record: given, types }: { record?: ComplianceRecord; types: Reco
                 {box("agentEmail", "Agent's email", { type: "email", maxLength: 254 })}
                 {box("agentPhone", "Agent's phone", { type: "tel", maxLength: 40 })}
                 <label className="field">
-                  Is its FMCSA filing (BMC-91X) in place?
+                  FMCSA filing (BMC-91X)
                   <select value={form.fmcsaFiling} onChange={(e) => set({ fmcsaFiling: e.target.value })}>
-                    <option value="">Not known</option>
+                    <option value="">Unknown</option>
                     <option value="yes">Yes</option>
                     <option value="no">No</option>
                   </select>
@@ -412,8 +412,8 @@ function Form({ record: given, types }: { record?: ComplianceRecord; types: Reco
               {/* Only the company's own policies keep a list. */}
               {(record?.holder.kind ?? holder) === "company" && (
                 <>
-                  {check("schedulesUnits", "It covers only the trucks and trailers listed on it")}
-                  {check("schedulesDrivers", "It covers only the drivers listed on it")}
+                  {check("schedulesUnits", "Scheduled equipment only")}
+                  {check("schedulesDrivers", "Scheduled drivers only")}
                 </>
               )}
             </fieldset>
@@ -423,7 +423,7 @@ function Form({ record: given, types }: { record?: ComplianceRecord; types: Reco
         {!record && may("documents.create") && (
           <fieldset className="card">
             <legend>Document</legend>
-            <ScanBox label="A scan of it, if you have one" onChange={setFiles} />
+            <ScanBox label="Document" onChange={setFiles} />
             {insurance && files.length > 0 && <PolicyPapers type={paper} onChange={setPaper} />}
           </fieldset>
         )}
@@ -434,7 +434,7 @@ function Form({ record: given, types }: { record?: ComplianceRecord; types: Reco
         )}
         <div className="actions">
           <button type="submit" className="button" disabled={save.isPending || !online}>
-            {save.isPending ? "Saving…" : record ? "Save changes" : "Add the record"}
+            {save.isPending ? "Saving…" : record ? "Save changes" : "Add record"}
           </button>
           <button type="button" className="button quiet" onClick={() => go(back)}>
             Cancel
@@ -467,13 +467,13 @@ function Covers(props: { coverages: CoverageDraft[]; onChange: (coverages: Cover
   );
   return (
     <fieldset className="card">
-      <legend>What it covers</legend>
+      <legend>Coverages</legend>
       {coverages.map((cover) => (
         <fieldset key={cover.type}>
           <legend>{COVERAGES[cover.type]}</legend>
           <div className="three">
             {box(cover, "limit", "Limit, $")}
-            {box(cover, "aggregate", "For the whole term, $")}
+            {box(cover, "aggregate", "Aggregate, $")}
             {box(cover, "deductible", "Deductible, $")}
           </div>
           <button
@@ -491,7 +491,7 @@ function Covers(props: { coverages: CoverageDraft[]; onChange: (coverages: Cover
       ))}
       {free.length > 0 && (
         <label className="field">
-          Add a coverage
+          Add coverage
           <select
             ref={add}
             value=""

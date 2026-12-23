@@ -47,20 +47,17 @@ export function Webhooks() {
   return (
     <>
       <p>
-        <Link to="/notifications/choices">Choices</Link>
+        <Link to="/notifications/choices">Settings</Link>
       </p>
       <header className="top">
         <h1>Webhooks</h1>
         {may("webhooks.create") && (
           <Opens main sheet={(close) => <HookForm close={close} />}>
-            Add a webhook
+            Add webhook
           </Opens>
         )}
       </header>
-      <p className="lead">
-        A webhook sends your notifications to another program, such as a chat channel or your own software,
-        the moment they come. It never sends more than you may see.
-      </p>
+      <p className="lead">Sends your notifications to another program, such as a chat channel.</p>
       <Reading query={query} what="Webhooks">
         {query.data?.length ? (
           <section className="card list" aria-label="Webhooks">
@@ -74,18 +71,16 @@ export function Webhooks() {
                     <span className="muted address">{hook.url}</span>
                   </span>
                   <span className="muted">
-                    {hook.lastSuccessAt ? `Last reached ${when(hook.lastSuccessAt)}` : "Not reached yet"}
+                    {hook.lastSuccessAt ? `Last reached ${when(hook.lastSuccessAt)}` : "No deliveries yet"}
                   </span>
-                  <span className="late">
-                    {!hook.enabled ? "Turned off" : hook.failedInRow ? "Isn't being reached" : ""}
-                  </span>
+                  <span className="late">{!hook.enabled ? "Off" : hook.failedInRow ? "Failing" : ""}</span>
                   <span />
                 </li>
               ))}
             </ul>
           </section>
         ) : (
-          <p className="card">You have none.</p>
+          <p className="card">No webhooks.</p>
         )}
       </Reading>
     </>
@@ -123,13 +118,13 @@ function Detail({ hook }: { hook: Hook }) {
         <h1>{name}</h1>
         {change && (
           <div className="actions">
-            <Opens sheet={(close) => <HookForm hook={hook} close={close} />}>Change</Opens>
+            <Opens sheet={(close) => <HookForm hook={hook} close={close} />}>Edit</Opens>
           </div>
         )}
       </header>
       {!enabled && (
         <p className="old">
-          Turned off{hook.disabledAt && ` ${when(hook.disabledAt)}`}
+          Off{hook.disabledAt && ` ${when(hook.disabledAt)}`}
           {hook.disabledReason && `: ${hook.disabledReason}`}.
         </p>
       )}
@@ -139,7 +134,7 @@ function Detail({ hook }: { hook: Hook }) {
         </div>
         <div>
           <section className="card">
-            <h2>What it sends</h2>
+            <h2>Events</h2>
             <dl className="facts">
               <div>
                 <dt>To</dt>
@@ -147,30 +142,30 @@ function Detail({ hook }: { hook: Hook }) {
               </div>
               <div>
                 <dt>What</dt>
-                <dd>{hook.types ? hook.types.map(kindSays).join("; ") : "Everything you hear about"}</dd>
+                <dd>{hook.types ? hook.types.map(kindSays).join("; ") : "All notifications"}</dd>
               </div>
               {hook.previousSecretExpiresAt && (
                 <div>
                   <dt>Old secret</dt>
-                  <dd>Still counts until {when(hook.previousSecretExpiresAt)}</dd>
+                  <dd>Valid until {when(hook.previousSecretExpiresAt)}</dd>
                 </div>
               )}
             </dl>
             {change && (
               <div className="actions">
                 {may("webhooks.rotateSecret") && (
-                  <Opens sheet={(close) => <NewSecret hook={hook} close={close} />}>Make a new secret</Opens>
+                  <Opens sheet={(close) => <NewSecret hook={hook} close={close} />}>New secret</Opens>
                 )}
                 <Opens
                   sheet={(close) => (
                     <Sure
                       title={enabled ? `Turn ${name} off?` : `Turn ${name} on?`}
-                      submit={enabled ? "Turn it off" : "Turn it on"}
+                      submit={enabled ? "Turn off" : "Turn on"}
                       dismiss="Cancel"
                       words={
                         enabled
-                          ? "Nothing is sent until you turn it on again."
-                          : "It also sends what it missed in the last three days."
+                          ? "Stops sending until turned on again."
+                          : "Also sends what was missed in the last 3 days."
                       }
                       done={enabled ? `${name} is off.` : `${name} is on.`}
                       change={(idempotencyKey) =>
@@ -188,10 +183,10 @@ function Detail({ hook }: { hook: Hook }) {
                     sheet={(close) => (
                       <Sure
                         title={`Remove ${name}?`}
-                        submit="Remove it"
-                        dismiss="Keep it"
-                        words="Nothing more is sent there."
-                        done={`${name} is removed.`}
+                        submit="Remove"
+                        dismiss="Cancel"
+                        words="It stops receiving notifications."
+                        done={`${name} removed.`}
                         change={(idempotencyKey) => client.webhooks.delete(id, { idempotencyKey })}
                         after={() => go("/notifications/webhooks")}
                         reads={READS}
@@ -212,9 +207,9 @@ function Detail({ hook }: { hook: Hook }) {
 }
 
 const STATES: Record<Delivery["status"], string> = {
-  pending: "On its way",
-  succeeded: "Arrived",
-  failed: "Didn't arrive",
+  pending: "Sending",
+  succeeded: "Delivered",
+  failed: "Failed",
   skipped: "Not sent",
 };
 
@@ -246,15 +241,15 @@ function Log({ hook }: { hook: Hook }) {
   return (
     <section className="card">
       <div className="top">
-        <h2>What was sent</h2>
+        <h2>Deliveries</h2>
         {hook.enabled && may("webhooks.ping") && (
           <button
             type="button"
             className="button quiet"
             disabled={ping.isPending}
-            onClick={() => ping.mutate(null, { onSuccess: () => say("A test is on its way.") })}
+            onClick={() => ping.mutate(null, { onSuccess: () => say("Test sent.") })}
           >
-            <Glyph>Send a test</Glyph>
+            <Glyph>Send test</Glyph>
           </button>
         )}
       </div>
@@ -263,14 +258,14 @@ function Log({ hook }: { hook: Hook }) {
           {error.message}
         </p>
       )}
-      <Reading query={query} what="What was sent">
+      <Reading query={query} what="Deliveries">
         <ul className="plain sent">
           {rows.map((row) => (
             <li key={row.id}>
               <div className="top">
                 <span>
                   <strong className={row.status === "failed" ? "late" : undefined}>
-                    {row.status === "pending" && row.attempts ? "Trying again" : STATES[row.status]}
+                    {row.status === "pending" && row.attempts ? "Retrying" : STATES[row.status]}
                   </strong>{" "}
                   <span className="muted">
                     {row.deliveryId.startsWith("ping_") ? "A test, " : ""}
@@ -283,23 +278,23 @@ function Log({ hook }: { hook: Hook }) {
                     type="button"
                     className="button quiet"
                     disabled={again.isPending}
-                    onClick={() => again.mutate(row.id, { onSuccess: () => say("It is sent again.") })}
+                    onClick={() => again.mutate(row.id, { onSuccess: () => say("Resent.") })}
                   >
-                    <Glyph>Send again</Glyph>
+                    <Glyph>Resend</Glyph>
                     <span className="hidden">, from {when(row.createdAt)}</span>
                   </button>
                 )}
               </div>
               {(row.lastError || row.lastStatusCode) && row.status !== "succeeded" && (
                 <p className="muted address">
-                  {row.lastError ?? `The other side answered ${row.lastStatusCode}`}
+                  {row.lastError ?? `Response: ${row.lastStatusCode}`}
                   {row.responseSnippet && `. It said: ${row.responseSnippet}`}
                 </p>
               )}
             </li>
           ))}
         </ul>
-        {!rows.length && <p className="muted">Nothing yet. Send a test to see whether it arrives.</p>}
+        {!rows.length && <p className="muted">No deliveries yet.</p>}
         {query.hasNextPage && (
           <button
             type="button"
@@ -307,7 +302,7 @@ function Log({ hook }: { hook: Hook }) {
             disabled={query.isFetchingNextPage}
             onClick={() => query.fetchNextPage()}
           >
-            Show older ones
+            Show older
           </button>
         )}
       </Reading>
@@ -315,8 +310,7 @@ function Log({ hook }: { hook: Hook }) {
   );
 }
 
-const SECRET =
-  "Put this into the other program's settings. With it, the program can tell that what arrives comes from here. It isn't shown again, but you can always make a new one.";
+const SECRET = "Enter this in the other program to verify deliveries. It won't be shown again.";
 const showSecret = (show: ReturnType<typeof useSheets>, hook: Hook & { secret: string }) =>
   show((shut) => (
     <Once title={`Set up ${nameOf(hook)}`} items={[["Secret", hook.secret]]} words={SECRET} close={shut} />
@@ -330,12 +324,12 @@ function NewSecret({ hook, close }: { hook: Hook; close: () => void }) {
   const older = useHooks().data?.find(({ id }) => id === hook.id)?.previousSecretExpiresAt;
   return (
     <Sheet
-      title={`A new secret for ${nameOf(hook)}?`}
-      submit="Make it"
+      title={`New secret for ${nameOf(hook)}?`}
+      submit="Create"
       busy={save.isPending}
       problem={
         save.error && !refused(save.error)
-          ? `${save.error.message} A new secret may have been made all the same. Nobody has seen it, so make another.`
+          ? `${save.error.message} The secret may have changed. Create another.`
           : save.error?.message
       }
       close={close}
@@ -350,12 +344,10 @@ function NewSecret({ hook, close }: { hook: Hook; close: () => void }) {
     >
       {older ? (
         <p className="old">
-          A new one was made less than a day ago. Only the last two count, so with another one, the one before
-          that stops at once. If the other program still has it, nothing sent there is believed until you put
-          the newest in.
+          A new secret was created in the last 24 hours. Creating another stops the oldest one immediately.
         </p>
       ) : (
-        <p>The old one still counts for a day, so that you have time to put the new one in.</p>
+        <p>The old secret works for 24 more hours.</p>
       )}
     </Sheet>
   );
@@ -395,13 +387,13 @@ function HookForm({ hook, close }: { hook?: Hook; close: () => void }) {
   );
   return (
     <Sheet
-      title={was ? "Change this webhook" : "Add a webhook"}
-      submit={was ? "Save" : "Add it"}
+      title={was ? "Edit webhook" : "Add webhook"}
+      submit={was ? "Save" : "Add"}
       busy={save.isPending}
       problem={
         wrong ||
         (save.error && !was && !refused(save.error)
-          ? `${save.error.message} Look at the list before you try again: if it is there, open it and make a new secret.`
+          ? `${save.error.message} Check the list first: if it was added, open it and create a new secret.`
           : save.error?.message)
       }
       close={close}
@@ -409,11 +401,11 @@ function HookForm({ hook, close }: { hook?: Hook; close: () => void }) {
         const problem = all
           ? ""
           : !mine
-            ? "What there is to send isn't read yet. Try again in a moment."
+            ? "Still loading. Try again in a moment."
             : !sent.length
-              ? "Tick at least one kind, or choose everything."
+              ? "Select at least one event, or all."
               : sent.length > MOST
-                ? `Tick at most ${MOST}, or choose everything.`
+                ? `Select up to ${MOST} events, or all.`
                 : "";
         setWrong(problem);
         if (problem) return;
@@ -425,7 +417,7 @@ function HookForm({ hook, close }: { hook?: Hook; close: () => void }) {
           },
           {
             onSuccess: (made) => {
-              say(was ? "The webhook is saved." : "The webhook is added.");
+              say(was ? "Webhook saved." : "Webhook added.");
               close();
               if (made.secret) showSecret(show, { ...made, secret: made.secret });
             },
@@ -434,7 +426,7 @@ function HookForm({ hook, close }: { hook?: Hook; close: () => void }) {
       }}
     >
       <label className="field">
-        The address to send to
+        URL
         <input
           type="url"
           required
@@ -444,19 +436,17 @@ function HookForm({ hook, close }: { hook?: Hook; close: () => void }) {
           onChange={(e) => boxes.set("url", e.target.value)}
         />
       </label>
-      <p className="muted">
-        The other program gives you this. Whoever has it can see what you send there, so choose with care.
-      </p>
-      {boxes.line("description", "What to call it, if you like")}
+      <p className="muted">From the other program. Anyone with access there can read what you send.</p>
+      {boxes.line("description", "Name")}
       <fieldset>
-        <legend>What to send</legend>
+        <legend>Events</legend>
         <label>
           <input type="radio" name="what" checked={all} onChange={() => setAll(true)} />
-          Everything I hear about, and what is added later
+          All events, including future ones
         </label>
         <label>
           <input type="radio" name="what" checked={!all} onChange={() => setAll(false)} />
-          Only what I tick
+          Selected events
         </label>
       </fieldset>
       {!all &&
@@ -474,7 +464,7 @@ function HookForm({ hook, close }: { hook?: Hook; close: () => void }) {
                 />
                 <span>
                   {label}
-                  {!choice.webhook && <span className="muted about">Turned off under Choices</span>}
+                  {!choice.webhook && <span className="muted about">Off in Settings</span>}
                 </span>
               </label>
             ))}

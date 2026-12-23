@@ -18,7 +18,7 @@ export const RATES: Record<RateType, string> = {
   layover: "Layover",
   lumper: "Lumper",
   stop_off: "Extra stop",
-  tonu: "Truck ordered, not used",
+  tonu: "TONU",
   accessorial: "Accessorial",
   other: "Other",
 };
@@ -64,7 +64,7 @@ export function loadRoute(load: Load): string {
   const stops = load.stops;
   const first = stops[0];
   const last = stops.at(-1);
-  if (!first || !last) return "No stops yet";
+  if (!first || !last) return "No stops";
   return stops.length === 1 ? city(first) : `${city(first)} to ${city(last)}`;
 }
 
@@ -79,12 +79,12 @@ export function phaseOf(load: Load): Phase {
 }
 
 export const PHASE: Record<Phase, string> = {
-  uncovered: "Not on a trip",
+  uncovered: "Unassigned",
   planned: "On a trip",
-  moving: "Moving",
+  moving: "In transit",
   delivered: "Delivered",
   extra: "To invoice",
-  cancelled: "Cancelled",
+  cancelled: "Canceled",
   invoiced: "Invoiced",
 };
 
@@ -109,7 +109,7 @@ export function startOf(load: Load): number | undefined {
 }
 
 export function booked(stop: LoadStop, now = Date.now()): string {
-  if (!stop.appointmentStart) return "No appointment yet";
+  if (!stop.appointmentStart) return "No appointment";
   const start = when(stop.appointmentStart, stop.timezone, now);
   return stop.appointmentEnd ? `${start} to ${when(stop.appointmentEnd, stop.timezone, now)}` : start;
 }
@@ -148,7 +148,7 @@ export function loadWords(
     const end = facts.appointmentEnd ? Date.parse(facts.appointmentEnd) : at;
     const does = facts.stopType === "delivery" ? "delivery" : "pickup";
     return {
-      title: `${what}, no trip for the ${does}`,
+      title: `${what}, ${does} unassigned`,
       tone: end !== undefined && end < now ? "bad" : "watch",
       more: facts.appointmentStart
         ? `The ${does} ${end !== undefined && end < now ? "was" : "is"} ${when(facts.appointmentStart, stop?.timezone, now)}.`
@@ -157,20 +157,17 @@ export function loadWords(
   }
   if (item.kind === "load_papers_missing")
     return {
-      title: `${subject.label} needs its ${(facts.missingDocuments ?? []).map((type) => paper(type).toLowerCase()).join(" and ")}`,
+      title: `${subject.label} needs ${(facts.missingDocuments ?? []).map((type) => paper(type).toLowerCase()).join(" and ")}`,
       tone: "watch",
       more: facts.deliveredAt
-        ? `Delivered ${when(facts.deliveredAt, undefined, now)}, and can't be invoiced without it.`
-        : "It can't be invoiced without it.",
+        ? `Delivered ${when(facts.deliveredAt, undefined, now)}. Required to invoice.`
+        : "Required to invoice.",
     };
   if (item.kind === "load_rate_missing")
     return {
-      title: `${subject.label} has nothing to bill`,
+      title: `${subject.label} has no charges`,
       tone: "watch",
-      more:
-        load?.status === "cancelled"
-          ? "Enter the fee for the truck ordered and not used."
-          : "Enter what the customer pays.",
+      more: load?.status === "cancelled" ? "Enter the TONU fee." : "Enter the rate.",
     };
   return { title: `${subject.label} needs a look`, tone: "watch", more: "" };
 }
@@ -287,12 +284,9 @@ export function candidates<T extends { id: string }>(
 /** What to say about a truck beside the others. */
 export function candidateSays(c: Candidate<unknown>, pickup: number, now = Date.now()): string {
   if (c.busy) return `On ${c.busy.tripNumber} at that time`;
-  if (c.unsure?.why === "no times") return `On ${c.unsure.trip.tripNumber}, which has no times yet`;
-  if (c.unsure) return `Late on ${c.unsure.trip.tripNumber}, and nobody can say when it is free`;
-  const away =
-    c.miles === undefined
-      ? "how far away isn't known"
-      : `about ${Math.round(c.miles)} miles away in a straight line`;
+  if (c.unsure?.why === "no times") return `On ${c.unsure.trip.tripNumber}, no times set`;
+  if (c.unsure) return `Late on ${c.unsure.trip.tripNumber}, availability unknown`;
+  const away = c.miles === undefined ? "distance unknown" : `~${Math.round(c.miles)} mi away (straight line)`;
   const free = c.after
     ? `Free ${when(c.free, undefined, now)}${c.place ? ` in ${c.place.replace(/^In /, "")}` : ""} after ${c.after.tripNumber}`
     : "Free now";
@@ -301,6 +295,6 @@ export function candidateSays(c: Candidate<unknown>, pickup: number, now = Date.
       ? ""
       : c.free >= pickup
         ? ", after the pickup time"
-        : `, with only ${duration((pickup - c.free) / MINUTE)} to get there`;
+        : `, ${duration((pickup - c.free) / MINUTE)} to get there`;
   return `${free}, ${away}${tight}`;
 }

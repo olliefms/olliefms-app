@@ -1,6 +1,5 @@
 import type { Body, Result } from "@olliefms/sdk";
 import { type ChangeEvent, useRef, useState } from "react";
-import { Link } from "react-router";
 import { useInstall, useOnline, useTitle } from "../app.js";
 import { useBoxes } from "../ui/boxes.js";
 import { Glyph } from "../ui/Glyph.js";
@@ -19,11 +18,7 @@ export function Company() {
   useTitle("Company");
   return (
     <>
-      <p>
-        <Link to="/settings">Settings</Link>
-      </p>
       <h1>Company</h1>
-      <p className="lead">What your customers see on emails, invoices and tracking pages.</p>
       <Reading query={query} what="Your company">
         {query.data && (
           <>
@@ -39,19 +34,19 @@ export function Company() {
 function Names({ brand }: { brand: Brand }) {
   return (
     <section className="card">
-      <h2>Name and replies</h2>
+      <h2>Company details</h2>
       <dl className="facts">
         <div>
           <dt>Name</dt>
           <dd>{brand.name}</dd>
         </div>
         <div>
-          <dt>Replies to your emails go to</dt>
-          <dd>{brand.replyTo ?? "The address they were sent from"}</dd>
+          <dt>Reply-to</dt>
+          <dd>{brand.replyTo ?? "Same as sender"}</dd>
         </div>
       </dl>
       <div className="actions">
-        <Opens sheet={(close) => <NamesForm brand={brand} close={close} />}>Change</Opens>
+        <Opens sheet={(close) => <NamesForm brand={brand} close={close} />}>Edit</Opens>
       </div>
     </section>
   );
@@ -63,7 +58,7 @@ function NamesForm({ brand, close }: { brand: Brand; close: () => void }) {
   const save = useSettingsSave((body: Body<"brand.update">) => client.brand.update(body));
   return (
     <Sheet
-      title="Your company's name and replies"
+      title="Company details"
       submit="Save"
       busy={save.isPending}
       problem={save.error?.message}
@@ -75,16 +70,16 @@ function NamesForm({ brand, close }: { brand: Brand; close: () => void }) {
         if (!Object.keys(body).length) return close();
         save.mutate(body, {
           onSuccess: () => {
-            say("Your company's details are saved.");
+            say("Company details saved.");
             close();
           },
         });
       }}
     >
-      {boxes.line("displayName", "Name your customers know you by", { most: 120 })}
-      <p className="muted">Left empty, it is the name your company has on the server.</p>
+      {boxes.line("displayName", "Display name", { most: 120 })}
+      <p className="muted">Default: the name on your server.</p>
       <label className="field">
-        Send replies to
+        Reply-to address
         <input
           type="email"
           maxLength={254}
@@ -110,7 +105,7 @@ function Logo({ brand }: { brand: Brand }) {
     if (!picture) return;
     setProblem("");
     save.mutate(picture, {
-      onSuccess: () => say("Your logo is saved."),
+      onSuccess: () => say("Logo saved."),
       onError: (error) => setProblem(error.message),
     });
   };
@@ -123,7 +118,7 @@ function Logo({ brand }: { brand: Brand }) {
           <img src={new URL(brand.logo.url, config.server).href} alt={`${brand.name}'s logo`} />
         </p>
       ) : (
-        <p>There is none yet, so your name stands in its place.</p>
+        <p>No logo</p>
       )}
       {problem && (
         <p className="problem" role="alert">
@@ -134,7 +129,7 @@ function Logo({ brand }: { brand: Brand }) {
         ref={file}
         type="file"
         className="hidden"
-        aria-label="A picture of your logo"
+        aria-label="Your logo"
         tabIndex={-1}
         accept="image/png,image/jpeg,image/webp"
         onChange={chosen}
@@ -146,17 +141,17 @@ function Logo({ brand }: { brand: Brand }) {
           disabled={!online || save.isPending}
           onClick={() => file.current?.click()}
         >
-          <Glyph>{save.isPending ? "Saving…" : brand.logo ? "Choose another" : "Choose a picture"}</Glyph>
+          <Glyph>{save.isPending ? "Saving…" : brand.logo ? "Replace" : "Upload logo"}</Glyph>
         </button>
         {brand.logo && (
           <Opens
             sheet={(close) => (
               <Sure
                 title="Remove your logo?"
-                submit="Remove it"
-                dismiss="Keep it"
-                words="Emails, invoices and tracking pages show your company's name in its place."
-                done="Your logo is removed."
+                submit="Remove"
+                dismiss="Cancel"
+                words="Your company name is shown instead."
+                done="Logo removed."
                 change={() => client.brand.logoRemove()}
                 reads={READS}
                 close={close}
@@ -167,7 +162,7 @@ function Logo({ brand }: { brand: Brand }) {
           </Opens>
         )}
       </div>
-      <p className="muted">PNG, JPEG or WebP. A big picture is made smaller here before it is sent.</p>
+      <p className="muted">PNG, JPEG or WebP.</p>
     </section>
   );
 }

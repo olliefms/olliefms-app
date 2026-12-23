@@ -79,11 +79,7 @@ function Detail({ kind, thing }: { kind: Kind; thing: Thing }) {
         </div>
         <FleetActions kind={kind} thing={thing} />
       </header>
-      {thing.archived && (
-        <p className="old">
-          Archived{thing.archivedAt && ` ${when(thing.archivedAt)}`}, so it can't be put on a trip.
-        </p>
-      )}
+      {thing.archived && <p className="old">Archived{thing.archivedAt && ` ${when(thing.archivedAt)}`}</p>}
       {left && (
         <p className="old">
           {left <= today ? "Left" : "Leaves"} the company {dayFull(left, today)}.
@@ -96,7 +92,7 @@ function Detail({ kind, thing }: { kind: Kind; thing: Thing }) {
         </p>
       )}
       {"needsReview" in thing && thing.needsReview && (
-        <p className="old">A driver added this trailer while hooking it. Check that its details are right.</p>
+        <p className="old">Added by a driver. Confirm the details.</p>
       )}
       <div className="trip">
         <div>
@@ -144,27 +140,27 @@ function TruckNow({ truck }: { truck: Truck }) {
             ? truck.driverIds.map((id, i) => (
                 <span key={id}>
                   {i > 0 && " and "}
-                  <FleetLink kind="driver" id={id} name={names.get(id) ?? "A driver"} />
+                  <FleetLink kind="driver" id={id} name={names.get(id) ?? "Driver"} />
                 </span>
               ))
-            : "Nobody"}
+            : "None"}
         </Row>
         <Row name={truck.trailerIds.length > 1 ? "Trailers" : "Trailer"}>
           {truck.trailerIds.length
             ? truck.trailerIds.map((id, i) => (
                 <span key={id}>
                   {i > 0 && ", "}
-                  <FleetLink kind="trailer" id={id} name={units.get(id)?.unitNumber ?? "A trailer"} />
+                  <FleetLink kind="trailer" id={id} name={units.get(id)?.unitNumber ?? "Trailer"} />
                 </span>
               ))
             : "None"}
         </Row>
         {may("positions.latest") && (
-          <Row name="Where">
+          <Row name="Location">
             {seen ? (
-              <Link to={`/map?truck=${truck.id}`}>Seen {ago(seen.recordedAt, now)}, on the map</Link>
+              <Link to={`/map?truck=${truck.id}`}>Last seen {ago(seen.recordedAt, now)}, on the map</Link>
             ) : (
-              "Not reported"
+              "No position"
             )}
           </Row>
         )}
@@ -187,7 +183,7 @@ function TrailerNow({ trailer }: { trailer: Trailer }) {
             <FleetLink
               kind="truck"
               id={trailer.truckId}
-              name={truck ? `Truck ${truck.unitNumber}` : "A truck"}
+              name={truck ? `Truck ${truck.unitNumber}` : "Truck"}
             />
           ) : (
             "No truck"
@@ -197,7 +193,7 @@ function TrailerNow({ trailer }: { trailer: Trailer }) {
         <Row name="Left at">
           {!trailer.truckId &&
             trailer.droppedAt &&
-            (place ?? (droppedFacilityId ? "A place on file" : "Not said"))}
+            (place ?? (droppedFacilityId ? "Saved location" : "Not set"))}
         </Row>
       </dl>
     </section>
@@ -215,22 +211,20 @@ function DriverNow({ driver }: { driver: Driver }) {
       <dl className="facts">
         <Row name="Truck">
           {driver.truckId ? (
-            <FleetLink kind="truck" id={driver.truckId} name={truck?.unitNumber ?? "In a truck"} />
+            <FleetLink kind="truck" id={driver.truckId} name={truck?.unitNumber ?? "Assigned truck"} />
           ) : (
             "None"
           )}
         </Row>
-        <Row name="Can still drive">{hours && duration(beforeRest(hours))}</Row>
-        <Row name="Left this week">{hours && duration(hours.cycleMinutes)}</Row>
+        <Row name="Drive time left">{hours && duration(beforeRest(hours))}</Row>
+        <Row name="Cycle left">{hours && duration(hours.cycleMinutes)}</Row>
         <Row name="Phone">
           {driver.phone && <a href={`tel:${driver.phone.replace(/[^+\d]/g, "")}`}>{driver.phone}</a>}
         </Row>
         <Row name="Email">
           {driver.email && <a href={`mailto:${encodeURIComponent(driver.email)}`}>{driver.email}</a>}
         </Row>
-        <Row name="Pay">
-          {pays && <Link to={`/driver-pay/drivers/${driver.id}`}>Statements and rates</Link>}
-        </Row>
+        <Row name="Pay">{pays && <Link to={`/driver-pay/drivers/${driver.id}`}>View pay</Link>}</Row>
       </dl>
     </section>
   );
@@ -283,9 +277,9 @@ function AboutUnit({ kind, unit }: { kind: "truck" | "trailer"; unit: Truck | Tr
   const truck = kind === "truck" ? (unit as Truck) : undefined;
   return (
     <section className="card">
-      <h2>About it</h2>
+      <h2>Details</h2>
       <dl className="facts">
-        <Row name="Belongs to">
+        <Row name="Owner">
           {[truck ? OWNED[truck.ownership] : TRAILER_OWNED[(unit as Trailer).ownership], unit.ownerName]
             .filter(Boolean)
             .join(", ")}
@@ -295,13 +289,13 @@ function AboutUnit({ kind, unit }: { kind: "truck" | "trailer"; unit: Truck | Tr
         <Row name="VIN">{unit.vin}</Row>
         <Row name="Plate">{[unit.plate, unit.plateState].filter(Boolean).join(", ")}</Row>
         <Row name="Annual inspection due">{unit.inspectionDueOn && dayFull(unit.inspectionDueOn, today)}</Row>
-        <Row name="Registration runs out">
+        <Row name="Registration expires">
           {unit.registrationExpiresOn && dayFull(unit.registrationExpiresOn, today)}
         </Row>
         {truck && (
           <>
             <Row name="Sleeper">
-              {truck.sleeperBerth === null ? "Not said" : truck.sleeperBerth ? "Yes" : "No"}
+              {truck.sleeperBerth === null ? "Not set" : truck.sleeperBerth ? "Yes" : "No"}
             </Row>
             <Row name="Fuel tax">{TAXED[truck.iftaCoverage]}</Row>
             <Row name="Axles">{truck.axles}</Row>
@@ -312,8 +306,8 @@ function AboutUnit({ kind, unit }: { kind: "truck" | "trailer"; unit: Truck | Tr
         )}
       </dl>
       <p className="actions">
-        {may("maintenance.list") && <Link to={`/maintenance/${kind}s/${unit.id}`}>Service and repairs</Link>}
-        {may("compliance.records.list") && <Link to={`/compliance/${kind}s/${unit.id}`}>Papers</Link>}
+        {may("maintenance.list") && <Link to={`/maintenance/${kind}s/${unit.id}`}>Maintenance</Link>}
+        {may("compliance.records.list") && <Link to={`/compliance/${kind}s/${unit.id}`}>Compliance</Link>}
       </p>
     </section>
   );
@@ -337,22 +331,22 @@ function AboutDriver({ driver }: { driver: Driver }) {
               .filter(Boolean)
               .join(", ") || "Not entered"}
           </Row>
-          <Row name="Runs out">{driver.licenseExpiresOn && dayFull(driver.licenseExpiresOn, today)}</Row>
+          <Row name="Expires">{driver.licenseExpiresOn && dayFull(driver.licenseExpiresOn, today)}</Row>
           <Row name="Endorsements">
             {driver.cdlEndorsements.map((letter) => ENDORSEMENTS[letter]).join(", ")}
           </Row>
-          <Row name="Medical card runs out">
+          <Row name="Medical card expires">
             {driver.medicalCardExpiresOn ? dayFull(driver.medicalCardExpiresOn, today) : "Not entered"}
           </Row>
         </dl>
         {may("compliance.records.list") && (
           <p>
-            <Link to={`/compliance/drivers/${driver.id}`}>Papers</Link>
+            <Link to={`/compliance/drivers/${driver.id}`}>Compliance</Link>
           </p>
         )}
       </section>
       <section className="card">
-        <h2>About them</h2>
+        <h2>Details</h2>
         <dl className="facts">
           <Row name="Home terminal">{home}</Row>
           <Row name="Hired">{driver.hiredOn && dayFull(driver.hiredOn, today)}</Row>
@@ -363,7 +357,7 @@ function AboutDriver({ driver }: { driver: Driver }) {
                 .filter(Boolean)
                 .join(", ")}
           </Row>
-          <Row name="On the road">
+          <Row name="Preferences">
             {[
               said(driver.hasPet, "Travels with a pet", "No pet"),
               said(driver.smokes, "smokes or vapes", "doesn't smoke"),
@@ -371,7 +365,7 @@ function AboutDriver({ driver }: { driver: Driver }) {
               .filter(Boolean)
               .join(", ")}
           </Row>
-          <Row name="In an emergency">
+          <Row name="Emergency contact">
             {contact && (
               <>
                 {[contact.name, contact.relationship].filter(Boolean).join(", ")}{" "}
@@ -381,9 +375,7 @@ function AboutDriver({ driver }: { driver: Driver }) {
               </>
             )}
           </Row>
-          <Row name="Signs in to the app">
-            {driver.principalId ? "Yes, with their own account" : "No account is linked"}
-          </Row>
+          <Row name="User account">{driver.principalId ? "Linked" : "Not linked"}</Row>
         </dl>
       </section>
     </>

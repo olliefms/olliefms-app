@@ -42,42 +42,42 @@ const TYPES: [string, Record<string, string>][] = [
   [
     "Trips",
     {
-      "stop.running_late": "A trip is running late",
-      "check_call.delayed": "A driver reports a delay",
-      "check_call.issue": "A driver reports a problem",
-      "trip.dispatched": "You are given a trip",
-      "trip.changed": "Your trip changes",
+      "stop.running_late": "Trip running late",
+      "check_call.delayed": "Driver reports a delay",
+      "check_call.issue": "Driver reports a problem",
+      "trip.dispatched": "Trip assigned",
+      "trip.changed": "Trip changed",
     },
   ],
   [
     "Trucks and trailers",
     {
-      "maintenance.defect_reported": "A driver reports a defect",
-      "maintenance.due": "Service is due soon or overdue",
-      "scale_ticket.overweight": "A truck weighs over a limit",
-      "trailer.added_by_driver": "A driver adds a trailer you had no record of",
-      "trailer.moved_by_driver": "A driver hooks a trailer that was on another truck",
+      "maintenance.defect_reported": "Defect reported",
+      "maintenance.due": "Service due or overdue",
+      "scale_ticket.overweight": "Overweight truck",
+      "trailer.added_by_driver": "Unknown trailer added by driver",
+      "trailer.moved_by_driver": "Trailer taken from another truck",
     },
   ],
-  ["Compliance", { "compliance.expiring": "A licence, permit, inspection or policy runs out soon" }],
+  ["Compliance", { "compliance.expiring": "License, permit, inspection or policy expiring" }],
   [
-    "Money",
+    "Billing and pay",
     {
-      "invoice.delivery_failed": "An invoice couldn't be emailed",
-      "receivables.follow_up": "It is time to follow up on an unpaid invoice",
-      "factoring.recourse_due": "A factor may soon charge an invoice back",
-      "factoring.submit_failed": "A schedule didn't reach the factor",
-      "expense.reviewed": "An expense you entered is reviewed",
-      "settlement.approved": "Your pay statement is ready",
-      "settlement.pay_due": "A leased driver's pay is due",
-      "escrow.interest_due": "Escrow interest is to be posted",
-      "escrow.return_due": "A former driver's escrow is to be returned",
-      "ifta.due": "A fuel tax return is due",
+      "invoice.delivery_failed": "Invoice email failed",
+      "receivables.follow_up": "Invoice follow-up due",
+      "factoring.recourse_due": "Factoring recourse date near",
+      "factoring.submit_failed": "Factoring schedule failed to send",
+      "expense.reviewed": "Your expense was reviewed",
+      "settlement.approved": "Pay statement ready",
+      "settlement.pay_due": "Leased driver pay due",
+      "escrow.interest_due": "Escrow interest due",
+      "escrow.return_due": "Former driver's escrow return due",
+      "ifta.due": "Fuel tax return due",
     },
   ],
 ];
 const KNOWN = TYPES.flatMap(([, types]) => Object.keys(types));
-const OTHER: Record<string, string> = { "webhook.disabled": "A webhook of yours is turned off" };
+const OTHER: Record<string, string> = { "webhook.disabled": "Webhook turned off" };
 
 export interface Kind {
   type: string;

@@ -45,7 +45,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
       <header className="top">
         <h1>Fuel tax</h1>
         <div className="actions">
-          <nav className="views" aria-label="What to look at">
+          <nav className="views" aria-label="Views">
             <NavLink to="/fuel-tax" end>
               {VIEWS.today}
             </NavLink>
@@ -54,7 +54,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
           </nav>
           {may("ifta.tripSheets.create") && may("trucks.list") && view !== "returns" && (
             <Opens main={view === "miles"} sheet={(close) => <TripSheetForm close={close} />}>
-              Enter a trip sheet
+              Add trip sheet
             </Opens>
           )}
         </div>
@@ -81,13 +81,13 @@ function Today() {
   if (profile.data && before.data?.status === "draft" && before.data.draft.trucks.length) owed.add(last);
   if (before.data && before.data.status !== "draft") owed.delete(last);
   const changed = before.data?.status === "changed_since_filed" ? before.data : undefined;
-  const licence = records.data?.records.find(({ id }) => id === profile.data?.licenseRecordId);
-  const renewed = licence?.renewedById && records.data?.records.find(({ id }) => id === licence.renewedById);
+  const license = records.data?.records.find(({ id }) => id === profile.data?.licenseRecordId);
+  const renewed = license?.renewedById && records.data?.records.find(({ id }) => id === license.renewedById);
   const due = [...owed].filter(isQuarter).sort();
   const warnings = current.data?.draft.warnings ?? [];
   return (
     <>
-      <Reading query={profile} what="Fuel tax set-up">
+      <Reading query={profile} what="Fuel tax setup">
         {profile.data === null && <NotSetUp />}
       </Reading>
       <div className="today even">
@@ -118,10 +118,10 @@ function Today() {
           <section className="card list" aria-labelledby="check">
             <h2 id="check">
               {!current.data
-                ? "To put right this quarter"
+                ? "Issues this quarter"
                 : warnings.length
-                  ? `${warnings.length} thing${warnings.length === 1 ? "" : "s"} to put right this quarter`
-                  : "Nothing to put right this quarter"}
+                  ? `${warnings.length} issue${warnings.length === 1 ? "" : "s"} this quarter`
+                  : "No issues this quarter"}
             </h2>
             <Reading query={current} what="This quarter">
               <Worries warnings={warnings} quarter={now} />
@@ -134,31 +134,31 @@ function Today() {
           </Reading>
           {profile.data && (
             <section className="card">
-              <h2>Your set-up</h2>
+              <h2>Setup</h2>
               <dl className="facts">
                 <div>
                   <dt>Base state</dt>
                   <dd>{placeName(profile.data.baseJurisdiction)}</dd>
                 </div>
                 <div>
-                  <dt>Licence</dt>
+                  <dt>License</dt>
                   <dd>
-                    {profile.data.licenseNumber ?? "Not on record"}
+                    {profile.data.licenseNumber ?? "Not recorded"}
                     {profile.data.licenseExpiresOn &&
-                      `, ${profile.data.licenseExpiresOn < today ? "ran" : "runs"} out ${dayFull(profile.data.licenseExpiresOn, today)}`}
+                      `, ${profile.data.licenseExpiresOn < today ? "expired" : "expires"} ${dayFull(profile.data.licenseExpiresOn, today)}`}
                   </dd>
                 </div>
               </dl>
               {renewed && (
                 <p className="old">
-                  This licence is renewed until {renewed.expiresOn && dayFull(renewed.expiresOn, today)}.
-                  Choose the new one in the set-up.
+                  License renewed until {renewed.expiresOn && dayFull(renewed.expiresOn, today)}. Select the
+                  new one in setup.
                 </p>
               )}
               {profile.data.notes && <p>{profile.data.notes}</p>}
               {may("ifta.profile.put") && (
                 <div className="actions">
-                  <Opens sheet={(close) => <SetUp close={close} />}>Change the set-up</Opens>
+                  <Opens sheet={(close) => <SetUp close={close} />}>Edit setup</Opens>
                 </div>
               )}
             </section>
@@ -173,18 +173,17 @@ function NotSetUp() {
   const may = useCan();
   return (
     <section className="card">
-      <h2>Fuel tax isn't set up yet</h2>
+      <h2>Fuel tax isn't set up</h2>
       <p>
-        Trucks over 26,000 lb, or with three axles or more, that cross state lines need an IFTA return each
-        quarter. Once it is set up, each truck's miles by state are worked out from its positions, and fuel
-        comes from your expenses.
+        Trucks over 26,000 lb, or with three or more axles, that cross state lines need a quarterly IFTA
+        return. It is worked out from truck positions and fuel expenses.
       </p>
       {may("ifta.profile.put") ? (
         <Opens main sheet={(close) => <SetUp close={close} />}>
-          Set it up
+          Set up
         </Opens>
       ) : (
-        <p className="muted">Ask whoever keeps your permits to set it up.</p>
+        <p className="muted">A user with fuel tax access must set it up.</p>
       )}
     </section>
   );
@@ -204,7 +203,7 @@ function Owed({ quarter, shown }: { quarter: string; shown: Return | undefined }
       facts={[
         !amend && `For ${quarterMonths(quarter)}, due ${dayFull(dueDay(quarter), today)}.`,
         shown && !amend && `${dueSays(shown.draft.totalDue)} so far.`,
-        check > 0 && `${check} thing${check === 1 ? "" : "s"} to check first.`,
+        check > 0 && `${check} issue${check === 1 ? "" : "s"} to check.`,
       ]}
     />
   );
@@ -219,7 +218,7 @@ function SoFar({ shown, today }: { shown: Return; today: string }) {
       <h2>
         <Link to={`/fuel-tax/returns/${quarter}`}>{quarterName(quarter)} so far</Link>
       </h2>
-      {recomputing && <p className="old">Its miles are being worked out again.</p>}
+      {recomputing && <p className="old">Recalculating miles.</p>}
       <dl className="facts">
         <div>
           <dt>Miles</dt>
@@ -231,23 +230,23 @@ function SoFar({ shown, today }: { shown: Return; today: string }) {
         </div>
         {draft.fuel.map(({ fuelType, mpg }) => (
           <div key={fuelType}>
-            <dt>Miles to the gallon{draft.fuel.length > 1 && `, ${fuelType}`}</dt>
-            <dd>{mpg?.toFixed(2) ?? "Not known"}</dd>
+            <dt>MPG{draft.fuel.length > 1 && `, ${fuelType}`}</dt>
+            <dd>{mpg?.toFixed(2) ?? "Unknown"}</dd>
           </div>
         ))}
         <div className="total">
-          <dt>The tax so far</dt>
+          <dt>Tax to date</dt>
           <dd>{dueSays(draft.totalDue)}</dd>
         </div>
       </dl>
       {rates > 0 && (
         <p className="old">
-          {rates === 1 ? "A tax rate is" : `${rates} tax rates are`} missing, so this isn't the whole sum.
+          {rates === 1 ? "A tax rate is" : `${rates} tax rates are`} missing: total is incomplete.
         </p>
       )}
       {states.length > 0 && (
         <>
-          <h3>Where it comes from</h3>
+          <h3>By state</h3>
           <dl className="facts">
             {states.map((line) => (
               <div key={`${line.jurisdiction}-${line.fuelType}`}>
@@ -255,16 +254,13 @@ function SoFar({ shown, today }: { shown: Return; today: string }) {
                   {placeName(line.jurisdiction)}
                   {draft.fuel.length > 1 && `, ${line.fuelType}`}
                 </dt>
-                <dd>{!line.member ? "Not taxed" : line.rate === null ? "No rate yet" : money(line.due)}</dd>
+                <dd>{!line.member ? "Non-IFTA" : line.rate === null ? "Rate missing" : money(line.due)}</dd>
               </div>
             ))}
           </dl>
         </>
       )}
-      <p className="muted">
-        Due {dayFull(dueDay(quarter), today)}. A minus means more tax was paid at the pump there than the
-        miles call for.
-      </p>
+      <p className="muted">Due {dayFull(dueDay(quarter), today)}. Negative: overpaid at the pump.</p>
     </section>
   );
 }
@@ -278,7 +274,7 @@ function Returns() {
   const returns = useReturns(quarters);
   return (
     <section className="card list" aria-labelledby="returns">
-      <h2 id="returns">Returns, by quarter</h2>
+      <h2 id="returns">Returns by quarter</h2>
       <ul>
         {quarters.map((quarter, i) => {
           const query = returns[i];
@@ -305,7 +301,7 @@ function Returns() {
       </ul>
       {shown < all.length && (
         <button type="button" className="button quiet" onClick={() => setShown(shown + YEAR)}>
-          <Glyph>Show an earlier year</Glyph>
+          <Glyph>Show earlier year</Glyph>
         </button>
       )}
     </section>
@@ -333,8 +329,8 @@ function ByTruck() {
                 <tr>
                   <th scope="col">Truck</th>
                   <th scope="col">Miles</th>
-                  <th scope="col">By trip sheet</th>
-                  <th scope="col">Most of them in</th>
+                  <th scope="col">From trip sheets</th>
+                  <th scope="col">Top state</th>
                 </tr>
               </thead>
               <tbody>
@@ -364,7 +360,7 @@ function ByTruck() {
               </tbody>
             </table>
           ) : (
-            <p className="muted">No truck has miles in this quarter.</p>
+            <p className="muted">No miles this quarter.</p>
           )}
         </section>
       </Reading>

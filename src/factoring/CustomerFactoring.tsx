@@ -62,7 +62,7 @@ export function CustomerFactoring({ id, name }: { id: string; name: string }) {
         <h2>Factoring</h2>
         <Reading query={query} what="Factoring">
           <dl className="facts">
-            <dt>Its invoices</dt>
+            <dt>Invoices</dt>
             <dd>
               {MODES[own.mode]}
               {own.mode === "factored" && (
@@ -72,7 +72,7 @@ export function CustomerFactoring({ id, name }: { id: string; name: string }) {
                     <Link to={`/billing/factoring/factors/${buyer.id}`}>{buyer.name}</Link>
                   ) : (
                     (own.notices.find((notice) => notice.factorId === own.factorId)?.factorName ??
-                    (known && !own.factorId ? "no usual factor is set" : "a factor that can't be shown now"))
+                    (known && !own.factorId ? "no default factor" : "unavailable factor"))
                   )}
                 </>
               )}
@@ -80,23 +80,23 @@ export function CustomerFactoring({ id, name }: { id: string; name: string }) {
           </dl>
           {notices.map((notice) => (
             <div key={notice.factorId}>
-              <h3>Notice to pay {notice.factorName}</h3>
+              <h3>Notice of assignment: {notice.factorName}</h3>
               {notice.releasedOn ? (
                 notice.factorId === buyer?.id ? (
                   <p className="late">
-                    Released {dayFull(notice.releasedOn, today)}, but new invoices still tell it to pay{" "}
-                    {notice.factorName}. Change who is paid below.
+                    Released {dayFull(notice.releasedOn, today)}, but new invoices still remit to{" "}
+                    {notice.factorName}. Update the remit-to below.
                   </p>
                 ) : (
-                  <p className="muted">Released {dayFull(notice.releasedOn, today)}. It pays us again.</p>
+                  <p className="muted">Released {dayFull(notice.releasedOn, today)}. Remits to us again.</p>
                 )
               ) : (
                 <p className={notice.acknowledgedOn ? "muted" : "late"}>
                   {notice.acknowledgedOn
                     ? `Accepted ${dayFull(notice.acknowledgedOn, today)}.`
                     : notice.sentOn
-                      ? `Sent ${dayFull(notice.sentOn, today)}, not accepted yet. ${name} may still pay us.`
-                      : `Not sent yet. ${name} may still pay us.`}
+                      ? `Sent ${dayFull(notice.sentOn, today)}, not accepted. ${name} may still pay us.`
+                      : `Not sent. ${name} may still pay us.`}
                 </p>
               )}
               {may("customers.setFactorNotice") && (
@@ -111,7 +111,7 @@ export function CustomerFactoring({ id, name }: { id: string; name: string }) {
                     />
                   )}
                 >
-                  Update the notice
+                  Update notice
                 </Opens>
               )}
             </div>
@@ -119,7 +119,7 @@ export function CustomerFactoring({ id, name }: { id: string; name: string }) {
           {may("customers.setFactoring") && (
             <div className="actions after">
               <Opens sheet={(close) => <ModeSheet id={id} name={name} close={close} />}>
-                Change who is paid
+                Change remit-to
               </Opens>
             </div>
           )}
@@ -144,7 +144,7 @@ function ModeSheet({ id, name, close }: { id: string; name: string; close: () =>
   return (
     <ReadingSheet
       query={data ? factors : { ...query, data: undefined }}
-      what={`Who ${name} pays`}
+      what={`Remit-to for ${name}`}
       close={close}
     >
       {data && factors.data && <ModeForm own={data} factors={factors.data} name={name} close={close} />}
@@ -170,7 +170,7 @@ function ModeForm(props: { own: Factoring; factors: Factor[]; name: string; clos
   const names = Object.fromEntries(factors.map((factor) => [factor.id, factor.name]));
   return (
     <Sheet
-      title={`Who ${name} pays`}
+      title={`Remit-to for ${name}`}
       submit="Save"
       busy={save.isPending}
       problem={save.error?.message}
@@ -180,21 +180,19 @@ function ModeForm(props: { own: Factoring; factors: Factor[]; name: string; clos
           { mode, factorId: mode === "factored" ? typed("factorId") || null : null },
           {
             onSuccess: () => {
-              say("Saved. It counts for invoices made from now on.");
+              say("Saved. Applies to new invoices.");
               close();
             },
           },
         )
       }
     >
-      {choice("mode", "Its invoices are", MODES)}
+      {choice("mode", "Invoices", MODES)}
       {mode === "factored" &&
         (usual
-          ? choice("factorId", "Which factor", { "": `The usual one, ${usual.name}`, ...names })
-          : choice("factorId", "Which factor", names, "Choose one"))}
-      <p className="muted">
-        Invoices already made stay as they are. You can sell or take back each one on its own page.
-      </p>
+          ? choice("factorId", "Factor", { "": `Default, ${usual.name}`, ...names })
+          : choice("factorId", "Factor", names, "Choose one"))}
+      <p className="muted">Applies to new invoices only.</p>
     </Sheet>
   );
 }
@@ -203,7 +201,11 @@ function NoticeSheet(props: { id: string; factorId: string; factorName: string; 
   const query = useCustomerFactoring(props.id, true);
   const data = query.isFetchedAfterMount ? query.data : undefined;
   return (
-    <ReadingSheet query={{ ...query, data }} what={`Notice to pay ${props.factorName}`} close={props.close}>
+    <ReadingSheet
+      query={{ ...query, data }}
+      what={`Notice of assignment: ${props.factorName}`}
+      close={props.close}
+    >
       {data && (
         <NoticeForm {...props} was={data.notices.find((notice) => notice.factorId === props.factorId)} />
       )}
@@ -260,7 +262,7 @@ function NoticeForm(props: {
   );
   return (
     <Sheet
-      title={`Notice to pay ${factorName}`}
+      title={`Notice of assignment: ${factorName}`}
       submit="Save"
       busy={save.isPending}
       problem={save.error?.message}
@@ -274,18 +276,15 @@ function NoticeForm(props: {
       }}
     >
       <p className="muted">
-        The letter that tells the customer to pay {factorName} and not us. Until it accepts, it may pay the
-        wrong one.
+        Notice of assignment directing payment to {factorName}. Until accepted, the customer may still pay us.
       </p>
       <div className="pair">
         {boxes.day("sentOn", "Sent on", { max: today, required: !!boxes.typed("acknowledgedOn") })}
         {boxes.day("acknowledgedOn", "Accepted on", { min: boxes.typed("sentOn"), max: today })}
       </div>
-      {mayFile && <ScanBox label="The signed notice, if you have it" onChange={setSigned} />}
-      {boxes.day("releasedOn", "The factor let it go on", { min: boxes.typed("sentOn"), max: today })}
-      {mayFile && boxes.typed("releasedOn") && (
-        <ScanBox label="The letter of release" onChange={setRelease} />
-      )}
+      {mayFile && <ScanBox label="Signed notice" onChange={setSigned} />}
+      {boxes.day("releasedOn", "Released on", { min: boxes.typed("sentOn"), max: today })}
+      {mayFile && boxes.typed("releasedOn") && <ScanBox label="Release letter" onChange={setRelease} />}
     </Sheet>
   );
 }

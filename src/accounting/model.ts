@@ -26,22 +26,22 @@ export type Profit = Result<"accounting.profitAndLoss">;
 export type Basis = Books["basis"];
 
 export const TYPES: Record<AccountType, string> = {
-  asset: "What you own",
-  liability: "What you owe",
-  equity: "The owners' share",
+  asset: "Assets",
+  liability: "Liabilities",
+  equity: "Equity",
   income: "Income",
   expense: "Expenses",
 };
 export const ONE_TYPE: Record<AccountType, string> = {
-  asset: "Asset: something you own",
-  liability: "Liability: something you owe",
-  equity: "Equity: the owners' share",
+  asset: "Asset",
+  liability: "Liability",
+  equity: "Equity",
   income: "Income",
   expense: "Expense",
 };
 export const BASES: Record<Basis, string> = {
-  accrual: "When earned and owed (accrual)",
-  cash: "When paid (cash)",
+  accrual: "Accrual",
+  cash: "Cash",
 };
 export const PAID_BY: Record<BillPayment["method"], string> = {
   check: "Check",
@@ -50,7 +50,7 @@ export const PAID_BY: Record<BillPayment["method"], string> = {
   card: "Card",
   cash: "Cash",
   other: "Other",
-  vendor_credit: "The vendor's credit memo",
+  vendor_credit: "Vendor credit memo",
 };
 export const BOXES: Record<NonNullable<Vendor["form1099"]>, string> = {
   nonemployee_compensation: "Services (1099-NEC)",
@@ -172,12 +172,12 @@ export function toLookAt(list: Checklist): { key: string; says: string; to?: str
     },
     unsettled.trips > 0 && {
       key: "unsettled",
-      says: `${n(unsettled.trips, "delivered trip is", "delivered trips are")} on no driver statement: ${money(unsettled.amount)}`,
+      says: `${n(unsettled.trips, "delivered trip is", "delivered trips are")} not on a statement: ${money(unsettled.amount)}`,
       to: "/driver-pay",
     },
     unsettled.unknown.length > 0 && {
       key: "unknown",
-      says: `The pay can't be worked out for ${unsettled.unknown
+      says: `Pay incomplete for ${unsettled.unknown
         .slice(0, 5)
         .map(({ tripNumber }) => tripNumber)
         .join(", ")}${unsettled.unknown.length > 5 ? ` and ${unsettled.unknown.length - 5} more` : ""}`,
@@ -192,7 +192,7 @@ export function toLookAt(list: Checklist): { key: string; says: string; to?: str
       .filter(({ difference }) => difference !== 0)
       .map(({ rule, number, name, difference }) => ({
         key: rule,
-        says: `${number} ${name} is ${money(Math.abs(difference))} away from its records`,
+        says: `${number} ${name} is off by ${money(Math.abs(difference))}`,
         to: "/accounting/reports?report=checks",
       })),
   ].filter((one) => one !== false);
@@ -262,10 +262,10 @@ export const debitsLessCredits = (rows: Pick<EntryRow, "debit" | "credit">[]): n
 /** What keeps an entry from being taken, before the server is asked. */
 export function entryProblem(rows: EntryRow[]): string | undefined {
   if (rows.some(({ debit, credit }) => !!Number(debit) === !!Number(credit)))
-    return "Give each line a debit or a credit, and not both.";
+    return "Each line needs either a debit or a credit.";
   const off = debitsLessCredits(rows);
   if (off)
-    return `The ${off > 0 ? "debits" : "credits"} are ${money(Math.abs(off))} more than the ${off > 0 ? "credits" : "debits"}. They have to come to the same.`;
+    return `Out of balance: ${off > 0 ? "debits" : "credits"} are ${money(Math.abs(off))} more than ${off > 0 ? "credits" : "debits"}.`;
   return undefined;
 }
 
@@ -275,11 +275,11 @@ export function entryProblem(rows: EntryRow[]): string | undefined {
 export const moved = (amount: number): string => `${money(Math.abs(amount))} ${amount < 0 ? "out" : "in"}`;
 
 const BECAUSE: Record<NonNullable<Suggestion["because"]>, string> = {
-  reference: "Both show the same number",
-  only: "The only one of this amount",
-  nearest: "The nearest in time of several of this amount",
-  together: "Together they come to this amount",
-  history: "A line like it went here before",
+  reference: "Same reference number",
+  only: "Only match for this amount",
+  nearest: "Closest date for this amount",
+  together: "Combined amount matches",
+  history: "Matched like this before",
 };
 export interface Proposal {
   because: string;
@@ -295,7 +295,7 @@ export function proposalOf({ line, items, because, difference }: Suggestion): Pr
   const rest = add([line.amount, ...items.map(({ left }) => -left)]);
   const whole = rest === 0 ? items.length > 0 : !!difference;
   return {
-    because: BECAUSE[because] ?? "It looks alike",
+    because: BECAUSE[because] ?? "Similar",
     rest,
     whole,
     sure: whole && because !== "nearest" && because !== "history",

@@ -204,7 +204,7 @@ export function useChange<T, R>(trip: string, change: (input: T, idempotencyKey:
 export function useTripSave<T, R>(change: (input: T, idempotencyKey: string) => Promise<R>) {
   const queries = useQueryClient();
   return useSave(change, () => {
-    for (const key of ["trips", "plans", "loads", "attention"])
+    for (const key of ["trips", "plans", "routes", "loads", "attention"])
       queries.invalidateQueries({ queryKey: [key] });
   });
 }

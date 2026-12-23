@@ -208,7 +208,10 @@ test("a finger that scrolls the list chooses nothing", async ({ page, hasTouch }
   );
   await signIn(page, await someone("dispatcher"), "/loads/new");
   const box = page.getByRole("combobox", { name: "Customer" });
+  const found = page.waitForResponse((answer) => /customers\?.*Northgate/.test(answer.url()));
   await box.fill("Northgate");
+  // Until this answers, the list is still the one from before the typing.
+  await found;
   const option = page.getByRole("listbox").getByRole("option").nth(3);
   await expect(option).toBeVisible();
   const at = await option.boundingBox();
@@ -221,7 +224,10 @@ test("a finger that scrolls the list chooses nothing", async ({ page, hasTouch }
     });
   await finger("touchStart", 0);
   for (const dy of [15, 40, 80]) await finger("touchMove", dy);
-  await finger("touchEnd", 80);
+  // Held still before it lifts: a tap on a list that glides on may only stop it.
+  await page.waitForTimeout(300);
+  await finger("touchMove", 81);
+  await finger("touchEnd", 81);
   await expect(box).toHaveAttribute("aria-expanded", "true");
   await expect(box).toHaveValue("Northgate");
   await page.getByRole("listbox").getByRole("option").nth(4).tap();

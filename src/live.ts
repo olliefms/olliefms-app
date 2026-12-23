@@ -49,6 +49,7 @@ export async function readTrips(queries: QueryClient, client: OllieClient, ids: 
   queries.invalidateQueries({ queryKey: ["trips", "all"] });
   for (const id of changed) {
     queries.invalidateQueries({ queryKey: ["plans", id] });
+    queries.invalidateQueries({ queryKey: ["routes", "trip", id] });
     queries.invalidateQueries({ queryKey: ["check-calls", id] });
   }
   if (changed.length > ONE_BY_ONE) {
@@ -115,9 +116,19 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
           !driver || !!(query.state.data as HoursPlan | undefined)?.drivers.some((d) => d.id === driver),
       });
     }
-    if (kind === "load") again(["loads", "one", entity]);
+    if (kind === "load")
+      for (const key of [
+        ["loads", "one", entity],
+        ["routes", "load", entity],
+      ])
+        again(key);
     // A load says when its trip reached each stop, so what happens to a trip shows on it too.
-    if (kind === "trip" || trip) again(["loads", "one"]);
+    if (kind === "trip" || trip)
+      for (const key of [
+        ["loads", "one"],
+        ["routes", "load"],
+      ])
+        again(key);
     // What is owed changes with an invoice, and with a payment even where only the payment is named.
     if (/^(invoice|payment|receivable)/.test(kind))
       for (const key of ["invoices", "payments", "receivables", "customers"]) again([key]);

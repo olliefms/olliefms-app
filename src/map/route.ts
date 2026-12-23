@@ -1,10 +1,10 @@
 import type { Result } from "@olliefms/sdk";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useInstall } from "../app.js";
-import { ago, MINUTE } from "../time.js";
+import { ago, HOUR, MINUTE } from "../time.js";
 import { SOON, useCan, useEvery } from "../trips/queries.js";
 import { straightMiles } from "./distance.js";
-import type { Line, Point } from "./provider.js";
+import type { Line, Place, Point } from "./provider.js";
 
 export type Route = Result<"trips.route"> | Result<"loads.route">;
 
@@ -14,8 +14,16 @@ export const OLD = 30 * MINUTE;
 /** How often a route that is still being worked out is asked for, before settling for less often. */
 const WAITING = 4_000;
 
-/** The ways of the trips a truck has after this one, as far as they are known. */
-export function useLaterRoutes(ids: string[]): Route[] {
+interface Asked {
+  data: Route | undefined;
+  dataUpdateCount: number;
+  errorUpdateCount: number;
+}
+const again = ({ data, dataUpdateCount, errorUpdateCount }: Asked, otherwise: number) =>
+  data?.status === "pending" ? (dataUpdateCount + errorUpdateCount < 10 ? WAITING : SOON * 2) : otherwise;
+
+/** The ways of the trips a truck has after this one, in the same order. One that isn't known is undefined. */
+export function useLaterRoutes(ids: string[]): (Route | undefined)[] {
   const { client } = useInstall().session;
   const every = useEvery();
   const may = useCan()("trips.route");
@@ -23,14 +31,13 @@ export function useLaterRoutes(ids: string[]): Route[] {
     queries: ids.map((id) => ({
       queryKey: ["routes", "trip", id],
       enabled: may,
-      refetchInterval: every,
+      refetchInterval: ({ state }: { state: Asked }) => again(state, every),
       queryFn: ({ signal }: { signal: AbortSignal }): Promise<Route> => client.trips.route(id, { signal }),
     })),
     combine: known,
   });
 }
-const known = (queries: { data?: Route | undefined }[]) =>
-  queries.flatMap(({ data }) => (data ? [data] : []));
+const known = (queries: { data?: Route | undefined }[]) => queries.map(({ data }) => data);
 
 /** The way a trip or a load goes, leg by leg. Where the server knows no road, it answers with straight lines. */
 export function useRoute(of: "trip" | "load", id: string | undefined, moving = false) {
@@ -44,16 +51,23 @@ export function useRoute(of: "trip" | "load", id: string | undefined, moving = f
       of === "trip"
         ? client.trips.route(id as string, { signal })
         : client.loads.route(id as string, { signal }),
-    refetchInterval: ({ state }) =>
-      state.data?.status === "pending"
-        ? state.dataUpdateCount + state.errorUpdateCount < 10
-          ? WAITING
-          : SOON * 2
-        : moving
-          ? MINUTE / 2
-          : every,
+    refetchInterval: ({ state }) => again(state, moving ? MINUTE : every),
   });
 }
+
+/** Who is to be named for all of these, each once. */
+export const creditOf = (routes: (Route | undefined)[]): string =>
+  [...new Set(routes.flatMap((route) => route?.attribution?.split(" | ") ?? []))].join(" | ");
+
+/** The stops of several trips, with one name where one ends and the next begins at the same place. */
+export function placesOf(stops: Place[]): Place[] {
+  const places: Place[] = [];
+  for (const stop of stops)
+    if (!places.some((one) => one.name === stop.name && straightMiles(one, stop) < SAME_MILES))
+      places.push(stop);
+  return places;
+}
+const SAME_MILES = 0.3;
 
 const pointsOf = (line: { coordinates: number[][] } | null): Point[] =>
   (line?.coordinates ?? []).flatMap(([lng, lat]) =>
@@ -83,8 +97,11 @@ interface Around {
 /** What lies between two sightings further apart than this, in both miles and time, isn't known. */
 const GAP_MILES = 2;
 const GAP = 20 * MINUTE;
-/** No truck gets further than this between two readings of its route. */
-const STALE_MILES = 10;
+/** How far a truck may have got since its route was read. */
+const sinceThen = (read: string, at: number | undefined): number =>
+  Math.max(10, (((at ?? Date.parse(read)) - Date.parse(read)) / HOUR) * 80);
+/** A truck this near a road is taken to be on it, where the route says nothing of the truck. */
+const NEAR_MILES = 1;
 const unknown = (a: Seen, b: Seen): boolean =>
   straightMiles(a, b) > GAP_MILES && (a.at === undefined || b.at === undefined || b.at - a.at > GAP);
 
@@ -149,10 +166,14 @@ export function linesOf(route: Route | undefined, around: Around = {}): Line[] {
         if (straight) ahead = [here, to].map(({ lat, lng }) => ({ lat, lng }));
         else if (driven.length) {
           // The server cut it where the truck was then, which may be a few minutes ago.
-          const [since, rest] = cutAt(ahead, here, STALE_MILES);
+          const [since, rest] = cutAt(ahead, here, sinceThen(route?.truck?.recordedAt ?? "", here.at));
           driven = [...driven, ...since];
           ahead = rest;
-        } else if (off) ahead = cutAt(ahead, here)[1];
+        } else {
+          const [since, rest] = cutAt(ahead, here);
+          if (off) ahead = rest;
+          else if (rest[0] && straightMiles(rest[0], here) < NEAR_MILES) [driven, ahead] = [since, rest];
+        }
       }
       const left = current && off && !straight;
       const seen = (trail?.points.length ?? 0) > 1 && (left || (straight && leg.progress !== "ahead"));
@@ -170,7 +191,7 @@ export function linesOf(route: Route | undefined, around: Around = {}): Line[] {
 }
 
 /** What the truck does after the trip being looked at. */
-export const laterLines = (routes: Route[]): Line[] =>
+export const laterLines = (routes: (Route | undefined)[]): Line[] =>
   routes.flatMap((route) =>
     linesOf(route).map(({ points, straight }) => ({ points, straight, kind: "later" as const })),
   );
@@ -237,7 +258,7 @@ export function startOf(route: Route | undefined): Point | undefined {
 export function routeNotes(
   route: Route | undefined,
   lines: Line[],
-  { now = Date.now(), over }: { now?: number; over?: boolean } = {},
+  { now = Date.now(), over, waiting }: { now?: number; over?: boolean; waiting?: boolean } = {},
 ): string[] {
   if (!route) return [];
   const { truck, legs, status } = route;
@@ -257,7 +278,7 @@ export function routeNotes(
     )
   )
     notes.push("Route not checked for hazmat");
-  if (status === "pending") notes.push("Finding the route…");
+  if (status === "pending" || waiting) notes.push("Finding the route…");
   else if (lines.some(({ straight }) => straight)) notes.push("Dashed: straight line, not the road");
   return notes;
 }

@@ -9,7 +9,7 @@ import {
   setWorkerUrl,
 } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import type { MapOptions, MapProvider, MapView, Point, Scene } from "./provider.js";
+import type { MapOptions, MapProvider, MapView, Scene } from "./provider.js";
 
 setWorkerUrl(workerUrl);
 
@@ -17,6 +17,12 @@ const color = (name: string) => getComputedStyle(document.documentElement).getPr
 const EMPTY = { version: 8 as const, sources: {}, layers: [] };
 /** The middle of the lower 48, until there is a truck to look at. */
 const START = { center: [-96, 38] as [number, number], zoom: 3.4 };
+
+/** Where the credits of those who found a route lead. */
+const SITES = [
+  ["openrouteservice.org", "https://openrouteservice.org/"],
+  ["OpenStreetMap", "https://www.openstreetmap.org/copyright"],
+] as const;
 
 function mount(element: HTMLElement, options: MapOptions): MapView {
   const still = options.still ?? false;
@@ -52,8 +58,16 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
     const parts = (scene.credit ?? "")
       .split(" | ")
       .filter((part) => !(part.includes(osm) && said.includes(osm)));
-    credit.textContent = parts.join(" | ");
-    credit.hidden = !credit.textContent;
+    credit.replaceChildren(
+      ...parts.flatMap((part, i) => {
+        const site = SITES.find(([name]) => part.includes(name))?.[1];
+        const said = document.createElement(site ? "a" : "span");
+        said.textContent = part;
+        if (site) said.setAttribute("href", site);
+        return i ? [" | ", said] : [said];
+      }),
+    );
+    credit.hidden = !parts.some(Boolean);
   };
   drawCredit();
   map.on("styledata", drawCredit);
@@ -191,15 +205,19 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
         dots.push(new Marker({ element: el, anchor: "left" }).setLngLat([place.lng, place.lat]).addTo(map));
       }
     },
-    fit(points: Point[]) {
+    fit(points, covered) {
       if (!points.length) return;
       const bounds = new LngLatBounds();
       for (const point of points) bounds.extend([point.lng, point.lat]);
       const calm = still || matchMedia("(prefers-reduced-motion: reduce)").matches;
-      // A place's name runs to the right of it, and the chosen truck's card lies along the bottom of a tall map.
-      const padding = still
-        ? { top: 88, bottom: 30, left: 40, right: 90 }
-        : { top: 60, bottom: element.clientHeight > 600 ? 260 : 60, left: 60, right: 110 };
+      // A pin stands above its place, and a place's name runs to the right of it. Half the map stays for them.
+      const half = element.clientHeight / 2;
+      const padding = {
+        top: Math.min((still ? 44 : 60) + covered.top, half),
+        bottom: Math.min((still ? 26 : 40) + covered.bottom, half - 20),
+        left: still ? 40 : 60,
+        right: still ? 90 : 110,
+      };
       map.fitBounds(bounds, { padding, maxZoom: 8, animate: !calm });
     },
     setDark(now) {

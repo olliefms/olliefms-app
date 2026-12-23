@@ -188,13 +188,17 @@ export const numberName = ({ type }: Stop): string =>
 export const hasNotes = ({ notes, loadStop, load, facility }: Stop): boolean =>
   !!(notes || loadStop?.notes || load?.specialInstructions || facility?.driverInstructions);
 
-/** When a truck gets to a stop, as the stops list and the maps both say it. */
+/**
+ * When a truck gets to a stop, as the stops list and the maps both say it. An ETA that passed with nobody
+ * there says nothing any more.
+ */
 export function expected(stop: Stop, planned: { arriveAt: string } | undefined, now: number) {
   const time = stop.eta ?? planned?.arriveAt;
   const zone = stop.timezone;
   // The people on the road said one time and their hours say a later one: worth a call.
   const doubt = !!stop.eta && !!planned && Date.parse(planned.arriveAt) - Date.parse(stop.eta) > 15 * MINUTE;
   return {
+    passed: !!stop.eta && now - Date.parse(stop.eta) > 15 * MINUTE,
     says: time ? `${stop.eta ? "ETA" : "Estimated"} ${when(time, zone, now)}` : "",
     doubt: doubt ? `Projected from driver's hours: ${when(planned.arriveAt, zone, now)}` : "",
   };

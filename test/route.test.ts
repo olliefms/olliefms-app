@@ -2,15 +2,19 @@ import { describe, expect, it } from "vitest";
 import type { Point } from "../src/map/provider.js";
 import {
   boundsKey,
+  creditOf,
   endsOf,
   laterLines,
   linesOf,
+  placesOf,
   type Route,
   routeNotes,
   startOf,
   trailsOf,
   wantsTrail,
 } from "../src/map/route.js";
+import { toward } from "../src/map/Toward.js";
+import type { Trip } from "../src/trips/model.js";
 
 type Leg = Route["legs"][number];
 const line = (...coordinates: number[][]) => ({ type: "LineString" as const, coordinates });
@@ -241,9 +245,65 @@ describe("a route on the map", () => {
     expect(ahead?.points[0]?.lng).toBeCloseTo(-94.9, 1);
     expect(driven?.points.at(-1)).toEqual(ahead?.points[0]);
     // What is planned after it is a kind of line of its own.
-    expect(laterLines([route([leg({ ahead: line([-96, 32], [-90, 35]) })])])).toMatchObject([
+    expect(laterLines([undefined, route([leg({ ahead: line([-96, 32], [-90, 35]) })])])).toMatchObject([
       { kind: "later", straight: false },
     ]);
+    // A long time without an answer is a long way.
+    const straight = route([leg({ ...split, ahead: line([-95, 33], [-94, 33], [-93, 33], [-92, 33]) })], {
+      truck: near,
+    });
+    const at = Date.parse(near.recordedAt) + 3 * HOUR;
+    const [, rest] = linesOf(straight, { truck: { lat: 33, lng: -92.5, at } });
+    expect(rest?.points[0]?.lng).toBeCloseTo(-92.5, 1);
+    // The route may not have the truck yet, just after it left.
+    const whole = route([leg({ progress: "current", ahead: line([-96, 32], [-90, 32]) })]);
+    expect(linesOf(whole, { truck: { lat: 32, lng: -95 } }).map(({ kind }) => kind)).toEqual([
+      "driven",
+      "ahead",
+    ]);
+    expect(linesOf(whole, { truck: { lat: 34, lng: -95 } }).map(({ kind }) => kind)).toEqual(["ahead"]);
+  });
+
+  it("names a place once where one trip ends and the next begins, and both of two in a city", () => {
+    const dock = { name: "Memphis", lat: 35.049, lng: -90.05 };
+    const other = { ...dock, lat: 35.12 };
+    expect(placesOf([dock, { ...dock, lat: 35.051 }, other])).toEqual([dock, other]);
+  });
+
+  it("credits everybody whose lines are drawn, once", () => {
+    const by = (attribution: string | null) => route([], { attribution });
+    expect(creditOf([by(null), undefined, by("A | OSM"), by("B | OSM")])).toBe("A | OSM | B");
+  });
+
+  it("says how far the next stop is only of that stop, and only while it is known", () => {
+    const now = Date.parse(near.recordedAt) + 60_000;
+    const stop = {
+      id: "b",
+      name: "Dock",
+      timezone: "America/Chicago",
+      eta: "2026-12-22T15:00:00Z",
+      actualArrival: null,
+      actualDeparture: null,
+      skipped: false,
+      facility: { city: "Memphis" },
+    };
+    const trip = (over = {}, status = "in_transit") =>
+      ({ status, stops: [{ ...stop, ...over }] }) as unknown as Trip;
+    const way = route([split], { truck: near });
+    expect(toward(trip(), way, undefined, now)).toMatchObject({ title: "Memphis · 132 mi", late: false });
+    expect(toward(trip({ id: "c" }), way, undefined, now)?.title).toBe("Memphis");
+    expect(toward(trip(), way, undefined, now + HOUR)?.title).toMatch(
+      /^Memphis · distance unknown, last seen 1h/,
+    );
+    expect(toward(trip(), way, undefined, now + 4 * HOUR)).toMatchObject({
+      says: expect.stringMatching(/^ETA .*, passed$/),
+      late: true,
+    });
+    expect(toward(trip({ eta: null }), way, undefined, now)?.says).toBe("No arrival estimate");
+    expect(toward(trip({ actualArrival: "x" }), way, undefined, now)?.title).toBe("At Memphis");
+    expect(toward(trip({ eta: null }, "assigned"), way, undefined, now)).toBeUndefined();
+    expect(toward(trip({}, "assigned"), way, undefined, now)?.title).toBe("Memphis");
+    expect(toward(trip({}, "delivered"), undefined, undefined, now)).toBeUndefined();
   });
 
   it("starts the road ahead beside the truck, between two far points of it", () => {

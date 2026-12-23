@@ -612,13 +612,20 @@ function useMaySeeTruck(trip: Trip): boolean {
 
 export function TripMap({ trip, now }: { trip: Trip; now: number }) {
   const maySee = useMaySeeTruck(trip);
-  const { scene, fit, notes, route, latest } = useTripScene(trip, now);
+  const { scene, fit, notes, route } = useTripScene(trip, now);
+  const plan = useQuery(usePlanQuery()(trip)).data;
   if (!fit.length) return null;
   return (
     <div className="card flush">
-      <MapFrame still label={`Map of ${routeName(trip)}`} scene={scene} fit={fit} fitKey={boundsKey(fit)}>
+      <MapFrame
+        still
+        label={`Map of ${routeName(trip)}`}
+        scene={scene}
+        fit={fit}
+        fitKey={`${boundsKey(fit)}:${!!plan}`}
+      >
         <Toward trip={trip} route={route} now={now} />
-        {maySee && latest && trip.truck && (
+        {maySee && running(trip) && trip.truck && (
           <Link className="button expand" to={`/map?truck=${trip.truck.id}`}>
             <Glyph>Open live map</Glyph>
           </Link>

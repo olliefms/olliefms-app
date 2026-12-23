@@ -566,9 +566,19 @@ test("a trip's map follows the road once the server finds it, and credits who fo
   const pins = map.locator("button.pin");
   await expect(pins).toHaveCount(1);
   await expect(map.getByRole("img", { name: "Memphis" })).toHaveCount(1);
+  await expect(map.getByRole("link", { name: /openrouteservice/ })).toBeVisible();
   await pane.getByRole("button", { name: "Show all trucks" }).click();
   await expect(pane).toHaveCount(0);
+  await expect(page.getByRole("button", { name: `114-${world.tag}` }).first()).toBeFocused();
   await expect.poll(() => pins.count()).toBeGreaterThan(1);
+});
+
+test("a truck that never said where it is isn't looked for in silence", async ({ page }) => {
+  await signIn(page, await someone("dispatcher"), "/map?truck=nowhere");
+  const pane = page.getByRole("region", { name: "Truck without a position" });
+  await expect(pane).toContainText("No position reported");
+  await pane.getByRole("button", { name: "Show all trucks" }).click();
+  await expect(page).toHaveURL(/\/map$/);
 });
 
 test("a load has a map of its own, dashed where the road isn't known", async ({ page }) => {

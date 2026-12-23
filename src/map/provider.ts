@@ -49,8 +49,8 @@ export interface MapOptions {
 
 export interface MapView {
   draw(scene: Scene): void;
-  /** Moves so that every point shows. One point is shown at a zoom that still names the towns round it. */
-  fit(points: Point[]): void;
+  /** Moves so that every point shows, clear of what covers the map's top and bottom. One point is shown at a zoom that still names the towns round it. */
+  fit(points: Point[], covered: { top: number; bottom: number }): void;
   setDark(dark: boolean): void;
   destroy(): void;
 }

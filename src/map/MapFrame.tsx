@@ -22,6 +22,7 @@ export function MapFrame(props: {
   const { config } = useInstall();
   const { label, scene, fit, fitKey, about = "", still = false, onTruck } = props;
   const frame = useRef<HTMLDivElement>(null);
+  const section = useRef<HTMLElement>(null);
   const [view, setView] = useState<MapView>();
   const [problem, setProblem] = useState<string>();
   // What was being looked at when somebody moved it.
@@ -70,11 +71,18 @@ export function MapFrame(props: {
   points.current = fit;
   useEffect(() => {
     if (moved.current !== about) moved.current = undefined;
-    if (fitKey && moved.current === undefined) view?.fit(points.current);
+    if (fitKey && moved.current === undefined) {
+      const over = (name: string) => {
+        const element = section.current?.parentElement?.querySelector<HTMLElement>(name);
+        return element && getComputedStyle(element).position === "absolute" ? element.offsetHeight + 8 : 0;
+      };
+      // The pane beside a large map lies over it where there is no room for both.
+      view?.fit(points.current, { top: over(".toward"), bottom: over(".chosen-truck") });
+    }
   }, [view, fitKey, about]);
 
   return (
-    <section className={still ? "map still" : "map"} aria-label={label}>
+    <section ref={section} className={still ? "map still" : "map"} aria-label={label}>
       <div ref={frame} className="canvas" />
       {problem && (
         <p className="old" role="status">

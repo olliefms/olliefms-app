@@ -23,13 +23,14 @@ import { stopsAt, useTripScene } from "../trips/TripPage.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { MapFrame } from "./MapFrame.js";
-import type { Place, Scene } from "./provider.js";
+import type { Point, Scene } from "./provider.js";
 import {
   boundsKey,
-  endsOf,
+  creditOf,
   laterLines,
   linesOf,
   OLD,
+  placesOf,
   routeNotes,
   type Route as TripRoute,
   trailsOf,
@@ -129,6 +130,12 @@ function Trucks() {
   const [params, setParams] = useSearchParams();
   const chosenId = params.get("truck");
   const choose = (id: string) => setParams(id === chosenId ? {} : { truck: id }, { replace: true });
+  const list = useRef<HTMLDivElement>(null);
+  const close = () => {
+    // The button pressed goes away with the pane, so the list takes over from where it was.
+    list.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+    setParams({}, { replace: true });
+  };
 
   // On a phone the map is above the list, so a truck picked far down would change nothing in sight.
   const side = useRef<HTMLDivElement>(null);
@@ -203,15 +210,17 @@ function Trucks() {
     ];
   }, [route, laterRoutes, lat, lng, recorded, at, chosen?.trip]);
   const scene = useMemo((): Scene => {
-    const ends = new Map([...laterRoutes.flatMap((one) => [...endsOf(one)]), ...at]);
-    const places = new Map<string, Place>();
-    for (const stop of [chosen?.trip, ...later].flatMap((trip) => (chosen && trip?.stops) || [])) {
-      const where = !stop.skipped && ends.get(stop.id);
-      if (!where) continue;
-      const name = stop.facility?.city ?? stop.name;
-      // The next trip often starts where this one ends, and one name there is enough.
-      places.set(`${name}:${where.lat.toFixed(1)}:${where.lng.toFixed(1)}`, { ...where, name });
-    }
+    const named = (trip: Trip | undefined, where: ReadonlyMap<string, Point>) =>
+      (trip?.stops ?? []).flatMap((stop) => {
+        const point = where.get(stop.id);
+        return point ? [{ ...point, name: stop.facility?.city ?? stop.name }] : [];
+      });
+    const places = chosen
+      ? placesOf([
+          ...named(chosen.trip, at),
+          ...later.flatMap((trip, i) => named(trip, stopsAt(trip, laterRoutes[i]))),
+        ])
+      : [];
     return {
       // With one truck picked, the others would only be in its way.
       trucks: (chosen ? [chosen] : rows).map((row) => ({
@@ -224,9 +233,9 @@ function Trucks() {
         old: now - Date.parse(row.position.recordedAt) > OLD,
         chosen: row.truck.id === chosenId,
       })),
-      places: [...places.values()],
+      places,
       lines,
-      credit: route?.attribution ?? null,
+      credit: creditOf([route, ...laterRoutes]),
     };
   }, [rows, chosen, later, laterRoutes, at, lines, route, chosenId, now]);
   const fit = chosen
@@ -235,7 +244,7 @@ function Trucks() {
 
   return (
     <div className="map-page">
-      <div className="map-list">
+      <div className="map-list" ref={list}>
         <h1>Map</h1>
         <Reading query={positions} what="Positions">
           {rows.length === 0 && <p className="lead">No truck positions yet.</p>}
@@ -294,12 +303,31 @@ function Trucks() {
             route={route}
             later={later}
             now={now}
-            notes={routeNotes(route, lines, { now })}
-            close={() => choose(chosen.truck.id)}
+            notes={routeNotes(route, lines, {
+              now,
+              waiting: laterRoutes.some((one) => one?.status === "pending"),
+            })}
+            close={close}
           />
+        )}
+        {chosenId && !chosen && positions.data && open.data && (
+          <Unseen trip={open.data.trips.find(({ truck }) => truck?.id === chosenId)} close={close} />
         )}
       </div>
     </div>
+  );
+}
+
+/** A truck somebody asked for that has never said where it is. */
+function Unseen({ trip, close }: { trip: Trip | undefined; close: () => void }) {
+  return (
+    <section className="card chosen-truck" aria-label="Truck without a position">
+      <h2>{trip?.truck ? `${trip.truck.unitNumber}: no position reported` : "No position reported"}</h2>
+      <button type="button" className="button close" onClick={close}>
+        <Glyph>Show all trucks</Glyph>
+      </button>
+      {trip && <Link to={`/trips/${trip.id}`}>Open trip {trip.tripNumber}</Link>}
+    </section>
   );
 }
 
@@ -315,7 +343,11 @@ function Chosen(props: {
   const { trip, position } = row;
   const stop = trip && currentStop(trip);
   return (
-    <section className="card chosen-truck" aria-label={`Truck ${row.truck.unitNumber}`}>
+    <section
+      className="card chosen-truck"
+      onKeyDown={(e) => e.key === "Escape" && !e.defaultPrevented && close()}
+      aria-label={`Truck ${row.truck.unitNumber}`}
+    >
       <h2>
         {row.truck.unitNumber}
         {row.title && `: ${row.title}`}

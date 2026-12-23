@@ -67,7 +67,7 @@ export function StopStep(props: {
   const time = stop.actualArrival ?? stop.eta ?? planned?.arriveAt ?? stop.appointmentStart;
   const source = stop.actualArrival ? "" : stop.eta ? "ETA" : planned ? "Estimated" : time ? "Due" : "";
   const left = planned && leftToDrive(planned.hoursOnArrival);
-  const doubt = stop.actualArrival ? "" : expected(stop, planned, now).doubt;
+  const { doubt, passed } = stop.actualArrival ? { doubt: "", passed: false } : expected(stop, planned, now);
   const facts = [
     stop.load?.loadNumber,
     stop.facility && `${stop.facility.city}, ${stop.facility.state}`,
@@ -83,6 +83,7 @@ export function StopStep(props: {
   const planLate = !stop.actualArrival && !doubt && !late && planned ? planned.lateMinutes : 0;
   const problems = [
     late && `${duration(stop.runningLateMinutes ?? 0)} late`,
+    !off && !stop.skipped && passed && "ETA passed",
     planLate > 0 && `About ${duration(planLate)} late at current hours`,
     !off && stop.etaOpensAt && `Closed at ETA, opens ${when(stop.etaOpensAt, zone, now)}`,
     ...(off || stop.actualArrival ? [] : stop.facilityIssues.map((issue) => ISSUES[issue])),

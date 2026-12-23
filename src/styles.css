@@ -1075,7 +1075,7 @@ nav.actions {
   margin: 0;
   padding: 0 4px;
   background: none;
-  color: color-mix(in srgb, var(--text-muted) 85%, transparent);
+  color: var(--text-muted);
   font: 10px / 14px var(--font);
   /* The land's color round the letters keeps them readable over a road. */
   text-shadow:
@@ -1111,6 +1111,12 @@ nav.actions {
   left: 8px;
   right: 56px;
   margin: 0;
+}
+/* The top is where a small map says where the truck is going. */
+.map.still .old {
+  top: auto;
+  bottom: 24px;
+  right: 8px;
 }
 .pin {
   display: inline-block;

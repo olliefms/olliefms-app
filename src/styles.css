@@ -173,7 +173,7 @@ dd {
 .banner span {
   flex: 1 1 260px;
 }
-.banner.said {
+.sayings {
   position: sticky;
   z-index: 2;
   top: 0;

@@ -34,7 +34,7 @@ export const thisDevice = async (): Promise<string | null> => (await held())?.en
 /** The server's key, or null where whoever runs the server hasn't turned push on. */
 export async function pushKey(client: OllieClient): Promise<string | null> {
   try {
-    return (await client.push.key()).publicKey;
+    return (await client.push.key(soon())).publicKey;
   } catch (e) {
     if (e instanceof OllieApiError && e.code === "push-off") return null;
     throw e;
@@ -52,18 +52,32 @@ const madeWith = (subscription: PushSubscription, key: string) => {
   return has.length === wanted.length && has.every((byte, i) => byte === wanted[i]);
 };
 
-async function subscribe(client: OllieClient, key: string) {
-  const worker = await navigator.serviceWorker.ready;
+/** No call may hold the others up for long. */
+const soon = () => ({ signal: AbortSignal.timeout(20_000) });
+
+/** Whether this person asked for them here, which they may have lost since. */
+export const wantsPush = (me: string) => localStorage.getItem(PUSH_KEY) === me;
+
+/** Registers this browser, unless the person signed out or turned them off meanwhile. */
+async function subscribe(client: OllieClient, me: string, key: string) {
+  const worker = await Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("No service worker")), 10_000)),
+  ]);
+  if (!wantsPush(me)) return;
   const made = await worker.pushManager.subscribe({
     userVisibleOnly: true,
     applicationServerKey: bytes(key),
   });
   const { endpoint, keys } = made.toJSON();
   try {
-    await client.push.subscribe({
-      endpoint: endpoint ?? "",
-      keys: { p256dh: keys?.p256dh ?? "", auth: keys?.auth ?? "" },
-    });
+    const { id } = await client.push.subscribe(
+      { endpoint: endpoint ?? "", keys: { p256dh: keys?.p256dh ?? "", auth: keys?.auth ?? "" } },
+      soon(),
+    );
+    if (wantsPush(me)) return;
+    await made.unsubscribe();
+    await client.push.unsubscribe(id, soon());
   } catch (e) {
     await made.unsubscribe();
     throw e;
@@ -74,40 +88,47 @@ async function subscribe(client: OllieClient, key: string) {
 const alone = <T>(work: () => Promise<T>): Promise<T> =>
   navigator.locks ? navigator.locks.request("olliefms.push", work) : work();
 
-/** Whether this person asked for them here, which they may have lost since. */
-export const wantsPush = (me: string) => localStorage.getItem(PUSH_KEY) === me;
-
 /** Turns them on here. The browser asks the person first, which it allows only right after a press. */
 export async function turnOn(client: OllieClient, me: string, key: string): Promise<PushState> {
   const answer = await Notification.requestPermission();
   if (answer !== "granted") return answer === "denied" ? "blocked" : "off";
-  return alone(async (): Promise<PushState> => {
-    const old = await held();
-    if (old && !madeWith(old, key)) await old.unsubscribe();
-    await subscribe(client, key);
+  return alone(async () => {
+    const wanted = wantsPush(me);
     localStorage.setItem(PUSH_KEY, me);
-    return "on";
+    try {
+      const old = await held();
+      if (old && !madeWith(old, key)) await old.unsubscribe();
+      await subscribe(client, me, key);
+    } catch (e) {
+      if (!wanted) localStorage.removeItem(PUSH_KEY);
+      throw e;
+    }
+    return pushState(me);
   });
 }
 
-export async function turnOff(client: OllieClient) {
-  localStorage.removeItem(PUSH_KEY);
-  await dropPush(client);
-}
-
-/** Stops them here. Without the server it still works: the push service then tells it that this browser is gone. */
+/**
+ * Stops them here, for whoever they were. Without the server it still works: the push service then tells it that this
+ * browser is gone. It waits for no other tab: one that is registering sees that they aren't wanted, and undoes it.
+ */
 export function dropPush(client?: OllieClient): Promise<void> {
-  const work = alone(async () => {
+  localStorage.removeItem(PUSH_KEY);
+  const work = async () => {
     const subscription = await held();
     if (!subscription) return;
     const { endpoint } = subscription;
     await subscription.unsubscribe();
     if (!client) return;
-    const mine = (await client.push.list()).items.find((item) => item.endpoint === endpoint);
-    if (mine) await client.push.unsubscribe(mine.id);
-  });
+    const mine = (await client.push.list(soon())).items.find((item) => item.endpoint === endpoint);
+    if (mine) await client.push.unsubscribe(mine.id, soon());
+  };
   // Signing out must not wait on this.
-  return Promise.race([work.catch(() => {}), new Promise<void>((resolve) => setTimeout(resolve, 8_000))]);
+  return Promise.race([work().catch(() => {}), new Promise<void>((resolve) => setTimeout(resolve, 8_000))]);
+}
+
+/** Leaves nothing behind on a browser nobody is signed in on, unless a sign-in ended there by itself. */
+export async function sweepPush() {
+  if (!localStorage.getItem(PUSH_KEY)) await dropPush();
 }
 
 /** Takes the device's own copy of a notification away once it was read in the app. */
@@ -143,16 +164,16 @@ export const keepPush = (client: OllieClient, me: string) =>
       await subscription?.unsubscribe();
       return;
     }
-    if (!(await registration()) || Notification.permission !== "granted") return;
+    if (!(await registration())?.active || Notification.permission !== "granted") return;
     const key = await pushKey(client);
-    if (!key) return;
+    if (!key || !wantsPush(me)) return;
     if (subscription && madeWith(subscription, key)) {
-      const { items } = await client.push.list();
+      const { items } = await client.push.list(soon());
       if (items.some(({ endpoint }) => endpoint === subscription.endpoint)) return;
     }
     // The server drops an address that the push service calls dead. This person still wants them, so: a new one.
     await subscription?.unsubscribe();
-    await subscribe(client, key);
+    await subscribe(client, me, key);
   });
 
 /** "Chrome on Windows", from what a browser says of itself. */

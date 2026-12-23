@@ -145,8 +145,10 @@ export function Shell(props: {
           </div>
         )}
         <Stopped />
-        <Arrived />
-        <Said />
+        <div className="sayings">
+          <Arrived />
+          <Said />
+        </div>
         <Tips />
         <main id="main" ref={main} tabIndex={-1}>
           <Sheets>{children}</Sheets>

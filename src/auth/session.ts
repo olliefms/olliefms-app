@@ -12,7 +12,7 @@ import {
 } from "@olliefms/sdk";
 import type { AppConfig } from "../config.js";
 import { forgetKept } from "../kept.js";
-import { clearShown, dropPush, PUSH_KEY } from "../notices/push.js";
+import { clearShown, dropPush } from "../notices/push.js";
 
 export type Me = Result<"me.get">;
 
@@ -153,7 +153,6 @@ export function createSession(config: AppConfig): Session {
         // Renewed a moment ago, then lost. What is left to do is on the sign-in page.
       }
       clear();
-      localStorage.removeItem(PUSH_KEY);
       await forgetKept();
       location.assign(next ?? "/");
     },
@@ -164,7 +163,6 @@ export function createSession(config: AppConfig): Session {
       if (!ended) {
         void dropPush();
         void clearShown();
-        localStorage.removeItem(PUSH_KEY);
       }
       changed();
     },

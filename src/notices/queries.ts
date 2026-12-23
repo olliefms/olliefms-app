@@ -5,7 +5,17 @@ import { useInstall } from "../app.js";
 import type { Me } from "../auth/session.js";
 import { gather } from "../live.js";
 import { MINUTE } from "../time.js";
-import { closeShown, dropPush, keepPush, PUSH_KEY, pushKey, pushState, wantsPush } from "./push.js";
+import {
+  clearShown,
+  closeShown,
+  dropPush,
+  keepPush,
+  PUSH_KEY,
+  pushKey,
+  pushState,
+  thisDevice,
+  wantsPush,
+} from "./push.js";
 
 const MOST = 100;
 
@@ -101,7 +111,9 @@ export function useKeptPush(me: Me) {
   const allowed = can(me, "push.subscribe") && can(me, "push.list");
   useEffect(() => {
     // Whoever used this browser before gets nothing more on it.
-    if (!allowed) void dropPush().then(() => localStorage.removeItem(PUSH_KEY));
+    if (allowed) return;
+    if (localStorage.getItem(PUSH_KEY)) void clearShown();
+    void dropPush();
   }, [allowed]);
   return useQuery({
     queryKey: ["push", me.id],
@@ -111,7 +123,7 @@ export function useKeptPush(me: Me) {
       await keepPush(client, me.id).catch(() => {});
       const state = await pushState(me.id);
       const lost = wantsPush(me.id) && (state === "off" || state === "blocked");
-      return { state, lost, key: lost ? await pushKey(client) : null };
+      return { state, lost, here: await thisDevice(), key: lost ? await pushKey(client) : null };
     },
   });
 }

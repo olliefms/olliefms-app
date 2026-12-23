@@ -5,8 +5,11 @@ import { Link, useLocation } from "react-router";
 import { useInstall, useMe } from "../app.js";
 import { Glyph } from "../ui/Glyph.js";
 import { arrived, noticePage } from "./model.js";
-import { turnOff, turnOn } from "./push.js";
+import { dropPush, turnOn } from "./push.js";
 import { useKeptPush, useMarkRead, useUnread } from "./queries.js";
+
+/** The button that was pressed goes with its banner, so the keyboard goes to the page. */
+const toMain = () => document.getElementById("main")?.focus({ preventScroll: true });
 
 /** Says that this device lost its notifications, where only a press or the browser's settings bring them back. */
 export function Stopped() {
@@ -17,7 +20,8 @@ export function Stopped() {
   const change = useMutation({
     networkMode: "always",
     mutationFn: async (key: string | null): Promise<unknown> =>
-      key ? turnOn(client, me.id, key) : turnOff(client),
+      key ? turnOn(client, me.id, key) : dropPush(client),
+    onSuccess: toMain,
     onSettled: () => queries.invalidateQueries({ queryKey: ["push"] }),
   });
   // Without a key the server's push is off, for everybody.
@@ -58,7 +62,7 @@ export function Arrived() {
   const { data } = useUnread(me);
   const mark = useMarkRead();
   const { pathname } = useLocation();
-  const listed = pathname.startsWith("/notifications");
+  const listed = /^\/notifications(\/all)?\/?$/.test(pathname);
   const [upTo, setUpTo] = useState<number>();
   const newest = data?.newest ?? 0;
   // What was there at the opening isn't news, nor is what the list on screen shows.
@@ -71,7 +75,7 @@ export function Arrived() {
   const [first] = fresh;
   const one = fresh.length === 1 ? first : undefined;
   return (
-    <div role="status" className={first && "banner said"}>
+    <div role="status" className={first && "banner"}>
       {first && (
         <>
           <span>
@@ -86,7 +90,14 @@ export function Arrived() {
             </Link>{" "}
             {one ? one.body : first.title}
           </span>
-          <button type="button" className="button quiet" onClick={() => setUpTo(newest)}>
+          <button
+            type="button"
+            className="button quiet"
+            onClick={() => {
+              setUpTo(newest);
+              toMain();
+            }}
+          >
             <Glyph>Close</Glyph>
           </button>
         </>

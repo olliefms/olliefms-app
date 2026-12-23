@@ -189,8 +189,12 @@ test("a device the server dropped comes back by itself, and the app says when it
   await expect(stopped).toBeVisible();
   await press(page, "Leave off");
   await expect(stopped).toBeHidden();
-  await page.reload();
-  await heading(page, /./);
+  await page.goto("/notifications/choices");
+  await expect(
+    page
+      .getByText("Blocked by the browser.")
+      .or(page.getByRole("button", { name: "Turn on for this device" })),
+  ).toBeVisible();
   await expect(stopped).toBeHidden();
 
   // A sign-in that ends by itself leaves them on, for this person.
@@ -202,6 +206,7 @@ test("a device the server dropped comes back by itself, and the app says when it
   await page.goto("/account");
   await expect(page.getByText("You were signed out.")).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem("stand-in"))).not.toBeNull();
+  await expect(page.getByRole("button", { name: "Stop notifications on this device" })).toBeVisible();
   await page.unroute("**/v1/me");
   await page.context().clearCookies();
   await signIn(page, await someone("safety"), "/notifications/choices");

@@ -31,7 +31,7 @@ export function Said() {
   };
   return (
     now && (
-      <div ref={box} className={`banner said${now.warning ? "" : " fine"}`} role="status" tabIndex={-1}>
+      <div ref={box} className={`banner${now.warning ? "" : " fine"}`} role="status" tabIndex={-1}>
         <span>{now.text}</span>
         <button type="button" className="button quiet" onClick={close}>
           OK

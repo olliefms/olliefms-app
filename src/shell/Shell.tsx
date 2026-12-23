@@ -5,6 +5,7 @@ import { useInstall, useOnline } from "../app.js";
 import { useCounts } from "../attention/attention.js";
 import type { Me } from "../auth/session.js";
 import { type Extension, extensionsFor } from "../extensions/extensions.js";
+import { Arrived, Stopped } from "../notices/Banners.js";
 import { useUnread } from "../notices/queries.js";
 import type { Section } from "../sections.js";
 import { Brand } from "../ui/Brand.js";
@@ -143,6 +144,8 @@ export function Shell(props: {
             </button>
           </div>
         )}
+        <Stopped />
+        <Arrived />
         <Said />
         <Tips />
         <main id="main" ref={main} tabIndex={-1}>

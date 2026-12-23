@@ -159,10 +159,13 @@ export function createSession(config: AppConfig): Session {
     },
     forget(ended = false) {
       clear();
-      void dropPush();
-      void clearShown();
       void forgetKept();
-      if (!ended) localStorage.removeItem(PUSH_KEY);
+      // One that ended by itself keeps its notifications: they are still that person's, until somebody else signs in.
+      if (!ended) {
+        void dropPush();
+        void clearShown();
+        localStorage.removeItem(PUSH_KEY);
+      }
       changed();
     },
     async readMe() {

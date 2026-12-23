@@ -29,7 +29,7 @@ import { MaintenanceSection } from "./maintenance/MaintenanceSection.js";
 import { MapPage } from "./map/MapPage.js";
 import { MeSection } from "./me/MeSection.js";
 import { NoticesSection, OpenNotice, useOpened } from "./notices/NoticesSection.js";
-import { useKeptPush, useNoticesLive } from "./notices/queries.js";
+import { useNoticesLive } from "./notices/queries.js";
 import { About } from "./pages/About.js";
 import { Account } from "./pages/Account.js";
 import { Notice, SignedOut } from "./pages/SignedOut.js";
@@ -169,7 +169,6 @@ function SignedIn({ me, stale, retry }: { me: Me; stale: boolean; retry: () => v
   useEffect(() => keepCopy(queries, session.signInId), [queries, session]);
   useLive(me);
   useNoticesLive(me);
-  useKeptPush(me);
   useOpened();
   // Set before anything below shows a time, and all of it anew when the person chooses another zone.
   const zone = me.preferences?.timeZone ?? null;

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { type Choice, kindsOf, type Notice, noticePage, pageOf } from "../src/notices/model.js";
+import { arrived, type Choice, kindsOf, type Notice, noticePage, pageOf } from "../src/notices/model.js";
 import { deviceName } from "../src/notices/push.js";
 import { clock, dayOf, device, here, midnight, setHere } from "../src/time.js";
 
@@ -85,4 +85,15 @@ describe("the reader's own time zone", () => {
     setHere("Mars/Olympus");
     expect(here).toBe(device);
   });
+});
+
+it("counts as arrived what is unread and later than the last one dealt with", () => {
+  const list = [
+    { id: 9, readAt: null },
+    { id: 8, readAt: "2026-12-23T17:00:00Z" },
+    { id: 7, readAt: null },
+    { id: 5, readAt: null },
+  ] as Notice[];
+  expect(arrived(list, 5).map(({ id }) => id)).toEqual([9, 7]);
+  expect(arrived(undefined, 5)).toEqual([]);
 });

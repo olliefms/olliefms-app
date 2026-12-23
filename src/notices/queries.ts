@@ -5,7 +5,7 @@ import { useInstall } from "../app.js";
 import type { Me } from "../auth/session.js";
 import { gather } from "../live.js";
 import { MINUTE } from "../time.js";
-import { keepPush } from "./push.js";
+import { closeShown, dropPush, keepPush, PUSH_KEY, pushKey, pushState, wantsPush } from "./push.js";
 
 const MOST = 100;
 
@@ -19,7 +19,11 @@ export function useUnread(me: Me) {
     refetchInterval: 5 * MINUTE,
     queryFn: async () => {
       const { items } = await client.notifications.list({ unread: "true", order: "newest", limit: MOST });
-      return { count: items.length, newest: items[0]?.id };
+      return {
+        count: items.length,
+        newest: items[0]?.id,
+        urgent: items.filter(({ urgency }) => urgency === "high"),
+      };
     },
   });
 }
@@ -30,6 +34,7 @@ export function useMarkRead() {
   const queries = useQueryClient();
   return useMutation({
     networkMode: "always",
+    onMutate: (which) => void closeShown((id) => ("id" in which ? id === which.id : id <= which.upTo)),
     mutationFn: async (which: { id: number } | { upTo: number }): Promise<void> => {
       if ("id" in which) await client.notifications.markRead(String(which.id));
       else await client.notifications.markAllRead(which);
@@ -87,11 +92,26 @@ export function useNoticesLive(me: Me) {
   }, [count]);
 }
 
-/** Puts right, once at each opening, whether this browser shows this person's notifications. */
+/**
+ * Whether this browser shows this person's notifications while the app is closed. Read each time the app comes into
+ * view, and put right first where that needs no press. `key` is there only where they stopped and a press brings them back.
+ */
 export function useKeptPush(me: Me) {
   const { client } = useInstall().session;
-  const allowed = can(me, "push.subscribe");
+  const allowed = can(me, "push.subscribe") && can(me, "push.list");
   useEffect(() => {
-    if (allowed) keepPush(client, me.id).catch(() => {});
-  }, [allowed, client, me.id]);
+    // Whoever used this browser before gets nothing more on it.
+    if (!allowed) void dropPush().then(() => localStorage.removeItem(PUSH_KEY));
+  }, [allowed]);
+  return useQuery({
+    queryKey: ["push", me.id],
+    enabled: allowed,
+    staleTime: 0,
+    queryFn: async () => {
+      await keepPush(client, me.id).catch(() => {});
+      const state = await pushState(me.id);
+      const lost = wantsPush(me.id) && (state === "off" || state === "blocked");
+      return { state, lost, key: lost ? await pushKey(client) : null };
+    },
+  });
 }

@@ -64,7 +64,8 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
 - `src/save.ts`: every change goes through `useSave`, which keeps its idempotency key over a lost answer.
 - `src/attention/`: what the server says needs somebody, in words, and the menu's counts.
 - `src/notices/`: notifications: the list, each person's choices, and showing them while the app is closed. The
-  server words them. `push.ts` keeps this browser's subscription right, and `public/push.js` is the part of the
+  server words them. `push.ts` keeps this browser's subscription right each time the app comes into view, `Banners.tsx` says when it can't and
+  shows urgent ones in the open app, and `public/push.js` is the part of the
   service worker that shows and opens them. `pageOf` turns the server's paths into this app's; none is followed as it is.
 - `src/me/`: a driver's own permit book, license and contact details, at the paths the server's reminders name.
 - `src/kept.ts`: the copy of the trips in the browser's database, for opening with no connection. It holds no

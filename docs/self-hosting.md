@@ -282,8 +282,15 @@ VAPID_SUBJECT=mailto:fleet@example.com
 Google, Mozilla, Apple or Microsoft, whoever made the person's browser, gets that address and carries each
 message, encrypted so that only the browser can read it. The server must be able to reach them: see its guide,
 [Notifications](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/notifications-and-webhooks.md).
-Each person turns it on for each device, under Notifications and Choices. The app has to be on https for it, and
-on an iPhone or iPad it has to be on the Home Screen. Signing out turns it off on that device.
+Each person turns it on for each device, under Notifications and Settings. The app has to be on https for it, and
+on an iPhone or iPad it has to be on the Home Screen.
+
+If a push service drops a device, the app turns it on again the next time it is opened there, and says so where that
+takes a press. So a device stopped from another one's list also starts again when the app is opened on it. To stop it
+for good, turn it off on the device itself or sign out there. For a lost device, sign the person out everywhere.
+
+Signing out turns notifications off on that device. A sign-in that ends by itself doesn't: they go on until another
+person signs in there. On a shared computer, sign out.
 
 If you serve `dist/` yourself, serve `push.js` and `sw.js` from the top of the app's address, without caching.
 

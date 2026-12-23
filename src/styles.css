@@ -1200,6 +1200,12 @@ nav.actions {
   bottom: 24px;
   right: 8px;
 }
+/* A small map of photos has a longer credit at its foot. */
+.map.still.photos .old {
+  top: 8px;
+  right: 56px;
+  bottom: auto;
+}
 .pin {
   display: inline-block;
   min-width: 44px;

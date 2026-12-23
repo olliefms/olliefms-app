@@ -103,13 +103,14 @@ export function MapFrame(props: {
       aria-label={label}
     >
       <div ref={frame} className="canvas" />
-      {has && (
+      {has && !problem && (
         <button
           type="button"
           className="button aerial"
           aria-pressed={aerial}
           onClick={() => {
             localStorage.setItem(key, aerial ? "0" : "1");
+            setMissing(false);
             setAerial(!aerial);
           }}
         >

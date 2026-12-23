@@ -196,7 +196,7 @@ test("a stop leads the office to its facility", async ({ page }) => {
 
 test("a facility's yard shows from the air, and says when no photo can be had", async ({ page, context }) => {
   const asked: string[] = [];
-  let photos = true;
+  let photos: "there" | "missing" | "lost" = "there";
   await context.route("https://tiles.openfreemap.org/**", (route) =>
     route.fulfill({
       headers: { "access-control-allow-origin": "*" },
@@ -218,7 +218,9 @@ test("a facility's yard shows from the air, and says when no photo can be had", 
   // Outside, as the map's host is, and past the page's security policy all the same.
   await context.route(/nationalmap\.gov/, (route) => {
     asked.push(route.request().url());
-    return photos
+    if (photos === "missing")
+      return route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" } });
+    return photos === "there"
       ? route.fulfill({
           headers: { "access-control-allow-origin": "*" },
           contentType: "image/png",
@@ -243,12 +245,28 @@ test("a facility's yard shows from the air, and says when no photo can be had", 
   await expect.poll(() => asked.some((url) => url.includes("USGSNAIPPlus"))).toBe(true);
   await expect(map.getByRole("status")).toHaveCount(0);
 
-  photos = false;
-  await page.reload();
-  await expect(air).toHaveAttribute("aria-pressed", "true");
-  await expect(map.getByRole("status")).toHaveText("Aerial photos unavailable here.");
+  for (const now of ["missing", "lost"] as const) {
+    photos = now;
+    await page.reload();
+    await expect(air).toHaveAttribute("aria-pressed", "true");
+    await expect(map.getByRole("status")).toHaveText("Aerial photos unavailable here.");
+  }
   await air.click();
   await expect(map.getByRole("status")).toHaveCount(0);
   await expect(map).toContainText("Street map's credit");
   await expect(map).not.toContainText("U.S. Geological Survey");
+
+  // On and off faster than either background can be read: the last press counts.
+  photos = "there";
+  for (let i = 0; i < 3; i++) await air.click();
+  await expect(air).toHaveAttribute("aria-pressed", "true");
+  await expect(map).toContainText("U.S. Geological Survey");
+  await expect(map.getByRole("status")).toHaveCount(0);
+  // The live map keeps a choice of its own.
+  await page.goto("/map");
+  const live = page.getByRole("region", { name: "Map of trucks" });
+  await expect(live.getByRole("button", { name: "Aerial photos" })).toHaveAttribute("aria-pressed", "false");
+  await live.getByRole("button", { name: "Aerial photos" }).click();
+  await expect(live).toContainText("U.S. Geological Survey");
+  await expect(live.locator("button.pin").first()).toBeAttached();
 });

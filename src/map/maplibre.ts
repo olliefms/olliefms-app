@@ -146,35 +146,40 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
 
   /** Whether any photo has come since the background was last changed. */
   let pictured = false;
-  const photo = (e: object) =>
-    "source" in e && (e.source as { type?: string } | undefined)?.type === "raster";
-  // The style is read here and not by the map, so that one that can't be had is told apart from a lost tile.
   const address = () => (aerial && options.style.aerial) || (dark ? options.style.dark : options.style.light);
+  let asked = 0;
+  // The style is read here and not by the map, so that one that can't be had is told apart from a lost tile.
   const paint = async () => {
-    const wanted = address();
-    pictured = false;
+    const ask = ++asked;
     try {
-      const res = await fetch(wanted);
+      const res = await fetch(address());
       if (!res.ok) throw new Error(String(res.status));
       const style = await res.json();
-      if (gone || wanted !== address()) return;
+      if (gone || ask !== asked) return;
+      pictured = false;
       setStyle(style);
       options.onBackground(true);
     } catch {
-      if (gone || wanted !== address()) return;
+      if (gone || ask !== asked) return;
       setStyle(EMPTY);
       options.onBackground(false);
     }
   };
   paint();
+  const photo = (e: object) =>
+    "source" in e && (e.source as { type?: string } | undefined)?.type === "raster";
+  // Without its photos the aerial view is an empty square, which has to be said.
+  const missed = () => aerial && !pictured && options.onBackground(false);
   // A map drops what it can't fetch, and draws the rest.
   map.on("error", (e) => {
     console.warn(`Map: ${e.error?.message}`);
-    // Without its photos the aerial view is an empty square, which has to be said.
-    if (aerial && !pictured && photo(e)) options.onBackground(false);
+    if (photo(e)) missed();
   });
   map.on("sourcedata", (e) => {
-    if (!aerial || pictured || !photo(e) || !("tile" in e) || e.tile?.state !== "loaded") return;
+    if (!photo(e) || !("tile" in e)) return;
+    // A tile that isn't there is no error to the map.
+    if (e.tile?.state === "errored") missed();
+    if (e.tile?.state !== "loaded" || !aerial || pictured) return;
     pictured = true;
     options.onBackground(true);
   });

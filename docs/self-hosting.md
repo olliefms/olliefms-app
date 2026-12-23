@@ -136,15 +136,18 @@ limit it to the app's address. In `config.json` the settings are
 shows the one named in the style, in the corner of the map. For OpenFreeMap that is OpenMapTiles
 and OpenStreetMap, whose licences ask for it. OpenFreeMap's own name is optional, and is left out.
 
+When the background can't be read, trucks and routes still show on a plain one.
+
 ### Aerial photos
 
 The live map and each facility's map have a button for photos from the air, to find a gate or a
 yard. They come from the US Geological Survey's
 [National Map](https://www.usgs.gov/faqs/what-are-terms-uselicensing-map-services-and-data-national-map),
 which is in the public domain and needs no account or key. The photos cover the United States and
-can be some years old. The browser reads them from `basemap.nationalmap.gov` and
-`imagery.nationalmap.gov`, and only once somebody presses the button. Road and town names over them
-come from OpenFreeMap.
+can be some years old. Nothing is read until somebody turns the photos on, and that browser then
+keeps them on. It reads them from `basemap.nationalmap.gov` and `imagery.nationalmap.gov` directly,
+so the Survey sees that person's network address and which area they look at. Road and town names
+over the photos come from OpenFreeMap.
 
 - To use another service, set `OLLIEFMS_MAP_STYLE_AERIAL` (`mapStyleAerial` in `config.json`) to its
   MapLibre style, and add its hosts to `OLLIEFMS_MAP_HOSTS`.
@@ -154,8 +157,6 @@ come from OpenFreeMap.
 
 If you set `OLLIEFMS_MAP_HOSTS` already, or serve the app with a web server of your own, add the two
 hosts to `connect-src` when you update. Without them the app says "Aerial photos unavailable here."
-
-When the background can't be read, trucks and routes still show on a plain one.
 
 ## What each person sees
 

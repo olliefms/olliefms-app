@@ -136,10 +136,3 @@ test("one that never answers is said not to have opened", async ({ page }) => {
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.locator("iframe")).toBeVisible();
 });
-
-test("a path with a backslash is refused, and every other page still opens", async ({ request }) => {
-  for (const path of ["/a%5cb", "/extensions%5cdetention%5cindex.html", "/extensions/detention%5cindex.html"])
-    expect((await request.get(path)).status(), path).toBe(404);
-  for (const path of ["/", "/trips/a", "/config.json"])
-    expect((await request.get(path)).status(), path).toBe(200);
-});

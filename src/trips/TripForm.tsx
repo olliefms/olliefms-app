@@ -11,6 +11,7 @@ import { AddPlace, findPlaces, ZoneAsked } from "../ui/AddPlace.js";
 import { type Choice, Pick } from "../ui/Pick.js";
 import { rowId, sameRows, useRows } from "../ui/rows.js";
 import { useAllDrivers, useTrailers } from "../ui/units.js";
+import { milesHint } from "./Miles.js";
 import { routeName, STATUS, type Stop, type Trip } from "./model.js";
 import { useCan, useHolds, useTripSave, useTrucks, useTruckTrips } from "./queries.js";
 
@@ -184,8 +185,12 @@ const FIELDS = [
   "internalNotes",
 ] as const;
 type Fields = Record<(typeof FIELDS)[number], string>;
-const fieldsOf = (trip: Trip | undefined): Fields =>
-  Object.fromEntries(FIELDS.map((name) => [name, String(trip?.[name] ?? "")])) as Fields;
+/** Calculated miles are left out of their box: sent back as they were, they would count as entered from then on. */
+const fieldsOf = (trip: Trip | undefined): Fields => ({
+  ...(Object.fromEntries(FIELDS.map((name) => [name, String(trip?.[name] ?? "")])) as Fields),
+  ...(trip?.loadedMilesSource === "calculated" ? { loadedMiles: "" } : {}),
+  ...(trip?.deadheadMilesSource === "calculated" ? { deadheadMiles: "" } : {}),
+});
 export const tripFields = (now: Fields, was: Fields): Patch =>
   Object.fromEntries(
     FIELDS.filter(
@@ -364,6 +369,7 @@ export function TripForm({ trip: given }: { trip?: Trip }) {
                     type="number"
                     min={0}
                     step={0.1}
+                    placeholder={milesHint(trip?.loadedMiles, trip?.loadedMilesSource)}
                     value={fields.loadedMiles}
                     onChange={set("loadedMiles")}
                   />
@@ -374,6 +380,7 @@ export function TripForm({ trip: given }: { trip?: Trip }) {
                     type="number"
                     min={0}
                     step={0.1}
+                    placeholder={milesHint(trip?.deadheadMiles, trip?.deadheadMilesSource)}
                     value={fields.deadheadMiles}
                     onChange={set("deadheadMiles")}
                   />

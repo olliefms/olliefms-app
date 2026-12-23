@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { useInstall, useOnline, useTitle } from "../app.js";
 import { openedOn } from "../save.js";
 import { boxValue } from "../time.js";
+import { milesHint } from "../trips/Miles.js";
 import { useCan, useHolds } from "../trips/queries.js";
 import { AddPlace, findPlaces, ZoneAsked } from "../ui/AddPlace.js";
 import { type Choice, Pick } from "../ui/Pick.js";
@@ -148,7 +149,8 @@ const fieldsOf = (load: Load | undefined): Fields => {
     equipmentType: text(load?.equipmentType),
     weightLbs: text(load?.weightLbs),
     pieceCount: text(load?.pieceCount),
-    miles: text(load?.miles),
+    // Calculated miles are left out: sent back as they were, they would count as entered from then on.
+    miles: load?.milesSource === "calculated" ? "" : text(load?.miles),
     cargoValue: text(load?.cargoValue),
     specialInstructions: text(load?.specialInstructions),
     notes: text(load?.notes),
@@ -440,6 +442,7 @@ export function LoadForm({ load: given }: { load?: Load }) {
                       min={0}
                       step={step}
                       disabled={locked}
+                      placeholder={name === "miles" ? milesHint(load?.miles, load?.milesSource) : undefined}
                       value={fields[name]}
                       onChange={set(name)}
                     />

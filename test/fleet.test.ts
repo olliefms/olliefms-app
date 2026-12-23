@@ -193,17 +193,31 @@ describe("a trip's crew", () => {
   });
 });
 
-it("suggested miles are taken only where they are known and different", () => {
-  const with_ = (loaded: number | null, deadhead: number | null) =>
+it("suggested miles are taken only where somebody should look at them", () => {
+  const with_ = (
+    loaded: number | null,
+    deadhead: number | null,
+    review: "incomplete" | "differs" | "empty" | null = "differs",
+    more = {},
+  ) =>
     trip([], {
-      loadedMiles: 400,
-      suggestedMiles: { loaded, deadhead, status: "ready", issues: [], legs: [] },
+      loadedMiles: 300,
+      loadedMilesSource: "entered",
+      suggestedMiles: { loaded, deadhead, status: "ready", issues: [], legs: [], review },
+      ...more,
     });
   // What nobody entered is filled in at once; what somebody did is replaced only by itself.
   expect(milesToTake(with_(412.5, 30))).toEqual({
     fill: { deadheadMiles: 30 },
     replace: [{ loadedMiles: 412.5 }],
   });
-  expect(milesToTake(with_(400, null))).toEqual({ fill: {}, replace: [] });
+  // A few miles apart is only another way of counting, and with nothing to look at nothing is offered.
+  expect(milesToTake(with_(310, null))).toEqual({ fill: {}, replace: [] });
+  expect(milesToTake(with_(412.5, null, null))).toEqual({ fill: {}, replace: [] });
+  // Calculated miles are the road's already, whatever the moment shows.
+  expect(milesToTake(with_(412.5, null, "differs", { loadedMilesSource: "calculated" }))).toEqual({
+    fill: {},
+    replace: [],
+  });
   expect(milesToTake(trip([]))).toEqual({ fill: {}, replace: [] });
 });

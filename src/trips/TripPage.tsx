@@ -421,11 +421,21 @@ function Running({ trip }: { trip: Trip }) {
         </dd>
         <dt>Loaded miles</dt>
         <dd>
-          <Miles entered={trip.loadedMiles} suggested={trip.suggestedMiles?.loaded} />
+          <Miles
+            miles={trip.loadedMiles}
+            source={trip.loadedMilesSource}
+            road={trip.suggestedMiles?.loaded}
+            about={trip.suggestedMiles}
+          />
         </dd>
         <dt>Empty miles</dt>
         <dd>
-          <Miles entered={trip.deadheadMiles} suggested={trip.suggestedMiles?.deadhead} />
+          <Miles
+            miles={trip.deadheadMiles}
+            source={trip.deadheadMilesSource}
+            road={trip.suggestedMiles?.deadhead}
+            about={trip.suggestedMiles}
+          />
         </dd>
         <Before trip={trip} />
         {next && (

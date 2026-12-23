@@ -252,8 +252,14 @@ function Freight({ load }: { load: Load }) {
     ["Pieces", load.pieceCount],
     [
       "Loaded miles",
-      (load.miles !== null && load.miles !== undefined) || load.suggestedMiles?.miles ? (
-        <Miles key="miles" entered={load.miles ?? null} suggested={load.suggestedMiles?.miles} />
+      (load.miles !== null && load.miles !== undefined) || load.suggestedMiles ? (
+        <Miles
+          key="miles"
+          miles={load.miles ?? null}
+          source={load.milesSource}
+          road={load.suggestedMiles?.miles}
+          about={load.suggestedMiles}
+        />
       ) : null,
     ],
     ["Cargo value", load.cargoValue && money(load.cargoValue)],

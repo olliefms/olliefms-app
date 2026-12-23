@@ -215,7 +215,8 @@ its last unsafe defect is closed.
 
 Closing a defect certifies it. Finishing a job certifies its linked defects as repaired, and **No repair needed**
 certifies that the defect needs none. If a report lists the defect, the person's name and the time go on that
-report, and the next driver is asked to review and sign it. If an inspection finds the same defect again, it comes back as a new one that links
+report, and the next driver is asked to review and sign it. Show **Awaiting review** to see which reports still wait: on the
+shop ("2 to certify") or on a driver ("Driver to review"). If an inspection finds the same defect again, it comes back as a new one that links
 to the first.
 
 **Checklist** is what drivers go through. The standard items stay; add up to 30 of your own for trucks and 30 for

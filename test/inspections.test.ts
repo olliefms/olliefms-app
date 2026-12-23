@@ -10,6 +10,7 @@ import {
   type ReportUnit,
   rowsOf,
   uncertified,
+  waitsOn,
 } from "../src/maintenance/inspections.js";
 import { pageOf } from "../src/notices/model.js";
 
@@ -116,4 +117,15 @@ describe("the checklist", () => {
 test("a notification of defects found opens the report", () => {
   const me = { scopes: ["olliefms:maintenance:read"] } as unknown as Parameters<typeof pageOf>[1];
   expect(pageOf({ path: "/maintenance/inspections/r1" }, me)).toBe("/maintenance/inspections/r1");
+});
+
+test("a report waits for the shop first, then for a driver", () => {
+  const unit = (certified: boolean, awaitsReview: boolean) =>
+    ({ awaitsReview, defects: [{ certification: certified ? {} : null }] }) as unknown as Parameters<
+      typeof waitsOn
+    >[0][number];
+  expect(waitsOn([unit(false, true), unit(true, true)])).toBe("1 to certify");
+  expect(waitsOn([unit(true, true)])).toBe("Driver to review");
+  // A newer report lists the truck's defects, or a driver has signed this one.
+  expect(waitsOn([unit(true, false)])).toBe("");
 });

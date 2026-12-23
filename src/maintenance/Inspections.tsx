@@ -42,6 +42,7 @@ import {
   type ReportUnit,
   rowsOf,
   uncertified,
+  waitsOn,
 } from "./inspections.js";
 import { CATEGORIES, type Category, miles, type UnitKind } from "./model.js";
 import { useDefect, useEvery, useMaintenanceSave } from "./queries.js";
@@ -76,7 +77,9 @@ export function Inspections() {
   const { params, set } = useAsked();
   const asked = params.get("kind") ?? "";
   const kind = asked in KINDS ? (asked as Report["kind"]) : undefined;
-  const withDefects = params.get("defects") === "true";
+  const show = params.get("defects");
+  const withDefects = show === "true";
+  const waiting = show === "waiting";
   const day = (name: string) => {
     const typed = params.get(name) ?? "";
     return DAY.test(typed) ? typed : "";
@@ -88,7 +91,7 @@ export function Inspections() {
   const { zone } = useFleetClock();
   const holder = of ? holderOf({ id: of, label: "" }) : undefined;
   const query = useInfiniteQuery({
-    queryKey: ["maintenance", "inspections", "list", kind, withDefects, from, to, of],
+    queryKey: ["maintenance", "inspections", "list", kind, show, from, to, of],
     initialPageParam: "",
     refetchInterval: useEvery(),
     placeholderData: keepPreviousData,
@@ -98,6 +101,7 @@ export function Inspections() {
           limit: 50,
           ...(kind ? { kind } : {}),
           ...(withDefects ? { withDefects: "true" as const } : {}),
+          ...(waiting ? { awaitsReview: "true" as const } : {}),
           ...(from ? { from } : {}),
           ...(to ? { to } : {}),
           ...(holder ? { [`${holder.kind}Id`]: holder.id } : {}),
@@ -142,9 +146,13 @@ export function Inspections() {
         </label>
         <label className="field">
           Show
-          <select value={withDefects ? "true" : ""} onChange={(e) => set("defects", e.target.value)}>
+          <select
+            value={withDefects || waiting ? (show ?? "") : ""}
+            onChange={(e) => set("defects", e.target.value)}
+          >
             <option value="">All</option>
             <option value="true">With defects</option>
+            <option value="waiting">Awaiting review</option>
           </select>
         </label>
         <DayBox label="From" value={from} max={to} onChange={(day) => set("from", day)} />
@@ -155,7 +163,6 @@ export function Inspections() {
           <ul>
             {reports.map((report) => {
               const { title, tone } = found(report.units);
-              const left = uncertified(report.units);
               return (
                 <li key={report.id} className="load">
                   <span>
@@ -168,7 +175,7 @@ export function Inspections() {
                   </span>
                   <span className={`say tone-${tone}`}>{title}</span>
                   <span className="muted">{when(report.inspectedAt, zone)}</span>
-                  <span className="amount">{left > 0 && `${left} to certify`}</span>
+                  <span className="amount">{waitsOn(report.units)}</span>
                 </li>
               );
             })}
@@ -351,9 +358,8 @@ function UnitCard({ unit, only, zone }: { unit: ReportUnit; only: boolean; zone:
             {!review.certified && ", before every defect was certified"}
           </p>
         ))}
-        {/* An older report whose defects a newer one lists too waits for nobody, so this isn't a task. */}
         {unit.awaitsReview && !uncertified([unit]) && (
-          <p className="muted">No driver has reviewed this report since its defects were certified.</p>
+          <p className="muted">Defects certified. Waiting for a driver to review the report.</p>
         )}
       </section>
       {documents.length > 0 && <NamedDocuments ids={documents} />}

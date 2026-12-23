@@ -3,6 +3,9 @@ import { expect, type Page, test } from "@playwright/test";
 import { heading, signIn, someone } from "./people.js";
 import { SERVER } from "./setup.js";
 
+// The app keeps refreshing: a stand-in still answering when a test ends would fail it.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 /** The menu's entries, whichever way this screen shows them. */
 async function menu(page: Page): Promise<string[]> {
   // A count of what waits may follow the name.

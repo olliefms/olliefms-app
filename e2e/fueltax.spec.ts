@@ -4,6 +4,9 @@ import { day, equipment } from "./fleet.js";
 import { button, heading, meanwhile, signIn, someone } from "./people.js";
 import { SERVER } from "./setup.js";
 
+// The app keeps refreshing: a stand-in still answering when a test ends would fail it.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 // Nobody reads these pages on the fleet's own clock, so a time shown on the reader's would be seen.
 test.use({ timezoneId: "Pacific/Auckland" });
 

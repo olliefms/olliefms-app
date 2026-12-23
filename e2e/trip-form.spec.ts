@@ -2,6 +2,9 @@ import { expect, type Page, test } from "@playwright/test";
 import { day, equipment } from "./fleet.js";
 import { button, heading, meanwhile, signIn, someone } from "./people.js";
 
+// The app keeps refreshing: a stand-in still answering when a test ends would fail it.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 test.beforeEach(({ context }) =>
   context.route("https://tiles.openfreemap.org/**", (route) =>
     route.fulfill({

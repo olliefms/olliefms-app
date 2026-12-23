@@ -3,6 +3,9 @@ import { equipment } from "./fleet.js";
 import { button, heading, meanwhile, PASSWORD, signIn, someone } from "./people.js";
 import { SERVER } from "./setup.js";
 
+// The app keeps refreshing: a stand-in still answering when a test ends would fail it.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 const press = (page: Page, name: string | RegExp) => button(page, name, typeof name === "string").click();
 const sheet = (page: Page) => page.getByRole("dialog");
 const send = (page: Page, name: string) => sheet(page).getByRole("button", { name, exact: true }).click();

@@ -6,6 +6,9 @@ import { heading, meanwhile, signIn, someone } from "./people.js";
 import { SERVER, TOKEN_FILE } from "./setup.js";
 import { at, makeWorld, type World } from "./world.js";
 
+// The app keeps refreshing: a stand-in still answering when a test ends would fail it.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 let world: World;
 let token: string;
 test.beforeAll(async () => {

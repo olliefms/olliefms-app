@@ -209,6 +209,9 @@ turns webhooks off for everybody. An owner sees everybody's webhooks under Integ
 Update the server first, then build and start the new version of the app. People with the app open are offered a reload;
 it never reloads by itself. Signed-in people stay signed in.
 
+When a server update gives a role more scopes, people already signed in keep the scopes they had. What is new
+shows once they sign out and in again.
+
 ## Without a connection
 
 The app opens without a connection, and shows the open trips, their plans and the trucks' last positions as they were

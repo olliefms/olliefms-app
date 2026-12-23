@@ -12,7 +12,7 @@ import { DocumentList, fileNames, ScanBox } from "../ui/Documents.js";
 import { Icon } from "../ui/Icon.js";
 import { Notes } from "../ui/Notes.js";
 import { say } from "../ui/Said.js";
-import { Sheet } from "../ui/Sheet.js";
+import { Sheet, Zoned } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
 import { StopTime } from "./Actions.js";
@@ -20,7 +20,7 @@ import { CallList, useCheckCalls } from "./CheckCalls.js";
 import { EditBooking, EditStop } from "./EditStop.js";
 import {
   appointment,
-  currentStop,
+  changesAt,
   type HoursPlan,
   hasNotes,
   ISSUES,
@@ -130,12 +130,12 @@ export function StopStep(props: {
             <strong>Hazmat, placarded</strong>
           </p>
         )}
-        {open && (
-          <div className="stop-details" id={details}>
-            <Details trip={trip} stop={stop} planned={planned} now={now} />
-          </div>
-        )}
       </div>
+      {open && (
+        <div className="stop-details" id={details}>
+          <Details trip={trip} stop={stop} planned={planned} now={now} />
+        </div>
+      )}
     </li>
   );
 }
@@ -193,7 +193,9 @@ function Details(props: { trip: Trip; stop: Stop; planned: Planned | undefined; 
           <Site stop={stop} />
           {(hours?.length || stop.appointmentRequired !== null) && (
             <div className="site">
-              <h3>Hours</h3>
+              <h3>
+                <Zoned words="Hours" zone={zone} />
+              </h3>
               {hours?.map((line) => (
                 <p key={line}>{line}</p>
               ))}
@@ -208,7 +210,7 @@ function Details(props: { trip: Trip; stop: Stop; planned: Planned | undefined; 
         {loadStop?.notes && <Notes title="Internal notes" words={loadStop.notes} />}
       </div>
       <Calls trip={trip} stop={stop} now={now} />
-      <Papers stop={stop} />
+      <Papers trip={trip} stop={stop} />
       <StopActions trip={trip} stop={stop} />
     </>
   );
@@ -227,7 +229,7 @@ function Calls({ trip, stop, now }: { trip: Trip; stop: Stop; now: number }) {
 }
 
 /** The papers of this stop: those hung on it, and the load's own that belong at such a stop. */
-function Papers({ stop }: { stop: Stop }) {
+function Papers({ trip, stop }: { trip: Trip; stop: Stop }) {
   const { client } = useInstall().session;
   const allowed = useCan()("documents.list");
   const { load, loadStop } = stop;
@@ -243,14 +245,14 @@ function Papers({ stop }: { stop: Stop }) {
       const found = await Promise.all(
         asked.map(async (link) => (await client.documents.list({ ...link, limit: 100 }, { signal })).items),
       );
-      return papersAt(stop, found.flat());
+      return found.flat();
     },
   });
   if (!allowed) return null;
   return (
     <DocumentList
       within
-      documents={(query.data ?? []).map((document) => ({ document }))}
+      documents={papersAt(stop, trip.stops ?? [], query.data ?? []).map((document) => ({ document }))}
       pending={query.isPending}
       error={query.data ? null : query.error}
     />
@@ -278,6 +280,8 @@ function AddPaper({ stop, close }: { stop: Stop; close: () => void }) {
           links: [
             { kind: "tripStop", id: stop.id },
             ...(stop.load ? [{ kind: "load" as const, id: stop.load.id }] : []),
+            // Another trip that takes the stop over finds it by this.
+            ...(stop.loadStop ? [{ kind: "loadStop" as const, id: stop.loadStop.id }] : []),
           ],
         },
         pages: files,
@@ -318,29 +322,28 @@ function AddPaper({ stop, close }: { stop: Stop; close: () => void }) {
 
 function StopActions({ trip, stop }: { trip: Trip; stop: Stop }) {
   const may = useCan();
-  const at = place(stop);
-  const rolling = trip.status === "dispatched" || trip.status === "in_transit";
-  const changes = rolling || ["planned", "assigned", "delivered"].includes(trip.status);
   const office = useHolds()("stops:write");
-  const next = currentStop(trip)?.id === stop.id;
-  const reached = !!(stop.actualArrival || stop.actualDeparture);
-  // A driver only has times to give, and only once the trip is dispatched.
-  const mayEdit = changes && may("trips.updateStop") && (office || (rolling && (reached || !stop.skipped)));
+  const at = place(stop);
+  const { record, times, notes, booking, booked } = changesAt(trip, stop, office);
+  const mayUpdate = may("trips.updateStop");
   return (
     <div className="actions">
-      {rolling && next && may("trips.updateStop") && (
+      {record && mayUpdate && (
         <Opens about={at} sheet={(close) => <StopTime trip={trip} stop={stop} close={close} />}>
           {stop.actualArrival ? "Record departure" : "Record arrival"}
         </Opens>
       )}
-      {mayEdit && (
-        <Opens about={at} sheet={(close) => <EditStop trip={trip} stop={stop} close={close} />}>
-          {office ? "Edit times and notes" : "Edit times"}
+      {(times || notes) && mayUpdate && (
+        <Opens
+          about={at}
+          sheet={(close) => <EditStop trip={trip} stop={stop} times={times} notes={notes} close={close} />}
+        >
+          {times && notes ? "Edit times and notes" : times ? "Edit times" : "Edit driver notes"}
         </Opens>
       )}
-      {changes && stop.loadStop && may("loads.updateStop") && (
+      {booking && may("loads.updateStop") && (
         <Opens about={at} sheet={(close) => <EditBooking trip={trip} stop={stop} close={close} />}>
-          Edit appointment and number
+          {booked ? "Edit number and internal notes" : "Edit appointment and number"}
         </Opens>
       )}
       {may("documents.create") && trip.status !== "cancelled" && !stop.skipped && (

@@ -1,5 +1,5 @@
 import type { Result } from "@olliefms/sdk";
-import { dayName } from "../time.js";
+import { addDays, dayName } from "../time.js";
 
 export type Hours = NonNullable<Result<"facilities.get">["hours"]>;
 type Window = Hours["exceptions"][number]["windows"][number];
@@ -45,7 +45,12 @@ export function hoursSay({ weekly, exceptions }: Hours, today: string): string[]
   return [
     ...weekly.map((entry) => `${daysSay(entry.days)} ${windowSays(entry)}`),
     ...exceptions
-      .filter(({ date }) => date >= today)
+      // A night shift is listed on the day it starts, and runs into the next.
+      .filter(
+        ({ date, windows }) =>
+          date >= today ||
+          (date === addDays(today, -1) && windows.some(({ opens, closes }) => closes <= opens)),
+      )
       .map(
         ({ date, windows, note }) =>
           `${dayName(date)}: ${windows.length ? windows.map(windowSays).join(" and ") : "closed"}${note ? ` (${note})` : ""}`,

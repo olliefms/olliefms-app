@@ -228,7 +228,15 @@ export function StopTime({ trip, stop: live, close }: { trip: Trip; stop: Stop; 
       problem={save.error?.message}
       close={close}
       // Left as it was, the moment itself is sent: when clocks go back, the box alone could mean two.
-      onSubmit={() => save.mutate(time === opened.box ? opened.at : time, { onSuccess: close })}
+      onSubmit={() =>
+        save.mutate(time === opened.box ? opened.at : time, {
+          onSuccess: () => {
+            close();
+            // The button it was opened from goes with the stop.
+            if (what === "actualDeparture") say(`Departure from ${place(stop)} recorded.`);
+          },
+        })
+      }
     >
       {already && (
         <p className="old" role="status">

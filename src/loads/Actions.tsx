@@ -22,10 +22,10 @@ import { useAllDrivers } from "../ui/units.js";
 import {
   candidateSays,
   candidates,
-  driverOf,
   driverSays,
   endsBefore,
   type Load,
+  likelyDriver,
   loadRoute,
   PAPERS,
   phaseOf,
@@ -80,11 +80,9 @@ function PlanTrip({ load, close }: { load: Load; close: () => void }) {
   const seated = (ids: string[]) => ids.map((id) => names.get(id) ?? "a driver").join(" and ");
   const chosen = ranked.find(({ truck }) => truck.id === truckId)?.truck;
   const save = useLoadSave((body: TripBody, idempotencyKey) => client.trips.create(body, { idempotencyKey }));
-  const choose = (id: string, lately: { id: string }[] = []) => {
+  const choose = (id: string, driver = "") => {
     setTruckId(id);
-    if (picked) return;
-    const [last, ...others] = lately.filter((driver) => names.has(driver.id));
-    setDriverId(last && !others.length ? last.id : "");
+    if (!picked) setDriverId(names.has(driver) ? driver : "");
   };
   const whole = stops.length === load.stops?.length;
   return (
@@ -135,7 +133,7 @@ function PlanTrip({ load, close }: { load: Load; close: () => void }) {
                   type="radio"
                   name="truck"
                   checked={truckId === c.truck.id}
-                  onChange={() => choose(c.truck.id, c.truck.driverIds.length ? [] : driverOf(c)?.drivers)}
+                  onChange={() => choose(c.truck.id, likelyDriver(c, trucks.data ?? []))}
                 />
                 <span>
                   <strong>{c.truck.unitNumber}</strong>

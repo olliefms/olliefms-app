@@ -188,16 +188,44 @@ export const numberName = ({ type }: Stop): string =>
 export const hasNotes = ({ notes, loadStop, load, facility }: Stop): boolean =>
   !!(notes || loadStop?.notes || load?.specialInstructions || facility?.driverInstructions);
 
+/**
+ * What the server lets somebody change at a stop: `office` holds stops:write, others give times on their own
+ * trip. Times are fixed once a later stop is reached, and a booking once this one is.
+ */
+export function changesAt(trip: Trip, stop: Stop, office: boolean) {
+  const rolling = trip.status === "dispatched" || trip.status === "in_transit";
+  const open = isOpen(trip) || trip.status === "delivered";
+  const stops = trip.stops ?? [];
+  const after = stops.slice(stops.findIndex(({ id }) => id === stop.id) + 1);
+  const reached = !!stop.actualArrival;
+  const settled = after.some(({ actualArrival }) => actualArrival);
+  const times = office
+    ? open && !settled && (reached || !stop.skipped)
+    : !settled && (reached ? rolling || trip.status === "delivered" : rolling && !stop.skipped);
+  return {
+    record: rolling && currentStop(trip)?.id === stop.id,
+    times,
+    notes: office && open,
+    booking: open && !!stop.loadStop,
+    booked: reached,
+  };
+}
+
 type Document = Result<"documents.get">;
-/** A stop's papers, each once: its own, and those of its load that name no stop and belong at such a one. */
-export function papersAt(stop: Stop, found: Document[]): Document[] {
-  const usual = stop.type === "pickup" ? ["bol"] : stop.type === "delivery" ? ["pod"] : [];
+/**
+ * A stop's papers, each once: its own, and those of its load that name no stop but can only be from here,
+ * as the load has no other such stop on the trip.
+ */
+export function papersAt(stop: Stop, stops: Stop[], found: Document[]): Document[] {
+  const alike = stops.filter((s) => s.type === stop.type && s.load?.id === stop.load?.id && !s.skipped);
+  const paper = stop.type === "pickup" ? "bol" : stop.type === "delivery" ? "pod" : undefined;
+  const usual = alike.length === 1 ? paper : undefined;
   const mine = [stop.id, stop.loadStop?.id];
   return [...new Map(found.map((document) => [document.id, document])).values()].filter(
     ({ links, type, archivedAt }) => {
       if (archivedAt) return false;
       const stops = links.filter(({ kind }) => kind === "tripStop" || kind === "loadStop");
-      return stops.length ? stops.some(({ id }) => mine.includes(id)) : usual.includes(type);
+      return stops.length ? stops.some(({ id }) => mine.includes(id)) : type === usual;
     },
   );
 }

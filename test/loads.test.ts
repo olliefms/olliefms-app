@@ -8,6 +8,7 @@ import {
   driverSays,
   type Load,
   type LoadStop,
+  likelyDriver,
   loadSays,
   loadStill,
   loadWords,
@@ -152,6 +153,18 @@ describe("trucks for a load", () => {
       "no driver seated (Luis on T-busy)",
       "no driver seated",
     ]);
+    const truck = { id: "late", driverIds: [] as string[] };
+    const offered = (c: typeof after, others: string[] = [], seats: string[] = []) =>
+      c && likelyDriver({ ...c, truck: { ...truck, driverIds: seats } }, [{ driverIds: others }]);
+    expect(offered(after)).toBe("d");
+    // Seated in another truck by now, somebody else seated here, or taken by a trip at that time.
+    expect(offered(after, ["d"])).toBeUndefined();
+    expect(offered(after, [], ["e"])).toBeUndefined();
+    expect(offered(busy)).toBeUndefined();
+    const done = { ...with_(run("done", -9, -5, "Waco")), status: "delivered", deliveredAt: h(-5) } as Trip;
+    const [rested] = rank([done], ["done"]);
+    expect(rested && driverSays(rested)).toBe("no driver seated (Luis on T-done)");
+    expect(offered(rested)).toBe("d");
   });
   it("doesn't call a truck free when nobody can say that it is", () => {
     const says = (c: Parameters<typeof candidateSays>[0] | undefined) =>

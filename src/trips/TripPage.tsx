@@ -177,6 +177,8 @@ export function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | un
   const own = useOwnTrips();
   const next = own ? currentStop(trip)?.id : undefined;
   const [opened, setOpened] = useState<ReadonlyMap<string, boolean>>(new Map());
+  // One left behind stays open: its papers are often added after the truck has left.
+  if (next && !opened.has(next)) setOpened(new Map(opened).set(next, true));
   if (!rows.length)
     return <section className="card">{trip.stops ? "No stops." : "You don't have access to stops."}</section>;
   return (
@@ -225,7 +227,7 @@ export function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | un
               </li>
             );
           const { stop } = row;
-          const open = opened.get(stop.id) ?? stop.id === next;
+          const open = opened.get(stop.id) ?? false;
           return (
             <StopStep
               key={stop.id}

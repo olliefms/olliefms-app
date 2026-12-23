@@ -57,6 +57,7 @@ const PAIRS: [front: ColorName, back: ColorName, ratio: number][] = [
   ["text", "accentSoft", 4.5],
   ["textMuted", "background", 4.5],
   ["textMuted", "surface", 4.5],
+  ["textMuted", "sunken", 4.5],
   ["link", "background", 4.5],
   ["link", "surface", 4.5],
   ["onAccent", "accent", 4.5],

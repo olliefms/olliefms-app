@@ -19,7 +19,8 @@ export interface TruckPin extends Point {
 }
 export interface Line {
   points: Point[];
-  kind: "driven" | "ahead";
+  /** `later` is a trip planned after the one being looked at. */
+  kind: "driven" | "ahead" | "later";
   /** Drawn from place to place because the road isn't known. */
   straight: boolean;
 }
@@ -40,14 +41,16 @@ export interface MapOptions {
   /** Set for a small picture of a trip: nothing to press or drag. */
   still?: boolean;
   onTruck?: (id: string) => void;
+  /** Somebody panned or zoomed. */
+  onMoved?: () => void;
   /** Whether the background could be read. Without one, what was put on the map still shows. */
   onBackground: (read: boolean) => void;
 }
 
 export interface MapView {
   draw(scene: Scene): void;
-  /** Moves so that every point shows. One point is shown at a zoom that still names the towns round it. */
-  fit(points: Point[]): void;
+  /** Moves so that every point shows, clear of what covers the map's top and bottom. One point is shown at a zoom that still names the towns round it. */
+  fit(points: Point[], covered: { top: number; bottom: number }): void;
   setDark(dark: boolean): void;
   destroy(): void;
 }

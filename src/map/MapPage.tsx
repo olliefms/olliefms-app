@@ -1,9 +1,9 @@
 import { reach } from "@olliefms/sdk";
-import { useEffect, useMemo, useRef } from "react";
+import { Fragment, useEffect, useMemo, useRef } from "react";
 import { Link, Route, Routes, useSearchParams } from "react-router";
 import { NotFound, useMe, useTitle } from "../app.js";
 import { tripSays, useTripItems } from "../attention/attention.js";
-import { ago, when } from "../time.js";
+import { ago } from "../time.js";
 import { TripActions } from "../trips/Actions.js";
 import {
   appointment,
@@ -20,10 +20,24 @@ import { useNow, useOpenTrips, useOwnTrips, usePositions } from "../trips/querie
 import { Site } from "../trips/Site.js";
 import { StopNumber } from "../trips/StopStep.js";
 import { stopsAt, useTripScene } from "../trips/TripPage.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { MapFrame } from "./MapFrame.js";
-import type { Scene } from "./provider.js";
-import { linesOf, OLD, routeNotes, trailsOf, useRoute } from "./route.js";
+import type { Point, Scene } from "./provider.js";
+import {
+  boundsKey,
+  creditOf,
+  laterLines,
+  linesOf,
+  OLD,
+  placesOf,
+  routeNotes,
+  type Route as TripRoute,
+  trailsOf,
+  useLaterRoutes,
+  useRoute,
+} from "./route.js";
+import { Toward } from "./Toward.js";
 
 type Position = NonNullable<ReturnType<typeof usePositions>["data"]>[number];
 interface Row extends Position {
@@ -33,6 +47,10 @@ interface Row extends Position {
   group: "Needs attention" | "Late or delayed" | "On time" | "Not rolling" | "Trucks";
 }
 const GROUPS: Row["group"][] = ["Needs attention", "Late or delayed", "On time", "Not rolling", "Trucks"];
+
+/** How many trips after the present one are drawn. */
+const LATER = 5;
+const NONE: string[] = [];
 
 const ACTIVE = ["in_transit", "dispatched", "assigned", "planned"];
 
@@ -69,7 +87,7 @@ function Mine() {
 }
 
 function Live({ trip, now }: { trip: Trip; now: number }) {
-  const { scene, fit, notes, latest } = useTripScene(trip, now);
+  const { scene, fit, notes, route, latest } = useTripScene(trip, now);
   const stop = currentStop(trip);
   const { title, tone } = headline(trip, now);
   return (
@@ -83,12 +101,9 @@ function Live({ trip, now }: { trip: Trip; now: number }) {
         </p>
         {stop && (
           <div className="next-stop">
+            <Toward trip={trip} route={route} now={now} />
             <strong>{stopTitle(stop)}</strong>
-            <p className="muted">
-              {[stop.eta && `ETA ${when(stop.eta, stop.timezone, now)}`, appointment(stop, now)]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
+            <p className="muted">{appointment(stop, now)}</p>
             <p>
               <StopNumber stop={stop} />
             </p>
@@ -100,12 +115,7 @@ function Live({ trip, now }: { trip: Trip; now: number }) {
         </p>
       </div>
       <div className="map-side">
-        <MapFrame
-          label="Map of your trip"
-          scene={scene}
-          fit={fit}
-          fitKey={fit.length ? `${trip.id}:${scene.places.length}:${scene.lines.length}:${!!latest}` : ""}
-        />
+        <MapFrame label="Map of your trip" scene={scene} fit={fit} fitKey={boundsKey(fit)} about={trip.id} />
       </div>
     </div>
   );
@@ -120,6 +130,12 @@ function Trucks() {
   const [params, setParams] = useSearchParams();
   const chosenId = params.get("truck");
   const choose = (id: string) => setParams(id === chosenId ? {} : { truck: id }, { replace: true });
+  const list = useRef<HTMLDivElement>(null);
+  const close = () => {
+    // The button pressed goes away with the pane, so the list takes over from where it was.
+    list.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+    setParams({}, { replace: true });
+  };
 
   // On a phone the map is above the list, so a truck picked far down would change nothing in sight.
   const side = useRef<HTMLDivElement>(null);
@@ -168,25 +184,46 @@ function Trucks() {
   }, [positions.data, open.data, items, now]);
 
   const chosen = rows.find((row) => row.truck.id === chosenId);
+  // What the truck is planned to do after this trip, soonest first.
+  const later = useMemo(() => {
+    const starts = (trip: Trip) =>
+      Date.parse(trip.stops?.find(({ skipped }) => !skipped)?.appointmentStart ?? "") || Number.MAX_VALUE;
+    return (open.data?.trips ?? [])
+      .filter((trip) => isOpen(trip) && trip.truck?.id === chosenId && trip.id !== chosen?.trip?.id)
+      .sort((a, b) => starts(a) - starts(b))
+      .slice(0, LATER);
+  }, [open.data, chosenId, chosen?.trip?.id]);
+  const laterRoutes = useLaterRoutes(chosen ? later.map(({ id }) => id) : NONE);
   const route = useRoute("trip", chosen?.trip?.id, true).data;
   const at = useMemo(() => stopsAt(chosen?.trip, route), [chosen?.trip, route]);
   const { lat, lng } = chosen?.position ?? {};
   const recorded = chosen?.position.recordedAt;
   const lines = useMemo(() => {
     if (lat === undefined || lng === undefined || !recorded) return [];
-    return linesOf(route, {
-      truck: { lat, lng, at: Date.parse(recorded) },
-      stops: at,
-      trails: trailsOf(chosen?.trip?.stops ?? [], [], chosen?.trip?.dispatch?.dispatchedAt),
-    });
-  }, [route, lat, lng, recorded, at, chosen?.trip]);
+    return [
+      ...laterLines(laterRoutes),
+      ...linesOf(route, {
+        truck: { lat, lng, at: Date.parse(recorded) },
+        stops: at,
+        trails: trailsOf(chosen?.trip?.stops ?? [], [], chosen?.trip?.dispatch?.dispatchedAt),
+      }),
+    ];
+  }, [route, laterRoutes, lat, lng, recorded, at, chosen?.trip]);
   const scene = useMemo((): Scene => {
-    const ahead = (chosen?.trip?.stops ?? []).flatMap((stop) => {
-      const where = !stop.actualDeparture && at.get(stop.id);
-      return where ? [{ ...where, name: stop.facility?.city ?? stop.name }] : [];
-    });
+    const named = (trip: Trip | undefined, where: ReadonlyMap<string, Point>) =>
+      (trip?.stops ?? []).flatMap((stop) => {
+        const point = where.get(stop.id);
+        return point ? [{ ...point, name: stop.facility?.city ?? stop.name }] : [];
+      });
+    const places = chosen
+      ? placesOf([
+          ...named(chosen.trip, at),
+          ...later.flatMap((trip, i) => named(trip, stopsAt(trip, laterRoutes[i]))),
+        ])
+      : [];
     return {
-      trucks: rows.map((row) => ({
+      // With one truck picked, the others would only be in its way.
+      trucks: (chosen ? [chosen] : rows).map((row) => ({
         id: row.truck.id,
         label: row.truck.unitNumber,
         description: `Truck ${row.truck.unitNumber}${row.title && `, ${row.title}`}`,
@@ -196,23 +233,18 @@ function Trucks() {
         old: now - Date.parse(row.position.recordedAt) > OLD,
         chosen: row.truck.id === chosenId,
       })),
-      places: ahead,
+      places,
       lines,
-      credit: route?.attribution ?? null,
+      credit: creditOf([route, ...laterRoutes]),
     };
-  }, [rows, chosen, at, lines, route, chosenId, now]);
+  }, [rows, chosen, later, laterRoutes, at, lines, route, chosenId, now]);
   const fit = chosen
-    ? [
-        chosen.position,
-        ...scene.places,
-        ...lines.flatMap(({ kind, points }) => (kind === "ahead" ? points : [])),
-      ]
+    ? [chosen.position, ...scene.places, ...lines.flatMap(({ points }) => points)]
     : rows.map(({ position: { lat, lng } }) => ({ lat, lng }));
 
-  const next = chosen?.trip && currentStop(chosen.trip);
   return (
     <div className="map-page">
-      <div className="map-list">
+      <div className="map-list" ref={list}>
         <h1>Map</h1>
         <Reading query={positions} what="Positions">
           {rows.length === 0 && <p className="lead">No truck positions yet.</p>}
@@ -261,34 +293,72 @@ function Trucks() {
           label="Map of trucks"
           scene={scene}
           fit={fit}
-          fitKey={rows.length ? `${chosen?.truck.id ?? "all"}:${scene.places.length}:${route?.status}` : ""}
+          fitKey={chosen ? boundsKey(fit) : rows.length ? "all" : ""}
+          about={chosen?.truck.id ?? "all"}
           onTruck={choose}
         />
         {chosen && (
           <Chosen
             row={chosen}
+            route={route}
+            later={later}
             now={now}
-            notes={routeNotes(route, lines, { next: next && (next.facility?.city ?? next.name), now })}
+            notes={routeNotes(route, lines, {
+              now,
+              waiting: laterRoutes.some((one) => one?.status === "pending"),
+            })}
+            close={close}
           />
+        )}
+        {chosenId && !chosen && positions.data && open.data && (
+          <Unseen trip={open.data.trips.find(({ truck }) => truck?.id === chosenId)} close={close} />
         )}
       </div>
     </div>
   );
 }
 
-function Chosen({ row, now, notes }: { row: Row; now: number; notes: string[] }) {
+/** A truck somebody asked for that has never said where it is. */
+function Unseen({ trip, close }: { trip: Trip | undefined; close: () => void }) {
+  return (
+    <section className="card chosen-truck" aria-label="Truck without a position">
+      <h2>{trip?.truck ? `${trip.truck.unitNumber}: no position reported` : "No position reported"}</h2>
+      <button type="button" className="button close" onClick={close}>
+        <Glyph>Show all trucks</Glyph>
+      </button>
+      {trip && <Link to={`/trips/${trip.id}`}>Open trip {trip.tripNumber}</Link>}
+    </section>
+  );
+}
+
+function Chosen(props: {
+  row: Row;
+  route: TripRoute | undefined;
+  later: Trip[];
+  now: number;
+  notes: string[];
+  close: () => void;
+}) {
+  const { row, route, later, now, notes, close } = props;
   const { trip, position } = row;
   const stop = trip && currentStop(trip);
   return (
-    <section className="card chosen-truck" aria-label={`Truck ${row.truck.unitNumber}`}>
+    <section
+      className="card chosen-truck"
+      onKeyDown={(e) => e.key === "Escape" && !e.defaultPrevented && close()}
+      aria-label={`Truck ${row.truck.unitNumber}`}
+    >
       <h2>
         {row.truck.unitNumber}
         {row.title && `: ${row.title}`}
       </h2>
+      <button type="button" className="button close" onClick={close}>
+        <Glyph>Show all trucks</Glyph>
+      </button>
+      {trip && <Toward trip={trip} route={route} now={now} />}
       {stop && (
         <p>
-          {stopTitle(stop)}. {stop.eta && `ETA ${when(stop.eta, stop.timezone, now)}. `}
-          {appointment(stop, now)}
+          {stopTitle(stop)}. {appointment(stop, now)}
         </p>
       )}
       <p className="muted">
@@ -302,6 +372,12 @@ function Chosen({ row, now, notes }: { row: Row; now: number; notes: string[] })
           <TripActions trip={trip} />
           <p>
             <Link to={`/trips/${trip.id}`}>Open trip {trip.tripNumber}</Link>
+            {later.map(({ id, tripNumber }, i) => (
+              <Fragment key={id}>
+                {i ? ", " : " · Then "}
+                <Link to={`/trips/${id}`}>{tripNumber}</Link>
+              </Fragment>
+            ))}
           </p>
         </>
       )}

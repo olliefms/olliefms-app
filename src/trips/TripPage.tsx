@@ -20,8 +20,10 @@ import {
   useRoute,
   wantsTrail,
 } from "../map/route.js";
+import { Toward } from "../map/Toward.js";
 import { openedOn } from "../save.js";
 import { ago, DAY, duration, MINUTE, when } from "../time.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Notes } from "../ui/Notes.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
@@ -590,15 +592,14 @@ export function useTripScene(trip: Trip, now: number) {
     [trip, at, lines, route, latest, moving, now, origin, start, first],
   );
   const fit = [...scene.places, ...scene.trucks, ...lines.flatMap(({ points }) => points)];
-  const next = currentStop(trip);
   const longer =
     wantsTrail(route) &&
     !!trail.data?.length &&
     !!from &&
     (until ? Date.parse(until) : now) - Date.parse(from) > DAY;
-  const notes = routeNotes(route, lines, { next: next && place(next), now, over });
+  const notes = routeNotes(route, lines, { now, over });
   if (longer) notes.push("Driven line: last 24 hours");
-  return { scene, fit, notes, latest: moving ? latest : undefined };
+  return { scene, fit, notes, route, latest: moving ? latest : undefined };
 }
 
 /** Whether where a trip's truck is, or that it isn't known, is for this person to be told. */
@@ -611,13 +612,26 @@ function useMaySeeTruck(trip: Trip): boolean {
 
 export function TripMap({ trip, now }: { trip: Trip; now: number }) {
   const maySee = useMaySeeTruck(trip);
-  const { scene, fit, notes } = useTripScene(trip, now);
+  const { scene, fit, notes, route } = useTripScene(trip, now);
+  const plan = useQuery(usePlanQuery()(trip)).data;
   if (!fit.length) return null;
   return (
     <div className="card flush">
-      <MapFrame still label={`Map of ${routeName(trip)}`} scene={scene} fit={fit} fitKey={boundsKey(fit)} />
+      <MapFrame
+        still
+        label={`Map of ${routeName(trip)}`}
+        scene={scene}
+        fit={fit}
+        fitKey={`${boundsKey(fit)}:${!!plan}`}
+      >
+        <Toward trip={trip} route={route} now={now} />
+        {maySee && running(trip) && trip.truck && (
+          <Link className="button expand" to={`/map?truck=${trip.truck.id}`}>
+            <Glyph>Open live map</Glyph>
+          </Link>
+        )}
+      </MapFrame>
       {notes.length > 0 && <p className="muted">{notes.join(" · ")}</p>}
-      {maySee && running(trip) && trip.truck && <Link to={`/map?truck=${trip.truck.id}`}>Live map</Link>}
     </div>
   );
 }

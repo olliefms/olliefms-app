@@ -29,7 +29,7 @@ const PLACES = {
 
 /** A small fleet part-way through its day, made through the API as an office would. */
 export async function makeWorld(baseUrl: string, ownerToken: string): Promise<World> {
-  const tag = crypto.randomUUID().slice(0, 4);
+  const tag = crypto.randomUUID().slice(0, 8);
   const owner: OllieClient = createClient({ baseUrl, auth: ownerToken });
   type CallInput = Parameters<OllieClient["transport"]["call"]>[1];
   type Body<K extends string> = Record<K, unknown> & Record<string, unknown>;

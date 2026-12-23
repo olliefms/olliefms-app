@@ -85,6 +85,8 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
   theme's variables, in pairs that `src/theme/theme.ts` checks. A new pair goes there.
 - **The theme format is a promise** (`docs/legal/EXTENSION-INTERFACES.md`). Adding
   an optional entry is fine. Changing or removing one needs a new format version.
+- **So is the widget interface**: the list of extensions and the messages of `src/extensions/bridge.ts`, as
+  `docs/extensions.md` gives them. Add to version 1, and change or remove nothing in it.
 - **The About screen stays** reachable by everyone, signed in or not, with its
   copyright, licence, warranty and source lines. The licence exception depends on it.
 - **A stop's times are shown on the stop's own clock**, naming the zone where it isn't

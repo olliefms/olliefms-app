@@ -14,9 +14,12 @@ This version of the Program is under version 1.0 of the exception.
    the files it names, as `docs/themes.md` documents, selected by the `theme`
    setting of `config.json`. The default values in `src/theme/builtin.ts` and
    the files under `examples/themes/` are provided for themes to copy.
+2. **The widget interface**, version 1: the list of extensions and the messages
+   between the app and a frame, as `docs/extensions.md` documents, selected by
+   the `extensions` setting. The helper `olliefms.js` in the example is provided
+   for extensions to use.
 
 ## Not yet designated
 
-The provider interface doesn't exist yet. The widget interface does
-(`docs/extensions.md`), but isn't designated. Until they are listed above, no
-work can rely on the exception for them.
+The provider interface doesn't exist yet. Until it is listed above, no work can
+rely on the exception for it.

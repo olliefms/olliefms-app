@@ -161,8 +161,8 @@ and how long tracking links work. Each fleet setting follows the server's enviro
 its own value, and an empty box goes back to the server's. Fleet managers add people, terminals and truck
 tablets. Nobody can give access they don't have themselves.
 
-The server doesn't email people their sign-in links: whoever adds somebody passes the link on. A link and a
-tablet's secret are shown once. The company's own mail server needs `MODULES_SECRET_KEY` on the server, and
+The server doesn't email people their sign-in links: whoever adds somebody passes the link on. A link is
+shown once. The company's own mail server needs `MODULES_SECRET_KEY` on the server, and
 whoever runs the server can turn that choice off: see its guide,
 [Email and branding](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/email-and-branding.md).
 
@@ -175,6 +175,29 @@ goes back to the calculated ones. The app asks about miles when some can't be ca
 typed ones are far from the road's, and for the empty miles driven on a trip canceled after dispatch. With the server's built-in highway map alone it suggests miles and fills
 none in. Settings, Fleet rules can change this, as can `MILES_FILL` on the server: see its guide,
 [Calculated miles](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/computed-miles.md).
+### Truck tablets
+
+Settings, Truck tablets pairs a truck's tablet with OllieFMS Cab. **Add tablet** shows a QR code to scan on the
+tablet, and the same code to type. It works once, for 15 minutes, and the page says when the tablet has used it. The
+address in the QR code is the server's `PUBLIC_BASE_URL`, so tablets must be able to reach that address. For a new or
+reset tablet in the same truck, use **Pair again**. If a tablet is lost or stolen, **Retire** it.
+
+**Company features** are what every tablet may do, and how often it sends its location. A truck can have its own.
+After an upgrade many trucks may, because each keeps what its tablet could do before: they are listed under Trucks
+with their own features, and company changes don't reach them until they are reset. Owners and fleet managers can
+change all of this. See the server's guide,
+[Truck tablets](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/truck-tablets.md).
+
+## Facilities and what drivers read
+
+Facilities lists the shippers, receivers and yards that stops use. A driver on a trip to one sees its address,
+hours, appointment rules, **driver instructions**, and the contacts marked for drivers. Its **internal notes** are
+for the office only. So put gate codes and directions in the driver instructions, and anything a driver shouldn't
+read in the notes.
+
+Drivers leave tips about a facility at their trip's stops: where the entrance is, parking, restrooms and hazards.
+Other drivers see them on their own trips and can confirm them or report them out of date, but don't see who wrote
+them. The office sees who did, under Facilities, and can edit or hide a tip. Tips to review are listed there first.
 
 ## Notifications
 

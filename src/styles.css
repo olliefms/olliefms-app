@@ -1905,6 +1905,36 @@ li > .ticks + .actions,
 .once .button {
   margin-bottom: var(--after);
 }
+/* Short values, side by side where there is room. */
+.facts.across {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 0 28px;
+}
+.pairing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.pairing > div {
+  flex: 1 1 200px;
+}
+.pairing .code {
+  white-space: nowrap;
+  font-size: 1.4em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+/* Scanners need dark on light, whatever the theme. */
+.qr {
+  width: 220px;
+  height: 220px;
+  background: #fff;
+  fill: #000;
+  border-radius: var(--radius);
+  shape-rendering: crispedges;
+}
 /* Logos are made for paper, so they are shown on it in the dark too. */
 .logo {
   display: inline-block;

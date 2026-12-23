@@ -44,7 +44,12 @@ const PAGES: Page[] = [
     page: <Terminals />,
     flag: <TerminalsFlag />,
   },
-  { path: "tablets", label: "Truck tablets", needs: ["devices.enrol", "devices.list"], page: <Tablets /> },
+  {
+    path: "tablets",
+    label: "Truck tablets",
+    needs: ["devices.createPairingCode", "devices.list"],
+    page: <Tablets />,
+  },
   { path: "rules", label: "Fleet rules", needs: ["settings.fleet.update"], page: <Rules /> },
   { path: "email", label: "Email", needs: ["email.settings"], page: <Email />, flag: <EmailFlag /> },
   {

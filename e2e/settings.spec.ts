@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { equipment } from "./fleet.js";
 import { button, heading, meanwhile, PASSWORD, signIn, someone } from "./people.js";
+import { SERVER } from "./setup.js";
 
 const press = (page: Page, name: string | RegExp) => button(page, name, typeof name === "string").click();
 const sheet = (page: Page) => page.getByRole("dialog");
@@ -191,30 +192,71 @@ test("where an outside identity provider keeps the accounts, people can only be 
   expect((await meanwhile("GET", `principals/${principalId}`)).status).toBe("disabled");
 });
 
-test("a truck's tablet is added, given a new secret and retired", async ({ page }) => {
+/** What the tablet itself does with a code. */
+const pairAs = async (code: string) => {
+  const answer = await fetch(`${SERVER}/v1/devices/pair`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ code }),
+  });
+  return answer.status;
+};
+
+test("a truck's tablet is paired by a code, paired again and retired", async ({ page }) => {
   const { tag: name, truck } = await equipment();
   await signIn(page, await someone("fleet_manager"), "/settings/tablets");
   await press(page, "Add tablet");
   await sheet(page).getByRole("combobox", { name: "Truck" }).fill(truck.unitNumber);
   await page.getByRole("option", { name: new RegExp(truck.unitNumber) }).click();
-  await sheet(page).getByLabel(/^Name/).fill(`Cab ${name}`);
-  await send(page, "Add");
-  const secret = sheet(page).getByLabel("Secret", { exact: true });
-  const first = await secret.inputValue();
-  expect(first.length).toBeGreaterThan(20);
+  await sheet(page).getByLabel("Tablet name").fill(`Cab ${name}`);
+  await send(page, "Get pairing code");
+  await expect(sheet(page).getByRole("img", { name: /QR code/ })).toBeVisible();
+  const code = sheet(page).locator(".code");
+  const first = (await code.textContent()) ?? "";
+  expect(first).toMatch(/^[A-Z0-9]{5}-[A-Z0-9]{5}$/);
+  await expect(sheet(page).getByRole("status")).toHaveText("Waiting for the tablet…");
+  expect(await pairAs(first)).toBe(200);
+  await expect(sheet(page).getByRole("status")).toHaveText(`Cab ${name} is paired.`, { timeout: 10_000 });
   await send(page, "Done");
   await expect(row(page, `Cab ${name}`)).toContainText(`Truck ${truck.unitNumber}`);
-  await expect(row(page, `Cab ${name}`)).toContainText("Not set up");
-  await press(page, `New secret for Cab ${name}`);
-  await send(page, "Create");
-  await expect(secret).not.toHaveValue(first);
-  await send(page, "Done");
+  // The same tablet, by a second code. One that is cancelled can't be used.
+  await press(page, `Pair again Cab ${name}`);
+  await send(page, "Get pairing code");
+  await expect(code).not.toHaveText(first);
+  const second = (await code.textContent()) ?? "";
+  await send(page, "Cancel code");
+  await expect(sheet(page)).toHaveCount(0);
+  expect(await pairAs(second)).toBeGreaterThanOrEqual(400);
   await press(page, `Retire Cab ${name}`);
   await send(page, "Retire");
   await said(page, /is retired/);
   await expect(row(page, `Cab ${name}`)).toHaveCount(0);
   await page.getByLabel(/^Show/).selectOption("true");
   await expect(row(page, `Cab ${name}`)).toContainText("Retired");
+});
+
+test("one truck's tablet gets features of its own, and goes back to the company's", async ({ page }) => {
+  const { tag: name, truck } = await equipment();
+  await meanwhile("POST", "devices", { truckId: truck.id, name: `Cab ${name}` });
+  await signIn(page, await someone("fleet_manager"), "/settings/tablets");
+  await expect(page.getByRole("heading", { name: "Company features" })).toBeVisible();
+  await press(page, `Edit features for Truck ${truck.unitNumber}`);
+  await sheet(page).getByLabel("Defect reports").selectOption({ label: "On" });
+  await sheet(page).getByLabel("Seconds between locations").fill("30");
+  await send(page, "Save");
+  await said(page, /saved/);
+  const own = page.getByRole("region", { name: "Trucks with their own features" }).getByRole("listitem");
+  const mine = own.filter({ hasText: `Truck ${truck.unitNumber}` });
+  await expect(mine).toContainText("Defect reports on, Seconds between locations: 30");
+  expect((await meanwhile("GET", `trucks/${truck.id}/tablet-settings`)).own).toEqual({
+    defects: true,
+    locationSeconds: 30,
+  });
+  await mine.getByRole("button", { name: /^Reset to company/ }).click();
+  await send(page, "Reset");
+  await said(page, /follows the company/);
+  await expect(mine).toHaveCount(0);
+  expect((await meanwhile("GET", `trucks/${truck.id}/tablet-settings`)).own).toEqual({});
 });
 
 test("a terminal is added, changed and closed", async ({ page }) => {

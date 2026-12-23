@@ -27,34 +27,27 @@ import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
 import { TripActions } from "./Actions.js";
+import { CallList, useCheckCalls } from "./CheckCalls.js";
 import { Miles, TripMiles } from "./Miles.js";
 import {
-  appointment,
   beforeRest,
   crew,
   currentStop,
   emptyLegs,
   type HoursPlan,
   headline,
-  ISSUES,
-  instructedAt,
   isOpen,
-  leftToDrive,
   likelyBefore,
   loadsOf,
-  maySkip,
   type Origin,
   place,
   routeName,
-  SERVICE,
   STATUS,
   type Stop,
-  stopTitle,
   type Trip,
 } from "./model.js";
 import {
   useCan,
-  useHolds,
   useHours,
   useNow,
   useOpenTrips,
@@ -65,7 +58,7 @@ import {
   useTrip,
   useTruckTrips,
 } from "./queries.js";
-import { Site } from "./Site.js";
+import { StopStep } from "./StopStep.js";
 
 export function TripPage({ id, back }: { id: string; back: () => void }) {
   const query = useTrip(id);
@@ -180,6 +173,12 @@ export function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | un
   const origin = useOrigin(trip);
   const route = useRoute("trip", trip.id, running(trip)).data;
   const rows = rowsOf(trip, plan, origin, emptyLegs(trip, route?.legs ?? [], origin));
+  // Somebody on the road needs the next stop's details without looking for them.
+  const own = useOwnTrips();
+  const next = own ? currentStop(trip)?.id : undefined;
+  const [opened, setOpened] = useState<ReadonlyMap<string, boolean>>(new Map());
+  // One left behind stays open: its papers are often added after the truck has left.
+  if (next && !opened.has(next)) setOpened(new Map(opened).set(next, true));
   if (!rows.length)
     return <section className="card">{trip.stops ? "No stops." : "You don't have access to stops."}</section>;
   return (
@@ -227,7 +226,19 @@ export function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | un
                 </div>
               </li>
             );
-          return <StopStep key={row.stop.id} trip={trip} stop={row.stop} planned={row.planned} now={now} />;
+          const { stop } = row;
+          const open = opened.get(stop.id) ?? false;
+          return (
+            <StopStep
+              key={stop.id}
+              trip={trip}
+              stop={stop}
+              planned={row.planned}
+              now={now}
+              open={open}
+              toggle={() => setOpened(new Map(opened).set(stop.id, !open))}
+            />
+          );
         })}
       </ol>
       {plan && (
@@ -263,121 +274,6 @@ function From({ origin, now }: { origin: Origin; now: number }) {
         </p>
       </div>
     </li>
-  );
-}
-
-function StopStep(props: { trip: Trip; stop: Stop; planned?: HoursPlan["stops"][number]; now: number }) {
-  const { trip, stop, planned, now } = props;
-  const zone = stop.timezone;
-  const time = stop.actualArrival ?? stop.eta ?? planned?.arriveAt ?? stop.appointmentStart;
-  const source = stop.actualArrival ? "" : stop.eta ? "ETA" : planned ? "Estimated" : time ? "Due" : "";
-  const left = planned && leftToDrive(planned.hoursOnArrival);
-  // The people on the road said one time and their hours say a later one: worth a call.
-  const doubt =
-    stop.eta &&
-    planned &&
-    !stop.actualArrival &&
-    Date.parse(planned.arriveAt) - Date.parse(stop.eta) > 15 * MINUTE;
-  const facts = [
-    stop.reference && `number ${stop.reference}`,
-    stop.serviceType && SERVICE[stop.serviceType],
-    stop.skipped && "Skipped",
-    stop.actualDeparture && `Left ${when(stop.actualDeparture, zone, now)}`,
-    stop.lateMinutes ? `Arrived ${duration(stop.lateMinutes)} late` : "",
-    !stop.actualDeparture && !stop.skipped && appointment(stop, now),
-    !stop.actualDeparture && stop.appointmentKind === "fcfs" && "first come, first served",
-    !stop.actualArrival && planned && planned.miles > 0 && `${Math.round(planned.miles)} miles`,
-    !stop.actualArrival && left && `${left} on arrival`,
-  ];
-  const late = !stop.actualArrival && !!stop.runningLateMinutes;
-  const off = trip.status === "cancelled";
-  const planLate = !stop.actualArrival && !doubt && !late && planned ? planned.lateMinutes : 0;
-  return (
-    <li
-      className={`step${stop.actualDeparture ? " done" : ""}${stop.actualArrival && !stop.actualDeparture ? " here" : ""}`}
-    >
-      <span className={`time${late ? " late" : ""}`}>
-        {source && <small>{source} </small>}
-        {time ? when(time, zone, now) : "No time"}
-      </span>
-      <i />
-      <div>
-        <strong>{stopTitle(stop)}</strong>
-        <p className="muted">
-          {[stop.load?.loadNumber, stop.facility && `${stop.facility.city}, ${stop.facility.state}`, ...facts]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
-        {late && <p className="late">{duration(stop.runningLateMinutes ?? 0)} late</p>}
-        {planLate > 0 && <p className="late">About {duration(planLate)} late at current hours</p>}
-        {!off && stop.etaOpensAt && (
-          <p className="late">Closed at ETA, opens {when(stop.etaOpensAt, zone, now)}</p>
-        )}
-        {!off &&
-          !stop.actualArrival &&
-          stop.facilityIssues.map((issue) => (
-            <p key={issue} className="late">
-              {ISSUES[issue]}
-            </p>
-          ))}
-        {doubt && <p className="late">Projected {when(planned.arriveAt, zone, now)}</p>}
-        {!off && <Site stop={stop} />}
-        {stop.load?.hazmat && !stop.actualDeparture && !stop.skipped && (
-          <p>
-            <strong>Hazmat, placarded</strong>
-          </p>
-        )}
-        {stop.load?.specialInstructions && instructedAt(trip, stop.load.id) === stop.id && (
-          <p className="notes">{stop.load.specialInstructions}</p>
-        )}
-        {stop.notes && <p className="notes">{stop.notes}</p>}
-        {stop.loadStop?.notes && <p className="notes muted">Internal: {stop.loadStop.notes}</p>}
-        <Skip trip={trip} stop={stop} />
-      </div>
-    </li>
-  );
-}
-
-/** Passes a stop by, or takes that back: until the truck has reached it, or one after it. */
-function Skip({ trip, stop }: { trip: Trip; stop: Stop }) {
-  const { client } = useInstall().session;
-  if (!useHolds()("stops:write") || !maySkip(trip, stop)) return null;
-  const at = place(stop);
-  const { skipped } = stop;
-  const others = trip.stops?.filter((s) => s.id !== stop.id && !s.skipped) ?? [];
-  // A trip ends with its last stop, unless that is only a point on the way.
-  const last =
-    others.length > 0 && others.every((s) => s.actualDeparture) && others.at(-1)?.type !== "waypoint";
-  const words = skipped
-    ? `Restores the stop.${trip.status === "delivered" ? " The trip returns to in transit. A dispatched next trip stays dispatched." : ""}`
-    : [
-        "The stop is skipped. Entered miles don't change.",
-        stop.load && `Load ${stop.load.loadNumber} still needs this stop: add it to another trip.`,
-        last &&
-          "This is the last stop: the trip is marked delivered and the next planned trip is dispatched.",
-      ]
-        .filter(Boolean)
-        .join(" ");
-  return (
-    <Opens
-      about={at}
-      sheet={(close) => (
-        <Sure
-          title={skipped ? `Restore stop ${at}?` : `Skip ${at}?`}
-          submit={skipped ? "Restore" : "Skip"}
-          dismiss="Cancel"
-          words={words}
-          done={skipped ? `${at} restored.` : `${at} is skipped.`}
-          change={(idempotencyKey) =>
-            client.trips.updateStop(trip.id, stop.id, { skipped: !skipped }, { idempotencyKey })
-          }
-          reads={["trips", "plans", "routes", "loads", "attention"]}
-          close={close}
-        />
-      )}
-    >
-      {skipped ? "Restore" : "Skip"}
-    </Opens>
   );
 }
 
@@ -586,46 +482,15 @@ function OnBoard({ trip }: { trip: Trip }) {
   );
 }
 
-const CALL = {
-  en_route: "En route",
-  at_stop: "At the stop",
-  delayed: "Delayed",
-  issue: "Issue",
-  other: "Check call",
-};
-
 function CheckCalls({ trip, now }: { trip: Trip; now: number }) {
-  const { client } = useInstall().session;
-  const may = useCan();
-  const calls = useQuery({
-    queryKey: ["check-calls", trip.id],
-    enabled: may("checkCalls.list"),
-    queryFn: async ({ signal }) => {
-      const all = [];
-      for await (const call of client.checkCalls.listAll({ tripId: trip.id, limit: 200 }, { signal }))
-        all.push(call);
-      return all.reverse(); // the server gives the oldest first
-    },
-  });
-  if (!may("checkCalls.list")) return null;
+  const calls = useCheckCalls(trip.id);
+  if (!calls.allowed) return null;
   return (
     <section className="card">
-      <h2>Check calls{calls.data?.length ? `, ${calls.data.length}` : ""}</h2>
-      <Reading query={calls} what="Check calls">
-        {calls.data?.length ? (
-          <ul className="plain calls">
-            {calls.data.map((call) => (
-              <li key={call.id}>
-                <strong>{CALL[call.status]}</strong>{" "}
-                <span className="muted">
-                  {when(call.recordedAt, undefined, now)}
-                  {call.delayReason && `, ${call.delayReason.replaceAll("_", " ")}`}
-                  {call.location && `, ${call.location}`}
-                </span>
-                {call.notes && <p className="notes">{call.notes}</p>}
-              </li>
-            ))}
-          </ul>
+      <h2>Check calls{calls.query.data?.length ? `, ${calls.query.data.length}` : ""}</h2>
+      <Reading query={calls.query} what="Check calls">
+        {calls.query.data?.length ? (
+          <CallList calls={calls.query.data} now={now} />
         ) : (
           <p className="muted">None yet.</p>
         )}

@@ -97,8 +97,10 @@ test("notes say who reads them, and a driver gets only their own", async ({ page
   await expect(notes).toContainText("Driver notesCall aheadInternal notesCustomer pays late", {
     timeout: 15_000,
   });
-  await expect(page.getByText("Gate 4")).toBeVisible();
-  await expect(page.getByText("Internal: Slow dock")).toBeVisible();
+  const stops = page.getByRole("region", { name: "Stops" });
+  await expect(stops).not.toContainText("Gate 4");
+  await stops.getByRole("button", { name: /^Deliver, .*has notes/ }).click();
+  await expect(stops).toContainText("Driver notesGate 4Internal notesSlow dock");
 
   const driver = await someone("driver", (principalId) =>
     meanwhile("PATCH", `drivers/${own.driver}`, { principalId }),
@@ -109,6 +111,85 @@ test("notes say who reads them, and a driver gets only their own", async ({ page
   await expect(theirs.getByText("Gate 4")).toBeVisible();
   await expect(theirs.locator("main")).not.toContainText(/Internal|pays late|Slow dock/);
   await theirs.context().close();
+});
+
+test("a stop opens in place, with its number to copy and what can be changed there", async ({
+  page,
+  context,
+}) => {
+  const own = await makeWorld(SERVER, readFileSync(TOKEN_FILE, "utf8"));
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await signIn(page, await someone("dispatcher"), `/trips/${own.trips.late}`);
+  const stops = page.getByRole("region", { name: "Stops" });
+  const last = stops.getByRole("listitem").filter({ hasText: "Deliver, Northgate Memphis" });
+  await expect(last.getByRole("link", { name: /Dock Road/ })).toHaveCount(0);
+  await last.getByRole("button", { name: /^Deliver/ }).click();
+  await expect(last.getByRole("link", { name: /^1 Dock Road, Memphis, TN/ })).toBeVisible();
+
+  const sheet = page.getByRole("dialog");
+  await last.getByRole("button", { name: "Edit appointment and number Memphis" }).click();
+  await sheet.getByLabel("Delivery number").fill("88213");
+  await sheet.getByRole("combobox", { name: "Time" }).selectOption("fcfs");
+  await expect(sheet.getByLabel("Closes")).toHaveValue("");
+  await sheet.getByLabel("Closes").fill("2099-01-01T15:00");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(last).toContainText("Delivery number");
+  await expect(last).toContainText("First come, first served");
+  await last.getByRole("button", { name: "Copy delivery number 88213" }).click();
+  await expect(last.getByRole("status").first()).toContainText("Copied");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("88213");
+
+  await last.getByRole("button", { name: "Edit times and notes Memphis" }).click();
+  await sheet.getByLabel("Driver notes").fill("Back in on the north side");
+  // Somebody else changes it while the form is open.
+  const trip = await meanwhile("GET", `trips/${own.trips.late}`);
+  const id = trip.stops.at(-1).id;
+  await meanwhile("PATCH", `trips/${own.trips.late}/stops/${id}`, { notes: "Gate 9" });
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet.getByRole("alert")).toContainText("Someone else changed this stop");
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await expect(last).toContainText("Gate 9", { timeout: 15_000 });
+
+  await last.getByRole("button", { name: "Add document Memphis" }).click();
+  await sheet.getByLabel("PDF or page images").setInputFiles({
+    name: "pod.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%%EOF"),
+  });
+  await sheet.getByRole("button", { name: "Add" }).click();
+  await expect(last).toContainText("Proof of delivery");
+  await page.goto(`/loads/${own.loads.late}`);
+  await expect(page.locator("main")).toContainText("Proof of delivery");
+});
+
+test("a driver has the next stop open, and corrects its ETA but not what the office says", async ({
+  page,
+}) => {
+  const own = await makeWorld(SERVER, readFileSync(TOKEN_FILE, "utf8"));
+  const username = await someone("driver", (principalId) =>
+    meanwhile("PATCH", `drivers/${own.driver}`, { principalId }),
+  );
+  await signIn(page, username, `/trips/${own.trips.late}`);
+  const stops = page.getByRole("region", { name: "Stops" });
+  await expect(stops.getByRole("button", { name: /^Deliver/ })).toHaveAttribute("aria-expanded", "true");
+  await expect(stops.getByRole("button", { name: /^Picked up/ })).toHaveAttribute("aria-expanded", "false");
+  await expect(stops.getByRole("button", { name: /^Edit appointment|^Skip/ })).toHaveCount(0);
+  await stops.getByRole("button", { name: "Edit times Memphis" }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByLabel("Driver notes")).toHaveCount(0);
+  await sheet.getByLabel(/^ETA/).fill("2099-01-01T15:00");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(stops).toContainText("2099");
+  await stops.getByRole("button", { name: "Add document Memphis" }).click();
+  await sheet.getByLabel("PDF or page images").setInputFiles({
+    name: "pod.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%%EOF"),
+  });
+  await sheet.getByRole("button", { name: "Add" }).click();
+  await expect(stops).toContainText("Proof of delivery");
 });
 
 test("a trip to the shop needs no load", async ({ page }) => {

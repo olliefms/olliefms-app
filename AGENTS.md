@@ -10,7 +10,8 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
 - `src/sections.ts`: the menu, and what each section needs.
 - `src/theme/`: the theme format and its checks, the built-in theme, applying one.
 - `src/trips/`: the Trips section. `model.ts` turns a trip into words and stretches of time.
-  `Site.tsx` is what a driver needs to get into a stop. `Mine.tsx` is Trips for somebody with only their own.
+  `StopStep.tsx` is a stop's row and what opens under it; `EditStop.tsx` changes the trip's side of a stop
+  and the load's side of it apart, as two records. `Site.tsx` is what a driver needs to get into a stop. `Mine.tsx` is Trips for somebody with only their own.
 - `src/map/`: the live map. `provider.ts` is what the app asks of a map; `maplibre.ts` answers it.
   `route.ts` turns the server's route, and where the truck was seen, into lines.
 - `src/loads/`, `src/customers/`: what customers order and pay for. A trip shows no money, and a load says

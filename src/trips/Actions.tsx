@@ -203,7 +203,7 @@ function CheckCall({ trip, close }: { trip: Trip; close: () => void }) {
   );
 }
 
-function StopTime({ trip, stop: live, close }: { trip: Trip; stop: Stop; close: () => void }) {
+export function StopTime({ trip, stop: live, close }: { trip: Trip; stop: Stop; close: () => void }) {
   const { client } = useInstall().session;
   // An arrival recorded by a geofence meanwhile must not turn this into a departure.
   const [stop] = useState(live);
@@ -228,7 +228,15 @@ function StopTime({ trip, stop: live, close }: { trip: Trip; stop: Stop; close: 
       problem={save.error?.message}
       close={close}
       // Left as it was, the moment itself is sent: when clocks go back, the box alone could mean two.
-      onSubmit={() => save.mutate(time === opened.box ? opened.at : time, { onSuccess: close })}
+      onSubmit={() =>
+        save.mutate(time === opened.box ? opened.at : time, {
+          onSuccess: () => {
+            close();
+            // The button it was opened from goes with the stop.
+            if (what === "actualDeparture") say(`Departure from ${place(stop)} recorded.`);
+          },
+        })
+      }
     >
       {already && (
         <p className="old" role="status">

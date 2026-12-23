@@ -18,6 +18,7 @@ import {
 } from "../trips/model.js";
 import { useNow, useOpenTrips, useOwnTrips, usePositions } from "../trips/queries.js";
 import { Site } from "../trips/Site.js";
+import { StopNumber } from "../trips/StopStep.js";
 import { stopsAt, useTripScene } from "../trips/TripPage.js";
 import { Reading } from "../ui/Reading.js";
 import { MapFrame } from "./MapFrame.js";
@@ -87,6 +88,9 @@ function Live({ trip, now }: { trip: Trip; now: number }) {
               {[stop.eta && `ETA ${when(stop.eta, stop.timezone, now)}`, appointment(stop, now)]
                 .filter(Boolean)
                 .join(" · ")}
+            </p>
+            <p>
+              <StopNumber stop={stop} />
             </p>
             <Site stop={stop} />
           </div>

@@ -190,6 +190,8 @@ export interface Candidate<T> {
   place: string;
   /** In a straight line to the pickup, if both places are known. */
   miles?: number;
+  /** The trip it delivered last, if nothing is planned for it before. */
+  done?: Trip;
   /** The trip that keeps it busy during the load. */
   busy?: Trip;
   /** Why nobody can say when or where it is free: a trip with no times, or one that should have ended. */
@@ -213,6 +215,9 @@ function around(truck: { id: string }, trips: Trip[], from: number, to: number, 
   });
   const before = runs.filter((run) => run.to <= from).sort((a, b) => b.to - a.to)[0];
   return {
+    done: trips
+      .filter((trip) => trip.truck?.id === truck.id && trip.status === "delivered")
+      .sort((a, b) => Date.parse(b.deliveredAt ?? "") - Date.parse(a.deliveredAt ?? ""))[0],
     busy: runs.find((run) => run.from < to && run.to > from)?.trip,
     before,
     last: before?.trip.stops?.filter((stop) => !stop.skipped).at(-1),
@@ -249,7 +254,7 @@ export function candidates<T extends { id: string }>(
     c.busy ? 3 : c.fits ? 0 : c.unsure || c.miles === undefined || !load.at ? 1 : 2;
   return trucks
     .map((truck): Candidate<T> => {
-      const { busy, before, last, untimed } = around(truck, trips, load.from, load.to, now);
+      const { busy, before, done, last, untimed } = around(truck, trips, load.from, load.to, now);
       const here = positions.get(truck.id);
       const end = last && places.get(last.facility?.id ?? "");
       const where = last ? end : here;
@@ -266,7 +271,7 @@ export function candidates<T extends { id: string }>(
       const miles = where && load.at ? straightMiles(where, load.at) : undefined;
       return {
         truck,
-        ...(before ? { after: before.trip } : {}),
+        ...(before ? { after: before.trip } : done ? { done } : {}),
         free,
         place: last ? (isAt(last) ? `In ${placeOf(last)}` : placeOf(last)) : "",
         ...(miles === undefined ? {} : { miles }),
@@ -279,6 +284,27 @@ export function candidates<T extends { id: string }>(
       (a, b) =>
         rank(a) - rank(b) || (a.miles ?? Number.MAX_VALUE) - (b.miles ?? Number.MAX_VALUE) || a.free - b.free,
     );
+}
+
+/** Who drives a truck before a load, on its trips. Not whoever is on it during the load: they are taken. */
+export const lately = ({ after, done }: Candidate<unknown>): Trip | undefined => after ?? done;
+
+/** The one driver likely to go on with a truck nobody is seated in, unless they sit in another by now. */
+export function likelyDriver(
+  c: Candidate<{ driverIds: string[] }>,
+  trucks: { driverIds: string[] }[],
+): string | undefined {
+  const [driver, ...others] = lately(c)?.drivers ?? [];
+  if (!driver || others.length || c.truck.driverIds.length) return undefined;
+  return trucks.some(({ driverIds }) => driverIds.includes(driver.id)) ? undefined : driver.id;
+}
+
+/** Who drives a truck that nobody is seated in. */
+export function driverSays(c: Candidate<unknown>): string {
+  const trip = [lately(c), c.busy].find((one) => one?.drivers.length);
+  return trip
+    ? `no driver seated (${trip.drivers.map(({ name }) => name).join(" and ")} on ${trip.tripNumber})`
+    : "no driver seated";
 }
 
 /** What to say about a truck beside the others. */

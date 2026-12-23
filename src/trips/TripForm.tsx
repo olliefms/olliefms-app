@@ -455,8 +455,14 @@ function CrewBoxes(props: {
   ];
   const byName = (a: { name: string }, b: { name: string }) =>
     a.name.localeCompare(b.name, "en", { numeric: true });
+  const seated = (t: Truck) =>
+    t.driverIds.map((id) => lists.drivers?.find((d) => d.id === id)?.name ?? "a driver").join(" and ") ||
+    "no driver seated";
   const trucks = with_(
-    (lists.trucks ?? []).map((t) => ({ id: t.id, name: named(t.unitNumber, t.outOfService) })),
+    (lists.trucks ?? []).map((t) => ({
+      id: t.id,
+      name: named(lists.drivers ? `${t.unitNumber}, ${seated(t)}` : t.unitNumber, t.outOfService),
+    })),
     was?.truck ? [{ id: was.truck.id, name: was.truck.unitNumber }] : [],
   ).sort(byName);
   const drivers = with_(

@@ -50,6 +50,7 @@ const PATHS = {
   pin: "M12 21s-7-6-7-11.500a7 7 0 0 1 14 0C19 15 12 21 12 21M12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5",
   leave: "M10 4H5v16h5M9 12h11M16 8l4 4-4 4",
   close: "M6 6l12 12M18 6L6 18",
+  copy: "M9 9h11v11H9zM5 15H4V4h11v1",
 } as const;
 export type IconName = keyof typeof PATHS;
 

@@ -5,8 +5,10 @@ import { clashes, rateEntries, type StopDraft, stopDraft, stopEntries } from "..
 import {
   candidateSays,
   candidates,
+  driverSays,
   type Load,
   type LoadStop,
+  likelyDriver,
   loadSays,
   loadStill,
   loadWords,
@@ -139,6 +141,30 @@ describe("trucks for a load", () => {
     expect(says[0]).toMatch(/^Free now, ~9\d mi away/);
     expect(says[1]).toMatch(/^Free 5:30 pm in Waco after T-late, ~9\d mi away .*, 30 min to get there$/);
     expect(says[3]).toBe("On T-busy at that time");
+  });
+  it("names who drove a truck last when nobody is seated in it", () => {
+    const drivers = [{ id: "d", name: "Luis" }];
+    const with_ = (trip: Trip) => ({ ...trip, drivers });
+    const [after] = rank([with_(run("late", 1, 4.5, "Waco"))], ["late"]);
+    const [busy] = rank([with_(run("busy", 4, 7, "Waco"))], ["busy"]);
+    const [idle] = rank([], ["near"]);
+    expect([after, busy, idle].map((c) => c && driverSays(c))).toEqual([
+      "no driver seated (Luis on T-late)",
+      "no driver seated (Luis on T-busy)",
+      "no driver seated",
+    ]);
+    const truck = { id: "late", driverIds: [] as string[] };
+    const offered = (c: typeof after, others: string[] = [], seats: string[] = []) =>
+      c && likelyDriver({ ...c, truck: { ...truck, driverIds: seats } }, [{ driverIds: others }]);
+    expect(offered(after)).toBe("d");
+    // Seated in another truck by now, somebody else seated here, or taken by a trip at that time.
+    expect(offered(after, ["d"])).toBeUndefined();
+    expect(offered(after, [], ["e"])).toBeUndefined();
+    expect(offered(busy)).toBeUndefined();
+    const done = { ...with_(run("done", -9, -5, "Waco")), status: "delivered", deliveredAt: h(-5) } as Trip;
+    const [rested] = rank([done], ["done"]);
+    expect(rested && driverSays(rested)).toBe("no driver seated (Luis on T-done)");
+    expect(offered(rested)).toBe("d");
   });
   it("doesn't call a truck free when nobody can say that it is", () => {
     const says = (c: Parameters<typeof candidateSays>[0] | undefined) =>

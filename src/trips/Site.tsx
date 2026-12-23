@@ -1,6 +1,5 @@
 import { dial } from "../ui/phone.js";
 import type { Stop } from "./model.js";
-import { useOwnTrips } from "./queries.js";
 
 type Facility = NonNullable<Stop["facility"]>;
 
@@ -26,13 +25,12 @@ export function mapsLink(facility: Facility, agent = navigator.userAgent): strin
   return `https://www.google.com/maps/search/?api=1&query=${words}`;
 }
 
-/** What the person driving there needs: the address, how to get in and who to call. The office has it folded. */
+/** What the person driving there needs: the address, how to get in and who to call. */
 export function Site({ stop }: { stop: Stop }) {
-  const own = useOwnTrips();
   const { facility } = stop;
-  if (!facility || stop.skipped || stop.actualDeparture) return null;
-  const says = (
-    <>
+  if (!facility) return null;
+  return (
+    <div className="site">
       <p>
         <a href={mapsLink(facility)} target="_blank" rel="noreferrer">
           {streetOf(facility)}
@@ -44,15 +42,6 @@ export function Site({ stop }: { stop: Stop }) {
           {[name, role].filter(Boolean).join(", ")} <a href={dial(number)}>{number}</a>
         </p>
       ))}
-    </>
-  );
-  if (own) return <div className="site">{says}</div>;
-  return (
-    <details className="site">
-      <summary>
-        Address{(facility.driverInstructions || facility.contacts.length > 0) && " and check-in"}
-      </summary>
-      {says}
-    </details>
+    </div>
   );
 }

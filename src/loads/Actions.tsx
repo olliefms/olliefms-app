@@ -22,8 +22,10 @@ import { useAllDrivers } from "../ui/units.js";
 import {
   candidateSays,
   candidates,
+  driverSays,
   endsBefore,
   type Load,
+  likelyDriver,
   loadRoute,
   PAPERS,
   phaseOf,
@@ -48,6 +50,8 @@ function PlanTrip({ load, close }: { load: Load; close: () => void }) {
   const positions = usePositions();
   const [truckId, setTruckId] = useState("");
   const [driverId, setDriverId] = useState("");
+  // A driver that came with the truck goes with it too. One picked by hand stays.
+  const [picked, setPicked] = useState(false);
   const [all, setAll] = useState(false);
   // What it was opened about: others may put the load on a trip meanwhile, and the server says so.
   const [stops] = useState(() => waiting(load));
@@ -76,6 +80,10 @@ function PlanTrip({ load, close }: { load: Load; close: () => void }) {
   const seated = (ids: string[]) => ids.map((id) => names.get(id) ?? "a driver").join(" and ");
   const chosen = ranked.find(({ truck }) => truck.id === truckId)?.truck;
   const save = useLoadSave((body: TripBody, idempotencyKey) => client.trips.create(body, { idempotencyKey }));
+  const choose = (id: string, driver = "") => {
+    setTruckId(id);
+    if (!picked) setDriverId(names.has(driver) ? driver : "");
+  };
   const whole = stops.length === load.stops?.length;
   return (
     <Sheet
@@ -116,7 +124,7 @@ function PlanTrip({ load, close }: { load: Load; close: () => void }) {
           <fieldset className="choose">
             <legend>Truck</legend>
             <label>
-              <input type="radio" name="truck" checked={!truckId} onChange={() => setTruckId("")} />
+              <input type="radio" name="truck" checked={!truckId} onChange={() => choose("")} />
               <span>Unassigned</span>
             </label>
             {(all ? ranked : ranked.slice(0, FIRST)).map((c) => (
@@ -125,11 +133,12 @@ function PlanTrip({ load, close }: { load: Load; close: () => void }) {
                   type="radio"
                   name="truck"
                   checked={truckId === c.truck.id}
-                  onChange={() => setTruckId(c.truck.id)}
+                  onChange={() => choose(c.truck.id, likelyDriver(c, trucks.data ?? []))}
                 />
                 <span>
                   <strong>{c.truck.unitNumber}</strong>
-                  {c.truck.driverIds.length > 0 && `, ${seated(c.truck.driverIds)}`}
+                  {", "}
+                  {c.truck.driverIds.length ? seated(c.truck.driverIds) : driverSays(c)}
                   <span className={c.fits ? "muted" : "say tone-watch"}>
                     {trips.data ? candidateSays(c, from, now) : ""}
                   </span>
@@ -147,7 +156,13 @@ function PlanTrip({ load, close }: { load: Load; close: () => void }) {
       {drivers.data && (
         <label className="field">
           Driver
-          <select value={driverId} onChange={(e) => setDriverId(e.target.value)}>
+          <select
+            value={driverId}
+            onChange={(e) => {
+              setDriverId(e.target.value);
+              setPicked(!!e.target.value);
+            }}
+          >
             <option value="">
               {chosen?.driverIds.length ? `${seated(chosen.driverIds)}, from the truck` : "Unassigned"}
             </option>

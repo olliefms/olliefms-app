@@ -125,7 +125,8 @@ main:focus {
 .extension.whole {
   min-height: calc(100dvh - 200px);
 }
-.card > :last-child {
+.card > :last-child,
+.card > div:last-child > dl:last-child {
   margin-bottom: 0;
 }
 fieldset label,

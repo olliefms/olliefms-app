@@ -175,6 +175,7 @@ goes back to the calculated ones. The app asks about miles when some can't be ca
 typed ones are far from the road's, and for the empty miles driven on a trip canceled after dispatch. With the server's built-in highway map alone it suggests miles and fills
 none in. Settings, Fleet rules can change this, as can `MILES_FILL` on the server: see its guide,
 [Calculated miles](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/computed-miles.md).
+
 ### Truck tablets
 
 Settings, Truck tablets pairs a truck's tablet with OllieFMS Cab. **Add tablet** shows a QR code to scan on the

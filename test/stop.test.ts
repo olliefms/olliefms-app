@@ -2,7 +2,15 @@ import type { Result } from "@olliefms/sdk";
 import { describe, expect, it } from "vitest";
 import { daysSay, type Hours, hoursSay } from "../src/facilities/hours.js";
 import { bookingPatch, stopPatch } from "../src/trips/EditStop.js";
-import { appointment, changesAt, hasNotes, papersAt, type Stop, type Trip } from "../src/trips/model.js";
+import {
+  appointment,
+  changesAt,
+  hasNotes,
+  milesSay,
+  papersAt,
+  type Stop,
+  type Trip,
+} from "../src/trips/model.js";
 
 const stop = (over: object) =>
   ({
@@ -81,6 +89,9 @@ it("tells an appointment from first come, first served", () => {
   const booked = { appointmentStart: "2026-12-22T14:00:00-06:00", appointmentEnd: null };
   expect(appointment(stop({ ...booked, appointmentKind: "appointment" }), now)).toMatch(/^Appointment 2:00/);
   expect(appointment(stop({ ...booked, appointmentKind: "fcfs" }), now)).toMatch(/^First come, first served/);
+  // A fuel stop or a shop has only the time somebody planned.
+  expect(appointment(stop({ ...booked, appointmentKind: null }), now)).toMatch(/^Planned 2:00/);
+  expect(appointment(stop({ ...booked, load: { id: "l1" } }), now)).toMatch(/^Appointment 2:00/);
 });
 
 describe("what can be changed at a stop", () => {
@@ -150,4 +161,9 @@ describe("an edit of a stop", () => {
       appointmentKind: "to_schedule",
     });
   });
+});
+
+it("says one mile, and many", () => {
+  expect(milesSay(1.2)).toBe("1 mile");
+  expect(milesSay(1250.4)).toBe("1,250 miles");
 });

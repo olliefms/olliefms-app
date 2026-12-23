@@ -29,6 +29,7 @@ import {
   ISSUES,
   leftToDrive,
   maySkip,
+  milesSay,
   numberName,
   papersAt,
   place,
@@ -85,8 +86,8 @@ export function StopStep(props: {
     stop.lateMinutes ? `Arrived ${duration(stop.lateMinutes)} late` : "",
     !stop.actualDeparture && !stop.skipped && appointment(stop, now),
     !stop.actualArrival &&
-      miles > 0 &&
-      `${toNext && !measured ? "about " : ""}${Math.round(miles).toLocaleString("en-US")} miles`,
+      Math.round(miles) > 0 &&
+      `${toNext && !measured ? "about " : ""}${milesSay(miles)}`,
     !stop.actualArrival && left && `${left} on arrival`,
   ].filter(Boolean);
   const late = !stop.actualArrival && !!stop.runningLateMinutes;
@@ -168,36 +169,43 @@ function Details(props: { trip: Trip; stop: Stop; planned: Planned | undefined; 
   const reached = reach(useMe(), "loads.get");
   const { facility, load, loadStop } = stop;
   const at = (iso: string) => when(iso, zone, now);
+  // The stop's own row, right above, already gives the ETA, the plan's doubt of it, and an open appointment.
+  const over = !!stop.actualDeparture || stop.skipped;
+  const plannedToo =
+    !stop.actualArrival &&
+    planned &&
+    stop.eta &&
+    !expected(stop, planned, now).doubt &&
+    at(planned.arriveAt) !== at(stop.eta);
   const rows: [string, string | null | undefined | false][] = [
     [
       stop.load ? "Appointment" : "Planned",
-      stop.appointmentStart || stop.unscheduled
-        ? appointment(stop, now)?.replace(/^Appointment /, "")
-        : undefined,
+      over &&
+        (stop.appointmentStart || stop.unscheduled) &&
+        appointment(stop, now)?.replace(/^(Appointment|Planned) /, ""),
     ],
     ["Service", stop.serviceType && SERVICE[stop.serviceType]],
-    ["Reported ETA", !stop.actualArrival && stop.eta && at(stop.eta)],
-    ["By driver's hours", !stop.actualArrival && planned && at(planned.arriveAt)],
+    ["From driver's hours", plannedToo && at(planned.arriveAt)],
     ["Arrived", stop.actualArrival && `${at(stop.actualArrival)}${BY[stop.arrivalSource ?? "manual"]}`],
     ["Left", stop.actualDeparture && `${at(stop.actualDeparture)}${BY[stop.departureSource ?? "manual"]}`],
     ["Time there", stop.dwellMinutes !== null && duration(stop.dwellMinutes)],
   ];
   const facts = rows.filter(([, says]) => says);
   const opens = useCan()("facilities.get");
+  // The title gives way to the stop's own name, so the place is named here.
+  const named = facility && (opens || facility.name !== (stop.label ?? stop.name)) ? facility : null;
   const hours = stop.facilityHours && hoursSay(stop.facilityHours, dayOf(now, zone));
   return (
     <>
+      <StopActions trip={trip} stop={stop} />
       <div className="stop-parts">
-        <div>
-          {(facts.length > 0 || facility) && (
+        {(facts.length > 0 || named || (load && reached === "all")) && (
+          <div>
             <dl className="facts">
-              {/* The title gives way to the stop's own name, so the place is named here. */}
-              {facility && (opens || facility.name !== (stop.label ?? stop.name)) && (
+              {named && (
                 <div>
                   <dt>Facility</dt>
-                  <dd>
-                    {opens ? <Link to={`/facilities/${facility.id}`}>{facility.name}</Link> : facility.name}
-                  </dd>
+                  <dd>{opens ? <Link to={`/facilities/${named.id}`}>{named.name}</Link> : named.name}</dd>
                 </div>
               )}
               {facts.map(([name, says]) => (
@@ -215,8 +223,8 @@ function Details(props: { trip: Trip; stop: Stop; planned: Planned | undefined; 
                 </div>
               )}
             </dl>
-          )}
-        </div>
+          </div>
+        )}
         <div>
           <Site stop={stop} />
           {(hours?.length || stop.appointmentRequired !== null) && (
@@ -240,7 +248,6 @@ function Details(props: { trip: Trip; stop: Stop; planned: Planned | undefined; 
       <StopTips trip={trip} stop={stop} now={now} />
       <Calls trip={trip} stop={stop} now={now} />
       <Papers trip={trip} stop={stop} />
-      <StopActions trip={trip} stop={stop} />
     </>
   );
 }

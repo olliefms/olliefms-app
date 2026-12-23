@@ -59,16 +59,15 @@ export function StopTips({ trip, stop, now }: { trip: Trip; stop: Stop; now: num
   if (!tips.length && !tells && !office && !query.error) return null;
   return (
     <div>
-      <h3>Tips</h3>
-      {query.error && !query.data && (
-        <p className="problem" role="alert">
-          Tips couldn't be loaded. {query.error.message}
-        </p>
-      )}
-      <TipList tips={tips} now={now} on={tells ? on : undefined} />
-      {query.data && !tips.length && <p className="muted">None yet</p>}
-      {(tells || office) && (
-        <div className="actions">
+      <div className="beside">
+        <h3>Tips</h3>
+        {/* Holds its place while the tips load, so the button doesn't move. */}
+        {!tips.length && !query.error && (
+          <span className="muted" style={query.data ? undefined : { visibility: "hidden" }}>
+            None yet
+          </span>
+        )}
+        {(tells || office) && (
           <Opens
             about={`, ${stop.facility.name}`}
             sheet={(close) => (
@@ -77,8 +76,14 @@ export function StopTips({ trip, stop, now }: { trip: Trip; stop: Stop; now: num
           >
             Add tip
           </Opens>
-        </div>
+        )}
+      </div>
+      {query.error && !query.data && (
+        <p className="problem" role="alert">
+          Tips couldn't be loaded. {query.error.message}
+        </p>
       )}
+      <TipList tips={tips} now={now} on={tells ? on : undefined} />
     </div>
   );
 }

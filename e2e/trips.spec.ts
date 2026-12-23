@@ -116,7 +116,7 @@ test("notes say who reads them, and a driver gets only their own", async ({ page
 test("a stop opens in place, with its number to copy and what can be changed there", async ({
   page,
   context,
-}) => {
+}, info) => {
   const own = await makeWorld(SERVER, readFileSync(TOKEN_FILE, "utf8"));
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await signIn(page, await someone("dispatcher"), `/trips/${own.trips.late}`);
@@ -127,7 +127,11 @@ test("a stop opens in place, with its number to copy and what can be changed the
   await expect(last.getByRole("link", { name: /^1 Dock Road, Memphis, TN/ })).toBeVisible();
 
   const sheet = page.getByRole("dialog");
-  await last.getByRole("button", { name: "Edit appointment and number Memphis" }).click();
+  const booking = last.getByRole("button", { name: "Edit appointment and number Memphis" });
+  const width = (await booking.boundingBox())?.width ?? 0;
+  if (info.project.name === "phone") expect(width).toBeGreaterThan(100);
+  else expect(width).toBeLessThan(50);
+  await booking.click();
   await sheet.getByLabel("Delivery number").fill("88213");
   await sheet.getByRole("combobox", { name: "Time" }).selectOption("fcfs");
   await expect(sheet.getByLabel("Closes")).toHaveValue("");

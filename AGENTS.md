@@ -21,7 +21,9 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
 - `src/fleet/`: trucks, trailers and drivers. `model.ts` lists each form's boxes by the server's field name;
   `changes` turns what was typed into a patch. Seats and hitches are replaced whole, so check them first.
 - `src/trips/TripForm.tsx`: makes and edits a trip. A load's stop takes its place and time from the load. Stops
-  already reached keep their place. Suggested miles are shown as suggestions until somebody takes them.
+  already reached keep their place. The server calculates miles nobody
+  entered; the boxes leave those empty, since sent back they could count as entered. `Miles.tsx` offers the
+  road's miles only where the server asks for a look.
 - `src/pay/`: drivers' statements, adjustments, regular deductions, escrow, rates and the pay schedule. A draft is
   worked out by the server at each read, so approving sends the four sums that were shown. How a
   trip is paid is shown here and never on the trip. `lacks` says what a trip's pay still needs.

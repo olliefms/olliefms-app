@@ -223,38 +223,43 @@ test("another truck brings only who can drive it, and forgets the trip before", 
   expect(now).toMatchObject({ truck: { id: two.truck.id }, drivers: [], previousTripId: null });
 });
 
-test("suggested miles are shown as suggestions, and entered only when somebody takes them", async ({
+/** The tests' server has no routing service, so its answers are given calculated miles on the way. */
+const answerWith = (page: Page, path: string, more: object) =>
+  page.route(`**/v1/${path}`, async (route) => {
+    if (!["GET", "PATCH"].includes(route.request().method())) return route.fallback();
+    const answer = await route.fetch();
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), ...more } });
+  });
+
+test("suggested miles are offered only where somebody should look, and entered when they are taken", async ({
   page,
 }) => {
   const { tag } = await equipment();
   const { load } = await freight(tag);
   const trip = await meanwhile("POST", "trips", {
-    loadedMiles: 440,
+    loadedMiles: 340,
     stops: load.stops.map(({ id }: { id: string }) => ({ loadStopId: id })),
   });
-  // The tests' server has no routing service, so its answers are given suggestions on the way.
-  const suggest = (path: string, suggestedMiles: object) =>
-    page.route(`**/v1/${path}`, async (route) => {
-      if (route.request().method() !== "GET") return route.fallback();
-      const answer = await route.fetch();
-      await route.fulfill({ response: answer, json: { ...(await answer.json()), suggestedMiles } });
-    });
-  await suggest(`trips/${trip.id}`, {
-    loaded: 452.3,
-    deadhead: null,
-    status: "incomplete",
-    issues: ["no_previous_trip"],
-    legs: [],
+  const suggested = { loaded: 452.3, deadhead: null, status: "incomplete", legs: [] };
+  await answerWith(page, `trips/${trip.id}`, {
+    suggestedMiles: { ...suggested, issues: ["no_previous_trip"], review: "incomplete" },
   });
   await signIn(page, await someone("dispatcher"), `/trips/${trip.id}`);
-  await expect(page.getByText("Suggested: 452.3")).toBeVisible();
   await expect(page.getByText(/previous trip not set/)).toBeVisible();
-  await page.getByRole("button", { name: "Replace 440 with 452.3 loaded miles" }).click();
+  await page.unrouteAll({ behavior: "wait" });
+  await answerWith(page, `trips/${trip.id}`, {
+    suggestedMiles: { ...suggested, issues: [], review: "differs" },
+  });
+  await page.reload();
+  await expect(page.getByText("Suggested: 452.3")).toBeVisible();
+  await page.getByRole("button", { name: "Replace 340 with 452.3 loaded miles" }).click();
   await expect(page.getByText("Suggested: 452.3")).toHaveCount(0);
   await expect(page.locator("main")).toContainText("Loaded miles452.3");
   expect((await meanwhile("GET", `trips/${trip.id}`)).loadedMiles).toBe(452.3);
   await page.unrouteAll({ behavior: "wait" });
-  await suggest(`loads/${load.id}`, { miles: 451, status: "ready", issues: [], legs: [] });
+  await answerWith(page, `loads/${load.id}`, {
+    suggestedMiles: { miles: 451, status: "ready", issues: [], legs: [], review: "empty" },
+  });
 
   await page.goto(`/loads/${load.id}`);
   await expect(page.locator("main")).toContainText("Not enteredSuggested: 451");
@@ -263,18 +268,72 @@ test("suggested miles are shown as suggestions, and entered only when somebody t
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+test("calculated miles say so, ask for nothing, and are not sent back as entered", async ({ page }) => {
+  const trip = await meanwhile("POST", "trips", {});
+  await answerWith(page, `trips/${trip.id}`, {
+    loadedMiles: 452.3,
+    loadedMilesSource: "calculated",
+    suggestedMiles: { loaded: 452.3, deadhead: null, status: "pending", issues: [], legs: [], review: null },
+  });
+  await signIn(page, await someone("dispatcher"), `/trips/${trip.id}`);
+  await expect(page.locator("main")).toContainText("Loaded miles452.3 calculated");
+  await expect(page.locator("main")).toContainText("Empty milesCalculating…");
+  await expect(page.getByRole("button", { name: /suggested|Replace/ })).toHaveCount(0);
+  await page.goto(`/trips/${trip.id}/edit`);
+  const box = page.getByLabel("Loaded miles");
+  await expect(box).toHaveValue("");
+  await expect(box).toHaveAttribute("placeholder", "Calculated: 452.3");
+  await page.getByLabel(/^Driver notes/).fill("Call ahead");
+  const sent = page.waitForRequest((request) => request.method() === "PATCH");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  expect((await sent).postDataJSON()).toEqual({ notes: "Call ahead" });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("a cancelled trip's empty miles are asked for, so that the driver can be paid", async ({ page }) => {
+  const { tag, truck, driver } = await equipment();
+  const { fuel } = await freight(tag);
+  const trip = await meanwhile("POST", "trips", {
+    truckId: truck.id,
+    driverId: driver.id,
+    stops: [{ kind: "empty_move", facilityId: fuel.id, appointmentStart: `${day(1)}T08:00` }],
+  });
+  await meanwhile("PUT", `trips/${trip.id}/dispatch`, {});
+  await meanwhile("PUT", `trips/${trip.id}/cancellation`, { reason: "tonu" });
+  await answerWith(page, `trips/${trip.id}`, {
+    suggestedMiles: { loaded: null, deadhead: 30, status: "ready", issues: [], legs: [], review: "empty" },
+  });
+  await signIn(page, await someone("owner"), `/trips/${trip.id}`);
+  await expect(page.getByText("Enter the empty miles driven, 0 for none.")).toBeVisible();
+  await expect(page.getByText(/^Suggested/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Enter miles" }).click();
+  await expect(page.getByRole("dialog").getByLabel("Loaded miles")).toHaveCount(0);
+  await page.getByRole("dialog").getByLabel("Empty miles").fill("12");
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect(page.locator("main")).toContainText("Empty miles12");
+  expect((await meanwhile("GET", `trips/${trip.id}`)).deadheadMiles).toBe(12);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test("miles somebody entered meanwhile are not written over by a suggestion", async ({ page }) => {
-  const trip = await meanwhile("POST", "trips", { loadedMiles: 400 });
+  const trip = await meanwhile("POST", "trips", { loadedMiles: 300 });
   await page.route(`**/v1/trips/${trip.id}`, async (route) => {
-    if (route.request().method() !== "GET") return route.fallback();
+    if (!["GET", "PATCH"].includes(route.request().method())) return route.fallback();
     const answer = await route.fetch();
-    const suggestedMiles = { loaded: 452.3, deadhead: 30, status: "ready", issues: [], legs: [] };
+    const suggestedMiles = {
+      loaded: 452.3,
+      deadhead: 30,
+      status: "ready",
+      issues: [],
+      legs: [],
+      review: "differs",
+    };
     await route.fulfill({ response: answer, json: { ...(await answer.json()), suggestedMiles } });
   });
   // Without live updates, so that the page still shows what it read first.
   await page.route("**/v1/events/stream**", (route) => route.abort());
   await signIn(page, await someone("dispatcher"), `/trips/${trip.id}`);
-  const replace = page.getByRole("button", { name: "Replace 400 with 452.3 loaded miles" });
+  const replace = page.getByRole("button", { name: "Replace 300 with 452.3 loaded miles" });
   await expect(replace).toBeVisible();
   await meanwhile("PATCH", `trips/${trip.id}`, { loadedMiles: 460 });
   await replace.click();

@@ -27,6 +27,8 @@ export DATABASE_URL PORT=3000 PUBLIC_BASE_URL=http://localhost:3000 RP_ID=localh
 export AUTH_SECRET=end-to-end-tests-only-end-to-end-tests-only BLOB_DIR="$work/blobs"
 export CORS_ORIGINS=http://localhost:5173,http://localhost:4173
 export VAPID_SUBJECT=https://example.com
+# Without roads of its own the server draws straight lines and calculates no miles, as the tests expect.
+export HIGHWAY_MAP="${HIGHWAY_MAP:-off}"
 # The server's sample module, and webhooks to where the tests listen.
 cp -r examples/modules/hello "$work/hello"
 api="$work/hello/node_modules/@olliefms/module-api"

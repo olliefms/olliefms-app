@@ -166,6 +166,16 @@ tablet's secret are shown once. The company's own mail server needs `MODULES_SEC
 whoever runs the server can turn that choice off: see its guide,
 [Email and branding](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/email-and-branding.md).
 
+## Miles
+
+Trips and loads show miles as **calculated** where the server fills them in, which it does once you name a routing
+service. They follow the stops until the trip is completed or the load
+invoiced, and drivers paid by the mile are paid by them. Miles that somebody types stay as typed; clearing the box
+goes back to the calculated ones. The app asks about miles when some can't be calculated or aren't filled in, when
+typed ones are far from the road's, and for the empty miles driven on a trip canceled after dispatch. With the server's built-in highway map alone it suggests miles and fills
+none in. Settings, Fleet rules can change this, as can `MILES_FILL` on the server: see its guide,
+[Calculated miles](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/computed-miles.md).
+
 ## Notifications
 
 People see what happened under Notifications, and choose there what they hear about. The app can also show it on a

@@ -98,7 +98,8 @@ function PlanTrip({ load, close }: { load: Load; close: () => void }) {
             stops: stops.map((stop) => ({ loadStopId: stop.id })),
             ...(truckId ? { truckId } : {}),
             ...(driverId ? { driverId } : {}),
-            ...(whole && load.miles ? { loadedMiles: load.miles } : {}),
+            // Calculated ones the trip gets by itself, and they go on following its stops.
+            ...(whole && load.miles && load.milesSource === "entered" ? { loadedMiles: load.miles } : {}),
           },
           {
             onSuccess: (trip) => {

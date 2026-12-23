@@ -114,12 +114,15 @@ export function booked(stop: LoadStop, now = Date.now()): string {
   return stop.appointmentEnd ? `${start} to ${when(stop.appointmentEnd, stop.timezone, now)}` : start;
 }
 
+/** The clock where a load ends: it was delivered at the time that its receiver's clock showed. */
+const lastZone = (load: Load | undefined) => load?.stops?.at(-1)?.timezone;
+
 /** What to know about a load's time now, in a few words. */
 export function loadSays(load: Load, now = Date.now()): { title: string; tone: Tone } {
   const phase = phaseOf(load);
   const stop = phase === "uncovered" ? (waiting(load)[0] ?? load.stops?.[0]) : nextStop(load);
   if (phase === "delivered" && load.deliveredAt)
-    return { title: `Delivered ${when(load.deliveredAt, undefined, now)}`, tone: "quiet" };
+    return { title: `Delivered ${when(load.deliveredAt, lastZone(load), now)}`, tone: "quiet" };
   if (phase === "cancelled" || phase === "invoiced" || phase === "extra" || !stop)
     return { title: PHASE[phase], tone: "quiet" };
   const does = stop.type === "pickup" ? "Picks up" : "Delivers";
@@ -159,7 +162,7 @@ export function loadWords(
     return {
       title: `${subject.label} needs ${(facts.missingDocuments ?? []).map((type) => paper(type).toLowerCase()).join(" and ")}`,
       tone: "watch",
-      more: facts.deliveredAt ? `Delivered ${when(facts.deliveredAt, undefined, now)}.` : "",
+      more: facts.deliveredAt ? `Delivered ${when(facts.deliveredAt, lastZone(load), now)}.` : "",
     };
   if (item.kind === "load_rate_missing")
     return {
@@ -186,6 +189,8 @@ export interface Candidate<T> {
   /** When and where it is free, on what is planned. */
   free: number;
   place: string;
+  /** The clock of that place. */
+  zone?: string;
   /** In a straight line to the pickup, if both places are known. */
   miles?: number;
   /** The trip it delivered last, if nothing is planned for it before. */
@@ -271,6 +276,7 @@ export function candidates<T extends { id: string }>(
         truck,
         ...(before ? { after: before.trip } : done ? { done } : {}),
         free,
+        ...(last ? { zone: last.timezone } : {}),
         place: last ? (isAt(last) ? `In ${placeOf(last)}` : placeOf(last)) : "",
         ...(miles === undefined ? {} : { miles }),
         ...(busy ? { busy } : {}),
@@ -312,7 +318,7 @@ export function candidateSays(c: Candidate<unknown>, pickup: number, now = Date.
   if (c.unsure) return `Late on ${c.unsure.trip.tripNumber}, availability unknown`;
   const away = c.miles === undefined ? "distance unknown" : `~${Math.round(c.miles)} mi away (straight line)`;
   const free = c.after
-    ? `Free ${when(c.free, undefined, now)}${c.place ? ` in ${c.place.replace(/^In /, "")}` : ""} after ${c.after.tripNumber}`
+    ? `Free ${when(c.free, c.zone, now)}${c.place ? ` in ${c.place.replace(/^In /, "")}` : ""} after ${c.after.tripNumber}`
     : "Free now";
   const tight =
     c.fits || c.miles === undefined

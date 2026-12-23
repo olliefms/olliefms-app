@@ -5,9 +5,9 @@ import { useInstall } from "../app.js";
 import { paper } from "../loads/model.js";
 import { plain } from "../problem.js";
 import { refused } from "../save.js";
-import { when } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { Glyph } from "./Glyph.js";
+import { Recorded } from "./Recorded.js";
 
 type Document = Result<"documents.get">;
 
@@ -59,7 +59,7 @@ export function DocumentList(props: {
           <li key={document.id}>
             <strong>{document.title ?? paper(document.type)}</strong>
             <p className="muted">
-              {document.title && `${paper(document.type)}. `}Added {when(document.createdAt)}
+              {document.title && `${paper(document.type)}. `}Added <Recorded at={document.createdAt} />
               {note && `. ${note}`}
             </p>
             <div className="actions">

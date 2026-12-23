@@ -1,7 +1,7 @@
 import type { Result } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useInstall } from "../app.js";
-import { when } from "../time.js";
+import { Recorded } from "../ui/Recorded.js";
 import { useCan } from "./queries.js";
 
 type Call = Result<"checkCalls.list">["items"][number];
@@ -37,7 +37,7 @@ export function CallList({ calls, now }: { calls: Call[]; now: number }) {
         <li key={call.id}>
           <strong>{CALL[call.status]}</strong>{" "}
           <span className="muted">
-            {when(call.recordedAt, undefined, now)}
+            <Recorded at={call.recordedAt} now={now} />
             {call.delayReason && `, ${call.delayReason.replaceAll("_", " ")}`}
             {call.location && `, ${call.location}`}
           </span>

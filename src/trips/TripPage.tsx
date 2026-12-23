@@ -24,10 +24,11 @@ import {
 } from "../map/route.js";
 import { Toward } from "../map/Toward.js";
 import { openedOn } from "../save.js";
-import { ago, DAY, duration, MINUTE, when } from "../time.js";
+import { ago, DAY, duration, MINUTE, when, zonesOf } from "../time.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Notes } from "../ui/Notes.js";
 import { Reading } from "../ui/Reading.js";
+import { Clocks, Recorded } from "../ui/Recorded.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
 import { TripActions } from "./Actions.js";
@@ -100,7 +101,7 @@ function Detail({ trip }: { trip: Trip }) {
   useTitle(`${trip.tripNumber}, ${title}`);
   const unconfirmed = trip.confirmations?.some(({ waiting }) => waiting);
   return (
-    <>
+    <Clocks zones={zonesOf(trip.stops)}>
       <header className="top">
         <div>
           <p className="muted">
@@ -133,7 +134,7 @@ function Detail({ trip }: { trip: Trip }) {
           <Running trip={trip} />
         </div>
       </div>
-    </>
+    </Clocks>
   );
 }
 
@@ -227,7 +228,9 @@ export function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | un
           if (row.kind === "rest")
             return (
               <li key={row.event.from} className="step rest">
-                <span className="time">{when(row.event.from, undefined, now)}</span>
+                <span className="time">
+                  <Recorded at={row.event.from} now={now} />
+                </span>
                 <i />
                 <div>
                   <strong>

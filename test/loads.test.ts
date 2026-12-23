@@ -139,7 +139,7 @@ describe("trucks for a load", () => {
     ]);
     const says = ranked.map((c) => candidateSays(c, NOW + 5 * 3_600_000, NOW));
     expect(says[0]).toMatch(/^Free now, ~9\d mi away/);
-    expect(says[1]).toMatch(/^Free 5:30 pm in Waco after T-late, ~9\d mi away .*, 30 min to get there$/);
+    expect(says[1]).toMatch(/^Free 4:30 pm CST in Waco after T-late, ~9\d mi away .*, 30 min to get there$/);
     expect(says[3]).toBe("On T-busy at that time");
   });
   it("names who drove a truck last when nobody is seated in it", () => {

@@ -346,7 +346,9 @@ export function NothingNext({ trips }: { trips: Trip[] }) {
         const last = trip.stops?.filter((stop) => !stop.skipped).at(-1);
         const end = span(trip, now)?.to;
         if (!last || !end || trip.status === "planned") return [];
-        const free = isAt(last) ? `In ${place(last)} now` : `${place(last)}, ${when(end, undefined, now)}`;
+        const free = isAt(last)
+          ? `In ${place(last)} now`
+          : `${place(last)}, ${when(end, last.timezone, now)}`;
         return [{ truck, free, route: routeName(trip), order: end }];
       })
       .sort((a, b) => a.order - b.order);

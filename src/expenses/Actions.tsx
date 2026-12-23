@@ -3,11 +3,12 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useInstall, useMe } from "../app.js";
 import { money } from "../loads/model.js";
-import { addDays, dayFull, here, when } from "../time.js";
+import { addDays, dayFull, here } from "../time.js";
 import { useCan, useHolds } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
 import { fileNames, fileScan, NamedDocuments, ScanBox, useNamed } from "../ui/Documents.js";
 import { type Choice, Pick } from "../ui/Pick.js";
+import { Recorded } from "../ui/Recorded.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet, Zoned } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
@@ -245,7 +246,8 @@ export function Resent({ expense: { status, resubmission } }: { expense: Expense
   return (
     <div className="old">
       <p>
-        Resubmitted {when(resubmittedAt)} after rejection{rejectionNote ? `: ${rejectionNote}` : "."}
+        Resubmitted <Recorded at={resubmittedAt} /> after rejection
+        {rejectionNote ? `: ${rejectionNote}` : "."}
       </p>
       {note && (
         <p>

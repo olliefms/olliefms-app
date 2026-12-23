@@ -2,9 +2,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useInstall, useOnline } from "../app.js";
 import { Changed } from "../history/History.js";
-import { ago, when } from "../time.js";
+import { ago } from "../time.js";
 import { Icon } from "../ui/Icon.js";
 import { dial } from "../ui/phone.js";
+import { Recorded } from "../ui/Recorded.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
@@ -157,7 +158,7 @@ function Standing({ trip, one, now }: { trip: Trip; one: Confirmation; now: numb
       <span>
         {driver.name}{" "}
         <span className="muted">
-          {missed && "last "}confirmed {confirmed && when(confirmed.at, undefined, now)}
+          {missed && "last "}confirmed {confirmed && <Recorded at={confirmed.at} now={now} />}
           {missed && ", before the trip's last change"}
           {confirmed?.via === "office" && ", entered by the office"}
           {confirmed?.via === "tablet" && ", on the truck tablet"}

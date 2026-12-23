@@ -38,7 +38,7 @@ test("a driver sees what changed, old beside new, and confirms it for the office
   await button(page, /^Got it/).click();
   await expect(card).toHaveCount(0);
   await office.reload();
-  await expect(standing).toContainText(/ confirmed /);
+  await expect(standing).toContainText(/ confirmed .* UTC/);
   await expect(standing).not.toContainText("hasn't");
   await office.close();
 });

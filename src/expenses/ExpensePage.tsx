@@ -4,10 +4,11 @@ import { Link, useParams } from "react-router";
 import { NotFound, useTitle } from "../app.js";
 import { fleetPath } from "../fleet/model.js";
 import { money } from "../loads/model.js";
-import { clock, dayFull, when } from "../time.js";
+import { clock, dayFull } from "../time.js";
 import { useCan, useHolds } from "../trips/queries.js";
 import { NamedDocuments } from "../ui/Documents.js";
 import { Reading } from "../ui/Reading.js";
+import { Clocks, Recorded } from "../ui/Recorded.js";
 import { ExpenseActions, Resent, useNear } from "./Actions.js";
 import {
   CARRIES,
@@ -60,7 +61,7 @@ function Detail({ expense }: { expense: Expense }) {
   const driver = driverId ? (own ? "You" : (names.get(driverId) ?? "Driver")) : undefined;
   const change = payNow(expense);
   return (
-    <>
+    <Clocks zones={[zone]}>
       <header className="top">
         <div>
           <h1>{nameSays(expense)}</h1>
@@ -70,7 +71,7 @@ function Detail({ expense }: { expense: Expense }) {
       </header>
       {voided && (
         <p className="old">
-          Voided {when(voided.voidedAt)}. {voided.reason}
+          Voided <Recorded at={voided.voidedAt} />. {voided.reason}
         </p>
       )}
       <Resent expense={expense} />
@@ -132,7 +133,7 @@ function Detail({ expense }: { expense: Expense }) {
                   : expense.disposition === "partial"
                     ? `${money(expense.approvedAmount ?? 0)} of it approved`
                     : "Approved"}{" "}
-                {when(review.reviewedAt)}.
+                <Recorded at={review.reviewedAt} />.
               </p>
               {review.note && <p className="notes">{review.note}</p>}
               {seesPay && (
@@ -154,7 +155,7 @@ function Detail({ expense }: { expense: Expense }) {
           <NamedDocuments ids={expense.documentIds} />
         </div>
       </div>
-    </>
+    </Clocks>
   );
 }
 

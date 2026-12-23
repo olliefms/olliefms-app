@@ -27,12 +27,12 @@ const wall = (at: Date, timeZone: string) =>
 export function clock(iso: string | number, timeZone = here): string {
   const at = new Date(iso);
   const time = part(at, { timeZone, hour: "numeric", minute: "2-digit" }).toLowerCase();
-  if (wall(at, timeZone) === wall(at, here)) return time;
-  const zone = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
+  return wall(at, timeZone) === wall(at, here) ? time : `${time} ${zoneName(at, timeZone)}`;
+}
+const zoneName = (at: Date, timeZone: string) =>
+  new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
     .formatToParts(at)
     .find((p) => p.type === "timeZoneName")?.value;
-  return `${time} ${zone}`;
-}
 
 /** The calendar day of a moment in a zone, as YYYY-MM-DD. */
 export const dayOf = (at: string | number, timeZone = here): string =>
@@ -67,6 +67,18 @@ export function when(iso: string | number, timeZone = here, now = Date.now()): s
   if (day === today) return clock(iso, timeZone);
   const year = day.slice(0, 4) === today.slice(0, 4) ? "" : ` ${day.slice(0, 4)}`;
   return `${dayName(day)}${year}, ${clock(iso, timeZone)}`;
+}
+
+/** The clocks that a trip's or load's stops give their times on. */
+export const zonesOf = (stops: readonly { timezone: string }[] = []): string[] => [
+  ...new Set(stops.map(({ timezone }) => timezone)),
+];
+
+/** The same on the reader's clock, named where the times beside it are on another one. */
+export function recorded(iso: string, beside: readonly string[], now = Date.now()): string {
+  const at = new Date(iso);
+  const said = when(iso, here, now);
+  return beside.some((zone) => wall(at, zone) !== wall(at, here)) ? `${said} ${zoneName(at, here)}` : said;
 }
 
 /** "35 min", "4h", "4h 10m" */

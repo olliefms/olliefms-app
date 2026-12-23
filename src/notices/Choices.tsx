@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
 import { useInstall, useMe, useOnline } from "../app.js";
@@ -9,7 +9,8 @@ import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { type Choice, kindsOf } from "./model.js";
-import { deviceName, type PushState, pushKey, pushState, thisDevice, turnOff, turnOn } from "./push.js";
+import { deviceName, dropPush, type PushState, pushKey, turnOn } from "./push.js";
+import { useKeptPush } from "./queries.js";
 import { useHooks } from "./Webhooks.js";
 
 export function Choices() {
@@ -54,11 +55,15 @@ function Devices() {
   const online = useOnline();
   const queries = useQueryClient();
   const key = useQuery({ queryKey: ["notices", "push", "key"], queryFn: () => pushKey(client) });
-  const state = useQuery({ queryKey: ["notices", "push", "state"], queryFn: () => pushState(me.id) });
-  const here = useQuery({ queryKey: ["notices", "push", "here"], queryFn: thisDevice });
+  const state = useKeptPush(me);
+  const now = state.data?.state;
+  // Read again once the device was put right.
+  const at = state.dataUpdatedAt;
+  const here = state.data?.here;
   const devices = useQuery({
-    queryKey: ["notices", "push", "devices"],
-    enabled: !!key.data,
+    queryKey: ["notices", "push", "devices", at],
+    enabled: !!key.data && !state.isPending,
+    placeholderData: keepPreviousData,
     queryFn: async () => (await client.push.list()).items,
   });
   const [busy, setBusy] = useState(false);
@@ -72,7 +77,7 @@ function Devices() {
       setProblem("Couldn't turn on push. Try again.");
     }
     setBusy(false);
-    queries.invalidateQueries({ queryKey: ["notices", "push"] });
+    queries.invalidateQueries({ queryKey: ["push"] });
   };
   const publicKey = key.data;
   return (
@@ -82,15 +87,15 @@ function Devices() {
         {publicKey === null ? (
           <p>Not enabled on your server. See the self-hosting guide.</p>
         ) : (
-          state.data && (
+          now && (
             <>
-              <p>{WORDS[state.data]}</p>
+              <p>{WORDS[now]}</p>
               {problem && (
                 <p className="problem" role="alert">
                   {problem}
                 </p>
               )}
-              {publicKey && state.data === "off" && (
+              {publicKey && now === "off" && (
                 <button
                   type="button"
                   className="button"
@@ -100,12 +105,12 @@ function Devices() {
                   <Glyph>Turn on for this device</Glyph>
                 </button>
               )}
-              {state.data === "on" && (
+              {now === "on" && (
                 <button
                   type="button"
                   className="button quiet"
                   disabled={busy || !online}
-                  onClick={() => change(() => turnOff(client))}
+                  onClick={() => change(() => dropPush(client))}
                 >
                   <Glyph>Turn off on this device</Glyph>
                 </button>
@@ -123,7 +128,7 @@ function Devices() {
                 <div>
                   <p>
                     {deviceName(device.userAgent)}
-                    {device.endpoint === here.data && ", this one"}
+                    {device.endpoint === here && ", this one"}
                   </p>
                   <p className="muted">
                     Since {when(device.createdAt)}.{" "}
@@ -136,7 +141,7 @@ function Devices() {
                   disabled={busy || !online}
                   onClick={() =>
                     change(() =>
-                      device.endpoint === here.data ? turnOff(client) : client.push.unsubscribe(device.id),
+                      device.endpoint === here ? dropPush(client) : client.push.unsubscribe(device.id),
                     )
                   }
                 >
@@ -146,6 +151,9 @@ function Devices() {
               </li>
             ))}
           </ul>
+          {devices.data.some(({ endpoint }) => endpoint !== here) && (
+            <p className="muted">Another device you stop starts again when you open the app there.</p>
+          )}
         </>
       )}
     </section>

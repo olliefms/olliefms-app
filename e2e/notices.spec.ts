@@ -147,6 +147,103 @@ test("a device is turned on, comes back after signing out only if asked, and sto
   await expect(page.getByRole("button", { name: "Turn on for this device" })).toBeVisible();
 });
 
+test("a device the server dropped comes back by itself, and the app says when it can't", async ({ page }) => {
+  await withPush(page);
+  const username = await someone("safety");
+  await signIn(page, username, "/notifications/choices");
+  await heading(page, "Notifications");
+  await listens(page);
+  await page.reload();
+  const stopped = page.getByText("Notifications stopped on this device.");
+  await press(page, "Turn on for this device");
+  await expect(page.getByText("On for this device.")).toBeVisible();
+  await expect(stopped).toBeHidden();
+  const known = (drop = false) =>
+    page.evaluate(
+      async ([server, drop]) => {
+        const key = Object.keys(localStorage).find((one) => one.startsWith("olliefms.tokens"));
+        const { access_token } = JSON.parse(localStorage.getItem(key ?? "") ?? "");
+        const ask = (path: string, method = "GET") =>
+          fetch(`${server}/v1/push/subscriptions${path}`, {
+            method,
+            headers: { authorization: `Bearer ${access_token}` },
+          });
+        const { items } = await (await ask("")).json();
+        if (drop) await ask(`/${items[0].id}`, "DELETE");
+        return items.map(({ endpoint }: { endpoint: string }) => endpoint);
+      },
+      ["http://localhost:3000", drop] as const,
+    );
+  const [first] = await known(true);
+  expect(await known()).toEqual([]);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+  await expect.poll(async () => (await known()).length).toBe(1);
+  expect(await known()).not.toEqual([first]);
+  await expect(row(page, "Nothing sent.")).toContainText("this one");
+  await expect(stopped).toBeHidden();
+
+  // The browser took the permission back.
+  await page.context().clearPermissions();
+  await page.evaluate(() => sessionStorage.removeItem("stand-in"));
+  await page.goto("/account");
+  await expect(stopped).toBeVisible();
+  await press(page, "Leave off");
+  await expect(stopped).toBeHidden();
+  await page.goto("/notifications/choices");
+  await expect(
+    page
+      .getByText("Blocked by the browser.")
+      .or(page.getByRole("button", { name: "Turn on for this device" })),
+  ).toBeVisible();
+  await expect(stopped).toBeHidden();
+
+  // A sign-in that ends by itself leaves them on, for this person.
+  await page.context().grantPermissions(["notifications"]);
+  await page.goto("/notifications/choices");
+  await press(page, "Turn on for this device");
+  await expect(page.getByText("On for this device.")).toBeVisible();
+  await page.route("**/v1/me", (route) => route.fulfill({ status: 401, json: {} }));
+  await page.goto("/account");
+  await expect(page.getByText("You were signed out.")).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem("stand-in"))).not.toBeNull();
+  await expect(page.getByRole("button", { name: "Stop notifications on this device" })).toBeVisible();
+  await page.unroute("**/v1/me");
+  await page.context().clearCookies();
+  await signIn(page, await someone("safety"), "/notifications/choices");
+  await expect(page.getByRole("button", { name: "Turn on for this device" })).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem("stand-in"))).toBeNull();
+});
+
+test("an urgent notification comes up in the open app, once, and opens its page", async ({ page }) => {
+  // Everyone in safety hears of the other tests' defects too, so this page is told only of its own.
+  const own: string[] = [];
+  await page.route(/\/v1\/notifications\?/, async (route) => {
+    const response = await route.fetch();
+    const answer = await response.json();
+    answer.items = answer.items.filter(({ body }: { body: string }) =>
+      own.some((words) => body.includes(words)),
+    );
+    await route.fulfill({ response, json: answer });
+  });
+  await signIn(page, await someone("safety"), "/maintenance");
+  await heading(page, "Maintenance");
+  const strip = page.getByRole("status").filter({ hasText: "Unsafe" });
+  await page.waitForTimeout(2_000);
+  const one = await defect(true);
+  own.push(one.words);
+  await expect(strip).toContainText(one.words, SOON);
+  await strip.getByRole("button", { name: "Close" }).click();
+  await expect(strip).toHaveCount(0);
+  const next = await defect(true);
+  own.push(next.words);
+  await expect(strip).toContainText(next.words, SOON);
+  await expect(strip).not.toContainText(one.words);
+  await strip.getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/maintenance/defects/${next.id}`));
+  await expect(strip).toHaveCount(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test("a pressed notification opens its page, but never takes a form away", async ({ page }) => {
   await withPush(page);
   await signIn(page, await someone("fleet_manager"), "/maintenance");

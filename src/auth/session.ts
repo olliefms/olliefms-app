@@ -12,7 +12,7 @@ import {
 } from "@olliefms/sdk";
 import type { AppConfig } from "../config.js";
 import { forgetKept } from "../kept.js";
-import { clearShown, dropPush, PUSH_KEY } from "../notices/push.js";
+import { clearShown, dropPush } from "../notices/push.js";
 
 export type Me = Result<"me.get">;
 
@@ -153,16 +153,17 @@ export function createSession(config: AppConfig): Session {
         // Renewed a moment ago, then lost. What is left to do is on the sign-in page.
       }
       clear();
-      localStorage.removeItem(PUSH_KEY);
       await forgetKept();
       location.assign(next ?? "/");
     },
     forget(ended = false) {
       clear();
-      void dropPush();
-      void clearShown();
       void forgetKept();
-      if (!ended) localStorage.removeItem(PUSH_KEY);
+      // One that ended by itself keeps its notifications: they are still that person's, until somebody else signs in.
+      if (!ended) {
+        void dropPush();
+        void clearShown();
+      }
       changed();
     },
     async readMe() {

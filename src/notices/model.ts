@@ -116,3 +116,7 @@ const inWords = (type: string) => {
 /** A type in the words the choices use for it. */
 export const kindSays = (type: string): string =>
   TYPES.map(([, types]) => types[type]).find(Boolean) ?? OTHER[type] ?? inWords(type);
+
+/** The unread ones, newest first, that came after the last one dealt with. */
+export const arrived = (list: Notice[] | undefined, upTo = 0): Notice[] =>
+  (list ?? []).filter(({ id, readAt }) => id > upTo && !readAt);

@@ -17,5 +17,6 @@ This version of the Program is under version 1.0 of the exception.
 
 ## Not yet designated
 
-The provider interface and the widget interface don't exist yet. Until they are
-listed above, no work can rely on the exception for them.
+The provider interface doesn't exist yet. The widget interface does
+(`docs/extensions.md`), but isn't designated. Until they are listed above, no
+work can rely on the exception for them.

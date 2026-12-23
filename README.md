@@ -7,11 +7,13 @@ browser and opens without a connection.
 
 It isn't the drivers' app or the in-truck tablet app, which are separate.
 
-**Status:** early. Sign-in, the menu, themes and the About screen work. The
-sections themselves come next, starting with Trips and the map.
+**Status:** early, and every section works: trips, the map, loads, billing,
+customers, facilities, fleet, maintenance, compliance, driver pay, expenses,
+fuel tax, accounting and settings.
 
 - [Host it yourself](docs/self-hosting.md)
 - [Give it your own look](docs/themes.md)
+- [Add widgets and screens](docs/extensions.md)
 - [Work on it](CONTRIBUTING.md)
 
 ## Licence

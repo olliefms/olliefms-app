@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useInstall, useMe, useTitle } from "../app.js";
 import { tripSays, useTripItems } from "../attention/attention.js";
+import { Widgets } from "../extensions/Frame.js";
 import { FleetLink } from "../fleet/pages.js";
 import { History } from "../history/History.js";
 import { useOwnOnly } from "../loads/queries.js";
@@ -132,6 +133,7 @@ function Detail({ trip }: { trip: Trip }) {
           <TripMap trip={trip} now={now} />
           <Hours trip={trip} plan={plan} />
           <Running trip={trip} />
+          <Widgets kind="trip" id={trip.id} changed={trip.updatedAt} />
         </div>
       </div>
     </Clocks>

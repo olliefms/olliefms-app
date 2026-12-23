@@ -5,6 +5,7 @@ import { useTitle } from "../app.js";
 import { type Item, tripSays, useAttention, useTripItems } from "../attention/attention.js";
 import { BillLoad, unbilled } from "../billing/Actions.js";
 import { CATEGORIES } from "../expenses/model.js";
+import { Widgets } from "../extensions/Frame.js";
 import { History } from "../history/History.js";
 import { MapFrame } from "../map/MapFrame.js";
 import type { Scene } from "../map/provider.js";
@@ -102,6 +103,7 @@ function Detail({ load }: { load: Load }) {
           <Money load={load} />
           <Invoice load={load} />
           <Documents load={load} />
+          <Widgets kind="load" id={load.id} changed={load.updatedAt} />
         </div>
       </div>
     </Clocks>

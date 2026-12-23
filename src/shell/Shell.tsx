@@ -4,6 +4,7 @@ import { Link, NavLink, useLocation } from "react-router";
 import { useInstall, useOnline } from "../app.js";
 import { useCounts } from "../attention/attention.js";
 import type { Me } from "../auth/session.js";
+import { type Extension, extensionsFor } from "../extensions/extensions.js";
 import { useUnread } from "../notices/queries.js";
 import type { Section } from "../sections.js";
 import { Brand } from "../ui/Brand.js";
@@ -24,7 +25,8 @@ export function Shell(props: {
   children: ReactNode;
 }) {
   const { me, sections, stale, retry, children } = props;
-  const { theme } = useInstall();
+  const { theme, extensions = [] } = useInstall();
+  const added = extensionsFor(extensions, "menu", me);
   const online = useOnline();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
@@ -82,6 +84,12 @@ export function Shell(props: {
       </NavLink>
     );
   };
+  const extra = ({ id, name }: Extension) => (
+    <NavLink key={`x/${id}`} to={`/x/${id}`} onClick={() => setOpen(false)}>
+      <Icon name="plug" />
+      <span className="name">{name}</span>
+    </NavLink>
+  );
   const sees = can(me, "notifications.list");
   const { data: unread } = useUnread(me);
   const own = (
@@ -121,7 +129,7 @@ export function Shell(props: {
             <span className="name">{small ? "Expand menu" : "Collapse menu"}</span>
           </button>
         </div>
-        <nav aria-label="Sections">{sections.map(link)}</nav>
+        <nav aria-label="Sections">{[...sections.map(link), ...added.map(extra)]}</nav>
         <nav aria-label="Account and app" className="own">
           {own}
         </nav>
@@ -168,6 +176,7 @@ export function Shell(props: {
           />
           <nav id="more" className="more" aria-label="More">
             {inMore.map(link)}
+            {added.map(extra)}
             {own}
           </nav>
         </>

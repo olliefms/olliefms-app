@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { useInstall, useTitle } from "../app.js";
 import { tripSays, useTripItems } from "../attention/attention.js";
 import { FleetLink } from "../fleet/pages.js";
+import { useOwnOnly } from "../loads/queries.js";
 import { MapFrame } from "../map/MapFrame.js";
 import type { Point, Scene } from "../map/provider.js";
 import {
@@ -15,11 +16,13 @@ import {
   type Route,
   routeNotes,
   startOf,
+  trailsOf,
   useRoute,
   wantsTrail,
 } from "../map/route.js";
 import { openedOn } from "../save.js";
 import { ago, DAY, duration, MINUTE, when } from "../time.js";
+import { Notes } from "../ui/Notes.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
@@ -33,6 +36,7 @@ import {
   emptyLegs,
   type HoursPlan,
   headline,
+  instructedAt,
   isOpen,
   leftToDrive,
   likelyBefore,
@@ -108,6 +112,7 @@ function Detail({ trip }: { trip: Trip }) {
         <div>
           <Progress trip={trip} plan={plan} now={now} />
           <OnBoard trip={trip} />
+          <TripNotes trip={trip} />
           <CheckCalls trip={trip} now={now} />
         </div>
         <div>
@@ -273,6 +278,7 @@ function StopStep(props: { trip: Trip; stop: Stop; planned?: HoursPlan["stops"][
     !stop.actualArrival &&
     Date.parse(planned.arriveAt) - Date.parse(stop.eta) > 15 * MINUTE;
   const facts = [
+    stop.loadStop?.reference && `number ${stop.loadStop.reference}`,
     stop.skipped && "Skipped",
     stop.actualDeparture && `Left ${when(stop.actualDeparture, zone, now)}`,
     stop.lateMinutes ? `Arrived ${duration(stop.lateMinutes)} late` : "",
@@ -301,7 +307,16 @@ function StopStep(props: { trip: Trip; stop: Stop; planned?: HoursPlan["stops"][
         {late && <p className="late">{duration(stop.runningLateMinutes ?? 0)} late</p>}
         {planLate > 0 && <p className="late">About {duration(planLate)} late at current hours</p>}
         {doubt && <p className="late">Projected {when(planned.arriveAt, zone, now)}</p>}
-        {stop.load?.specialInstructions && !stop.actualDeparture && <p>{stop.load.specialInstructions}</p>}
+        {stop.load?.hazmat && !stop.actualDeparture && !stop.skipped && (
+          <p>
+            <strong>Hazmat, placarded</strong>
+          </p>
+        )}
+        {stop.load?.specialInstructions && instructedAt(trip, stop.load.id) === stop.id && (
+          <p className="notes">{stop.load.specialInstructions}</p>
+        )}
+        {stop.notes && <p className="notes">{stop.notes}</p>}
+        {stop.loadStop?.notes && <p className="notes muted">Internal: {stop.loadStop.notes}</p>}
         <Skip trip={trip} stop={stop} />
       </div>
     </li>
@@ -512,25 +527,31 @@ function Running({ trip }: { trip: Trip }) {
         )}
       </dl>
       <TripMiles trip={trip} />
-      {trip.notes && (
-        <>
-          <h3>Driver notes</h3>
-          <p className="notes">{trip.notes}</p>
-        </>
-      )}
-      {trip.internalNotes && (
-        <>
-          <h3>Office notes</h3>
-          <p className="notes">{trip.internalNotes}</p>
-        </>
-      )}
+    </section>
+  );
+}
+
+/** What is said to the driver, and what only the office reads. */
+function TripNotes({ trip }: { trip: Trip }) {
+  const office = trip.internalNotes !== undefined;
+  if (!office && !trip.notes) return null;
+  return (
+    <section className="card">
+      <h2>Notes</h2>
+      <div className="pair">
+        <Notes title="Driver notes" words={trip.notes} />
+        {office && <Notes title="Internal notes" words={trip.internalNotes} />}
+      </div>
     </section>
   );
 }
 
 function OnBoard({ trip }: { trip: Trip }) {
+  // A driver is told of each load at its stops, and has no page of it to open.
+  const own = useOwnOnly();
   const may = useCan()("loads.get");
   const loads = loadsOf(trip);
+  if (own) return null;
   return (
     <section className="card">
       <h2>Loads</h2>
@@ -618,7 +639,7 @@ export function TripMap({ trip, now }: { trip: Trip; now: number }) {
   const origin = useOrigin(trip);
   const places = useFacilities(trip);
   const stops = trip.stops ?? [];
-  const from = stops.find((stop) => stop.actualArrival)?.actualArrival;
+  const from = trip.dispatch?.dispatchedAt ?? stops.find((stop) => stop.actualArrival)?.actualArrival;
   const last = stops.findLast((stop) => stop.actualArrival);
   const until = isOpen(trip) ? undefined : (last?.actualDeparture ?? last?.actualArrival);
   const trail = useQuery({
@@ -643,15 +664,16 @@ export function TripMap({ trip, now }: { trip: Trip; now: number }) {
   });
   const over = !isOpen(trip);
   const at = useMemo(() => stopsAt(trip, places, route), [trip, places, route]);
-  const lines = useMemo(() => {
-    const seen = trail.data ?? [];
-    const began = seen[0]?.at ?? Number.POSITIVE_INFINITY;
-    const left = (trip.stops ?? []).filter(({ skipped }) => !skipped);
-    const covered = new Set(
-      left.flatMap(({ id }, i) => (Date.parse(left[i - 1]?.actualDeparture ?? "") >= began ? [id] : [])),
-    );
-    return linesOf(route, { trail: seen, covered, truck: moving ? latest : undefined, stops: at, over });
-  }, [trip, route, trail.data, latest, moving, at, over]);
+  const lines = useMemo(
+    () =>
+      linesOf(route, {
+        trails: trailsOf(trip.stops ?? [], trail.data ?? [], trip.dispatch?.dispatchedAt),
+        truck: moving && latest ? { ...latest, at: Date.parse(latest.recordedAt) } : undefined,
+        stops: at,
+        over,
+      }),
+    [trip, route, trail.data, latest, moving, at, over],
+  );
   const start = useMemo(() => startOf(route), [route]);
   const first = trip.stops?.find(({ skipped }) => !skipped);
   const scene = useMemo(

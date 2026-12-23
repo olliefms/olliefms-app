@@ -5,8 +5,6 @@ import { type Load, loadRoute, loadSays, loadStill, money, paper, tripsOf } from
 
 /** What a list says of a load: what it lacks where the server says so, else its time. */
 function sayOf(load: Load, item: Item | undefined, now: number) {
-  // Somebody shown only their own trips' loads is told the number and the instructions.
-  if (!load.status) return { title: load.specialInstructions ?? "", tone: "quiet" };
   if (item && loadStill(item, load)) {
     if (item.kind === "load_papers_missing")
       return { title: `Needs ${(item.facts.missingDocuments ?? []).map(paper).join(", ")}`, tone: "watch" };

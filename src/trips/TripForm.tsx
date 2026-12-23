@@ -388,7 +388,7 @@ export function TripForm({ trip: given }: { trip?: Trip }) {
             </label>
             {office && (
               <label className="field">
-                Office notes
+                Internal notes
                 <textarea
                   rows={3}
                   maxLength={10_000}
@@ -727,7 +727,7 @@ function StopBoxes(props: {
         </div>
       )}
       <label className="field">
-        Stop notes
+        Driver notes
         <textarea
           rows={2}
           maxLength={10_000}

@@ -21,6 +21,7 @@ import { FuelTaxSection } from "./fueltax/FuelTaxSection.js";
 import { bringBack, keepCopy } from "./kept.js";
 import { useLive } from "./live.js";
 import { LoadsSection } from "./loads/LoadsSection.js";
+import { LoadsTrip } from "./loads/LoadsTrip.js";
 import { MaintenanceSection } from "./maintenance/MaintenanceSection.js";
 import { MapPage } from "./map/MapPage.js";
 import { NoticesSection, OpenNotice, useOpened } from "./notices/NoticesSection.js";
@@ -175,7 +176,13 @@ function SignedIn({ me, stale, retry }: { me: Me; stale: boolean; retry: () => v
               key={section.id}
               path={`/${section.id}/*`}
               element={
-                theirs.some(({ id }) => id === section.id) ? <Section section={section} /> : <NotYours />
+                theirs.some(({ id }) => id === section.id) ? (
+                  <Section section={section} />
+                ) : section.id === "loads" && can(me, "loads.get") && can(me, "trips.list") ? (
+                  <LoadsTrip />
+                ) : (
+                  <NotYours />
+                )
               }
             />
           ))}

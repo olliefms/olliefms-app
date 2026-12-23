@@ -12,6 +12,11 @@ it("shows a section only to someone who may use it", () => {
   expect(ids("positions:read", "trips:read")).toEqual(["trips", "map"]);
 });
 
+it("has no Loads for somebody shown only their own, who finds them on their trips", () => {
+  expect(ids("trips:read:self", "loads:read:self")).toEqual(["trips"]);
+  expect(ids("trips:read:self", "loads:read:self", "loads:read")).toEqual(["trips", "loads"]);
+});
+
 it("opens on the section last used, unless it is gone", () => {
   const both = me("trips:read", "loads:read");
   expect(homeSection(both)?.id).toBe("trips");

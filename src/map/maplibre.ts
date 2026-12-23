@@ -142,8 +142,11 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
             el.type = "button";
             el.addEventListener("click", () => options.onTruck?.(truck.id));
           }
+          // It stands above its place, where a stop of the same place has its dot.
           // The library places what it is given, so the pin that moves on hover is inside it.
-          const marker = new Marker({ element: el }).setLngLat([truck.lng, truck.lat]).addTo(map);
+          const marker = new Marker({ element: el, anchor: "bottom", offset: [0, -9] })
+            .setLngLat([truck.lng, truck.lat])
+            .addTo(map);
           pin = { marker, element: el };
           pins.set(truck.id, pin);
         }
@@ -180,7 +183,7 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
       const calm = still || matchMedia("(prefers-reduced-motion: reduce)").matches;
       // A place's name runs to the right of it, and the chosen truck's card lies along the bottom of a tall map.
       const padding = still
-        ? { top: 30, bottom: 30, left: 40, right: 90 }
+        ? { top: 48, bottom: 30, left: 40, right: 90 }
         : { top: 60, bottom: element.clientHeight > 600 ? 260 : 60, left: 60, right: 110 };
       map.fitBounds(bounds, { padding, maxZoom: 8, animate: !calm });
     },

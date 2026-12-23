@@ -88,7 +88,7 @@ export async function makeWorld(baseUrl: string, ownerToken: string): Promise<Wo
         rateItems: [{ type: "linehaul", amount: 2345 }],
         stops: [
           { type: "pickup", facilityId: facility[from], appointmentStart: at(pickup) },
-          { type: "delivery", facilityId: facility[to], appointmentStart: at(delivery) },
+          { type: "delivery", facilityId: facility[to], appointmentStart: at(delivery), notes: "Slow dock" },
         ],
       },
     })) as unknown as { id: string; stops: { id: string }[] };

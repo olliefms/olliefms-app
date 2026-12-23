@@ -126,7 +126,7 @@ const NUMBERS = [
 ] as const;
 const WORDS = [
   ["specialInstructions", "Driver instructions"],
-  ["notes", "Office notes"],
+  ["notes", "Internal notes"],
 ] as const;
 
 type Fields = Record<
@@ -258,7 +258,7 @@ export function LoadForm({ load: given }: { load?: Load }) {
   return (
     <>
       <h1>{load ? `Edit ${load.loadNumber}` : "New load"}</h1>
-      {locked && <p className="old">Invoiced: only office notes and unbilled charges can change.</p>}
+      {locked && <p className="old">Invoiced: only internal notes and unbilled charges can change.</p>}
       <form className="form" onSubmit={send}>
         <fieldset className="card" disabled={locked}>
           <legend>Order</legend>
@@ -577,7 +577,7 @@ function StopBoxes(props: {
         )}
       </div>
       <label className="field">
-        Stop notes
+        Internal notes
         <textarea
           rows={2}
           maxLength={10_000}

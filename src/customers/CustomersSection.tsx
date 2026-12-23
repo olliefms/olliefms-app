@@ -491,7 +491,7 @@ function Form({ customer }: { customer?: Customer }) {
         <fieldset className="card">
           <legend>Notes</legend>
           <label className="field">
-            Office notes
+            Internal notes
             <textarea
               rows={4}
               maxLength={10_000}

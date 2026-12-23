@@ -1,8 +1,9 @@
 import type { Result } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useInstall } from "../app.js";
-import { MINUTE } from "../time.js";
+import { ago, MINUTE } from "../time.js";
 import { SOON, useCan, useEvery } from "../trips/queries.js";
+import { straightMiles } from "./distance.js";
 import type { Line, Point } from "./provider.js";
 
 export type Route = Result<"trips.route"> | Result<"loads.route">;
@@ -41,37 +42,114 @@ const pointsOf = (line: { coordinates: number[][] } | null): Point[] =>
     lng === undefined || lat === undefined ? [] : [{ lat, lng }],
   );
 
+/** Where a truck was, and when, if that is known. */
+type Seen = Point & { at?: number | undefined };
+/** Where a truck was seen between leaving one stop, or being sent out, and reaching the next. */
+interface Trail {
+  since: number;
+  until: number | undefined;
+  points: Seen[];
+}
+
 /** What is known beside the route, for drawing it. */
 interface Around {
-  /** Where the truck was seen, which is nearer the truth than a straight line, or than a road it isn't on. */
-  trail?: Point[];
-  /** The stops whose legs the trail goes back to. */
-  covered?: ReadonlySet<string>;
-  truck?: Point | undefined;
+  /** By the stop each leg goes to. It is nearer the truth than a road the truck isn't on. */
+  trails?: ReadonlyMap<string, Trail>;
+  truck?: Seen | undefined;
   /** Where each stop is, by its id. */
   stops?: ReadonlyMap<string, Point>;
   /** The trip is over: what wasn't driven never will be. */
   over?: boolean;
 }
 
+/** What lies between two sightings further apart than this, in both miles and time, isn't known. */
+const GAP_MILES = 2;
+const GAP = 20 * MINUTE;
+const unknown = (a: Seen, b: Seen): boolean =>
+  straightMiles(a, b) > GAP_MILES && (a.at === undefined || b.at === undefined || b.at - a.at > GAP);
+
+/** What the truck drove, by where it was seen, with what nobody saw dashed. */
+function seenLines(seen: (Seen | undefined)[]): Line[] {
+  const points = seen.flatMap((one) => (one ? [one] : []));
+  const lines: Line[] = [];
+  for (const [i, to] of points.entries()) {
+    const from = points[i - 1];
+    if (!from) continue;
+    const straight = unknown(from, to);
+    const last = lines.at(-1);
+    const plain = { lat: to.lat, lng: to.lng };
+    if (last && !straight && !last.straight) last.points.push(plain);
+    else lines.push({ kind: "driven", straight, points: [{ lat: from.lat, lng: from.lng }, plain] });
+  }
+  return lines;
+}
+
+/** The rest of a road from where it passes nearest to a truck that left it. */
+function roadFrom(road: Point[], truck: Point): Point[] {
+  const wide = Math.cos((truck.lat * Math.PI) / 180);
+  let best = { i: 0, point: road[0], far: Number.POSITIVE_INFINITY };
+  for (const [i, b] of road.entries()) {
+    const a = road[i - 1];
+    if (!a) continue;
+    const [dx, dy] = [(b.lng - a.lng) * wide, b.lat - a.lat];
+    const [px, py] = [(truck.lng - a.lng) * wide, truck.lat - a.lat];
+    const along = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy || 1)));
+    const far = Math.hypot(px - along * dx, py - along * dy);
+    if (far < best.far)
+      best = { i, point: { lat: a.lat + along * dy, lng: a.lng + along * (b.lng - a.lng) }, far };
+  }
+  return best.point ? [best.point, ...road.slice(best.i)] : road;
+}
+
 /** The lines to draw. The leg being driven starts at the truck where its road isn't known. */
 export function linesOf(route: Route | undefined, around: Around = {}): Line[] {
-  const { trail = [], covered, truck, stops, over } = around;
-  const seen = trail.length > 1 && wantsTrail(route);
+  const { trails, truck, stops, over } = around;
   const off = route?.truck?.onRoute === false;
-  const lines = (route?.legs ?? []).flatMap((leg): Line[] => {
-    const straight = leg.kind !== "road";
-    const current = leg.progress === "current";
-    const shown = seen && ((current && (off || straight)) || (straight && covered?.has(leg.stopId)));
-    let ahead = over ? [] : pointsOf(leg.ahead);
-    const to = ahead.at(-1) ?? stops?.get(leg.stopId);
-    if (straight && current && !over && truck && to) ahead = [truck, to];
-    return [
-      { kind: "driven" as const, straight, points: shown ? [] : pointsOf(leg.driven) },
-      { kind: "ahead" as const, straight, points: ahead },
-    ].filter(({ points }) => points.length > 1);
-  });
-  return seen ? [{ kind: "driven", straight: false, points: trail }, ...lines] : lines;
+  return (route?.legs ?? [])
+    .flatMap((leg): Line[] => {
+      const straight = leg.kind !== "road";
+      const current = leg.progress === "current";
+      const trail = trails?.get(leg.stopId);
+      const driven = pointsOf(leg.driven);
+      let ahead = pointsOf(leg.ahead);
+      const from = driven[0] ?? ahead[0] ?? stops?.get(leg.fromStopId ?? "");
+      const to = ahead.at(-1) ?? driven.at(-1) ?? stops?.get(leg.stopId);
+      if (current && truck && to) {
+        if (straight) ahead = [truck, to].map(({ lat, lng }) => ({ lat, lng }));
+        // Near its road, the server has cut it at the truck already.
+        else if (off && !driven.length) ahead = roadFrom(ahead, truck);
+      }
+      const left = current && off && !straight;
+      const seen = (trail?.points.length ?? 0) > 1 && (left || (straight && leg.progress !== "ahead"));
+      const lines =
+        seen || (left && !driven.length && truck)
+          ? seenLines([
+              from && { ...from, at: trail?.since },
+              ...(trail?.points ?? []),
+              current ? truck : to && { ...to, at: trail?.until },
+            ])
+          : [{ kind: "driven" as const, straight, points: driven }];
+      return [...lines, { kind: "ahead" as const, straight, points: over ? [] : ahead }];
+    })
+    .filter(({ points }) => points.length > 1);
+}
+
+/** Splits where a truck was seen by the leg it was on. The first begins when it was sent out. */
+export function trailsOf(
+  stops: { id: string; skipped: boolean; actualArrival: string | null; actualDeparture: string | null }[],
+  seen: (Point & { at: number })[],
+  sent?: string | null,
+): Map<string, Trail> {
+  const made = stops.filter(({ skipped }) => !skipped);
+  return new Map(
+    made.flatMap(({ id, actualArrival }, i): [string, Trail][] => {
+      const left = i ? made[i - 1]?.actualDeparture : sent;
+      if (!left) return [];
+      const since = Date.parse(left);
+      const until = actualArrival ? Date.parse(actualArrival) : undefined;
+      return [[id, { since, until, points: seen.filter(({ at }) => at >= since && at <= (until ?? at)) }]];
+    }),
+  );
 }
 
 /** Changes when a map has to move to show all of these, and not for each mile a truck drives. */
@@ -124,10 +202,14 @@ export function routeNotes(
   const { truck, legs, status } = route;
   const notes: string[] = [];
   // An old position says how far it was then, and not how far it is.
-  if (truck && now - Date.parse(truck.recordedAt) < OLD) {
-    if (truck.milesToNextStop !== null && next)
+  if (truck && !over) {
+    const old = now - Date.parse(truck.recordedAt) >= OLD;
+    if (!old && truck.milesToNextStop !== null && next)
       notes.push(`${Math.round(truck.milesToNextStop).toLocaleString("en-US")} mi to ${next}`);
-    if (!truck.onRoute) notes.push(`${truck.milesFromRoute.toLocaleString("en-US")} mi off route`);
+    if (!truck.onRoute)
+      notes.push(
+        `${truck.milesFromRoute.toLocaleString("en-US")} mi off route${old ? ` when last seen, ${ago(truck.recordedAt, now)}` : ""}`,
+      );
   }
   if (
     !over &&

@@ -23,6 +23,15 @@ describe("a button's icon", () => {
     [["Assign truck", "Edit", "Unlink user account", "Archive"]],
     [["Apply payment", "Refund", "Void"]],
     [["Approve", "Add adjustment", "Dates and notes", "Download", "Delete"]],
+    [
+      [
+        "Record arrival",
+        "Edit times and notes",
+        "Edit number and internal notes",
+        "Add document",
+        "Skip stop",
+      ],
+    ],
     [["Complete pay details", "Hold for next statement"]],
   ])("differs between neighbours: %j", (words) => {
     const icons = words.map(lookOf).filter(Boolean);

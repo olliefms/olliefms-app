@@ -59,7 +59,7 @@ export function StopTips({ trip, stop, now }: { trip: Trip; stop: Stop; now: num
   if (!tips.length && !tells && !office && !query.error) return null;
   return (
     <div>
-      <div className="beside in-words">
+      <div className="beside">
         <h3>Tips</h3>
         {/* Holds its place while the tips load, so the button doesn't move. */}
         {!tips.length && !query.error && (

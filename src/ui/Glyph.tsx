@@ -30,7 +30,15 @@ const LOOKS: [IconName | null, string[]][] = [
   ["link", ["Change trailers", "Link ", "Match", "Find another match", "Create sign-in link"]],
   [
     "calendar",
-    ["Edit starting point", "Edit schedule", "Edit appointment", "Set date", "Schedule", "Plan repair"],
+    [
+      "Edit starting point",
+      "Edit schedule",
+      "Edit appointment",
+      "Edit number",
+      "Set date",
+      "Schedule",
+      "Plan repair",
+    ],
   ],
   ["warn", ["Out of date"]],
   ["ban", ["Hide"]],

@@ -27,6 +27,10 @@ test("a driver leaves tips at a stop, and the office looks after them", async ({
   const facility = await memphis();
   await signIn(page, await driving(), `/trips/${world.trips.late}`);
   let stop = await openStop(page);
+  // Icons go by the device, not by who is signed in.
+  const paper = (await stop.getByRole("button", { name: "Add document" }).boundingBox())?.width ?? 0;
+  if (info.project.name === "phone") expect(paper).toBeGreaterThan(80);
+  else expect(paper).toBeLessThan(50);
   await stop.getByRole("button", { name: "Add tip" }).click();
   const sheet = page.getByRole("dialog");
   await sheet.getByLabel("About").selectOption("Overnight parking");

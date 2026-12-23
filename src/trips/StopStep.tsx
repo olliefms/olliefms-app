@@ -363,7 +363,7 @@ function StopActions({ trip, stop }: { trip: Trip; stop: Stop }) {
   const { record, times, notes, booking, booked } = changesAt(trip, stop, office);
   const mayUpdate = may("trips.updateStop");
   return (
-    <div className="actions in-words">
+    <div className="actions">
       {record && mayUpdate && (
         <Opens about={at} sheet={(close) => <StopTime trip={trip} stop={stop} close={close} />}>
           {stop.actualArrival ? "Record departure" : "Record arrival"}

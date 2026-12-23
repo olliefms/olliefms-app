@@ -64,6 +64,70 @@ export const currentStop = (trip: Trip): Stop | undefined =>
 /** Whether the truck stands at its current stop. */
 export const isAt = (stop: Stop | undefined): boolean => !!stop?.actualArrival && !stop.actualDeparture;
 
+/** Where a trip starts from: the last stop of the trip its truck ran before it. */
+export interface Origin {
+  /** Null where that trip isn't for this person to open. */
+  tripId: string | null;
+  tripNumber: string | null;
+  facilityId: string | null;
+  name: string;
+  /** "Dallas, TX", where it is known. */
+  city: string | null;
+  at: string | null;
+  timezone: string | null | undefined;
+  left: boolean;
+}
+
+/** The end of the trip before, as the trip after it starts there. Nobody knows where a canceled trip ended. */
+export function endOf(before: Trip | undefined): Origin | undefined {
+  const last = before?.stops?.findLast(({ skipped }) => !skipped);
+  if (!before || !last || before.status === "cancelled") return undefined;
+  return {
+    tripId: before.id,
+    tripNumber: before.tripNumber,
+    facilityId: last.facility?.id ?? null,
+    name: last.label ?? last.name,
+    city: last.facility ? `${last.facility.city}, ${last.facility.state}` : null,
+    at: last.actualDeparture ?? arrival(last),
+    timezone: last.timezone,
+    left: !!last.actualDeparture,
+  };
+}
+
+/** The legs of a trip that are driven empty, by the stop each goes to, with their miles where known. */
+export function emptyLegs(
+  trip: Trip,
+  legs: { stopId: string; loaded: boolean; miles: number | null; fromStopId: string | null }[],
+  origin: Origin | undefined,
+): Map<string, number | null> {
+  const siteOf = (id: string | null) =>
+    id === null ? origin?.facilityId : trip.stops?.find((stop) => stop.id === id)?.facility?.id;
+  const driven = legs.filter(({ loaded, fromStopId, stopId, miles }) => {
+    const from = siteOf(fromStopId);
+    return !loaded && miles !== 0 && (!from || from !== siteOf(stopId));
+  });
+  const empty = driven.filter(({ fromStopId }) => fromStopId !== null || origin);
+  const suggested = new Map(trip.suggestedMiles?.legs.map(({ stopId, miles }) => [stopId, miles]));
+  // Entered miles are for the whole trip, so they are one leg's only where there is one.
+  const entered = driven.length === 1 ? trip.deadheadMiles : null;
+  return new Map(
+    empty.map(({ stopId, miles }) => [stopId, entered ?? miles ?? suggested.get(stopId) ?? null]),
+  );
+}
+
+/** The trip this one most likely follows: of its truck's trips, the last to end before this one starts. */
+export function likelyBefore(trip: Trip, others: Trip[], now = Date.now()): Trip | undefined {
+  const start = span(trip, now)?.from;
+  if (start === undefined) return undefined;
+  const taken = new Set(others.map(({ previousTripId }) => previousTripId));
+  return others
+    .flatMap((one) => {
+      const to = one.id !== trip.id && one.truck?.id === trip.truck?.id && endOf(one) && span(one, now)?.to;
+      return to && to <= start && !taken.has(one.id) ? [{ one, to }] : [];
+    })
+    .sort((a, b) => b.to - a.to)[0]?.one;
+}
+
 /** The load numbers a trip carries, in the order it picks them up. */
 export const loadsOf = (trip: Trip) => [
   ...new Map((trip.stops ?? []).flatMap((s) => (s.load ? [[s.load.id, s.load] as const] : []))).values(),

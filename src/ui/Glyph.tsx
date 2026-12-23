@@ -25,7 +25,7 @@ const LOOKS: [IconName | null, string[]][] = [
   ["key", ["Edit roles", "Link user account", "New secret"]],
   ["people", ["Add sign-in app", "Change drivers", "Choose a driver"]],
   ["truck", ["Choose a truck", "Change truck", "Assign truck", "Dispatch", "Plan trip"]],
-  ["link", ["Change trailers", "Match", "Find another match", "Create sign-in link"]],
+  ["link", ["Change trailers", "Link ", "Match", "Find another match", "Create sign-in link"]],
   ["calendar", ["Edit starting point", "Edit schedule", "Set date", "Schedule", "Plan repair"]],
   ["skip", ["Hold for next statement", "Skip", "Skip these"]],
   ["trash", ["Delete", "Remove"]],
@@ -101,9 +101,9 @@ export function Glyph({ children }: { children: ReactNode }) {
 const HOVER_MS = 350;
 const LEAVE_MS = 120;
 
-const labelOf = (button: Element) => button.querySelector<HTMLElement>(".glyph > span");
+const labelOf = (button: Element) => button.querySelector<HTMLElement>(".glyph > span, .name");
 
-/** Shows the words of the icon button under the mouse, or reached by keyboard. Escape puts them away. */
+/** Shows the words of the icon button or menu item under the mouse, or reached by keyboard. Escape puts them away. */
 export function Tips() {
   const [tip, setTip] = useState<{ button: Element; words: string; box: DOMRect; keys: boolean }>();
   const place = useRef<HTMLDivElement>(null);
@@ -118,7 +118,7 @@ export function Tips() {
       setTip(undefined);
     };
     const of = (target: EventTarget | null) => {
-      const button = target instanceof Element ? target.closest(".button") : null;
+      const button = target instanceof Element ? target.closest(".button, .menu a, .menu button") : null;
       const label = button && labelOf(button);
       // Where the words show, they need no tooltip.
       return label && label.offsetWidth <= 1 ? button : null;
@@ -185,6 +185,11 @@ export function Tips() {
     const el = place.current;
     if (!el || !tip) return;
     const { box } = tip;
+    if (tip.button.closest(".menu")) {
+      el.style.left = `${box.right + 8}px`;
+      el.style.top = `${box.top + (box.height - el.offsetHeight) / 2}px`;
+      return;
+    }
     const left = box.left + box.width / 2 - el.offsetWidth / 2;
     el.style.left = `${Math.max(4, Math.min(left, document.documentElement.clientWidth - el.offsetWidth - 4))}px`;
     const above = box.top - el.offsetHeight - 6;

@@ -235,6 +235,41 @@ img.brand {
   color: inherit;
   text-decoration: none;
 }
+.menu .head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.menu .resize {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--radius) * 0.7);
+  background: none;
+  color: var(--on-nav-muted);
+  cursor: pointer;
+}
+.menu .resize:hover {
+  background: var(--nav-field);
+  color: var(--on-nav);
+}
+.menu .resize > .name,
+.shell[data-menu="small"]:not([data-navigation="top"]) .menu .name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.shell[data-navigation="top"] .menu .resize {
+  display: none;
+}
 .menu nav {
   display: flex;
   flex-direction: column;
@@ -341,6 +376,35 @@ img.brand {
 }
 .shell[data-navigation="top"] .own span {
   max-width: 140px;
+}
+
+/* The menu as icons only. What waits in a section is a number on its icon. */
+@media (min-width: 761px) {
+  .shell[data-menu="small"]:not([data-navigation="top"]) {
+    grid-template-columns: 60px minmax(0, 1fr);
+  }
+  .shell[data-menu="small"]:not([data-navigation="top"]) .menu {
+    padding-inline: 8px;
+  }
+  .shell[data-menu="small"]:not([data-navigation="top"]) .menu .home {
+    display: none;
+  }
+  .shell[data-menu="small"]:not([data-navigation="top"]) .menu .head {
+    justify-content: center;
+  }
+  .shell[data-menu="small"]:not([data-navigation="top"]) .menu nav a {
+    position: relative;
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .shell[data-menu="small"]:not([data-navigation="top"]) .menu .count {
+    position: absolute;
+    top: 0;
+    left: calc(50% + 3px);
+    padding: 0 4px;
+    font-size: 0.65rem;
+    line-height: 1.45;
+  }
 }
 
 /* Phones */
@@ -884,6 +948,22 @@ nav.actions {
 }
 .step.here .muted {
   color: var(--text);
+}
+/* Where the trip before ended: not a stop of this trip. */
+.step.from > i {
+  width: 10px;
+  height: 10px;
+  margin: 7px 2px 0;
+  border-width: 2px;
+  border-color: var(--text-muted);
+}
+/* The way there with nothing aboard: a dashed line with its miles beside it. */
+.list .step.empty {
+  padding-block: 2px;
+}
+.step.empty:not(:last-child)::after {
+  margin-top: 5px;
+  background: repeating-linear-gradient(var(--text-muted) 0 4px, var(--surface) 4px 8px);
 }
 /* In the dots' own column, so that it stays under them whatever a row's padding is. */
 .step:not(:last-child)::after {
@@ -1993,13 +2073,13 @@ fieldset.held {
   }
 }
 
-/* Settings: the pages down the side, as on a phone they are a row above. */
-.settings {
+/* A section with its pages down the side, as on a phone they are a row above. */
+.sided {
   display: grid;
   grid-template-columns: 160px minmax(0, 1fr);
   gap: 0 calc(var(--gap) * 1.5);
 }
-.settings > nav {
+.sided > nav {
   position: sticky;
   top: var(--gap);
   display: flex;
@@ -2007,7 +2087,7 @@ fieldset.held {
   align-self: start;
   gap: 2px;
 }
-.settings > nav a {
+.sided > nav a {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2017,10 +2097,10 @@ fieldset.held {
   text-decoration: none;
   white-space: nowrap;
 }
-.settings > nav a:hover {
+.sided > nav a:hover {
   color: var(--text);
 }
-.settings > nav a[aria-current="page"] {
+.sided > nav a[aria-current="page"] {
   background: var(--surface);
   box-shadow: inset 3px 0 0 var(--accent);
   color: var(--text);
@@ -2033,11 +2113,11 @@ fieldset.held {
   display: block;
 }
 @media (max-width: 900px) {
-  .settings {
+  .sided {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--gap);
   }
-  .settings > nav {
+  .sided > nav {
     /* Keeps the words only screen readers get inside it, or they make the whole page scroll sideways. */
     position: relative;
     top: 0;
@@ -2046,11 +2126,11 @@ fieldset.held {
     overflow-x: auto;
     border-bottom: 1px solid var(--border);
   }
-  .settings > nav a {
+  .sided > nav a {
     min-height: var(--row);
     border-radius: 0;
   }
-  .settings > nav a[aria-current="page"] {
+  .sided > nav a[aria-current="page"] {
     background: none;
     box-shadow: inset 0 -3px 0 var(--accent);
   }

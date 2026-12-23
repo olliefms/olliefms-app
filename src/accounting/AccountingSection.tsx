@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useRef } from "react";
-import { NavLink, Route, Routes } from "react-router";
-import { NotFound, useTitle } from "../app.js";
+import { useEffect, useRef } from "react";
+import { Route, Routes } from "react-router";
+import { NotFound } from "../app.js";
 import { Reading } from "../ui/Reading.js";
+import { SideMenu } from "../ui/SideMenu.js";
 import { BankPage, Banks, ReconciliationPage } from "./Bank.js";
 import { BillForm, EditBill } from "./BillForm.js";
 import { BillPage, BillPaymentPage, Bills, VendorPage } from "./Bills.js";
@@ -14,26 +15,18 @@ import { Reports } from "./Reports.js";
 import { NotOpen } from "./Setup.js";
 import { Today } from "./Today.js";
 
-const VIEWS = { "": "Today", bills: "Bills", bank: "Bank", reports: "Reports", books: "Books" };
-
-function View({ view, children }: { view: keyof typeof VIEWS; children: ReactNode }) {
-  useTitle(view ? `Accounting: ${VIEWS[view].toLowerCase()}` : "Accounting");
-  return (
-    <>
-      <header className="top">
-        <h1>Accounting</h1>
-        <nav className="views" aria-label="Views">
-          {Object.entries(VIEWS).map(([key, words]) => (
-            <NavLink key={key} to={key ? `/accounting/${key}` : "/accounting"} end={!key}>
-              {words}
-            </NavLink>
-          ))}
-        </nav>
-      </header>
-      {children}
-    </>
-  );
-}
+const PAGES = [
+  { to: "/accounting", label: "Today" },
+  { to: "/accounting/bills", label: "Bills" },
+  { to: "/accounting/bills/vendors", label: "Vendors" },
+  { to: "/accounting/bills/payments", label: "Bill payments" },
+  { to: "/accounting/bank", label: "Bank" },
+  { to: "/accounting/reports", label: "Reports" },
+  { to: "/accounting/books", label: "Accounts" },
+  { to: "/accounting/books/entries", label: "Journal" },
+  { to: "/accounting/books/rules", label: "Posting rules" },
+  { to: "/accounting/books/closes", label: "Month close" },
+];
 
 /** Nothing here works before the books are open, so that is asked first. */
 export function AccountingSection() {
@@ -66,106 +59,38 @@ function Open({ books }: { books: Books }) {
     was.current = waiting;
   }, [waiting, queries]);
   return (
-    <Routes>
-      <Route
-        index
-        element={
-          <View view="">
-            <Today books={books} />
-          </View>
-        }
-      />
-      <Route
-        path="bills"
-        element={
-          <View view="bills">
-            <Bills show="open" />
-          </View>
-        }
-      />
-      <Route
-        path="bills/vendors"
-        element={
-          <View view="bills">
-            <Bills show="vendors" />
-          </View>
-        }
-      />
-      <Route
-        path="bills/payments"
-        element={
-          <View view="bills">
-            <Bills show="payments" />
-          </View>
-        }
-      />
-      <Route path="bills/vendors/:id" element={<VendorPage />} />
-      <Route path="bills/payments/:id" element={<BillPaymentPage />} />
-      <Route path="bills/:id" element={<BillPage />} />
-      {writes && (
-        <>
-          <Route path="bills/new" element={<BillForm />} />
-          <Route path="bills/pay" element={<PayBills />} />
-          <Route path="bills/:id/edit" element={<EditBill />} />
-          <Route path="books/entries/new" element={<EntryForm books={books} />} />
-        </>
-      )}
-      <Route
-        path="bank"
-        element={
-          <View view="bank">
-            <Banks />
-          </View>
-        }
-      />
-      <Route path="bank/:id" element={<BankPage part="match" />} />
-      <Route path="bank/:id/reconcile" element={<BankPage part="reconcile" />} />
-      <Route path="bank/:id/lines" element={<BankPage part="lines" />} />
-      <Route path="bank/:id/history" element={<BankPage part="history" />} />
-      <Route path="bank/reconciliations/:id" element={<ReconciliationPage />} />
-      <Route
-        path="reports"
-        element={
-          <View view="reports">
-            <Reports books={books} />
-          </View>
-        }
-      />
-      <Route
-        path="books"
-        element={
-          <View view="books">
-            <BooksViews part="accounts" books={books} />
-          </View>
-        }
-      />
-      <Route
-        path="books/entries"
-        element={
-          <View view="books">
-            <BooksViews part="entries" books={books} />
-          </View>
-        }
-      />
-      <Route
-        path="books/rules"
-        element={
-          <View view="books">
-            <BooksViews part="rules" books={books} />
-          </View>
-        }
-      />
-      <Route
-        path="books/closes"
-        element={
-          <View view="books">
-            <BooksViews part="closes" books={books} />
-          </View>
-        }
-      />
-      <Route path="books/accounts/:id" element={<AccountPage books={books} />} />
-      <Route path="books/entries/:id" element={<EntryPage />} />
-      <Route path="*" element={<NotFound />} />
-    </Routes>
+    <SideMenu label="Accounting" items={PAGES}>
+      <Routes>
+        <Route index element={<Today books={books} />} />
+        <Route path="bills" element={<Bills show="open" />} />
+        <Route path="bills/vendors" element={<Bills show="vendors" />} />
+        <Route path="bills/payments" element={<Bills show="payments" />} />
+        <Route path="bills/vendors/:id" element={<VendorPage />} />
+        <Route path="bills/payments/:id" element={<BillPaymentPage />} />
+        <Route path="bills/:id" element={<BillPage />} />
+        {writes && (
+          <>
+            <Route path="bills/new" element={<BillForm />} />
+            <Route path="bills/pay" element={<PayBills />} />
+            <Route path="bills/:id/edit" element={<EditBill />} />
+            <Route path="books/entries/new" element={<EntryForm books={books} />} />
+          </>
+        )}
+        <Route path="bank" element={<Banks />} />
+        <Route path="bank/:id" element={<BankPage part="match" />} />
+        <Route path="bank/:id/reconcile" element={<BankPage part="reconcile" />} />
+        <Route path="bank/:id/lines" element={<BankPage part="lines" />} />
+        <Route path="bank/:id/history" element={<BankPage part="history" />} />
+        <Route path="bank/reconciliations/:id" element={<ReconciliationPage />} />
+        <Route path="reports" element={<Reports books={books} />} />
+        <Route path="books" element={<BooksViews part="accounts" books={books} />} />
+        <Route path="books/entries" element={<BooksViews part="entries" books={books} />} />
+        <Route path="books/rules" element={<BooksViews part="rules" books={books} />} />
+        <Route path="books/closes" element={<BooksViews part="closes" books={books} />} />
+        <Route path="books/accounts/:id" element={<AccountPage books={books} />} />
+        <Route path="books/entries/:id" element={<EntryPage />} />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </SideMenu>
   );
 }

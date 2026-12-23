@@ -283,3 +283,21 @@ test("once kept, pages still come from the host with its current headers", async
   expect(page2?.headers()["x-settings"]).toBeUndefined();
   await heading(page, "About");
 });
+
+test("the menu shrinks to icons, and stays that way in this browser", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 761, "a phone has its menu at the bottom");
+  await signIn(page, await someone("owner"), "/trips");
+  const menu = page.locator("header.menu");
+  const wide = (await menu.boundingBox())?.width ?? 0;
+  await menu.getByRole("button", { name: "Collapse menu" }).click();
+  expect((await menu.boundingBox())?.width).toBeLessThan(wide / 2);
+  await page.reload();
+  await expect(menu.getByRole("button", { name: "Expand menu" })).toBeVisible();
+  expect((await menu.boundingBox())?.width).toBeLessThan(wide / 2);
+  await menu.getByRole("link", { name: "Loads" }).hover();
+  await expect(page.locator(".tip")).toHaveText(/Loads/);
+  await menu.getByRole("link", { name: "Loads" }).click();
+  await expect(page).toHaveURL(/loads/);
+  await menu.getByRole("button", { name: "Expand menu" }).click();
+  expect((await menu.boundingBox())?.width).toBe(wide);
+});

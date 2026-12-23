@@ -5,10 +5,13 @@ import { type Change, gather, readChanged } from "../src/live.js";
 import { requestKeys } from "../src/save.js";
 import { clock, duration, when } from "../src/time.js";
 import {
+  emptyLegs,
+  endOf,
   type HoursPlan,
   headline,
   lanes,
   leftToDrive,
+  likelyBefore,
   needsSomeone,
   type OpenTrips,
   routeName,
@@ -275,4 +278,54 @@ it("counts a driver out at whichever limit comes first, and both drivers of a te
   });
   expect(leftToDrive([hours(480, 4), hours(660, 840)])).toBe("4 min and 11h left to drive");
   expect(leftToDrive([undefined])).toBeUndefined();
+});
+
+describe("where a trip starts", () => {
+  const place = (id: string, city: string) => ({ facility: { id, city, state: "TX" } }) as Partial<Stop>;
+  const before = trip("completed", [
+    stop("pickup", "Dallas", { ...place("f1", "Dallas"), ...done(-9, -8) }),
+    stop("delivery", "Waco", { ...place("f2", "Waco"), ...done(-5, -4) }),
+    stop("fuel", "Austin", { ...place("f3", "Austin"), skipped: true }),
+  ]);
+  const legs = (...all: [string | null, string, boolean, number | null][]) =>
+    all.map(([fromStopId, stopId, loaded, miles]) => ({ fromStopId, stopId, loaded, miles }));
+
+  it("is the last stop the trip before it made", () => {
+    expect(endOf(before)).toMatchObject({ facilityId: "f2", city: "Waco, TX", at: h(-4), left: true });
+    expect(endOf({ ...before, status: "cancelled" })).toBeUndefined();
+    expect(endOf(undefined)).toBeUndefined();
+  });
+
+  it("shows the miles entered for the only empty leg, and the road's for each of several", () => {
+    const first = stop("pickup", "Hillsboro", { id: "a", ...place("f4", "Hillsboro") });
+    const last = stop("delivery", "Dallas", { id: "b", ...place("f1", "Dallas") });
+    const yard = stop("terminal", "Dallas", { id: "c", ...place("f5", "Dallas") });
+    const next = trip("dispatched", [first, last, yard], { deadheadMiles: 40 });
+    const one = legs([null, "a", false, 35], ["a", "b", true, 60]);
+    expect(emptyLegs(next, one, endOf(before))).toEqual(new Map([["a", 40]]));
+    const two = [...one, ...legs(["b", "c", false, 9])];
+    expect(emptyLegs(next, two, endOf(before))).toEqual(
+      new Map([
+        ["a", 35],
+        ["c", 9],
+      ]),
+    );
+    // Without a known start, the miles entered aren't all the second leg's.
+    expect(emptyLegs(next, two, undefined)).toEqual(new Map([["c", 9]]));
+  });
+
+  it("has no empty leg where the trip before ended", () => {
+    const next = trip("dispatched", [stop("pickup", "Waco", { id: "a", ...place("f2", "Waco") })]);
+    expect(emptyLegs(next, legs([null, "a", false, null]), endOf(before)).size).toBe(0);
+  });
+
+  it("suggests the truck's last trip to end before this one, unless another follows it", () => {
+    const truck = { id: "t1", unitNumber: "1" } as Trip["truck"];
+    const was = { ...before, id: "was", truck };
+    const next = trip("planned", [stop("pickup", "Waco", { appointmentStart: h(5) })], { id: "next", truck });
+    const older = trip("completed", [stop("delivery", "Waco", done(-30, -29))], { id: "older", truck });
+    expect(likelyBefore(next, [older, was, next], NOW)?.id).toBe("was");
+    expect(likelyBefore(next, [{ ...older, previousTripId: "was" }, was], NOW)?.id).toBe("older");
+    expect(likelyBefore(next, [{ ...was, status: "cancelled" }], NOW)).toBeUndefined();
+  });
 });

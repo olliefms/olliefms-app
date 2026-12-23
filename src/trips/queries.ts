@@ -5,7 +5,7 @@ import { useInstall, useMe } from "../app.js";
 import { brought, readTrips } from "../live.js";
 import { refused, useSave } from "../save.js";
 import { MINUTE } from "../time.js";
-import { isListed, type OpenTrips, runsIn, type Status, type Trip } from "./model.js";
+import { endOf, isListed, type OpenTrips, type Origin, runsIn, type Status, type Trip } from "./model.js";
 
 /** More open trips than this and the page says that it shows only some. */
 const MOST = 2000;
@@ -119,6 +119,42 @@ export function useTrip(id: string, fresh = false) {
   if (query.data || !query.error || refused(query.error)) return query;
   const last = listed();
   return last ? { ...query, data: last.trip, dataUpdatedAt: last.at } : query;
+}
+
+/** Where a trip starts from, when it follows another. For who can't open that one, only that it does. */
+export function useOrigin(trip: Trip): Origin | undefined {
+  const { client } = useInstall().session;
+  const id = trip.previousTripId;
+  const before = useQuery({
+    queryKey: ["trips", "one", id],
+    enabled: !!id,
+    staleTime: MINUTE,
+    queryFn: () => client.trips.get(id as string),
+  });
+  if (!id) return undefined;
+  if (before.data) return endOf(before.data);
+  return before.error && refused(before.error)
+    ? {
+        tripId: null,
+        tripNumber: null,
+        facilityId: null,
+        name: "End of previous trip",
+        city: null,
+        at: null,
+        timezone: null,
+        left: false,
+      }
+    : undefined;
+}
+
+/** The latest trips of a truck. */
+export function useTruckTrips(truckId: string, enabled = true) {
+  const { client } = useInstall().session;
+  return useQuery({
+    queryKey: ["trips", "all", "of", truckId],
+    enabled: enabled && !!truckId,
+    queryFn: ({ signal }) => client.trips.list({ truckId, order: "newest", limit: 20 }, { signal }),
+  });
 }
 
 /** The hours plan of one trip: where the drivers' breaks and rests fall, and when each stop is reached. */

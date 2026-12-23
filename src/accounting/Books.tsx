@@ -1,6 +1,6 @@
 import type { Body } from "@olliefms/sdk";
 import { type FormEvent, useState } from "react";
-import { Link, NavLink, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { useInstall, useOnline, useTitle } from "../app.js";
 import { useFleetClock } from "../expenses/queries.js";
 import { money } from "../loads/model.js";
@@ -67,13 +67,9 @@ export function BooksViews({ part, books }: { part: keyof typeof PARTS; books: B
   useTitle(PARTS[part]);
   return (
     <>
-      <nav className="views below" aria-label="Books">
-        {Object.entries(PARTS).map(([key, words]) => (
-          <NavLink key={key} to={`/accounting/books${key === "accounts" ? "" : `/${key}`}`} end>
-            {words}
-          </NavLink>
-        ))}
-      </nav>
+      <header className="top">
+        <h1>{PARTS[part]}</h1>
+      </header>
       {part === "accounts" ? (
         <Accounts books={books} />
       ) : part === "entries" ? (

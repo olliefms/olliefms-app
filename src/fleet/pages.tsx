@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { NotFound, useTitle } from "../app.js";
 import { tripSays, useTripItems } from "../attention/attention.js";
+import { leftSays } from "../compliance/model.js";
 import { ago, dayFull, dayOf, duration, when } from "../time.js";
 import { beforeRest, routeName } from "../trips/model.js";
 import { useCan, useHours, useNow, useOpenTrips, usePositions, useTrucks } from "../trips/queries.js";
@@ -312,9 +313,26 @@ function AboutUnit({ kind, unit }: { kind: "truck" | "trailer"; unit: Truck | Tr
   );
 }
 
+/** The day a paper runs out, and how soon where that is near. */
+export function Until({ on, today }: { on: string; today: string }) {
+  const { title, tone } = leftSays(on, today);
+  return (
+    <>
+      {dayFull(on, today)}
+      {tone !== "quiet" && (
+        <>
+          {" · "}
+          <span className={`say tone-${tone}`}>{title}</span>
+        </>
+      )}
+    </>
+  );
+}
+
 const said = (value: boolean | null, yes: string, no: string) => (value === null ? "" : value ? yes : no);
 
-function AboutDriver({ driver }: { driver: Driver }) {
+/** What is on file about a driver. `own`: read by the driver themselves. */
+export function AboutDriver({ driver, own = false }: { driver: Driver; own?: boolean }) {
   const may = useCan();
   const today = dayOf(useNow());
   const home = useHome(driver.terminalId);
@@ -330,12 +348,18 @@ function AboutDriver({ driver }: { driver: Driver }) {
               .filter(Boolean)
               .join(", ") || "Not entered"}
           </Row>
-          <Row name="Expires">{driver.licenseExpiresOn && dayFull(driver.licenseExpiresOn, today)}</Row>
+          <Row name="Expires">
+            {driver.licenseExpiresOn && <Until on={driver.licenseExpiresOn} today={today} />}
+          </Row>
           <Row name="Endorsements">
             {driver.cdlEndorsements.map((letter) => ENDORSEMENTS[letter]).join(", ")}
           </Row>
           <Row name="Medical card expires">
-            {driver.medicalCardExpiresOn ? dayFull(driver.medicalCardExpiresOn, today) : "Not entered"}
+            {driver.medicalCardExpiresOn ? (
+              <Until on={driver.medicalCardExpiresOn} today={today} />
+            ) : (
+              "Not entered"
+            )}
           </Row>
         </dl>
         {may("compliance.records.list") && (
@@ -374,7 +398,7 @@ function AboutDriver({ driver }: { driver: Driver }) {
               </>
             )}
           </Row>
-          <Row name="User account">{driver.principalId ? "Linked" : "Not linked"}</Row>
+          <Row name="User account">{!own && (driver.principalId ? "Linked" : "Not linked")}</Row>
         </dl>
       </section>
     </>

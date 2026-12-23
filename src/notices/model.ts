@@ -1,6 +1,5 @@
 import type { Result } from "@olliefms/sdk";
-import type { Me } from "../auth/session.js";
-import { type Section, sectionsFor } from "../sections.js";
+import { type Asker, type Section, sectionsFor } from "../sections.js";
 
 export type Notice = Result<"notifications.list">["items"][number];
 export type Choice = Result<"notifications.settings">["items"][number];
@@ -17,13 +16,20 @@ const PLACES: [RegExp, string][] = [
   [/^\/settlements\/([\w-]+)$/, "/driver-pay/statements/$1"],
   [/^\/escrow-accounts\/[\w-]+$/, "/driver-pay"],
   [/^\/settings\/webhooks\/([\w-]+)$/, "/notifications/webhooks/$1"],
+  [/^\/me\/(driver|permit-book)$/, "/me/$1"],
   [/^\/ifta\/returns\/(\d{4}-Q[1-4])$/, "/fuel-tax/returns/$1"],
 ];
+
+/** The driver's own page where the server names one: it does for the driver a reminder is about, and nobody else. */
+export function noticePage(notice: Notice, me: Asker): string | undefined {
+  const { selfPath } = notice.payload;
+  return (typeof selfPath === "string" && pageOf({ path: selfPath }, me)) || pageOf(notice, me);
+}
 
 /** The page to open for a notification, among those this person has. The path is never followed as it is. */
 export function pageOf(
   about: { path?: string | null; entityKind?: string | null; entityId?: string | null },
-  me: Pick<Me, "scopes" | "scopePrefix">,
+  me: Asker,
 ): string | undefined {
   const { path, entityKind, entityId } = about;
   let page: string | undefined;

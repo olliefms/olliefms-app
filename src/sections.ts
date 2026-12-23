@@ -10,6 +10,8 @@ export interface Section {
   own?: string;
   /** Nothing in it is for somebody shown only their own: what they may know of it is on another page. */
   fleet?: boolean;
+  /** Only for somebody who drives: it is about them. */
+  driver?: true;
   /** The section shows for someone who may use any of these. Never a role name. */
   needs: OperationId[];
 }
@@ -29,6 +31,7 @@ export const SECTIONS: Section[] = [
   { id: "expenses", label: "Expenses", icon: "receipt", needs: ["expenses.list"] },
   { id: "fuel-tax", label: "Fuel tax", icon: "fuel", needs: ["ifta.returns.get"] },
   { id: "accounting", label: "Accounting", icon: "book", needs: ["accounting.closeChecklist"] },
+  { id: "me", label: "My records", icon: "shield", driver: true, needs: ["drivers.getOwn", "me.permitBook"] },
   {
     id: "settings",
     label: "Settings",
@@ -37,9 +40,14 @@ export const SECTIONS: Section[] = [
   },
 ];
 
-export const sectionsFor = (me: Pick<Me, "scopes" | "scopePrefix">): Section[] =>
-  SECTIONS.filter(({ needs, fleet }) =>
-    needs.some((operation) => can(me, operation) && !(fleet && reach(me, operation) === "own")),
+/** Who is asking, as far as the menu goes. */
+export type Asker = Pick<Me, "scopes" | "scopePrefix"> & Partial<Pick<Me, "driverProfileId">>;
+
+export const sectionsFor = (me: Asker): Section[] =>
+  SECTIONS.filter(
+    ({ needs, fleet, driver }) =>
+      (!driver || me.driverProfileId) &&
+      needs.some((operation) => can(me, operation) && !(fleet && reach(me, operation) === "own")),
   ).map((section) =>
     section.own && section.needs.every((operation) => reach(me, operation) === "own")
       ? { ...section, label: section.own }
@@ -49,7 +57,7 @@ export const sectionsFor = (me: Pick<Me, "scopes" | "scopePrefix">): Section[] =
 export const keepSection = (section: Section) => localStorage.setItem(LAST_SECTION_KEY, section.id);
 
 /** Where the app opens: the section last used, else the first one this person has. */
-export function homeSection(me: Pick<Me, "scopes" | "scopePrefix">): Section | undefined {
+export function homeSection(me: Asker): Section | undefined {
   const theirs = sectionsFor(me);
   const last = localStorage.getItem(LAST_SECTION_KEY);
   return theirs.find((section) => section.id === last) ?? theirs[0];

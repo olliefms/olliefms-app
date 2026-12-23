@@ -171,16 +171,21 @@ function Details(props: { trip: Trip; stop: Stop; planned: Planned | undefined; 
   const at = (iso: string) => when(iso, zone, now);
   // The stop's own row, right above, already gives the ETA, the plan's doubt of it, and an open appointment.
   const over = !!stop.actualDeparture || stop.skipped;
-  const plannedToo = !stop.actualArrival && planned && stop.eta && !expected(stop, planned, now).doubt;
+  const plannedToo =
+    !stop.actualArrival &&
+    planned &&
+    stop.eta &&
+    !expected(stop, planned, now).doubt &&
+    at(planned.arriveAt) !== at(stop.eta);
   const rows: [string, string | null | undefined | false][] = [
     [
       stop.load ? "Appointment" : "Planned",
       over &&
         (stop.appointmentStart || stop.unscheduled) &&
-        appointment(stop, now)?.replace(/^Appointment /, ""),
+        appointment(stop, now)?.replace(/^(Appointment|Planned) /, ""),
     ],
     ["Service", stop.serviceType && SERVICE[stop.serviceType]],
-    ["Estimated arrival", plannedToo && at(planned.arriveAt)],
+    ["From driver's hours", plannedToo && at(planned.arriveAt)],
     ["Arrived", stop.actualArrival && `${at(stop.actualArrival)}${BY[stop.arrivalSource ?? "manual"]}`],
     ["Left", stop.actualDeparture && `${at(stop.actualDeparture)}${BY[stop.departureSource ?? "manual"]}`],
     ["Time there", stop.dwellMinutes !== null && duration(stop.dwellMinutes)],

@@ -89,6 +89,9 @@ it("tells an appointment from first come, first served", () => {
   const booked = { appointmentStart: "2026-12-22T14:00:00-06:00", appointmentEnd: null };
   expect(appointment(stop({ ...booked, appointmentKind: "appointment" }), now)).toMatch(/^Appointment 2:00/);
   expect(appointment(stop({ ...booked, appointmentKind: "fcfs" }), now)).toMatch(/^First come, first served/);
+  // A fuel stop or a shop has only the time somebody planned.
+  expect(appointment(stop({ ...booked, appointmentKind: null }), now)).toMatch(/^Planned 2:00/);
+  expect(appointment(stop({ ...booked, load: { id: "l1" } }), now)).toMatch(/^Appointment 2:00/);
 });
 
 describe("what can be changed at a stop", () => {

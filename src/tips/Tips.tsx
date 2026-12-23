@@ -61,7 +61,12 @@ export function StopTips({ trip, stop, now }: { trip: Trip; stop: Stop; now: num
     <div>
       <div className="beside in-words">
         <h3>Tips</h3>
-        {query.data && !tips.length && <span className="muted">None yet</span>}
+        {/* Holds its place while the tips load, so the button doesn't move. */}
+        {!tips.length && !query.error && (
+          <span className="muted" style={query.data ? undefined : { visibility: "hidden" }}>
+            None yet
+          </span>
+        )}
         {(tells || office) && (
           <Opens
             about={`, ${stop.facility.name}`}

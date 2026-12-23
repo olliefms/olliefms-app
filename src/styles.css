@@ -2075,6 +2075,10 @@ fieldset.held {
 .stop-details .button {
   margin-top: 0;
 }
+.stop-details > .actions:empty,
+.stop-parts > div:empty {
+  display: none;
+}
 /* A heading with its button on the same line. */
 .beside {
   display: flex;

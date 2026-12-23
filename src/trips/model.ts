@@ -279,7 +279,8 @@ export function appointment(stop: Stop, now = Date.now()): string | undefined {
   const end = appointmentEnd
     ? ` to ${sameDay ? clock(appointmentEnd, timezone) : when(appointmentEnd, timezone, now)}`
     : "";
-  const kind = stop.appointmentKind === "fcfs" ? "First come, first served" : "Appointment";
+  const own = !stop.load && stop.appointmentKind !== "appointment";
+  const kind = stop.appointmentKind === "fcfs" ? "First come, first served" : own ? "Planned" : "Appointment";
   return `${kind} ${when(stop.appointmentStart, stop.timezone, now)}${end}`;
 }
 

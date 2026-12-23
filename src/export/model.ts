@@ -3,10 +3,7 @@ import type { Me } from "../auth/session.js";
 import { DAY, dayFull, dayOf, here } from "../time.js";
 
 export type Plan = Result<"export.get">;
-type Told = NonNullable<Me["company"]>;
-/** The SDK doesn't know of a planned deletion yet, and older servers don't either. */
-type Closing = NonNullable<Told["closing"]> & { deletion?: { after: string } | null };
-type Company = Omit<Told, "closing"> & { closing: Closing | null };
+type Company = NonNullable<Me["company"]>;
 
 /** How long before a company closes every page says so. */
 const SOON = 14 * DAY;

@@ -131,7 +131,7 @@ test("a device is turned on, comes back after signing out only if asked, and sto
   // Signing out leaves nothing that would show this person's news to the next.
   await page.goto("/account");
   await press(page, "Sign out");
-  await heading(page, "Sign in to OllieFMS");
+  await heading(page, "OllieFMS");
   expect(await page.evaluate(() => [sessionStorage.getItem("stand-in"), localStorage.length])).toEqual([
     null,
     0,

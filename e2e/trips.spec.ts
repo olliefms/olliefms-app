@@ -445,7 +445,7 @@ test("shows the trips it last read when it opens offline, and forgets them at si
   await context.setOffline(false);
   await page.goto("/account");
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
-  await heading(page, "Sign in to OllieFMS");
+  await heading(page, "OllieFMS");
   expect(await copies()).toBe(0);
 });
 

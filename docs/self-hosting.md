@@ -218,8 +218,10 @@ none in. Settings, Fleet rules can change this, as can `MILES_FILL` on the serve
 
 ### Company
 
-Settings, Company sets the display name, reply-to address, logo and main color. The main color is used on truck
-tablets. This app's own colors come from its [theme](themes.md).
+Settings, Company sets the display name, reply-to address, logo and main color. The page before sign-in and the server's
+sign-in page after it carry the name, logo and main color, once a display name is set, and truck tablets use them too.
+Anyone who opens the app's address can see those three. Logos stand on white. Inside, the app's name, logo and colors
+come from its [theme](themes.md).
 
 ### Truck tablets
 

@@ -113,35 +113,35 @@ function PairingCode({ made, close }: { made: Made; close: () => void }) {
   const server = serverOf(made.link);
   const over = status === "expired" || status === "cancelled";
   return (
-    <dialog ref={dialog} className="sheet" aria-labelledby={title} onClose={close}>
+    <dialog ref={dialog} className="sheet narrow" aria-labelledby={title} onClose={close}>
       <h2 id={title}>Pair {name}</h2>
       {status === "waiting" && (
         <div className="pairing">
+          <p>Scan with OllieFMS Cab on the tablet.</p>
           <Qr link={made.link} />
-          <div>
-            <p>In OllieFMS Cab on the tablet, scan this or enter:</p>
-            <dl className="facts">
-              {server && (
-                <div>
-                  <dt>Server</dt>
-                  <dd>{server}</dd>
-                </div>
-              )}
-              <div>
-                <dt>Code</dt>
-                <dd className="code">{made.code}</dd>
-              </div>
-            </dl>
-            <p className="muted">Works once, until {clock(expiresAt)}.</p>
-          </div>
         </div>
       )}
-      <p role="status">
+      <p role="status" className={status === "waiting" && !query.isError ? "waiting" : undefined}>
         {status === "waiting" && !query.isError && "Waiting for the tablet…"}
         {status === "used" && `${name} is paired.`}
         {status === "expired" && "This code expired."}
         {status === "cancelled" && "This code no longer works."}
       </p>
+      {status === "waiting" && (
+        <div className="by-hand">
+          <p className="muted">Or type it in. Works once, until {clock(expiresAt)}.</p>
+          <dl>
+            <dt>Code</dt>
+            <dd className="code">{made.code}</dd>
+            {server && (
+              <>
+                <dt>Server</dt>
+                <dd>{server}</dd>
+              </>
+            )}
+          </dl>
+        </div>
+      )}
       {(query.error || cancel.error || again.error) && (
         <p className="problem" role="alert">
           {(cancel.error ?? again.error ?? query.error)?.message}

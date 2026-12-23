@@ -42,6 +42,7 @@ function paint(theme: Theme) {
       palette?.[color] ?? "",
     );
   root.style.colorScheme = mode;
+  root.toggleAttribute("data-dark", mode === "dark");
   shown = mode;
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", palette?.nav ?? "");
   for (const listener of painted) listener();

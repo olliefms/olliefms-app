@@ -45,6 +45,9 @@ Only `format` and `name` are required. The built-in theme fills in the rest.
 | `density`                      | `comfortable` or `compact`. Both fit a lot on a computer screen, `compact` the most. Phones keep larger buttons                                                                                                                                            |
 | `navigation`                   | `side` or `top`: where the menu is on a computer. Phones have a bar along the bottom                                                                                                                                                                       |
 
+The page before sign-in shows the company's own name, logo and main color where it has set them
+([Company](self-hosting.md#company)), with `brand.name` below, and otherwise the theme's logo or icon.
+
 Files are named relative to `theme.json` and must be in its folder or below.
 Entries the format doesn't have are refused.
 

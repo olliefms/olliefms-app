@@ -7,6 +7,12 @@ const card = (page: Page, name: string | RegExp) =>
   page.locator("section.card").filter({ has: page.getByRole("heading", { level: 2, name }) });
 const statementOf = async (driverId: string) =>
   (await meanwhile("GET", `settlements?driverId=${driverId}`)).items[0];
+/** A draft for one driver, made here or by the test that starts everyone's at once. */
+const draftFor = async (driverId: string) =>
+  (await statementOf(driverId)) ??
+  meanwhile("POST", "settlements", { driverId }).catch(
+    async (e) => (await statementOf(driverId)) ?? Promise.reject(e),
+  );
 const press = (page: Page, name: string | RegExp) => button(page, name).click();
 const inSheet = (page: Page) => page.getByRole("dialog");
 
@@ -60,7 +66,7 @@ test("a statement is started, checked, approved and recorded as paid", async ({ 
 
 test("a trip whose rate is missing holds approval up until it is filled in", async ({ page }) => {
   const { driver, trip } = await drove();
-  const draft = await meanwhile("POST", "settlements", { driverId: driver.id });
+  const draft = await draftFor(driver.id);
   await signIn(page, await someone("fleet_manager"), `/driver-pay/statements/${draft.id}`);
   await heading(page, "Pay incomplete for 1 trip");
   await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
@@ -91,7 +97,7 @@ async function fill(page: Page, rate: string) {
 
 test("a trip's pay is filled in once, though the answer is lost", async ({ page }) => {
   const { driver, trip } = await drove();
-  const draft = await meanwhile("POST", "settlements", { driverId: driver.id });
+  const draft = await draftFor(driver.id);
   await signIn(page, await someone("fleet_manager"), `/driver-pay/statements/${draft.id}`);
   await fill(page, "0.7");
   const lost = (url: URL) => url.pathname.endsWith(`/trips/${trip.id}/pay`);
@@ -111,7 +117,7 @@ test("a trip's pay is filled in once, though the answer is lost", async ({ page 
 
 test("a rate somebody else filled in meanwhile stays", async ({ page }) => {
   const { driver, trip } = await drove();
-  const draft = await meanwhile("POST", "settlements", { driverId: driver.id });
+  const draft = await draftFor(driver.id);
   await signIn(page, await someone("fleet_manager"), `/driver-pay/statements/${draft.id}`);
   await fill(page, "0.7");
   await meanwhile("PATCH", `trips/${trip.id}/pay`, {
@@ -128,7 +134,7 @@ test("a team's drivers can be paid at different rates for one trip", async ({ pa
   const second = (await equipment({ driver: { payRates: { ...BY_THE_MILE, loadedRatePerMile: 0.65 } } }))
     .driver;
   const { driver, trip } = await drove(undefined, { team: second.id });
-  const draft = await meanwhile("POST", "settlements", { driverId: driver.id });
+  const draft = await draftFor(driver.id);
   await signIn(page, await someone("fleet_manager"), `/driver-pay/statements/${draft.id}`);
   await fill(page, "0.6");
   await expect(inSheet(page)).toContainText("this driver");
@@ -179,7 +185,7 @@ test("a cancelled trip's pay is filled in without bringing it back", async ({ pa
 
 test("an approval tried again looks again at what it approves", async ({ page }) => {
   const { driver } = await drove(BY_THE_MILE);
-  const draft = await meanwhile("POST", "settlements", { driverId: driver.id });
+  const draft = await draftFor(driver.id);
   await signIn(page, await someone("billing"), `/driver-pay/statements/${draft.id}`);
   await press(page, "Approve");
   const lost = (url: URL) => url.pathname.endsWith(`/settlements/${draft.id}/approve`);
@@ -227,7 +233,7 @@ test("somebody who has left can still be given a last statement", async ({ page 
 
 test("somebody who keeps no rates holds the trip over instead", async ({ page }) => {
   const { driver, trip } = await drove();
-  const draft = await meanwhile("POST", "settlements", { driverId: driver.id });
+  const draft = await draftFor(driver.id);
   await signIn(page, await someone("billing"), `/driver-pay/statements/${draft.id}`);
   await expect(page.getByRole("button", { name: /Hold for next statement/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Complete pay details/ })).toHaveCount(0);
@@ -239,7 +245,7 @@ test("somebody who keeps no rates holds the trip over instead", async ({ page })
 
 test("a statement that changed since it was shown isn't approved", async ({ page }) => {
   const { driver } = await drove(BY_THE_MILE);
-  const draft = await meanwhile("POST", "settlements", { driverId: driver.id });
+  const draft = await draftFor(driver.id);
   await signIn(page, await someone("billing"), `/driver-pay/statements/${draft.id}`);
   await press(page, "Approve");
   await meanwhile("POST", "pay-adjustments", {
@@ -258,7 +264,7 @@ test("a pay day is recorded at once, but for a statement somebody changed", asyn
   const people = await Promise.all([drove(BY_THE_MILE), drove(BY_THE_MILE)]);
   const made = [];
   for (const { driver } of people) {
-    const { id } = await meanwhile("POST", "settlements", { driverId: driver.id });
+    const { id } = await draftFor(driver.id);
     made.push(await meanwhile("POST", `settlements/${id}/approve`));
   }
   const [first, second] = made;

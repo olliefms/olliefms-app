@@ -195,13 +195,17 @@ test("a stop leads the office to its facility", async ({ page }) => {
 });
 
 test("a facility's yard shows from the air, and says when no photo can be had", async ({ page, context }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   const asked: string[] = [];
   let photos: "there" | "slow" | "far" | "missing" | "lost" = "there";
   let release = () => {};
-  const released = new Promise<void>((done) => {
-    release = done;
-  });
+  let released = Promise.resolve();
+  const hold = () => {
+    photos = "slow";
+    released = new Promise((done) => {
+      release = done;
+    });
+  };
   await context.route("https://tiles.openfreemap.org/**", (route) =>
     route.fulfill({
       headers: { "access-control-allow-origin": "*" },
@@ -266,7 +270,7 @@ test("a facility's yard shows from the air, and says when no photo can be had", 
   await expect(air).toHaveCSS("background-color", accent);
 
   // The Survey can take half a minute over the sharper photos, and may never send them.
-  photos = "slow";
+  hold();
   await page.reload();
   await expect(map.getByRole("status")).toHaveText("Loading photos…");
   release();
@@ -274,11 +278,21 @@ test("a facility's yard shows from the air, and says when no photo can be had", 
   photos = "far";
   await page.reload();
   await expect(map.getByRole("status")).toHaveText("Some photos didn't load.");
-  // The map doesn't ask again for what is still in view, so the word stays.
+  // Moving the map doesn't ask again for what is still in view, so the word stays.
   const size = page.viewportSize() ?? { width: 0, height: 0 };
   await page.setViewportSize({ ...size, width: size.width - 30 });
   await page.waitForTimeout(1500);
   await expect(map.getByRole("status")).toHaveText("Some photos didn't load.");
+  // After a pause it does ask again, and shows the blurred photo until the sharp one is there.
+  hold();
+  const broken: string[] = [];
+  page.on("pageerror", (error) => broken.push(error.message));
+  await expect(map.getByRole("status")).toHaveText("Loading photos…", { timeout: 45_000 });
+  await page.setViewportSize(size);
+  await page.waitForTimeout(500);
+  release();
+  await expect(map.getByRole("status")).toBeEmpty();
+  expect(broken).toEqual([]);
   // A theme change reads the background again, and what came before doesn't count.
   await page.route("**/aerial.json", (route) => route.abort());
   await page.emulateMedia({ colorScheme: "dark" });

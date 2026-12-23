@@ -4,6 +4,7 @@ import {
   type LineLayerSpecification,
   LngLatBounds,
   Map as MapLibre,
+  type MapSourceDataEvent,
   Marker,
   NavigationControl,
   type StyleSpecification,
@@ -19,6 +20,13 @@ const color = (name: string) => getComputedStyle(document.documentElement).getPr
 const EMPTY = { version: 8 as const, sources: {}, layers: [] };
 /** The middle of the lower 48, until there is a truck to look at. */
 const START = { center: [-96, 38] as [number, number], zoom: 3.4 };
+
+type Tile = MapSourceDataEvent["tile"];
+/** A photo that didn't come, or the map itself when it doesn't say which. */
+type Lost = Partial<Tile> | MapLibre;
+
+/** How long after a photo fails it is asked for again, each time it does. */
+const AGAIN = [10_000, 30_000];
 
 /** Where the credits of those who found a route lead. */
 const SITES = [
@@ -150,7 +158,36 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
   let photos: string[] = [];
   let pictured = false;
   /** Those in view that didn't come, and whether that was a failure. Where there is no photo at all it isn't. */
-  const lost = new Map<unknown, boolean>();
+  const lost = new Map<Lost, boolean>();
+  /** How often each was asked for again, and the waits until the next time. */
+  const tries = new WeakMap<object, number>();
+  const waits = new Set<number>();
+  const stopWaiting = () => {
+    for (const wait of waits) clearTimeout(wait);
+    waits.clear();
+  };
+  const askAgain = (tile: Tile, source: string) => {
+    const tried = tries.get(tile) ?? 0;
+    const pause = AGAIN[tried];
+    if (pause === undefined) return;
+    tries.set(tile, tried + 1);
+    const wait = window.setTimeout(() => {
+      waits.delete(wait);
+      // Out of view, or here after all.
+      if (!lost.get(tile) || tile.state !== "errored" || !map.getSource(source)) return;
+      const place = tile.tileID.canonical;
+      map.refreshTiles(source, [place]);
+      // The map takes a tile it asks for again to have a picture to show meanwhile, and fails to draw one that
+      // never had. As one still loading, it leaves its place to the blurred photo behind it.
+      // Zoomed far out the world is there more than once, and so is the tile.
+      for (const other of lost.keys())
+        if ("tileID" in other && other.state === "expired" && other.tileID?.canonical.equals(place))
+          other.state = "loading";
+      // Nothing tells of a photo asked for this way until it is here.
+      look();
+    }, pause);
+    waits.add(wait);
+  };
   /** Whether a background is being fetched or couldn't be, so that there is nothing to look at. */
   let bare = true;
   let told: Background | undefined;
@@ -178,6 +215,7 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
   const paint = async () => {
     const ask = ++asked;
     bare = true;
+    stopWaiting();
     clearTimeout(late);
     late = undefined;
     try {
@@ -206,7 +244,11 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
   map.on("error", (e) => {
     console.warn(`Map: ${e.error?.message}`);
     if (!photo(e)) return;
-    lost.set("tile" in e && e.tile ? e.tile : e.target, true);
+    const { tile, sourceId } = e as Partial<Pick<MapSourceDataEvent, "tile" | "sourceId">>;
+    lost.set(tile ?? e.target, true);
+    // Refused is refused. Any other failure may pass.
+    const { status = 0 } = e.error as { status?: number };
+    if (tile && sourceId && !(status >= 400 && status < 500)) askAgain(tile, sourceId);
     look();
   });
   map.on("sourcedata", (e) => {
@@ -217,6 +259,7 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
       if (e.tile.state === "loaded") {
         pictured = true;
         lost.delete(e.tile);
+        tries.delete(e.tile);
       }
     }
     look();
@@ -306,6 +349,7 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
     },
     destroy() {
       gone = true;
+      stopWaiting();
       clearTimeout(late);
       map.remove();
     },

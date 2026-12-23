@@ -154,7 +154,8 @@ keeps them on. It reads them from `basemap.nationalmap.gov` and `imagery.nationa
 so the Survey sees that person's network address and which area they look at. Road and town names
 over the photos come from OpenFreeMap. The Survey makes the closest photos when they are first asked
 for, which takes several seconds and sometimes longer. The map says "Loading photos…" until they come, or
-"Some photos didn't load." when the Survey fails to send some.
+"Some photos didn't load." when the Survey fails to send some. It asks for those again twice, after 10
+and 30 seconds.
 
 - To use another service, set `OLLIEFMS_MAP_STYLE_AERIAL` (`mapStyleAerial` in `config.json`) to its
   MapLibre style, and add its hosts to `OLLIEFMS_MAP_HOSTS`. Give each photo source its

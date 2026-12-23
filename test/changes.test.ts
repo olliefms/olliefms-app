@@ -37,6 +37,12 @@ it("gives an appointment old beside new, on the stop's clock", () => {
   });
 });
 
+it("keeps the old time on the old clock when a stop moves to another zone", () => {
+  expect(
+    change("appointment", time("2026-12-23T08:00:00-05:00"), time("2026-12-23T07:00:00-06:00")),
+  ).toMatchObject({ from: "Wed, Dec 23, 8:00 am UTC-5", to: "Wed, Dec 23, 7:00 am CST" });
+});
+
 it("reads the clock of a stop whose zone isn't known", () => {
   expect(
     change(

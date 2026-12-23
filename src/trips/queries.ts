@@ -122,13 +122,7 @@ export function useTrip(id: string, fresh = false) {
   const query = useQuery({
     queryKey: ["trips", "one", id],
     refetchOnMount: fresh ? "always" : true,
-    refetchInterval: ({ state: { data } }) =>
-      data?.suggestedMiles?.status === "pending"
-        ? SOON
-        : // No event says that a driver has confirmed.
-          data?.confirmations?.some(({ waiting }) => waiting)
-          ? MINUTE
-          : every,
+    refetchInterval: ({ state: { data } }) => (data?.suggestedMiles?.status === "pending" ? SOON : every),
     queryFn: () => client.trips.get(id),
     placeholderData: () => listed()?.trip,
   });

@@ -1,6 +1,6 @@
 import type { Result } from "@olliefms/sdk";
 import { type Line, words } from "../history/model.js";
-import { clock, dayName, when } from "../time.js";
+import { boxValue, clock, dayName, when } from "../time.js";
 import { SERVICE, type Trip } from "./model.js";
 
 // What changed on a trip after its driver was given it, for the driver to confirm and the office to see.
@@ -15,7 +15,7 @@ export const ENDED: Record<Exclude<ToConfirm["what"], "changed">, [is: string, m
   taken_back: ["taken back", "Wait for dispatch."],
   cancelled: ["canceled", ""],
   tonu: ["canceled", "Truck ordered, not used."],
-  reassigned: ["given to another driver", ""],
+  reassigned: ["no longer yours", ""],
 };
 /** What a driver hasn't confirmed, as the office is told of it. */
 export const UNCONFIRMED: Record<ToConfirm["what"], string> = {
@@ -26,24 +26,24 @@ export const UNCONFIRMED: Record<ToConfirm["what"], string> = {
   reassigned: "coming off the trip",
 };
 
-/** A time as the server writes it for a stop: on that stop's clock, with its offset. */
-function atStop(iso: string, zone: string | undefined, now: number): string {
-  if (zone) return when(iso, zone, now);
-  // A stop that is gone, or on a trip that can't be opened, has a clock but no named zone.
-  const shown = new Date(`${iso.slice(0, 16)}Z`);
-  const time = shown
+/** The day and time the server wrote for a stop, which are on that stop's clock with its offset. */
+function atStop(iso: string, zone: string | undefined, now: number, dayBefore?: string): string {
+  const day = iso.slice(0, 10);
+  // A stop moved to another zone had its old time on the old clock, and one that is gone has no named zone.
+  if (zone && boxValue(Date.parse(iso), zone) === iso.slice(0, 16))
+    return day === dayBefore ? clock(iso, zone) : when(iso, zone, now);
+  const time = new Date(`${iso.slice(0, 16)}Z`)
     .toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" })
     .toLowerCase();
-  return `${dayName(iso.slice(0, 10))}, ${time}`;
+  const offset = /([+-])0?(\d+):(\d\d)$/.exec(iso);
+  const other =
+    zone && offset ? ` UTC${offset[1]}${offset[2]}${offset[3] === "00" ? "" : `:${offset[3]}`}` : "";
+  return `${day === dayBefore ? "" : `${dayName(day)}, `}${time}${other}`;
 }
 
 function times({ start, end, appointmentKind }: Value, zone: string | undefined, now: number): string {
   if (!start) return appointmentKind === "fcfs" ? "First come, first served" : "Not scheduled";
-  const until = !end
-    ? ""
-    : start.slice(0, 10) !== end.slice(0, 10)
-      ? ` to ${atStop(end, zone, now)}`
-      : ` to ${zone ? clock(end, zone) : atStop(end, zone, now).replace(/^.*, /, "")}`;
+  const until = end ? ` to ${atStop(end, zone, now, start.slice(0, 10))}` : "";
   return `${appointmentKind === "fcfs" ? "First come, first served, " : ""}${atStop(start, zone, now)}${until}`;
 }
 

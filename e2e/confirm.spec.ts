@@ -63,7 +63,7 @@ test("a driver taken off a trip is told so, though they can't open it any more",
   await meanwhile("PATCH", `trips/${trip}`, { driverId: other.id });
   await signIn(page, await driver(), `/trips/${trip}`);
   await expect(page.getByRole("heading", { name: "Trip not found" })).toBeVisible();
-  const card = page.getByRole("region", { name: /given to another driver$/ });
+  const card = page.getByRole("region", { name: /is no longer yours$/ });
   await expect(card).toBeVisible();
   await button(page, /^Got it/).click();
   await expect(card).toHaveCount(0);
@@ -105,4 +105,22 @@ test("the office marks a driver it told by phone", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Driver confirmations" })).toContainText(
     "entered by the office",
   );
+});
+
+test("the office finds that a driver was told meanwhile, and closes the sheet", async ({ page }) => {
+  const late = world.trips.late;
+  await meanwhile("PATCH", `trips/${late}`, { notes: "Call ahead" });
+  // Without the live updates, the page is as it was.
+  await page.route("**/v1/events/stream*", (route) => route.abort());
+  await signIn(page, await someone("dispatcher"), `/trips/${late}`);
+  await expect(button(page, /^Mark confirmed/)).toBeVisible();
+  const { planVersion } = await meanwhile("GET", `trips/${late}`);
+  await meanwhile("PUT", `trips/${late}/confirmations/${world.driver}`, { version: planVersion });
+  await button(page, /^Mark confirmed/).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toContainText("Already confirmed.");
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await expect(sheet).toHaveCount(0);
+  await page.getByRole("heading", { name: "History" }).click();
+  await expect(page.getByText("Driver marked as told of the changes")).toBeVisible();
 });

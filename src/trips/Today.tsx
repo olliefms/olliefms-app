@@ -6,7 +6,7 @@ import { clock, HOUR, MINUTE, when } from "../time.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Reading } from "../ui/Reading.js";
 import { TripActions } from "./Actions.js";
-import { ConfirmActions } from "./Changes.js";
+import { ConfirmActions, useToConfirm } from "./Changes.js";
 import {
   appointment,
   crew,
@@ -53,6 +53,7 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
   const now = useNow();
   const may = useCan();
   const attention = useAttention("trips");
+  const mine = new Set((useToConfirm().data ?? []).map((one) => `${one.tripId} ${one.driver.id}`));
   const from = Math.floor((now - BEFORE) / HOUR) * HOUR;
   const to = from + LENGTH;
   const closed = useTripsBetween(from, to, ["completed"]);
@@ -90,16 +91,19 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
               {items.map((item) => {
                 const trip = byId.get(item.subject.id);
                 const { title, tone, more: why } = tripWords(item, trip, now);
+                const driver = item.kind === "trip_unconfirmed" ? item.related[0] : undefined;
+                // Whoever drives it says so themselves, on the card at the top.
+                const own = driver && mine.has(`${item.subject.id} ${driver.id}`);
                 return (
                   <Need
                     key={item.key}
                     id={item.subject.id}
-                    title={title}
+                    title={own ? title.replace(`${driver.label} hasn't`, "You haven't") : title}
                     tone={tone}
                     now={now}
                     trip={trip}
                     why={why}
-                    unconfirmed={item.kind === "trip_unconfirmed" ? item.related[0] : undefined}
+                    unconfirmed={own ? undefined : driver}
                   >
                     {trip ? undefined : item.subject.label}
                   </Need>

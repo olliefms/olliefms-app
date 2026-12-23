@@ -17,13 +17,22 @@ import {
   UNCONFIRMED,
   zonesOf,
 } from "./changes.js";
-import type { Trip } from "./model.js";
-import { useCan, useChange, useDrivers, useEvery, useNow, useOpenTrips, useTrip } from "./queries.js";
+import { isOpen, type Trip } from "./model.js";
+import {
+  useCan,
+  useChange,
+  useDrivers,
+  useEvery,
+  useHolds,
+  useNow,
+  useOpenTrips,
+  useTrip,
+} from "./queries.js";
 
 const KEY = ["trip-changes"];
 
 /** What changed on this person's own trips since they last confirmed. */
-function useToConfirm() {
+export function useToConfirm() {
   const { client } = useInstall().session;
   const allowed = useCan()("me.tripChanges");
   return useQuery({
@@ -49,30 +58,42 @@ function ToConfirmCard({ item }: { item: ToConfirm }) {
   const online = useOnline();
   const may = useCan()("me.confirmTrip");
   const now = useNow();
+  // Whoever may not read stops isn't told what changed, and so can't say that they know.
+  const unseen = what === "changed" && !changes.length;
   const trip = useOpenTrips().data?.trips.find((one) => one.id === tripId);
   const save = useChange(tripId, async (shown: number) => {
     const { items } = await client.me.confirmTrip(tripId, { version: shown });
+    // One being read since before this would bring back what was just confirmed.
+    await queries.cancelQueries({ queryKey: KEY });
     // A change made meanwhile comes back in the answer, and waits in this one's place.
     queries.setQueryData<ToConfirm[]>(KEY, (was = []) => [
       ...items,
       ...was.filter((one) => one.tripId !== tripId),
     ]);
-    say(`${tripNumber} confirmed.`);
+    queries.invalidateQueries({ queryKey: KEY });
+    say(
+      items.some((one) => one.tripId === tripId)
+        ? `Confirmed. ${tripNumber} has changed again.`
+        : `${tripNumber} confirmed.`,
+    );
   });
   return (
     <section className="card to-confirm" aria-labelledby={`changed-${tripId}`}>
       <div className="split">
         <h2 id={`changed-${tripId}`} className="say tone-watch">
-          {tripNumber} {what === "changed" ? "changed" : ENDED[what][0]}
+          {tripNumber} {what === "reassigned" && "is "}
+          {what === "changed" ? "changed" : ENDED[what][0]}
         </h2>
         <span className="muted">{ago(since, now)}</span>
       </div>
-      {what === "changed" ? (
+      {unseen ? (
+        <p>Call dispatch for the details.</p>
+      ) : what === "changed" ? (
         <Lines changes={changes} trip={trip} now={now} />
       ) : (
         ENDED[what][1] && <p>{ENDED[what][1]}</p>
       )}
-      {may && (
+      {may && !unseen && (
         <div className="actions">
           <button
             type="button"
@@ -129,12 +150,15 @@ export function Confirmations({ trip, now }: { trip: Trip; now: number }) {
 
 function Standing({ trip, one, now }: { trip: Trip; one: Confirmation; now: number }) {
   const { driver, onTrip, waiting, confirmed } = one;
+  // Nothing waits any more once a trip is over, whether or not its driver ever confirmed the last change.
+  const missed = !isOpen(trip) && confirmed && confirmed.version < (trip.planVersion ?? 0);
   if (!waiting)
     return (
       <span>
         {driver.name}{" "}
         <span className="muted">
-          confirmed {confirmed && when(confirmed.at, undefined, now)}
+          {missed && "last "}confirmed {confirmed && when(confirmed.at, undefined, now)}
+          {missed && ", before the trip's last change"}
           {confirmed?.via === "office" && ", entered by the office"}
           {confirmed?.via === "tablet" && ", on the truck tablet"}
         </span>
@@ -163,6 +187,8 @@ type Driver = Confirmation["driver"];
 export function ConfirmActions(props: { tripId: string; driver: Driver; call?: boolean }) {
   const { tripId, driver, call = true } = props;
   const may = useCan()("trips.confirmFor");
+  // Whoever may not read stops isn't told what changed, or who knows of it.
+  const told = useHolds()("stops:read");
   const [phone] = useDrivers({ drivers: call ? [driver] : [] }).map((one) => one.phone);
   return (
     <div className="actions">
@@ -171,7 +197,7 @@ export function ConfirmActions(props: { tripId: string; driver: Driver; call?: b
           <Icon name="phone" size={18} /> Call {driver.name.split(" ")[0]}
         </a>
       )}
-      {may && (
+      {may && told && (
         <Opens
           about={driver.name}
           sheet={(close) => <ConfirmFor tripId={tripId} driver={driver} close={close} />}
@@ -207,7 +233,8 @@ function ConfirmShown({ read, driver, close }: { read: Trip; driver: Driver; clo
     <Sheet
       title={`Mark ${driver.name} confirmed`}
       submit="Mark confirmed"
-      busy={save.isPending || !waiting || version === null}
+      busy={save.isPending}
+      waiting={!waiting || version === null}
       problem={save.error?.message}
       close={close}
       onSubmit={() =>
@@ -226,7 +253,11 @@ function ConfirmShown({ read, driver, close }: { read: Trip; driver: Driver; clo
           {waiting.what === "changed" ? (
             <Lines changes={waiting.changes} trip={trip} now={now} />
           ) : (
-            <p>The trip was {ENDED[waiting.what][0]}.</p>
+            <p>
+              {waiting.what === "reassigned"
+                ? "Taken off the trip."
+                : `The trip was ${ENDED[waiting.what][0]}.`}
+            </p>
           )}
         </>
       ) : (

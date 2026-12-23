@@ -675,6 +675,7 @@ summary h2 {
   margin: 0;
 }
 .changed {
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .changes {

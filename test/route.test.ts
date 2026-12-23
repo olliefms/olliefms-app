@@ -198,6 +198,26 @@ describe("a route on the map", () => {
     expect(linesOf(near2, { truck, trails }).filter(({ kind }) => kind === "driven")).toHaveLength(2);
   });
 
+  it("doesn't take the truck back to where it was before it left on this leg", () => {
+    const off = route([leg({ kind: "straight", progress: "current", ahead: line([-96, 32], [-90, 35]) })], {
+      status: "off",
+      provider: null,
+    });
+    const left = new Map([["b", { since: 2 * HOUR, until: undefined, points: [] }]]);
+    const at = (hour: number) => ({ lat: 33, lng: -94, at: hour * HOUR });
+    expect(linesOf(off, { truck: at(1), trails: left })).toEqual([
+      {
+        kind: "ahead",
+        straight: true,
+        points: [
+          { lat: 32, lng: -96 },
+          { lat: 35, lng: -90 },
+        ],
+      },
+    ]);
+    expect(linesOf(off, { truck: at(3), trails: left }).map(({ kind }) => kind)).toEqual(["driven", "ahead"]);
+  });
+
   it("dashes the hours nobody saw the truck", () => {
     const left = route([leg({ progress: "current", ahead: line([-96, 32], [-90, 35]) })], {
       truck: { ...near, onRoute: false },

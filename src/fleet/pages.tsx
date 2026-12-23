@@ -7,6 +7,7 @@ import { ago, dayFull, dayOf, duration, when } from "../time.js";
 import { beforeRest, routeName } from "../trips/model.js";
 import { useCan, useHours, useNow, useOpenTrips, usePositions, useTrucks } from "../trips/queries.js";
 import { Icon } from "../ui/Icon.js";
+import { dial } from "../ui/phone.js";
 import { Reading } from "../ui/Reading.js";
 import { useAllDrivers, useTrailers } from "../ui/units.js";
 import { FleetActions } from "./Actions.js";
@@ -218,9 +219,7 @@ function DriverNow({ driver }: { driver: Driver }) {
         </Row>
         <Row name="Drive time left">{hours && duration(beforeRest(hours))}</Row>
         <Row name="Cycle left">{hours && duration(hours.cycleMinutes)}</Row>
-        <Row name="Phone">
-          {driver.phone && <a href={`tel:${driver.phone.replace(/[^+\d]/g, "")}`}>{driver.phone}</a>}
-        </Row>
+        <Row name="Phone">{driver.phone && <a href={dial(driver.phone)}>{driver.phone}</a>}</Row>
         <Row name="Email">
           {driver.email && <a href={`mailto:${encodeURIComponent(driver.email)}`}>{driver.email}</a>}
         </Row>
@@ -369,7 +368,7 @@ function AboutDriver({ driver }: { driver: Driver }) {
             {contact && (
               <>
                 {[contact.name, contact.relationship].filter(Boolean).join(", ")}{" "}
-                <a className="call" href={`tel:${contact.phone.replace(/[^+\d]/g, "")}`}>
+                <a className="call" href={dial(contact.phone)}>
                   <Icon name="phone" size={16} /> {contact.phone}
                 </a>
               </>

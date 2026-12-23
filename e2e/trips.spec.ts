@@ -407,6 +407,19 @@ test("a driver gets each stop's address, way in and phone numbers, and their own
   await expect(page.getByRole("region", { name: "Stops" }).getByText("Check in at Gate C")).toBeVisible();
 });
 
+test("somebody who sees every trip but only their own truck gets their own on the map", async ({ page }) => {
+  const own = await makeWorld(SERVER, token);
+  const username = await someone(["trips:read", "stops:read"], (principalId) =>
+    meanwhile("PATCH", `drivers/${own.driver}`, { principalId }),
+  );
+  await own.seenNow();
+  await signIn(page, username, "/map");
+  await expect(page.getByRole("link", { name: `Open trip T-2291-${own.tag}` })).toBeVisible();
+  await page.goto(`/trips/${own.trips.rolling}`);
+  await expect(page.getByText("En route", { exact: true })).toBeVisible();
+  await expect(page.locator("main")).not.toContainText(/No position reported|Live map/);
+});
+
 test("a driver opens on their own trip, not on the fleet's trucks", async ({ page }) => {
   const username = await someone("driver", (principalId) =>
     meanwhile("PATCH", `drivers/${world.driver}`, { principalId }),

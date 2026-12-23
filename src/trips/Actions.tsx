@@ -5,6 +5,7 @@ import { useInstall, useOnline } from "../app.js";
 import { boxValue, here, when } from "../time.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Icon } from "../ui/Icon.js";
+import { dial } from "../ui/phone.js";
 import { say } from "../ui/Said.js";
 import { Sheet, Zoned } from "../ui/Sheet.js";
 import { useSheets } from "../ui/Sheets.js";
@@ -436,7 +437,7 @@ function CallDriver({ trip }: { trip: Trip }) {
   return drivers.map(
     (driver) =>
       driver.phone && (
-        <a key={driver.id} className="button quiet" href={`tel:${driver.phone.replace(/[^+\d]/g, "")}`}>
+        <a key={driver.id} className="button quiet" href={dial(driver.phone)}>
           <Icon name="phone" size={18} /> Call {driver.name.split(" ")[0]}
         </a>
       ),

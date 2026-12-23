@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Trip } from "../src/trips/model.js";
 import { originOf } from "../src/trips/model.js";
 import { mapsLink, streetOf } from "../src/trips/Site.js";
+import { dial } from "../src/ui/phone.js";
 
 const address = {
   line1: "1 Dock Road",
@@ -50,4 +51,16 @@ describe("where a trip starts", () => {
     expect(originOf(trip({ stops: [] }))?.facilityId).toBeNull();
     expect(originOf(trip({ origin: null }))).toBeNull();
   });
+});
+
+it("dials a number, and its extension after the answer", () => {
+  expect(dial("(901) 555-0100")).toBe("tel:9015550100");
+  expect(dial("+1 901 555 0100")).toBe("tel:+19015550100");
+  for (const number of [
+    "901-555-0100 ext. 12",
+    "901-555-0100x12",
+    "901-555-0100 #12",
+    "901-555-0100 Extension 12",
+  ])
+    expect(dial(number)).toBe("tel:9015550100,12");
 });

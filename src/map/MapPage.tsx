@@ -16,13 +16,13 @@ import {
   type Tone,
   type Trip,
 } from "../trips/model.js";
-import { useNow, useOpenTrips, usePositions } from "../trips/queries.js";
+import { useNow, useOpenTrips, useOwnTrips, usePositions } from "../trips/queries.js";
 import { Site } from "../trips/Site.js";
 import { stopsAt, useTripScene } from "../trips/TripPage.js";
 import { Reading } from "../ui/Reading.js";
 import { MapFrame } from "./MapFrame.js";
 import type { Scene } from "./provider.js";
-import { linesOf, OLD, routeNotes, useRoute } from "./route.js";
+import { linesOf, OLD, routeNotes, trailsOf, useRoute } from "./route.js";
 
 type Position = NonNullable<ReturnType<typeof usePositions>["data"]>[number];
 interface Row extends Position {
@@ -49,15 +49,19 @@ function Mine() {
   useTitle("Map");
   const now = useNow();
   const open = useOpenTrips();
-  const trip = ["in_transit", "dispatched"].flatMap(
-    (status) => open.data?.trips.find((one) => one.status === status) ?? [],
-  )[0];
+  const own = useOwnTrips();
+  const seen = new Set(usePositions().data?.map(({ truck }) => truck.id));
+  const rolling = ["in_transit", "dispatched"].flatMap(
+    (status) => open.data?.trips.filter((one) => one.status === status) ?? [],
+  );
+  // Somebody may see every trip and still only their own truck: only the truck says which trip is theirs.
+  const trip = rolling.find(({ truck }) => truck && seen.has(truck.id)) ?? (own ? rolling[0] : undefined);
   if (trip) return <Live trip={trip} now={now} />;
   return (
     <>
       <h1>Map</h1>
       <Reading query={open} what="Trips">
-        <p className="card">No trip under way.</p>
+        <p className="card">{own ? "No trip under way." : "No position for a trip of yours."}</p>
       </Reading>
     </>
   );
@@ -163,10 +167,15 @@ function Trucks() {
   const route = useRoute("trip", chosen?.trip?.id, true).data;
   const at = useMemo(() => stopsAt(chosen?.trip, route), [chosen?.trip, route]);
   const { lat, lng } = chosen?.position ?? {};
-  const lines = useMemo(
-    () => (lat === undefined || lng === undefined ? [] : linesOf(route, { truck: { lat, lng }, stops: at })),
-    [route, lat, lng, at],
-  );
+  const recorded = chosen?.position.recordedAt;
+  const lines = useMemo(() => {
+    if (lat === undefined || lng === undefined || !recorded) return [];
+    return linesOf(route, {
+      truck: { lat, lng, at: Date.parse(recorded) },
+      stops: at,
+      trails: trailsOf(chosen?.trip?.stops ?? [], [], chosen?.trip?.dispatch?.dispatchedAt),
+    });
+  }, [route, lat, lng, recorded, at, chosen?.trip]);
   const scene = useMemo((): Scene => {
     const ahead = (chosen?.trip?.stops ?? []).flatMap((stop) => {
       const where = !stop.actualDeparture && at.get(stop.id);

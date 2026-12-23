@@ -110,23 +110,25 @@ export function linesOf(route: Route | undefined, around: Around = {}): Line[] {
       const straight = leg.kind !== "road";
       const current = leg.progress === "current";
       const trail = trails?.get(leg.stopId);
+      // Where it was before it left on this leg says nothing about it.
+      const here = trail && truck?.at !== undefined && truck.at < trail.since ? undefined : truck;
       const driven = pointsOf(leg.driven);
       let ahead = pointsOf(leg.ahead);
       const from = driven[0] ?? ahead[0] ?? stops?.get(leg.fromStopId ?? "");
       const to = ahead.at(-1) ?? driven.at(-1) ?? stops?.get(leg.stopId);
-      if (current && truck && to) {
-        if (straight) ahead = [truck, to].map(({ lat, lng }) => ({ lat, lng }));
+      if (current && here && to) {
+        if (straight) ahead = [here, to].map(({ lat, lng }) => ({ lat, lng }));
         // Near its road, the server has cut it at the truck already.
-        else if (off && !driven.length) ahead = roadFrom(ahead, truck);
+        else if (off && !driven.length) ahead = roadFrom(ahead, here);
       }
       const left = current && off && !straight;
       const seen = (trail?.points.length ?? 0) > 1 && (left || (straight && leg.progress !== "ahead"));
       const lines =
-        seen || (current && (left || straight) && !driven.length && truck)
+        seen || (current && (left || straight) && !driven.length && here)
           ? seenLines([
               from && { ...from, at: trail?.since },
               ...(trail?.points ?? []),
-              current ? truck : to && { ...to, at: trail?.until },
+              current ? here : to && { ...to, at: trail?.until },
             ])
           : [{ kind: "driven" as const, straight, points: driven }];
       return [...lines, { kind: "ahead" as const, straight, points: over ? [] : ahead }];

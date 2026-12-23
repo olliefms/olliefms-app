@@ -1,9 +1,8 @@
+import { dial } from "../ui/phone.js";
 import type { Stop } from "./model.js";
 import { useOwnTrips } from "./queries.js";
 
 type Facility = NonNullable<Stop["facility"]>;
-
-export const phone = (number: string): string => `tel:${number.replace(/[^+\d]/g, "")}`;
 
 export const streetOf = ({ address }: Facility): string =>
   [
@@ -42,7 +41,7 @@ export function Site({ stop }: { stop: Stop }) {
       {facility.driverInstructions && <p className="notes">{facility.driverInstructions}</p>}
       {facility.contacts.map(({ name, role, phone: number }) => (
         <p key={`${name} ${number}`}>
-          {[name, role].filter(Boolean).join(", ")} <a href={phone(number)}>{number}</a>
+          {[name, role].filter(Boolean).join(", ")} <a href={dial(number)}>{number}</a>
         </p>
       ))}
     </>

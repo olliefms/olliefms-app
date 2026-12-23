@@ -11,6 +11,7 @@ import { useBoxes } from "../ui/boxes.js";
 import { DayBox } from "../ui/DayBox.js";
 import { Glyph } from "../ui/Glyph.js";
 import { type Choice, Pick } from "../ui/Pick.js";
+import { dial } from "../ui/phone.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
@@ -123,7 +124,7 @@ function Detail({ factor }: { factor: Factor }) {
                 <>
                   <dt>Phone</dt>
                   <dd>
-                    <a href={`tel:${factor.phone.replace(/[^\d+]/g, "")}`}>{factor.phone}</a>
+                    <a href={dial(factor.phone)}>{factor.phone}</a>
                   </dd>
                 </>
               )}

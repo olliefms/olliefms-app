@@ -12,6 +12,7 @@ import { useCan, useHolds } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { COUNTRIES } from "../ui/countries.js";
 import { Glyph } from "../ui/Glyph.js";
+import { dial } from "../ui/phone.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
@@ -227,13 +228,7 @@ function Detail({ customer }: { customer: Customer }) {
             <h2>Contact</h2>
             <dl className="facts">
               <dt>Phone</dt>
-              <dd>
-                {customer.phone ? (
-                  <a href={`tel:${customer.phone.replace(/[^\d+]/g, "")}`}>{customer.phone}</a>
-                ) : (
-                  "None"
-                )}
-              </dd>
+              <dd>{customer.phone ? <a href={dial(customer.phone)}>{customer.phone}</a> : "None"}</dd>
               <dt>Address</dt>
               <dd>
                 {address

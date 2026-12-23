@@ -1,0 +1,465 @@
+import { OllieApiError } from "@olliefms/sdk";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { Link, Route, Routes, useNavigate, useParams } from "react-router";
+import { NotFound, useInstall, useTitle } from "../app.js";
+import { MapFrame } from "../map/MapFrame.js";
+import { dayOf } from "../time.js";
+import type { Tip } from "../tips/model.js";
+import { TipList, TipSheet, useTipOffice } from "../tips/Tips.js";
+import { useCan, useNow } from "../trips/queries.js";
+import { mapsLink, streetOf } from "../trips/Site.js";
+import { useAsked } from "../ui/asked.js";
+import { Glyph } from "../ui/Glyph.js";
+import { Notes } from "../ui/Notes.js";
+import { dial } from "../ui/phone.js";
+import { Reading } from "../ui/Reading.js";
+import { Zoned } from "../ui/Sheet.js";
+import { Opens } from "../ui/Sheets.js";
+import { Sure } from "../ui/Sure.js";
+import { zoneName } from "../ui/zones.js";
+import type { Facility } from "./draft.js";
+import { FacilityForm } from "./FacilityForm.js";
+import { hoursSay } from "./hours.js";
+
+/** Why a facility isn't on the map, or nothing. */
+const LOST: Partial<Record<Facility["geocode"]["status"], string>> = {
+  not_found: "Address not found on the map",
+  failed: "Address lookup failed",
+};
+const READS = ["facilities", "find", "tips", "trips", "loads"];
+
+function List() {
+  const { client } = useInstall().session;
+  const may = useCan();
+  const { params, q, set, box } = useAsked();
+  const archived = params.get("archived") === "true";
+  useTitle("Facilities");
+  const facilities = useInfiniteQuery({
+    queryKey: ["facilities", "all", archived, q],
+    initialPageParam: "",
+    placeholderData: keepPreviousData,
+    queryFn: ({ pageParam, signal }) =>
+      client.facilities.list(
+        {
+          limit: 50,
+          archived: archived ? "true" : "false",
+          ...(q ? { q } : {}),
+          ...(pageParam ? { cursor: pageParam } : {}),
+        },
+        { signal },
+      ),
+    getNextPageParam: (page) => page.nextCursor,
+  });
+  const rows = facilities.data?.pages.flatMap((page) => page.items) ?? [];
+  return (
+    <>
+      <header className="top">
+        <h1>Facilities</h1>
+        {may("facilities.create") && (
+          <div className="actions">
+            <Link className="button" to="/facilities/new">
+              <Glyph>New facility</Glyph>
+            </Link>
+          </div>
+        )}
+      </header>
+      <ToReview />
+      <search className="filters">
+        <label className="field">
+          Search
+          <input type="search" maxLength={200} placeholder="Name, city or address" {...box} />
+        </label>
+        <label className="field">
+          Show
+          <select value={archived ? "true" : ""} onChange={(e) => set("archived", e.target.value)}>
+            <option value="">Active</option>
+            <option value="true">Archived</option>
+          </select>
+        </label>
+      </search>
+      <Reading query={facilities} what="Facilities">
+        <section className="card list loads">
+          <ul>
+            {rows.map((facility) => (
+              <li key={facility.id} className="load">
+                <span>
+                  <Link to={`/facilities/${facility.id}`}>
+                    <strong>{facility.name}</strong>
+                  </Link>
+                  <span className="muted">
+                    {facility.address.city}, {facility.address.state}
+                  </span>
+                </span>
+                <span className="muted">{facility.tags.join(", ")}</span>
+                <span className="late">{LOST[facility.geocode.status]}</span>
+              </li>
+            ))}
+          </ul>
+          {!rows.length && (
+            <p className="muted" role="status">
+              No facilities found.
+            </p>
+          )}
+        </section>
+        {facilities.hasNextPage && (
+          <button
+            type="button"
+            className="button quiet"
+            disabled={facilities.isFetchingNextPage}
+            onClick={() => facilities.fetchNextPage()}
+          >
+            {facilities.isFetchingNextPage ? "Loading…" : "Show more"}
+          </button>
+        )}
+      </Reading>
+    </>
+  );
+}
+
+/** As many tips as are shown at once for review. */
+const REVIEWED = 50;
+
+/** Tips somebody doubts, and new hazards, by facility. */
+function ToReview() {
+  const { client } = useInstall().session;
+  const office = useTipOffice();
+  const now = useNow();
+  const { data, error } = useQuery({
+    queryKey: ["tips", "review"],
+    enabled: office,
+    queryFn: ({ signal }) => client.facilityTips.list({ needsReview: "true", limit: REVIEWED }, { signal }),
+  });
+  if (error && !data)
+    return (
+      <p className="problem" role="alert">
+        Tips to review couldn't be loaded. {error.message}
+      </p>
+    );
+  if (!data?.items.length) return null;
+  const by = new Map<string, Tip[]>();
+  for (const tip of data.items) by.set(tip.facilityId, [...(by.get(tip.facilityId) ?? []), tip]);
+  return (
+    <section className="card">
+      <h2>
+        Tips to review ({data.items.length}
+        {data.nextCursor && "+"})
+      </h2>
+      {[...by].map(([id, tips]) => (
+        <div key={id}>
+          <h3>
+            <Link to={`/facilities/${id}`}>{tips[0]?.facilityName ?? "Facility"}</Link>
+          </h3>
+          <TipList tips={tips} now={now} />
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function useFacility(id: string, fresh = false) {
+  const { client } = useInstall().session;
+  return useQuery({
+    queryKey: ["facilities", id],
+    refetchOnMount: fresh ? "always" : true,
+    // Found on the map a moment after it is saved.
+    refetchInterval: ({ state }) =>
+      state.data?.geocode.status === "pending" && state.dataUpdateCount < 20 ? 3_000 : false,
+    queryFn: () => client.facilities.get(id),
+  });
+}
+
+function Page() {
+  const { id = "" } = useParams();
+  const query = useFacility(id);
+  if (query.error instanceof OllieApiError && query.error.status === 404 && !query.data) return <NotFound />;
+  return (
+    <>
+      <p>
+        <Link to="/facilities">Facilities</Link>
+      </p>
+      <Reading query={query} what="Facility">
+        {query.data && <Detail facility={query.data} />}
+      </Reading>
+    </>
+  );
+}
+
+function Detail({ facility }: { facility: Facility }) {
+  const now = useNow();
+  const { appointmentRequired, timezone, contacts } = facility;
+  const hours = facility.hours && hoursSay(facility.hours, dayOf(now, timezone ?? undefined));
+  useTitle(facility.name);
+  return (
+    <>
+      <header className="top">
+        <h1>{facility.name}</h1>
+        <Actions facility={facility} />
+      </header>
+      {facility.archived && <p className="old">Archived: not offered for new stops.</p>}
+      <div className="trip">
+        <div>
+          <section className="card">
+            <h2>What drivers see</h2>
+            <div className="stop-parts">
+              <Notes title="Driver instructions" words={facility.driverInstructions} />
+              <div className="site">
+                <h3>{timezone ? <Zoned words="Hours" zone={timezone} /> : "Hours"}</h3>
+                {hours?.map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+                {!hours?.length && <p className="muted">Not known</p>}
+                <p>
+                  {appointmentRequired === null ? (
+                    <span className="muted">Appointment rule not known</span>
+                  ) : appointmentRequired ? (
+                    "Appointment required"
+                  ) : (
+                    "No appointment needed"
+                  )}
+                </p>
+              </div>
+            </div>
+            <Tips facility={facility} now={now} />
+          </section>
+          <section className="card list">
+            <h2>Contacts</h2>
+            {!contacts.length && <p className="muted">None</p>}
+            <ul>
+              {contacts.map((contact, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: two contacts can be alike, and have nothing else of their own
+                <li key={i}>
+                  <strong>{contact.name ?? contact.role ?? contact.phone ?? contact.email}</strong>
+                  {contact.name && contact.role && `, ${contact.role}`}
+                  {contact.forDrivers && <span className="muted"> · Drivers see</span>}
+                  <p>
+                    {contact.phone && <a href={dial(contact.phone)}>{contact.phone}</a>}
+                    {contact.phone && contact.email && " · "}
+                    {contact.email && <a href={`mailto:${contact.email}`}>{contact.email}</a>}
+                  </p>
+                  {contact.notes && <p className="notes">{contact.notes}</p>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+        <div>
+          <Where facility={facility} />
+          <section className="card">
+            <h2>Details</h2>
+            <dl className="facts">
+              <dt>Address</dt>
+              <dd>
+                <a href={mapsLink(facility)} target="_blank" rel="noreferrer">
+                  {streetOf(facility)}
+                </a>
+              </dd>
+              <dt>Time zone</dt>
+              <dd>
+                {timezone ? zoneName(timezone) : "Not known"}
+                {facility.timezoneSource === "state" && " (by state)"}
+              </dd>
+              <dt>Geofence</dt>
+              <dd>
+                {facility.geofencePolygon
+                  ? `Drawn, ${facility.geofencePolygon.length} points`
+                  : facility.geofenceRadiusMeters === null
+                    ? "Default radius"
+                    : `${facility.geofenceRadiusMeters.toLocaleString("en-US")} m radius`}
+              </dd>
+              {facility.tags.length > 0 && (
+                <>
+                  <dt>Tags</dt>
+                  <dd>{facility.tags.join(", ")}</dd>
+                </>
+              )}
+            </dl>
+            <Notes title="Internal notes" words={facility.notes} />
+          </section>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Where({ facility }: { facility: Facility }) {
+  const { client } = useInstall().session;
+  const may = useCan();
+  const { id, name, lat, lng, geocode } = facility;
+  const lost = LOST[geocode.status];
+  if (lat !== null && lng !== null) {
+    const place = { name, lat, lng };
+    return (
+      <div className="card flush">
+        <MapFrame
+          still
+          label={`Map of ${name}`}
+          scene={{ trucks: [], lines: [], places: [place] }}
+          fit={[place]}
+          fitKey={`${lat},${lng}`}
+        />
+        {geocode.matchedAddress && <p className="muted">Matched to {geocode.matchedAddress}</p>}
+      </div>
+    );
+  }
+  return (
+    <section className="card">
+      <h2>Map</h2>
+      <p className={lost ? "late" : "muted"}>{lost ?? "Finding the address…"}</p>
+      {lost && may("facilities.update") && (
+        <>
+          <p>Correct the address, or enter its coordinates.</p>
+          <div className="actions">
+            <Opens
+              sheet={(close) => (
+                <Sure
+                  title="Look up the address again?"
+                  submit="Look up"
+                  dismiss="Cancel"
+                  words={streetOf(facility)}
+                  done="Looking up the address."
+                  change={(idempotencyKey) => client.facilities.geocode(id, { idempotencyKey })}
+                  reads={READS}
+                  close={close}
+                />
+              )}
+            >
+              Look up again
+            </Opens>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function Tips({ facility, now }: { facility: Facility; now: number }) {
+  const { client } = useInstall().session;
+  const may = useCan();
+  const office = useTipOffice();
+  const query = useQuery({
+    queryKey: ["tips", "facility", facility.id],
+    enabled: may("facilityTips.list"),
+    queryFn: async ({ signal }) => {
+      const [shown, hidden] = await Promise.all(
+        ([{}, { hidden: "true" }] as const).map(async (which) => {
+          const tips: Tip[] = [];
+          for await (const tip of client.facilityTips.listAll(
+            { facilityId: facility.id, limit: 200, ...which },
+            { signal },
+          ))
+            tips.push(tip);
+          return tips;
+        }),
+      );
+      return { shown: shown ?? [], hidden: hidden ?? [] };
+    },
+  });
+  if (!may("facilityTips.list")) return null;
+  const { shown = [], hidden = [] } = query.data ?? {};
+  const first = (tip: Tip) => (tip.topic === "hazard" ? 0 : tip.status === "current" ? 1 : 2);
+  return (
+    <div>
+      <h3>Tips</h3>
+      {query.error && !query.data && (
+        <p className="problem" role="alert">
+          Tips couldn't be loaded. {query.error.message}
+        </p>
+      )}
+      <TipList tips={shown.toSorted((a, b) => first(a) - first(b))} now={now} />
+      {query.data && !shown.length && <p className="muted">None yet</p>}
+      {office && (
+        <div className="actions">
+          <Opens sheet={(close) => <TipSheet to={{ facility: facility.id }} close={close} />}>Add tip</Opens>
+        </div>
+      )}
+      {hidden.length > 0 && (
+        <details>
+          <summary>Hidden tips ({hidden.length})</summary>
+          <TipList tips={hidden} now={now} />
+        </details>
+      )}
+    </div>
+  );
+}
+
+function Actions({ facility }: { facility: Facility }) {
+  const { client } = useInstall().session;
+  const may = useCan();
+  const go = useNavigate();
+  const { id, name, archived } = facility;
+  return (
+    <div className="actions">
+      {may("facilities.update") && (
+        <>
+          <Link className="button quiet" to={`/facilities/${id}/edit`}>
+            <Glyph>Edit</Glyph>
+          </Link>
+          <Opens
+            sheet={(close) => (
+              <Sure
+                title={archived ? `Restore ${name}?` : `Archive ${name}?`}
+                submit={archived ? "Restore" : "Archive"}
+                dismiss="Cancel"
+                words={
+                  archived
+                    ? "It is offered for new stops again."
+                    : "It is no longer offered for new stops. Loads and trips that use it keep it."
+                }
+                done={archived ? `${name} restored.` : `${name} archived.`}
+                change={(idempotencyKey) =>
+                  client.facilities.update(id, { archived: !archived }, { idempotencyKey })
+                }
+                reads={READS}
+                close={close}
+              />
+            )}
+          >
+            {archived ? "Restore" : "Archive"}
+          </Opens>
+        </>
+      )}
+      {may("facilities.delete") && (
+        <Opens
+          sheet={(close) => (
+            <Sure
+              title={`Delete ${name}?`}
+              submit="Delete"
+              dismiss="Cancel"
+              words="For a facility added by mistake. One that has been used can only be archived."
+              done={`${name} deleted.`}
+              change={(idempotencyKey) => client.facilities.delete(id, { idempotencyKey })}
+              after={() => go("/facilities")}
+              reads={READS}
+              close={close}
+            />
+          )}
+        >
+          Delete
+        </Opens>
+      )}
+    </div>
+  );
+}
+
+function Edit() {
+  const { id = "" } = useParams();
+  const query = useFacility(id, true);
+  return (
+    <Reading query={query} what="Facility">
+      {query.data && query.isFetchedAfterMount && <FacilityForm key={id} facility={query.data} />}
+    </Reading>
+  );
+}
+
+export function FacilitiesSection() {
+  const may = useCan();
+  return (
+    <Routes>
+      <Route index element={<List />} />
+      {may("facilities.create") && <Route path="new" element={<FacilityForm />} />}
+      <Route path=":id" element={<Page />} />
+      {may("facilities.update") && <Route path=":id/edit" element={<Edit />} />}
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+  );
+}

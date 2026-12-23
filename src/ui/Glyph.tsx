@@ -32,6 +32,8 @@ const LOOKS: [IconName | null, string[]][] = [
     "calendar",
     ["Edit starting point", "Edit schedule", "Edit appointment", "Set date", "Schedule", "Plan repair"],
   ],
+  ["warn", ["Out of date"]],
+  ["ban", ["Hide"]],
   ["skip", ["Hold for next statement", "Skip", "Skip these"]],
   ["trash", ["Delete", "Remove"]],
   ["ban", ["Void", "Cancel", "No repair needed", "Exclude", "Declined", "Retire", "Unlink user account"]],
@@ -42,7 +44,7 @@ const LOOKS: [IconName | null, string[]][] = [
   ["plus", ["Add", "New", "Enter", "Add deduction", "Add invoices", "New entry"]],
   ["plus", ["Edit extra access", "Add expense", "Open account", "New statement", "Create file"]],
   ["check", ["Approve", "Mark done", "Confirm", "Close trip", "Mark"]],
-  ["refresh", ["Record renewal", "Recalculate miles"]],
+  ["refresh", ["Look up again", "Record renewal", "Recalculate miles"]],
   ["money", ["Record", "Apply payment"]],
   ["eye", ["Review", "View", "Open"]],
   [

@@ -12,6 +12,7 @@ const KEPT = [
   "attention/list/trips",
   "attention/counts",
   "plans",
+  "tips/trip",
   "positions",
 ];
 /** Older than this says more wrong than right about a trip. */

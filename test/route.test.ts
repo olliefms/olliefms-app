@@ -375,6 +375,12 @@ describe("a route on the map", () => {
     expect(says(route([unchecked]))).toEqual(["Route not checked for hazmat"]);
     expect(says(route([{ ...unchecked, progress: "done" }]))).toEqual([]);
     expect(says(route([unchecked]), { over: true })).toEqual([]);
+    const main = leg({ provider: "highways" });
+    const words = ["Not a truck route: check bridges and weight limits"];
+    expect(says(route([main]))).toEqual(words);
+    // Lines an earlier service gave are kept, so each leg speaks for itself.
+    expect(says(route([leg({ provider: "openrouteservice" })], { provider: "highways" }))).toEqual([]);
+    expect(says(route([{ ...main, progress: "done" }]))).toEqual([]);
     const dashed = leg({ kind: "straight", ahead: line([-96, 32], [-90, 35]) });
     expect(says(route([dashed], { status: "pending" }))).toEqual(["Finding the route…"]);
     expect(says(route([dashed], { status: "off" }))).toEqual(["Dashed: straight line, not the road"]);

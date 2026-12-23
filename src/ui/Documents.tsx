@@ -11,16 +11,9 @@ import { Glyph } from "./Glyph.js";
 
 type Document = Result<"documents.get">;
 
-/** Papers on file, each page opening in a tab of its own. */
-export function DocumentList(props: {
-  documents: { document: Document; note?: string }[];
-  pending?: boolean;
-  /** Within a card, under a smaller heading. */
-  within?: boolean;
-  error?: Error | null | undefined;
-}) {
+/** Opens a page of a paper in a tab of its own, and says what went wrong if it can't. */
+export function useOpenPage() {
   const { client } = useInstall().session;
-  const { documents, pending = false, error, within = false } = props;
   const [problem, setProblem] = useState("");
   const open = async (id: string, page: number) => {
     setProblem("");
@@ -37,6 +30,19 @@ export function DocumentList(props: {
       setProblem(plain(e, "Couldn't open it."));
     }
   };
+  return { open, problem };
+}
+
+/** Papers on file, each page opening in a tab of its own. */
+export function DocumentList(props: {
+  documents: { document: Document; note?: string }[];
+  pending?: boolean;
+  /** Within a card, under a smaller heading. */
+  within?: boolean;
+  error?: Error | null | undefined;
+}) {
+  const { documents, pending = false, error, within = false } = props;
+  const { open, problem } = useOpenPage();
   if (within && !documents.length && !error) return null;
   const Heading = within ? "h3" : "h2";
   return (

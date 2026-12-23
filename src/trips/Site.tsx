@@ -1,7 +1,7 @@
 import { dial } from "../ui/phone.js";
 import type { Stop } from "./model.js";
 
-type Facility = NonNullable<Stop["facility"]>;
+type Facility = Pick<NonNullable<Stop["facility"]>, "address" | "lat" | "lng">;
 
 export const streetOf = ({ address }: Facility): string =>
   [
@@ -23,6 +23,14 @@ export function mapsLink(facility: Facility, agent = navigator.userAgent): strin
   if (/iPhone|iPad|Macintosh/.test(agent)) return `https://maps.apple.com/?q=${words}`;
   if (/Android/.test(agent)) return `geo:${lat ?? 0},${lng ?? 0}?q=${words}`;
   return `https://www.google.com/maps/search/?api=1&query=${words}`;
+}
+
+/** Opens a spot in the maps app of the phone or computer it is read on. */
+export function pointLink({ lat, lng }: { lat: number; lng: number }, agent = navigator.userAgent): string {
+  const at = `${lat},${lng}`;
+  if (/iPhone|iPad|Macintosh/.test(agent)) return `https://maps.apple.com/?ll=${at}&q=${at}`;
+  if (/Android/.test(agent)) return `geo:${at}?q=${at}`;
+  return `https://www.google.com/maps/search/?api=1&query=${at}`;
 }
 
 /** What the person driving there needs: the address, how to get in and who to call. */

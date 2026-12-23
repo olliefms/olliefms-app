@@ -1319,6 +1319,41 @@ button.pin {
 .site a[href^="tel:"] {
   white-space: nowrap;
 }
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.tips {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.card:has(.tips) {
+  max-width: none;
+}
+.tips li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 6px 0;
+}
+.tips li + li {
+  border-top: 1px solid var(--border);
+}
+.tips li > div:first-child {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.tips p {
+  margin: 0;
+}
 /* On a phone the details take the whole width, so the line between the stops ends above them. */
 @media (max-width: 760px) {
   .step > .stop-details {
@@ -1787,6 +1822,12 @@ input[type="checkbox"] {
 }
 .lineup > * {
   overflow-wrap: anywhere;
+}
+.days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  clear: both;
 }
 .ticks label {
   display: flex;

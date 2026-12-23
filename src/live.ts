@@ -164,6 +164,17 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
       ])
         again(key);
     if (kind.startsWith("customer")) again(["customers"]);
+    if (kind === "facility_tip") again(["tips"]);
+    // A stop shows its facility's address, hours and instructions, and tips say when a place has moved.
+    if (kind === "facility")
+      for (const key of [
+        ["facilities"],
+        ["find", "facilities"],
+        ["tips"],
+        ["trips", "one"],
+        ["loads", "one"],
+      ])
+        again(key);
     if (kind === "driver")
       for (const key of [entity, "all", "payees", "date", "list"]) again(["drivers", key]);
     if (kind.startsWith("compliance")) again(["compliance"]);

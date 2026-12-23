@@ -54,6 +54,9 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
 - `src/compliance/`: permits, policies, filings, and the dates kept on drivers, trucks and trailers. `papersOf`
   makes one list of both kinds.
 - `src/ui/Documents.tsx`: showing and adding scans. `src/ui/units.ts`: finding a truck, trailer or driver by name.
+- `src/files/`: looking at a file over the page, and saving it. Put `<FileButtons>` wherever a PDF or photo can be
+  had. `pdf.ts` loads pdf.js on first use. Its fonts and decoders come from `vite.config.ts`, and it runs without
+  WebAssembly, because the security headers allow none.
 - `src/ui/Sheets.tsx`: opens a form over the page, which stays when the row it came from goes. It keeps what it
   was given, so a form that must see changes reads the record itself.
 - `src/ui/boxes.tsx`: a sheet's boxes, and what was changed in them.

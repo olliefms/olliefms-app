@@ -4,12 +4,11 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useInstall, useOnline } from "../app.js";
 import type { Item } from "../attention/attention.js";
+import { FileButtons } from "../files/FileButtons.js";
 import { type Load, loadRoute, money, RATES } from "../loads/model.js";
 import { useLoad } from "../loads/queries.js";
-import { plain } from "../problem.js";
 import { dayOf } from "../time.js";
 import { useCan } from "../trips/queries.js";
-import { download as save } from "../ui/download.js";
 import { Glyph } from "../ui/Glyph.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
@@ -570,16 +569,7 @@ export function InvoiceActions({ invoice }: { invoice: Invoice }) {
   const may = useCan();
   const online = useOnline();
   const show = useSheets();
-  const [problem, setProblem] = useState("");
   const owed = isOwed(invoice);
-  const download = async () => {
-    setProblem("");
-    try {
-      await save(client.invoices.pdf(invoice.id), `${invoice.invoiceNumber}.pdf`);
-    } catch (e) {
-      setProblem(plain(e, "Download failed."));
-    }
-  };
   const button = (words: string, sheet: Parameters<typeof show>[0], quiet = true) => (
     <button
       type="button"
@@ -591,59 +581,54 @@ export function InvoiceActions({ invoice }: { invoice: Invoice }) {
     </button>
   );
   return (
-    <>
-      <div className="actions">
-        {owed &&
-          may("invoices.send") &&
-          button(
-            invoice.lastSentAt ? "Resend" : "Send",
-            (close) => <Send invoice={invoice} close={close} />,
-            !!invoice.lastSentAt,
-          )}
-        {owed && may("payments.create") && (
-          <Link
-            className={`button${invoice.lastSentAt ? "" : " quiet"}`}
-            to={payLink(invoice, { id: invoice.customerId, name: invoice.billTo.name })}
-          >
-            <Glyph>Record payment</Glyph>
-          </Link>
+    <div className="actions">
+      {owed &&
+        may("invoices.send") &&
+        button(
+          invoice.lastSentAt ? "Resend" : "Send",
+          (close) => <Send invoice={invoice} close={close} />,
+          !!invoice.lastSentAt,
         )}
-        {invoice.pdf && (
-          <button type="button" className="button quiet" disabled={!online} onClick={download}>
-            <Glyph>Download PDF</Glyph>
-          </button>
-        )}
-        {owed &&
-          may("invoices.addCollectionNote") &&
-          button("Log contact", (close) => (
-            <LogCall id={invoice.id} number={invoice.invoiceNumber} close={close} />
-          ))}
-        {owed &&
-          invoice.balance !== undefined &&
-          may("invoices.adjust") &&
-          button("Reduce balance", (close) => <Lower invoice={invoice} close={close} />)}
-        {invoice.status !== "void" &&
-          may("invoices.update") &&
-          button("Correct", (close) => <Correct invoice={invoice} close={close} />)}
-        {invoice.status === "issued" &&
-          may("invoices.void") &&
-          button("Void", (close) => (
-            <Void
-              what={invoice.invoiceNumber}
-              more="The number is kept. Its loads can be invoiced again."
-              change={(reason, idempotencyKey) =>
-                client.invoices.void(invoice.id, { reason }, { idempotencyKey })
-              }
-              close={close}
-            />
-          ))}
-      </div>
-      {problem && (
-        <p className="problem" role="alert">
-          {problem}
-        </p>
+      {owed && may("payments.create") && (
+        <Link
+          className={`button${invoice.lastSentAt ? "" : " quiet"}`}
+          to={payLink(invoice, { id: invoice.customerId, name: invoice.billTo.name })}
+        >
+          <Glyph>Record payment</Glyph>
+        </Link>
       )}
-    </>
+      {invoice.pdf && (
+        <FileButtons
+          title={invoice.invoiceNumber}
+          kind="PDF"
+          parts={[{ name: invoice.invoiceNumber, get: () => client.invoices.pdf(invoice.id) }]}
+        />
+      )}
+      {owed &&
+        may("invoices.addCollectionNote") &&
+        button("Log contact", (close) => (
+          <LogCall id={invoice.id} number={invoice.invoiceNumber} close={close} />
+        ))}
+      {owed &&
+        invoice.balance !== undefined &&
+        may("invoices.adjust") &&
+        button("Reduce balance", (close) => <Lower invoice={invoice} close={close} />)}
+      {invoice.status !== "void" &&
+        may("invoices.update") &&
+        button("Correct", (close) => <Correct invoice={invoice} close={close} />)}
+      {invoice.status === "issued" &&
+        may("invoices.void") &&
+        button("Void", (close) => (
+          <Void
+            what={invoice.invoiceNumber}
+            more="The number is kept. Its loads can be invoiced again."
+            change={(reason, idempotencyKey) =>
+              client.invoices.void(invoice.id, { reason }, { idempotencyKey })
+            }
+            close={close}
+          />
+        ))}
+    </div>
   );
 }
 

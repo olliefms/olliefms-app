@@ -8,17 +8,15 @@ import {
 } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import { NotFound, useInstall, useOnline, useTitle } from "../app.js";
+import { NotFound, useInstall, useTitle } from "../app.js";
 import { useFleetClock } from "../expenses/queries.js";
-import { plain } from "../problem.js";
+import { FileButtons } from "../files/FileButtons.js";
 import { openedOn } from "../save.js";
 import { dayOf, when } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { DAY, DayBox } from "../ui/DayBox.js";
 import { NamedDocuments } from "../ui/Documents.js";
-import { download } from "../ui/download.js";
-import { Glyph } from "../ui/Glyph.js";
 import { type Choice, Pick } from "../ui/Pick.js";
 import { Reading } from "../ui/Reading.js";
 import { Clocks } from "../ui/Recorded.js";
@@ -227,28 +225,12 @@ export function InspectionPage() {
 
 function Detail({ report }: { report: Report }) {
   const { client } = useInstall().session;
-  const online = useOnline();
-  const [problem, setProblem] = useState("");
-  const [busy, setBusy] = useState(false);
   const { signature } = report;
   const name = `${KINDS[report.kind]} inspection`;
   const { title, tone } = found(report.units);
   const left = uncertified(report.units);
   const { zone } = useFleetClock();
   useTitle(`${name}, ${covers(report)}`);
-  const pdf = async () => {
-    setProblem("");
-    setBusy(true);
-    try {
-      await download(
-        client.maintenance.inspections.pdf(report.id),
-        `${name} ${covers(report)} ${dayOf(report.inspectedAt, zone)}.pdf`,
-      );
-    } catch (e) {
-      setProblem(plain(e, "Download failed."));
-    }
-    setBusy(false);
-  };
   const at = when(signature.at, zone);
   return (
     <Clocks zones={[zone]}>
@@ -263,16 +245,17 @@ function Detail({ report }: { report: Report }) {
           </p>
         </div>
         <div className="actions">
-          <button type="button" className="button quiet" disabled={!online || busy} onClick={pdf}>
-            <Glyph>Download</Glyph>
-          </button>
+          <FileButtons
+            title={`${name}, ${covers(report)}`}
+            parts={[
+              {
+                name: `${name} ${covers(report)} ${dayOf(report.inspectedAt, zone)}`,
+                get: () => client.maintenance.inspections.pdf(report.id),
+              },
+            ]}
+          />
         </div>
       </header>
-      {problem && (
-        <p className="problem" role="alert">
-          {problem}
-        </p>
-      )}
       <div className="trip">
         <div>
           {report.units.map((unit) => (

@@ -2,20 +2,20 @@ import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useNavigate } from "react-router";
 import { NotFound, useInstall, useOnline, useTitle } from "../app.js";
+import { FileButtons } from "../files/FileButtons.js";
+import { named } from "../files/save.js";
 import { Boxes, withStarts } from "../fleet/FleetForm.js";
 import { CLASSED, changes, type Draft, draftOf } from "../fleet/model.js";
 import { AboutDriver, Until } from "../fleet/pages.js";
-import { plain } from "../problem.js";
 import { openedOn, useSaveAbout } from "../save.js";
 import { dayFull, dayOf } from "../time.js";
 import { useCan, useEvery, useNow } from "../trips/queries.js";
-import { download } from "../ui/download.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Icon } from "../ui/Icon.js";
 import { dial } from "../ui/phone.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
-import { type BookItem, clashes, ending, type OwnDriver, ownGroups, shelves } from "./model.js";
+import { type BookItem, clashes, type OwnDriver, ownGroups, shelves } from "./model.js";
 
 // A driver's own papers and record. The server names these paths in a driver's reminders.
 
@@ -50,32 +50,9 @@ function Views() {
   );
 }
 
-/** Saves a file, one at a time, and says what went wrong if it can't. */
-function useDownload() {
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState("");
-  const get = async (file: Promise<Response>, name: string, typed = false) => {
-    setBusy(true);
-    setProblem("");
-    try {
-      const sent = await file;
-      await download(
-        Promise.resolve(sent),
-        typed ? `${name}.${ending(sent.headers.get("content-type"))}` : name,
-      );
-    } catch (e) {
-      setProblem(plain(e, "Couldn't download it."));
-    }
-    setBusy(false);
-  };
-  return { busy, problem, get };
-}
-
 function Book() {
   useTitle("Permit book");
   const { client } = useInstall().session;
-  const online = useOnline();
-  const files = useDownload();
   const query = useQuery({
     queryKey: ["permit-book"],
     refetchInterval: useEvery(),
@@ -96,22 +73,14 @@ function Book() {
         <div className="actions">
           <Views />
           {!!book?.items.length && (
-            <button
-              type="button"
-              className="button"
-              disabled={!online || files.busy}
-              onClick={() => files.get(client.me.permitBookPdf(), "Permit book.pdf")}
-            >
-              <Glyph>Download all</Glyph>
-            </button>
+            <FileButtons
+              title="Permit book"
+              kind="all"
+              parts={[{ name: "Permit book", get: () => client.me.permitBookPdf() }]}
+            />
           )}
         </div>
       </header>
-      {files.problem && (
-        <p className="problem" role="alert">
-          {files.problem}
-        </p>
-      )}
       <Reading query={query} what="Permit book">
         {book && (
           <>
@@ -135,7 +104,7 @@ function Book() {
                 <h2>{title}</h2>
                 <ul>
                   {items.map((item) => (
-                    <Paper key={item.id} item={item} files={files} />
+                    <Paper key={item.id} item={item} />
                   ))}
                 </ul>
               </section>
@@ -147,9 +116,8 @@ function Book() {
   );
 }
 
-function Paper({ item, files }: { item: BookItem; files: ReturnType<typeof useDownload> }) {
+function Paper({ item }: { item: BookItem }) {
   const { client } = useInstall().session;
-  const online = useOnline();
   const today = dayOf(useNow());
   const { label, number, issuer, jurisdictions, validFrom, expiresOn } = item;
   // The next term is listed where nothing is in force, and is no good yet.
@@ -179,25 +147,22 @@ function Paper({ item, files }: { item: BookItem; files: ReturnType<typeof useDo
         </span>
       </span>
       <span className="actions pages">
-        {!pages.length && <span className="muted">No document</span>}
-        {pages.map(({ id, page }, i) => (
-          <button
-            key={`${id} ${page}`}
-            type="button"
-            className="button quiet"
-            disabled={!online || files.busy}
-            onClick={() =>
-              files.get(
-                client.me.permitBookPage(id, page),
-                [label, number, pages.length > 1 && i + 1].filter(Boolean).join(" "),
-                true,
-              )
-            }
-          >
-            <Glyph>{pages.length > 1 ? `Page ${i + 1}` : "Download"}</Glyph>
-            <span className="hidden"> of {label}</span>
-          </button>
-        ))}
+        {pages.length ? (
+          <FileButtons
+            title={[label, number].filter(Boolean).join(" ")}
+            about={`of ${label}`}
+            parts={named(
+              [label, number].filter(Boolean).join(" "),
+              pages.map(
+                ({ id, page }) =>
+                  () =>
+                    client.me.permitBookPage(id, page),
+              ),
+            )}
+          />
+        ) : (
+          <span className="muted">No document</span>
+        )}
       </span>
     </li>
   );

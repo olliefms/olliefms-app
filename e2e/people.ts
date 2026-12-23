@@ -68,11 +68,13 @@ export const meanwhile = async (method: string, path: string, body?: unknown) =>
   return said ? JSON.parse(said) : undefined;
 };
 
-/** Files a one-page paper as another person would meanwhile. */
-export async function filed(metadata: object) {
+const PAGE = new File(["%PDF-1.4\n%%EOF\n"], "paper.pdf", { type: "application/pdf" });
+
+/** Files a paper as another person would meanwhile, of one page unless given more. */
+export async function filed(metadata: object, pages = [PAGE]) {
   const form = new FormData();
   form.append("metadata", JSON.stringify(metadata));
-  form.append("page", new Blob(["%PDF-1.4\n%%EOF\n"], { type: "application/pdf" }), "paper.pdf");
+  for (const page of pages) form.append("page", page);
   const answer = await fetch(`${SERVER}/v1/documents`, {
     method: "POST",
     headers: { authorization: `Bearer ${readFileSync(TOKEN_FILE, "utf8")}` },

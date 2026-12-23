@@ -80,6 +80,9 @@ const LOOKS: [IconName | null, string[]][] = [
   ["close", ["Close", "Show all trucks"]],
   ["expand", ["Open live map"]],
   ["photo", ["Aerial photos"]],
+  ["larger", ["Zoom in"]],
+  ["smaller", ["Zoom out"]],
+  ["turn", ["Rotate"]],
   ["clock", ["Edit time zone", "Dispatching…", "Closing…", "Saving…", "Downloading…"]],
 ];
 
@@ -218,7 +221,8 @@ export function Tips() {
       <div ref={place} className="tip" aria-hidden="true">
         {tip.words}
       </div>,
-      document.body,
+      // Over a dialog, nothing outside it can be seen.
+      tip.button.closest("dialog") ?? document.body,
     )
   );
 }

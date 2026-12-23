@@ -65,7 +65,7 @@ test("a load without a trip is put on the nearest truck that is free", async ({ 
   await expect(group(page, "Trip").getByRole("listitem")).toContainText(`truck 112-${world.tag}`);
 });
 
-test("one load shows the order, the money and its trip, and takes a paper", async ({ page, context }) => {
+test("one load shows the order, the money and its trip, and takes a paper", async ({ page }) => {
   await signIn(page, await someone("dispatcher"), `/loads/${world.loads.delivered}`);
   await heading(page, "Fort Worth to Dallas, $2,345.00");
   await expect(page.getByText(`T-2288-${world.tag}`).first()).toBeVisible();
@@ -78,9 +78,8 @@ test("one load shows the order, the money and its trip, and takes a paper", asyn
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(group(page, "Documents").getByRole("listitem")).toContainText("Proof of delivery");
   await expect(page.getByRole("heading", { name: "Next steps" })).toHaveCount(0);
-  const answered = context.waitForEvent("request", (r) => r.url().includes("/v1/document-links/"));
-  await group(page, "Documents").getByRole("button", { name: /^Open/ }).click();
-  expect((await (await answered).response())?.status()).toBe(200);
+  await group(page, "Documents").getByRole("button", { name: /^View/ }).click();
+  await expect(page.getByRole("dialog", { name: "Proof of delivery" })).toBeVisible();
 });
 
 test("a load is made, then only what changed is sent", async ({ page }) => {

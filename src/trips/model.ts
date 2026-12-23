@@ -511,3 +511,12 @@ const arrivalOf = (stop: Stop | undefined) => {
   const at = stop && arrival(stop);
   return at ? Date.parse(at) : undefined;
 };
+
+/** Which of a trip's trailers its truck doesn't pull, and what it pulls instead. */
+export function hitched(trip: Pick<Trip, "trailers">, pulled: string[]) {
+  const planned = trip.trailers.map(({ id }) => id);
+  return {
+    missing: trip.trailers.filter(({ id }) => !pulled.includes(id)).map(({ unitNumber }) => unitNumber),
+    instead: pulled.filter((id) => !planned.includes(id)),
+  };
+}

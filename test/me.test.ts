@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { ending, ownGroups, type PermitBook, shelves } from "../src/me/model.js";
+import { ownGroups, type PermitBook, shelves } from "../src/me/model.js";
 
 it("puts the truck's papers first and the company's last", () => {
   const paper = (id: string, kind: string, holder: string | null, label: string) => ({
@@ -37,11 +37,4 @@ it("offers a driver only the boxes that are theirs to change", () => {
       ["emergencyContact.name", "emergencyContact.phone", "emergencyContact.relationship"],
     ],
   ]);
-});
-
-it("names a file by what it is, and never as a page a browser would run", () => {
-  expect(ending("application/pdf")).toBe("pdf");
-  expect(ending("image/jpeg; q=1")).toBe("jpg");
-  expect(ending("text/html")).toBe("bin");
-  expect(ending(null)).toBe("bin");
 });

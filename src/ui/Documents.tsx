@@ -1,39 +1,28 @@
 import type { OllieClient, Result } from "@olliefms/sdk";
 import { useQueries } from "@tanstack/react-query";
-import { useState } from "react";
 import { useInstall } from "../app.js";
+import { FileButtons } from "../files/FileButtons.js";
+import { named } from "../files/save.js";
 import { paper } from "../loads/model.js";
 import { plain } from "../problem.js";
 import { refused } from "../save.js";
 import { useCan } from "../trips/queries.js";
-import { Glyph } from "./Glyph.js";
 import { Recorded } from "./Recorded.js";
 
 type Document = Result<"documents.get">;
 
-/** Opens a page of a paper in a tab of its own, and says what went wrong if it can't. */
-export function useOpenPage() {
-  const { client } = useInstall().session;
-  const [problem, setProblem] = useState("");
-  const open = async (id: string, page: number) => {
-    setProblem("");
-    // Opened before the link is asked for: afterwards the browser takes it for a pop-up.
-    const tab = window.open("", "_blank");
-    try {
-      const { url } = await client.documents.pageLink(id, page);
-      if (tab) {
-        tab.opener = null;
-        tab.location.replace(url);
-      } else window.location.assign(url);
-    } catch (e) {
-      tab?.close();
-      setProblem(plain(e, "Couldn't open it."));
-    }
-  };
-  return { open, problem };
-}
+/** A paper's pages, to look at or save. */
+export const pagesOf = (client: OllieClient, document: Document, name: string) =>
+  named(
+    name,
+    document.pages.map(
+      ({ number }) =>
+        () =>
+          client.documents.pageContent(document.id, number),
+    ),
+  );
 
-/** Papers on file, each page opening in a tab of its own. */
+/** Papers on file. */
 export function DocumentList(props: {
   documents: { document: Document; note?: string }[];
   pending?: boolean;
@@ -42,16 +31,17 @@ export function DocumentList(props: {
   error?: Error | null | undefined;
 }) {
   const { documents, pending = false, error, within = false } = props;
-  const { open, problem } = useOpenPage();
+  const { client } = useInstall().session;
+  const mayRead = useCan()("documents.pageContent");
   if (within && !documents.length && !error) return null;
   const Heading = within ? "h3" : "h2";
   return (
     <section className={within ? "papers list" : "card list"}>
       <Heading>Documents</Heading>
       {!documents.length && <p className="muted">{pending ? "Loading…" : error ? "" : "None."}</p>}
-      {(error || problem) && (
+      {error && (
         <p className="problem" role="alert">
-          {problem || `Some documents couldn't be loaded. ${error?.message}`}
+          Some documents couldn't be loaded. {error.message}
         </p>
       )}
       <ul>
@@ -62,19 +52,17 @@ export function DocumentList(props: {
               {document.title && `${paper(document.type)}. `}Added <Recorded at={document.createdAt} />
               {note && `. ${note}`}
             </p>
-            <div className="actions">
-              {document.pages.map((page) => (
-                <button
-                  key={page.number}
-                  type="button"
-                  className="button quiet"
-                  onClick={() => open(document.id, page.number)}
-                >
-                  <Glyph>{document.pages.length === 1 ? "Open" : `Page ${page.number}`}</Glyph>
-                  <span className="hidden"> of {document.title ?? paper(document.type)}, in a new tab</span>
-                </button>
-              ))}
-            </div>
+            {document.pages.length > 0 && mayRead && (
+              <div className="actions">
+                <span className="files">
+                  <FileButtons
+                    title={document.title ?? paper(document.type)}
+                    about={`of ${document.title ?? paper(document.type)}`}
+                    parts={pagesOf(client, document, document.title ?? paper(document.type))}
+                  />
+                </span>
+              </div>
+            )}
           </li>
         ))}
       </ul>

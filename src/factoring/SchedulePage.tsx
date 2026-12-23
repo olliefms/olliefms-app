@@ -1,15 +1,14 @@
 import { type Body, OllieApiError } from "@olliefms/sdk";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import { NotFound, useInstall, useOnline, useTitle } from "../app.js";
+import { NotFound, useInstall, useTitle } from "../app.js";
 import { Void } from "../billing/Actions.js";
 import { useOwed } from "../billing/queries.js";
+import { FileButtons } from "../files/FileButtons.js";
 import { money } from "../loads/model.js";
-import { plain } from "../problem.js";
 import { dayFull, dayOf, when } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
-import { download } from "../ui/download.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
@@ -52,9 +51,7 @@ export function SchedulePage() {
 function Detail({ schedule }: { schedule: Schedule }) {
   const { client } = useInstall().session;
   const may = useCan();
-  const online = useOnline();
   const today = dayOf(Date.now());
-  const [problem, setProblem] = useState("");
   const factor = useFactor(schedule.factorId).data;
   const owed = useOwed();
   const others = useSchedules();
@@ -70,14 +67,6 @@ function Detail({ schedule }: { schedule: Schedule }) {
       : [];
   const name = `Schedule ${schedule.number}`;
   useTitle(`${name}, ${schedule.factorName}`);
-  const pdf = async () => {
-    setProblem("");
-    try {
-      await download(client.factoringSchedules.pdf(schedule.id), `${schedule.factorName} ${name}.pdf`);
-    } catch (e) {
-      setProblem(plain(e, "Download failed."));
-    }
-  };
   return (
     <>
       <header className="top">
@@ -107,17 +96,19 @@ function Detail({ schedule }: { schedule: Schedule }) {
             </Opens>
           )}
           {schedule.pdf && (
-            <button type="button" className="button quiet" disabled={!online} onClick={pdf}>
-              <Glyph>Download PDF</Glyph>
-            </button>
+            <FileButtons
+              title={`${schedule.factorName}, ${name}`}
+              kind="PDF"
+              parts={[
+                {
+                  name: `${schedule.factorName} ${name}`,
+                  get: () => client.factoringSchedules.pdf(schedule.id),
+                },
+              ]}
+            />
           )}
         </div>
       </header>
-      {problem && (
-        <p className="problem" role="alert">
-          {problem}
-        </p>
-      )}
       {schedule.submitError && (
         <p className="problem">
           Rejected by the factor's system. {schedule.submitError} Resend, or use another method.

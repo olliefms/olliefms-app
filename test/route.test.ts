@@ -117,6 +117,8 @@ describe("a route on the map", () => {
           { lat: 32, lng: -96 },
         ],
       },
+      // Nobody can say how it came from there, only that it did.
+      { kind: "driven", straight: true, points: [{ lat: 32, lng: -96 }, truck] },
       { kind: "ahead", straight: true, points: [truck, { lat: 35, lng: -90 }] },
     ]);
     expect(linesOf(off).map(({ kind, straight }) => [kind, straight])).toEqual([

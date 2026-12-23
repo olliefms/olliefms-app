@@ -1,11 +1,20 @@
-import { can, OllieApiError, type OperationId, reach } from "@olliefms/sdk";
+import { can, type OperationId, reach } from "@olliefms/sdk";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useInstall, useMe } from "../app.js";
 import { brought, readTrips } from "../live.js";
 import { refused, useSave } from "../save.js";
 import { MINUTE } from "../time.js";
-import { endOf, isListed, type OpenTrips, type Origin, runsIn, type Status, type Trip } from "./model.js";
+import {
+  endOf,
+  isListed,
+  type OpenTrips,
+  type Origin,
+  originOf,
+  runsIn,
+  type Status,
+  type Trip,
+} from "./model.js";
 
 /** More open trips than this and the page says that it shows only some. */
 const MOST = 2000;
@@ -121,37 +130,21 @@ export function useTrip(id: string, fresh = false) {
   return last ? { ...query, data: last.trip, dataUpdatedAt: last.at } : query;
 }
 
-/** The start of a trip whose trip before isn't for this person to open. */
-const UNSEEN: Origin = {
-  tripId: null,
-  tripNumber: null,
-  facilityId: null,
-  name: "",
-  city: null,
-  at: null,
-  source: "",
-  timezone: null,
-  left: false,
-};
-
-/** Where a trip starts from, when it follows another. Null where nobody can say, undefined until it's known. */
-export function useOrigin(trip: Trip): Origin | null | undefined {
+/**
+ * Where a trip starts from, when it follows another. The trip says so itself. Whoever may open
+ * the one before is also told when it is due to end.
+ */
+export function useOrigin(trip: Trip): Origin | null {
   const { client } = useInstall().session;
   const every = useEvery();
-  const id = trip.previousTripId;
-  return useQuery({
+  const id = trip.origin?.tripId;
+  const before = useQuery({
     queryKey: ["trips", "origin", id],
     enabled: !!id,
     refetchInterval: every,
-    queryFn: async () => {
-      try {
-        return endOf(await client.trips.get(id as string)) ?? null;
-      } catch (e) {
-        if (e instanceof OllieApiError && (e.status === 403 || e.status === 404)) return UNSEEN;
-        throw e;
-      }
-    },
+    queryFn: async () => endOf(await client.trips.get(id as string)) ?? null,
   }).data;
+  return trip.origin ? (before ?? originOf(trip)) : null;
 }
 
 /** The latest trips of a truck. */
@@ -264,11 +257,6 @@ export function useDrivers(trip: Trip) {
       queryFn: () => client.drivers.get(id),
     })),
   }).flatMap((query) => (query.data ? [query.data] : []));
-}
-
-/** Where a trip's stops are, by facility id. The server gives a stop only its city. */
-export function useFacilities(trip: Trip | undefined) {
-  return usePlaces((trip?.stops ?? []).flatMap((stop) => (stop.facility ? [stop.facility.id] : [])));
 }
 
 /** Where these facilities are, by id, for those that have been found on the map. */

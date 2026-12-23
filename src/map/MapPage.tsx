@@ -1,6 +1,7 @@
+import { reach } from "@olliefms/sdk";
 import { useEffect, useMemo, useRef } from "react";
 import { Link, Route, Routes, useSearchParams } from "react-router";
-import { NotFound, useTitle } from "../app.js";
+import { NotFound, useMe, useTitle } from "../app.js";
 import { tripSays, useTripItems } from "../attention/attention.js";
 import { ago, when } from "../time.js";
 import { TripActions } from "../trips/Actions.js";
@@ -8,14 +9,16 @@ import {
   appointment,
   crew,
   currentStop,
+  headline,
   isOpen,
   needsSomeone,
   stopTitle,
   type Tone,
   type Trip,
 } from "../trips/model.js";
-import { useFacilities, useNow, useOpenTrips, usePositions } from "../trips/queries.js";
-import { stopsAt } from "../trips/TripPage.js";
+import { useNow, useOpenTrips, usePositions } from "../trips/queries.js";
+import { Site } from "../trips/Site.js";
+import { stopsAt, useTripScene } from "../trips/TripPage.js";
 import { Reading } from "../ui/Reading.js";
 import { MapFrame } from "./MapFrame.js";
 import type { Scene } from "./provider.js";
@@ -34,10 +37,71 @@ const ACTIVE = ["in_transit", "dispatched", "assigned", "planned"];
 
 export const MapPage = () => (
   <Routes>
-    <Route index element={<Trucks />} />
+    <Route index element={<Index />} />
     <Route path="*" element={<NotFound />} />
   </Routes>
 );
+
+const Index = () => (reach(useMe(), "positions.latest") === "own" ? <Mine /> : <Trucks />);
+
+/** The map of somebody who sees only the truck on their own trip. */
+function Mine() {
+  useTitle("Map");
+  const now = useNow();
+  const open = useOpenTrips();
+  const trip = ["in_transit", "dispatched"].flatMap(
+    (status) => open.data?.trips.find((one) => one.status === status) ?? [],
+  )[0];
+  if (trip) return <Live trip={trip} now={now} />;
+  return (
+    <>
+      <h1>Map</h1>
+      <Reading query={open} what="Trips">
+        <p className="card">No trip under way.</p>
+      </Reading>
+    </>
+  );
+}
+
+function Live({ trip, now }: { trip: Trip; now: number }) {
+  const { scene, fit, notes, latest } = useTripScene(trip, now);
+  const stop = currentStop(trip);
+  const { title, tone } = headline(trip, now);
+  return (
+    <div className="map-page">
+      <div className="map-list">
+        <h1>Map</h1>
+        <h2 className={`say tone-${tone}`}>{title}</h2>
+        <p className="muted">
+          {latest ? `Truck seen ${ago(latest.recordedAt, now)}` : "No position reported"}
+          {notes.map((note) => ` · ${note}`)}
+        </p>
+        {stop && (
+          <div className="next-stop">
+            <strong>{stopTitle(stop)}</strong>
+            <p className="muted">
+              {[stop.eta && `ETA ${when(stop.eta, stop.timezone, now)}`, appointment(stop, now)]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+            <Site stop={stop} />
+          </div>
+        )}
+        <p>
+          <Link to={`/trips/${trip.id}`}>Open trip {trip.tripNumber}</Link>
+        </p>
+      </div>
+      <div className="map-side">
+        <MapFrame
+          label="Map of your trip"
+          scene={scene}
+          fit={fit}
+          fitKey={fit.length ? `${trip.id}:${scene.places.length}:${scene.lines.length}:${!!latest}` : ""}
+        />
+      </div>
+    </div>
+  );
+}
 
 function Trucks() {
   useTitle("Map");
@@ -96,9 +160,8 @@ function Trucks() {
   }, [positions.data, open.data, items, now]);
 
   const chosen = rows.find((row) => row.truck.id === chosenId);
-  const places = useFacilities(chosen?.trip);
   const route = useRoute("trip", chosen?.trip?.id, true).data;
-  const at = useMemo(() => stopsAt(chosen?.trip, places, route), [chosen?.trip, places, route]);
+  const at = useMemo(() => stopsAt(chosen?.trip, route), [chosen?.trip, route]);
   const { lat, lng } = chosen?.position ?? {};
   const lines = useMemo(
     () => (lat === undefined || lng === undefined ? [] : linesOf(route, { truck: { lat, lng }, stops: at })),

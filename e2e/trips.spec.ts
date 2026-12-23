@@ -366,10 +366,45 @@ test("a driver sees that a trip starts at the end of one they can't open", async
   );
   await signIn(page, username, `/trips/${own.trips.late}`);
   const steps = page.getByRole("region", { name: "Stops" }).getByRole("listitem");
-  await expect(steps.nth(0)).toContainText("From the end of the previous trip");
+  await expect(steps.nth(0)).toContainText("From Panhandle Supply");
   await expect(steps.nth(1)).toContainText("Empty, 40 miles");
   await expect(page.locator("main")).not.toContainText(/T-2294|Previous trip$|Suggested/);
   await expect(page.getByRole("link", { name: "Open", exact: true })).toHaveCount(0);
+});
+
+test("a driver gets each stop's address, way in and phone numbers, and their own truck on the map", async ({
+  page,
+}) => {
+  const own = await makeWorld(SERVER, readFileSync(TOKEN_FILE, "utf8"));
+  const trip = await meanwhile("GET", `trips/${own.trips.late}`);
+  const next = trip.stops.at(-1).facility;
+  await meanwhile("PATCH", `facilities/${next.id}`, {
+    notes: "Slow payer",
+    driverInstructions: "Check in at Gate C",
+    contacts: [
+      { name: "Shipping desk", phone: "901-555-0100", forDrivers: true },
+      { name: "Pat Lee", phone: "901-555-0199" },
+    ],
+  });
+  const username = await someone("driver", (principalId) =>
+    meanwhile("PATCH", `drivers/${own.driver}`, { principalId }),
+  );
+  // Where the truck was before the trip had this driver isn't theirs to see.
+  await own.seenNow();
+  await signIn(page, username, "/map");
+  const main = page.locator("main");
+  await expect(main).toContainText("35 min late to Memphis");
+  await expect(main.getByRole("link", { name: /^1 Dock Road, Memphis, TN/ })).toHaveAttribute(
+    "href",
+    /1%20Dock%20Road/,
+  );
+  await expect(main.getByText("Check in at Gate C")).toBeVisible();
+  await expect(main.getByRole("link", { name: "901-555-0100" })).toHaveAttribute("href", "tel:9015550100");
+  await expect(main).not.toContainText(/Slow payer|Pat Lee|Needs attention|118-/);
+  await expect(page.getByLabel(`Truck 114-${own.tag}`)).toBeVisible();
+  await expect(main).toContainText("Truck seen");
+  await main.getByRole("link", { name: /^Open trip/ }).click();
+  await expect(page.getByRole("region", { name: "Stops" }).getByText("Check in at Gate C")).toBeVisible();
 });
 
 test("a driver opens on their own trip, not on the fleet's trucks", async ({ page }) => {

@@ -122,7 +122,7 @@ export function linesOf(route: Route | undefined, around: Around = {}): Line[] {
       const left = current && off && !straight;
       const seen = (trail?.points.length ?? 0) > 1 && (left || (straight && leg.progress !== "ahead"));
       const lines =
-        seen || (left && !driven.length && truck)
+        seen || (current && (left || straight) && !driven.length && truck)
           ? seenLines([
               from && { ...from, at: trail?.since },
               ...(trail?.points ?? []),

@@ -178,6 +178,10 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
         again(key);
     if (kind === "driver")
       for (const key of [entity, "own", "all", "payees", "date", "list"]) again(["drivers", key]);
+    // A paper or a permit doesn't say which trip or load it was filed under.
+    if (/^(trip|load)$/.test(kind)) again(["history", entity]);
+    else if (trip) again(["history", trip]);
+    if (/^(invoice|expense|document|scale_ticket|compliance)/.test(kind)) again(["history"]);
     if (kind.startsWith("compliance")) again(["compliance"]);
     // What a driver carries goes by the truck they sit in and what is hitched to it.
     if (/^(compliance|truck$|trailer$|trip$|document$)/.test(kind)) again(["permit-book"]);

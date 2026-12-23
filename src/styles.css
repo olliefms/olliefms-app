@@ -1098,7 +1098,7 @@ nav.actions {
   line-height: 1.35;
   pointer-events: none;
 }
-.map > .expand.button {
+.map > :is(.expand, .aerial).button {
   position: absolute;
   z-index: 2;
   top: 8px;
@@ -1114,11 +1114,21 @@ nav.actions {
   background: var(--surface);
   color: var(--text);
 }
+/* Under the zoom buttons, where there are any. */
+.map:not(.still) > .aerial.button {
+  top: 78px;
+}
+.map > .aerial.button[aria-pressed="true"],
+.map > .aerial.button[aria-pressed="true"]:hover {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
 /* On a map it is an icon for a finger too: what it does is plain. */
-.map > .expand > .glyph > svg {
+.map > .button > .glyph > svg {
   display: block;
 }
-.map > .expand > .glyph > span {
+.map > .button > .glyph > span {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1126,7 +1136,7 @@ nav.actions {
   clip-path: inset(50%);
 }
 @media (pointer: fine) and (not (any-pointer: coarse)) and (min-width: 761px) {
-  .map > .expand.button {
+  .map > :is(.expand, .aerial).button {
     width: 30px;
     min-height: 30px;
   }
@@ -1147,6 +1157,13 @@ nav.actions {
     0 0 2px var(--sunken),
     0 0 2px var(--sunken),
     0 0 3px var(--sunken);
+}
+.map.photos .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  color: #fff;
+  text-shadow:
+    0 0 2px #000,
+    0 0 3px #000,
+    0 1px 2px #000;
 }
 .map .maplibregl-ctrl-bottom-right {
   left: 0;
@@ -1182,6 +1199,12 @@ nav.actions {
   top: auto;
   bottom: 24px;
   right: 8px;
+}
+/* A small map of photos has a longer credit at its foot. */
+.map.still.photos .old {
+  top: 8px;
+  right: 56px;
+  bottom: auto;
 }
 .pin {
   display: inline-block;

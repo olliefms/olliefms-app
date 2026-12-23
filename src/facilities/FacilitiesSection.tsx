@@ -292,6 +292,7 @@ function Where({ facility }: { facility: Facility }) {
       <div className="card flush">
         <MapFrame
           still
+          yard
           label={`Map of ${name}`}
           scene={{ trucks: [], lines: [], places: [place] }}
           fit={[place]}

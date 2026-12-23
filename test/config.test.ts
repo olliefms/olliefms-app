@@ -5,6 +5,7 @@ const origin = "https://fleet.example.com";
 const map = {
   mapStyle: "https://tiles.openfreemap.org/styles/positron",
   mapStyleDark: "https://tiles.openfreemap.org/styles/dark",
+  mapStyleAerial: `${origin}/aerial.json`,
 };
 const parse = (raw: unknown) => parseConfig(raw, origin);
 
@@ -51,5 +52,13 @@ it("uses an install's one map style in light and dark, from anywhere or from bes
   expect(parse({ mapStyle: "", mapStyleDark: "https://m.example/dark" })).toMatchObject({
     mapStyle: map.mapStyle,
     mapStyleDark: "https://m.example/dark",
+  });
+});
+
+it("offers the built-in aerial photos only beside the built-in map, unless told", () => {
+  expect(parse({ mapStyle: "https://m.example/style" }).mapStyleAerial).toBeUndefined();
+  expect(parse({ mapStyleAerial: "none" }).mapStyleAerial).toBeUndefined();
+  expect(parse({ mapStyle: "https://m.example/style", mapStyleAerial: "/aerial.json" })).toMatchObject({
+    mapStyleAerial: map.mapStyleAerial,
   });
 });

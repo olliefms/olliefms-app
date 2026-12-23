@@ -36,8 +36,10 @@ export interface Scene {
 }
 
 export interface MapOptions {
-  style: { light: string; dark: string };
+  style: { light: string; dark: string; aerial?: string | undefined };
   dark: boolean;
+  /** Whether photos from the air are the background. */
+  aerial: boolean;
   /** Set for a small picture of a trip: nothing to press or drag. */
   still?: boolean;
   onTruck?: (id: string) => void;
@@ -49,9 +51,10 @@ export interface MapOptions {
 
 export interface MapView {
   draw(scene: Scene): void;
-  /** Moves so that every point shows, clear of what covers the map's top and bottom. One point is shown at a zoom that still names the towns round it. */
-  fit(points: Point[], covered: { top: number; bottom: number }): void;
+  /** Moves so that every point shows, clear of what covers the map's top and bottom. One point is shown at a zoom that still names the towns round it, or when `near` at one that shows the yard. */
+  fit(points: Point[], covered: { top: number; bottom: number }, near: boolean): void;
   setDark(dark: boolean): void;
+  setAerial(aerial: boolean): void;
   destroy(): void;
 }
 

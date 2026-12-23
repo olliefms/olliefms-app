@@ -11,6 +11,8 @@ export interface AppConfig {
   /** The address of the map's style, in light and in dark. */
   mapStyle: string;
   mapStyleDark: string;
+  /** The style with photos from the air. The maps have no button for them when absent. */
+  mapStyleAerial?: string;
   /** Settings this version doesn't know. An older copy opened offline may meet a newer file. */
   unknown?: string[];
 }
@@ -18,10 +20,11 @@ export interface AppConfig {
 /** The host didn't answer: likely to pass, unlike a wrong setting. */
 export class HostUnreachable extends Error {}
 
-const KEYS = ["server", "clientId", "theme", "scope", "mapStyle", "mapStyleDark"];
+const KEYS = ["server", "clientId", "theme", "scope", "mapStyle", "mapStyleDark", "mapStyleAerial"];
 const MAP = {
   mapStyle: "https://tiles.openfreemap.org/styles/positron",
   mapStyleDark: "https://tiles.openfreemap.org/styles/dark",
+  mapStyleAerial: "/aerial.json",
 };
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\]|.+\.localhost)$/;
 
@@ -63,6 +66,9 @@ export function parseConfig(raw: unknown, origin: string): AppConfig {
     // An install with one style of its own uses it for both.
     mapStyleDark: style("mapStyleDark", given.mapStyle ? mapStyle : MAP.mapStyleDark),
   };
+  // The built-in photos read from hosts that an install with a style of its own may not let the browser reach.
+  const aerial = given.mapStyleAerial || (given.mapStyle ? "none" : "");
+  if (aerial !== "none") config.mapStyleAerial = style("mapStyleAerial", MAP.mapStyleAerial);
   if (theme) {
     if (new URL(theme, origin).origin !== origin)
       throw new Error(`config.json: "theme" must be on the app's own address`);

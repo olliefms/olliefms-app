@@ -32,6 +32,20 @@ test("a driver has their permit book, and its papers to save", async ({ page }) 
   await heading(page, "Permit book");
   const row = page.getByRole("listitem").filter({ hasText: number });
   await expect(row).toContainText(/1[12] days left/);
+  // The next term, listed where nothing is in force, isn't good yet.
+  await meanwhile("POST", "compliance/records", {
+    kind: "permit",
+    type: "twic",
+    driverId: world.driver,
+    number: `TW-${number}`,
+    validFrom: day(20),
+    expiresOn: day(900),
+    carryInCab: true,
+  });
+  await page.reload();
+  const next = page.getByRole("listitem").filter({ hasText: `TW-${number}` });
+  await expect(next).toContainText("Starts ");
+  await expect(next).not.toContainText("Expires");
   const [file] = await Promise.all([
     page.waitForEvent("download"),
     row.getByRole("button", { name: /^Download/ }).click(),

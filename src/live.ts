@@ -177,8 +177,10 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
       ])
         again(key);
     if (kind === "driver")
-      for (const key of [entity, "all", "payees", "date", "list"]) again(["drivers", key]);
+      for (const key of [entity, "own", "all", "payees", "date", "list"]) again(["drivers", key]);
     if (kind.startsWith("compliance")) again(["compliance"]);
+    // What a driver carries goes by the truck they sit in and what is hitched to it.
+    if (/^(compliance|truck$|trailer$|trip$|document$)/.test(kind)) again(["permit-book"]);
     // Seats and hitches are kept on the truck, and nothing says that a driver or trailer changed trucks.
     if (kind === "truck") for (const key of ["trucks", "trailers", "drivers"]) again([key]);
     if (kind === "trailer") again(["trailers"]);

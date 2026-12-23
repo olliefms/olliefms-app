@@ -83,7 +83,15 @@ export function useTypes() {
 export function useComplianceSave<T, R>(change: (input: T, idempotencyKey: string) => Promise<R>) {
   const queries = useQueryClient();
   return useSave(change, () => {
-    for (const key of ["compliance", "attention", "drivers", "trucks", "trailers", "documents"])
+    for (const key of [
+      "compliance",
+      "attention",
+      "drivers",
+      "trucks",
+      "trailers",
+      "documents",
+      "permit-book",
+    ])
       queries.invalidateQueries({ queryKey: [key] });
   });
 }

@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useNavigate } from "react-router";
 import { NotFound, useInstall, useOnline, useTitle } from "../app.js";
@@ -6,8 +6,8 @@ import { Boxes, withStarts } from "../fleet/FleetForm.js";
 import { CLASSED, changes, type Draft, draftOf } from "../fleet/model.js";
 import { AboutDriver, Until } from "../fleet/pages.js";
 import { plain } from "../problem.js";
-import { openedOn, useSave } from "../save.js";
-import { dayOf } from "../time.js";
+import { openedOn, useSaveAbout } from "../save.js";
+import { dayFull, dayOf } from "../time.js";
 import { useCan, useEvery, useNow } from "../trips/queries.js";
 import { download } from "../ui/download.js";
 import { Glyph } from "../ui/Glyph.js";
@@ -149,7 +149,9 @@ function Paper({ item, files }: { item: BookItem; files: ReturnType<typeof useDo
   const { client } = useInstall().session;
   const online = useOnline();
   const today = dayOf(useNow());
-  const { label, number, issuer, jurisdictions, expiresOn } = item;
+  const { label, number, issuer, jurisdictions, validFrom, expiresOn } = item;
+  // The next term is listed where nothing is in force, and is no good yet.
+  const later = validFrom && validFrom > today ? validFrom : undefined;
   const pages = item.documents.flatMap(({ id, pages }) =>
     Array.from({ length: pages }, (_, i) => ({ id, page: i + 1 })),
   );
@@ -162,15 +164,19 @@ function Paper({ item, files }: { item: BookItem; files: ReturnType<typeof useDo
         </span>
       </span>
       <span>
-        {expiresOn ? (
-          <>
-            Expires <Until on={expiresOn} today={today} />
-          </>
-        ) : (
-          "No expiration"
-        )}
+        <span>
+          {later ? (
+            <span className="say tone-watch">Starts {dayFull(later, today)}</span>
+          ) : expiresOn ? (
+            <>
+              Expires <Until on={expiresOn} today={today} />
+            </>
+          ) : (
+            "No expiration"
+          )}
+        </span>
       </span>
-      <span className="amount">
+      <span className="actions pages">
         {!pages.length && <span className="muted">No document</span>}
         {pages.map(({ id, page }, i) => (
           <button
@@ -273,7 +279,6 @@ function EditMine() {
 function MineForm({ driver: given }: { driver: OwnDriver }) {
   const [driver] = useState(given);
   const { client } = useInstall().session;
-  const queries = useQueryClient();
   const online = useOnline();
   const go = useNavigate();
   const [groups] = useState(() => ownGroups(driver.editableFields));
@@ -281,15 +286,12 @@ function MineForm({ driver: given }: { driver: OwnDriver }) {
   const [was] = useState(() => draftOf(boxes, driver));
   const [now, setNow] = useState<Draft>(() => withStarts(was));
   const [guard] = useState(() => openedOn("record"));
-  const save = useSave(
-    async (body: Record<string, unknown>, idempotencyKey) => {
-      await guard(idempotencyKey, async () =>
-        clashes(changes(boxes, draftOf(boxes, await client.drivers.getOwn()), was), body),
-      );
-      return client.drivers.declare(body, { idempotencyKey });
-    },
-    () => queries.invalidateQueries({ queryKey: ["drivers"] }),
-  );
+  const save = useSaveAbout(["drivers"], async (body: Record<string, unknown>, idempotencyKey) => {
+    await guard(idempotencyKey, async () =>
+      clashes(changes(boxes, draftOf(boxes, await client.drivers.getOwn()), was), body),
+    );
+    return client.drivers.declare(body, { idempotencyKey });
+  });
   const send = (e: FormEvent) => {
     e.preventDefault();
     const body = changes(boxes, now, was);

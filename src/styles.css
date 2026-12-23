@@ -1519,6 +1519,10 @@ button.pin {
 .load > span > * {
   display: block;
 }
+.load > .pages {
+  max-width: 360px;
+  margin: 0;
+}
 .load > .note-row {
   grid-column: 1 / -1;
 }

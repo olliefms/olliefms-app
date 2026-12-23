@@ -31,7 +31,7 @@ export const SECTIONS: Section[] = [
   { id: "expenses", label: "Expenses", icon: "receipt", needs: ["expenses.list"] },
   { id: "fuel-tax", label: "Fuel tax", icon: "fuel", needs: ["ifta.returns.get"] },
   { id: "accounting", label: "Accounting", icon: "book", needs: ["accounting.closeChecklist"] },
-  { id: "me", label: "My records", icon: "shield", driver: true, needs: ["drivers.getOwn", "me.permitBook"] },
+  { id: "me", label: "My records", icon: "clip", driver: true, needs: ["drivers.getOwn", "me.permitBook"] },
   {
     id: "settings",
     label: "Settings",

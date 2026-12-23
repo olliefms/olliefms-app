@@ -1061,7 +1061,7 @@ nav.actions {
   z-index: 1;
 }
 /* Points at where the truck is. */
-.pin::after {
+.map .pin::after {
   content: "";
   position: absolute;
   top: 100%;
@@ -1069,7 +1069,7 @@ nav.actions {
   border: 6px solid transparent;
   border-top: 8px solid var(--tone);
 }
-.pin.chosen::after {
+.map .pin.chosen::after {
   border-top-color: var(--text);
 }
 button.pin {

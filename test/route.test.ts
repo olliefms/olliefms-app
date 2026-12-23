@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Point } from "../src/map/provider.js";
 import {
   boundsKey,
   endsOf,
@@ -45,7 +46,21 @@ const trail = [
   { lat: 32.1, lng: -96 },
   { lat: 33.2, lng: -95 },
 ];
-const trails = new Map([["b", trail]]);
+const HOUR = 3_600_000;
+const [first, second] = trail as [Point, Point];
+const trails = new Map([
+  [
+    "b",
+    {
+      since: 0,
+      until: 3 * HOUR,
+      points: [
+        { ...first, at: HOUR },
+        { ...second, at: HOUR + 600_000 },
+      ],
+    },
+  ],
+]);
 
 describe("a route on the map", () => {
   it("is driven up to the truck, and ahead from there", () => {
@@ -141,21 +156,67 @@ describe("a route on the map", () => {
     const whole = leg({ progress: "current", ahead: line([-96, 32], [-95, 33], [-90, 35]) });
     const done = leg({ fromStopId: "z", stopId: "a", progress: "done", driven: line([-97, 31], [-96, 32]) });
     const left = route([done, whole], { truck: { ...near, onRoute: false } });
-    const truck = { lat: 33.21, lng: -95 };
-    const lines = linesOf(left, { trails: new Map([...trails, ["a", trail]]), truck });
+    const truck = { lat: 33, lng: -95, at: HOUR + 700_000 };
+    const lines = linesOf(left, {
+      trails: new Map([...trails, ["a", { since: 0, until: HOUR, points: trail }]]),
+      truck,
+    });
     expect(lines.map(({ kind, straight, points }) => [kind, straight, points[0], points.at(-1)])).toEqual([
       // The leg that is done keeps its road, with no trail beside it.
       ["driven", false, { lat: 31, lng: -97 }, { lat: 32, lng: -96 }],
       ["driven", true, { lat: 32, lng: -96 }, trail[0]],
-      ["driven", false, trail[0], truck],
+      ["driven", false, trail[0], { lat: 33, lng: -95 }],
       // The road starts where it passes the truck, not back at the stop.
       ["ahead", false, { lat: 33, lng: -95 }, { lat: 35, lng: -90 }],
     ]);
     // Seen only once, all that is known is that it got there.
     expect(linesOf(left, { truck }).slice(1)).toMatchObject([
-      { kind: "driven", straight: true, points: [{ lat: 32, lng: -96 }, truck] },
+      {
+        kind: "driven",
+        straight: true,
+        points: [
+          { lat: 32, lng: -96 },
+          { lat: 33, lng: -95 },
+        ],
+      },
       { kind: "ahead" },
     ]);
+  });
+
+  it("keeps the driven road of a truck close to it, until it is known where else it was", () => {
+    const near2 = route([split], { truck: { ...near, onRoute: false, milesFromRoute: 1.2 } });
+    const truck = { lat: 33.01, lng: -95.01, at: HOUR + 700_000 };
+    for (const around of [{}, { truck }])
+      expect(linesOf(near2, around).map(({ kind, straight, points }) => [kind, straight, points[0]])).toEqual(
+        [
+          ["driven", false, { lat: 32, lng: -96 }],
+          ["ahead", false, { lat: 33, lng: -95 }],
+        ],
+      );
+    expect(linesOf(near2, { truck, trails }).filter(({ kind }) => kind === "driven")).toHaveLength(2);
+  });
+
+  it("dashes the hours nobody saw the truck", () => {
+    const left = route([leg({ progress: "current", ahead: line([-96, 32], [-90, 35]) })], {
+      truck: { ...near, onRoute: false },
+    });
+    const at = (hour: number, lng: number) => ({ lat: 32, lng, at: hour * HOUR });
+    const points = [at(0.1, -95.9), at(0.2, -95.8), at(4, -92), at(4.1, -91.9)];
+    const lines = linesOf(left, { trails: new Map([["b", { since: 0, until: undefined, points }]]) });
+    expect(lines.filter(({ kind }) => kind === "driven").map(({ straight }) => straight)).toEqual([
+      false,
+      true,
+      false,
+    ]);
+  });
+
+  it("starts the road ahead beside the truck, between two far points of it", () => {
+    const left = route([leg({ progress: "current", ahead: line([-96, 32], [-90, 32]) })], {
+      truck: { ...near, onRoute: false },
+    });
+    const ahead = linesOf(left, { truck: { lat: 32.2, lng: -93 } }).find(({ kind }) => kind === "ahead");
+    expect(ahead?.points[0]?.lng).toBeCloseTo(-93);
+    expect(ahead?.points).toHaveLength(2);
   });
 
   it("keeps a straight leg the truck wasn't seen on, and drops what a closed trip never drove", () => {
@@ -184,8 +245,14 @@ describe("a route on the map", () => {
       stop("b", t(6), t(8)),
       stop("c", null, null),
     ];
-    const by = trailsOf([...stops, stop("d", null, null)], seen);
-    expect([...by].map(([id, points]) => [id, points.map(({ lat }) => lat)])).toEqual([
+    const lats = (sent?: string) =>
+      [...trailsOf([...stops, stop("d", null, null)], seen, sent)].map(([id, { points }]) => [
+        id,
+        points.map(({ lat }) => lat),
+      ]);
+    // On the way to the first stop from when it was sent out.
+    expect(lats(t(0))[0]).toEqual(["a", [1]]);
+    expect(lats()).toEqual([
       ["b", [3, 5]],
       ["c", [9]],
     ]);

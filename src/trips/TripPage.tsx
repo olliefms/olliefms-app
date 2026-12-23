@@ -639,7 +639,7 @@ export function TripMap({ trip, now }: { trip: Trip; now: number }) {
   const origin = useOrigin(trip);
   const places = useFacilities(trip);
   const stops = trip.stops ?? [];
-  const from = stops.find((stop) => stop.actualArrival)?.actualArrival;
+  const from = trip.dispatch?.dispatchedAt ?? stops.find((stop) => stop.actualArrival)?.actualArrival;
   const last = stops.findLast((stop) => stop.actualArrival);
   const until = isOpen(trip) ? undefined : (last?.actualDeparture ?? last?.actualArrival);
   const trail = useQuery({
@@ -667,8 +667,8 @@ export function TripMap({ trip, now }: { trip: Trip; now: number }) {
   const lines = useMemo(
     () =>
       linesOf(route, {
-        trails: trailsOf(trip.stops ?? [], trail.data ?? []),
-        truck: moving ? latest : undefined,
+        trails: trailsOf(trip.stops ?? [], trail.data ?? [], trip.dispatch?.dispatchedAt),
+        truck: moving && latest ? { ...latest, at: Date.parse(latest.recordedAt) } : undefined,
         stops: at,
         over,
       }),

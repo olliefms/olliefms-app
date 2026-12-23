@@ -98,6 +98,7 @@ test("notes say who reads them, and a driver gets only their own", async ({ page
     timeout: 15_000,
   });
   await expect(page.getByText("Gate 4")).toBeVisible();
+  await expect(page.getByText("Internal: Slow dock")).toBeVisible();
 
   const driver = await someone("driver", (principalId) =>
     meanwhile("PATCH", `drivers/${own.driver}`, { principalId }),
@@ -106,7 +107,7 @@ test("notes say who reads them, and a driver gets only their own", async ({ page
   await signIn(theirs, driver, `http://localhost:4173/${path}`);
   await expect(theirs.getByText("Call ahead")).toBeVisible();
   await expect(theirs.getByText("Gate 4")).toBeVisible();
-  await expect(theirs.locator("main")).not.toContainText(/Internal|pays late/);
+  await expect(theirs.locator("main")).not.toContainText(/Internal|pays late|Slow dock/);
   await theirs.context().close();
 });
 

@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useInstall, useTitle } from "../app.js";
-import { dress, NOBODY, useCompany } from "../company.js";
+import { dress, NOBODY, SUSPENDED, useCompany } from "../company.js";
 import { clearShown, dropPush, PUSH_KEY, sweepPush } from "../notices/push.js";
 import { plain } from "../problem.js";
 import { BUILTIN } from "../theme/builtin.js";
@@ -15,7 +15,7 @@ export function Outside(props: { title?: string; wide?: boolean; children?: Reac
   const { title, wide, children } = props;
   const { theme } = useInstall();
   const told = useCompany();
-  const company = told === NOBODY ? null : told;
+  const company = typeof told === "string" ? null : told;
   const [drawn, setDrawn] = useState<string>();
   const name = company?.name ?? theme.brand.name;
   const icon = theme.brand.icon ?? (theme === BUILTIN ? "/icon.svg" : undefined);
@@ -57,9 +57,18 @@ export function Notice({ title, children }: { title: string; children?: ReactNod
   return <Outside title={title}>{children}</Outside>;
 }
 
+export function Suspended({ children }: { children?: ReactNode }) {
+  return (
+    <Notice title="This account is suspended">
+      <p>For help, contact whoever hosts it.</p>
+      {children}
+    </Notice>
+  );
+}
+
 export function SignedOut(props: { returnTo: string; ended: boolean; problem: string | undefined }) {
   const { session } = useInstall();
-  const nobody = useCompany() === NOBODY;
+  const told = useCompany();
   useTitle("Sign in");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
@@ -67,7 +76,8 @@ export function SignedOut(props: { returnTo: string; ended: boolean; problem: st
   const [shows, setShows] = useState(() => !!localStorage.getItem(PUSH_KEY));
   useEffect(() => void sweepPush(), []);
   const problem = failed ?? props.problem;
-  if (nobody)
+  if (told === SUSPENDED) return <Suspended />;
+  if (told === NOBODY)
     return (
       <Outside title="There is no company at this address.">
         <p>Check the spelling.</p>

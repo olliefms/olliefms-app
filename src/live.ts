@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useInstall } from "./app.js";
 import type { Item } from "./attention/attention.js";
 import type { Me } from "./auth/session.js";
-import { isClosed, noteClosed } from "./export/closed.js";
+import { isClosed, isSuspended, noteClosed } from "./export/closed.js";
 import type { HoursPlan, OpenTrips, Trip } from "./trips/model.js";
 import { isListed, isOpen, runsIn } from "./trips/model.js";
 
@@ -82,8 +82,12 @@ export async function readTrips(queries: QueryClient, client: OllieClient, ids: 
         trip = await client.trips.get(id);
       } catch (e) {
         // Deleted, or no longer this person's: it goes. Anything else is left for the next read.
-        // A closed company refuses everything: that says nothing about this trip.
-        if (!(e instanceof OllieApiError && (e.status === 404 || e.status === 403)) || isClosed(e)) {
+        // A closed or suspended company refuses everything: that says nothing about this trip.
+        if (
+          !(e instanceof OllieApiError && (e.status === 404 || e.status === 403)) ||
+          isClosed(e) ||
+          isSuspended(e)
+        ) {
           noteClosed(queries, e);
           queries.invalidateQueries({ queryKey: ["trips"] });
           return;

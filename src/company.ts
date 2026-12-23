@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { CSSProperties } from "react";
 import { useInstall } from "./app.js";
+import { saysSuspended } from "./export/closed.js";
 import { contrast } from "./theme/theme.js";
 
 /** The company as its sign-in page shows it, which the server tells anyone. */
@@ -40,11 +41,15 @@ function kept(server: string): Company | null | undefined {
 
 /** No company has this address, which a server for many says with an empty 404. */
 export const NOBODY = "nobody";
+/** The server refuses everything for this company until whoever runs it lifts that. */
+export const SUSPENDED = "suspended";
+type Missing = typeof NOBODY | typeof SUSPENDED;
 
-async function ask(server: string): Promise<Company | typeof NOBODY | null> {
+async function ask(server: string): Promise<Company | Missing | null> {
   try {
     const res = await fetch(`${server}/v1/brand`, { signal: AbortSignal.timeout(PATIENCE_MS) });
     if (res.status === 404 && !(await res.text())) return NOBODY;
+    if (res.status === 403 && saysSuspended(await res.json())) return SUSPENDED;
     // A server from before it could say asks for a sign-in.
     if (!res.ok) throw new Error(`${res.status}`);
     const answer = await res.json();
@@ -58,7 +63,7 @@ async function ask(server: string): Promise<Company | typeof NOBODY | null> {
 }
 
 /** The company to show before anyone is signed in. Undefined until that is known. */
-export function useCompany(): Company | typeof NOBODY | null | undefined {
+export function useCompany(): Company | Missing | null | undefined {
   const { server } = useInstall().config;
   return useQuery({
     queryKey: ["company", server],

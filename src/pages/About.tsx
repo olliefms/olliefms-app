@@ -3,8 +3,8 @@ import { Link } from "react-router";
 import { useInstall, useTitle } from "../app.js";
 import { Legal } from "./Legal.js";
 
-/** Open to everyone, signed in or not. */
-export function About() {
+/** Open to everyone, signed in or not. `alone` where it has no menu round it though somebody is signed in. */
+export function About({ alone = false }: { alone?: boolean }) {
   const { config, theme, themeProblem, extensions = [], extensionsProblem, session } = useInstall();
   useTitle("About");
   const server = useQuery({
@@ -13,10 +13,8 @@ export function About() {
     retry: 1,
   });
   const signedOut = !session.signedIn();
-  // There is no menu round it then.
-  const closed = !signedOut && session.lastMe()?.company?.status === "closed";
   return (
-    <div className={signedOut || closed ? "notice wide" : undefined}>
+    <div className={signedOut || alone ? "notice wide" : undefined}>
       <h1>About this app</h1>
       <Legal />
       <section className="card">
@@ -62,7 +60,7 @@ export function About() {
         )}
       </section>
       {signedOut && <Link to="/">Back to sign in</Link>}
-      {closed && <Link to="/">Back</Link>}
+      {alone && <Link to="/">Back</Link>}
     </div>
   );
 }

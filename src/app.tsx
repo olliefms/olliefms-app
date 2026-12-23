@@ -17,7 +17,7 @@ import type { AppConfig } from "./config.js";
 import { CustomersSection } from "./customers/CustomersSection.js";
 import { ExpensesSection } from "./expenses/ExpensesSection.js";
 import { ClosedPage } from "./export/ClosedPage.js";
-import { noteClosed } from "./export/closed.js";
+import { isSuspended, noteClosed } from "./export/closed.js";
 import { useDownloadsEnd } from "./export/Export.js";
 import type { Extension } from "./extensions/extensions.js";
 import { ExtensionPage } from "./extensions/Frame.js";
@@ -35,7 +35,7 @@ import { NoticesSection, OpenNotice, useOpened } from "./notices/NoticesSection.
 import { useNoticesLive } from "./notices/queries.js";
 import { About } from "./pages/About.js";
 import { Account } from "./pages/Account.js";
-import { Notice, SignedOut } from "./pages/SignedOut.js";
+import { Notice, SignedOut, Suspended } from "./pages/SignedOut.js";
 import { PaySection } from "./pay/PaySection.js";
 import { tell } from "./problem.js";
 import { refused } from "./save.js";
@@ -115,7 +115,9 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
     retry: false, // the SDK has already tried again
     // Somebody may be switching the account back on in another window.
     refetchInterval: ({ state }) =>
-      (state.data ?? session.lastMe())?.company?.status === "closed" ? MINUTE : false,
+      isSuspended(state.error) || (state.data ?? session.lastMe())?.company?.status === "closed"
+        ? MINUTE
+        : false,
   });
   const over = signedIn && overBecause(me.error);
   useEffect(() => {
@@ -131,6 +133,33 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
         <Route
           path="*"
           element={<SignedOut returnTo={here} ended={ended || over} problem={signInProblem} />}
+        />
+      </Routes>
+    );
+
+  if (isSuspended(me.error))
+    return (
+      <Routes>
+        <Route path="/about" element={<About alone />} />
+        <Route
+          path="*"
+          element={
+            <Suspended>
+              <div className="actions">
+                <button
+                  type="button"
+                  className="button"
+                  disabled={me.isFetching}
+                  onClick={() => me.refetch()}
+                >
+                  Check again
+                </button>
+                <button type="button" className="button quiet" onClick={() => session.forget()}>
+                  Sign out on this device only
+                </button>
+              </div>
+            </Suspended>
+          }
         />
       </Routes>
     );
@@ -169,7 +198,7 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
     return (
       <MeContext value={who}>
         <Routes>
-          <Route path="/about" element={<About />} />
+          <Route path="/about" element={<About alone />} />
           <Route path="*" element={<ClosedPage />} />
         </Routes>
       </MeContext>
@@ -274,7 +303,10 @@ export function App(props: {
           retry: (tried, e) => !refused(e) && tried < 3,
         },
       },
-      queryCache: new QueryCache({ onError: told }),
+      queryCache: new QueryCache({
+        // Reading who is asking says it by itself, and must not set itself off again.
+        onError: (e, { queryKey }) => (queryKey[0] === "me" ? tell(e) : told(e)),
+      }),
       mutationCache: new MutationCache({ onError: told }),
     });
     function told(e: Error) {

@@ -610,6 +610,8 @@ test("a short trip fills its map, the small one and the large one", async ({ pag
     return { ...trip, stops };
   };
   const { trips } = world;
+  // What others do to other trips is not this one's.
+  await page.route("**/v1/events/stream*", (route) => route.abort());
   await page.route(/\/v1\/(trips|positions\/latest)(\/[^/]+)?(\/route)?(\?.*)?$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const response = await route.fetch();

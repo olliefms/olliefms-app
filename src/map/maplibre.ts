@@ -320,7 +320,7 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
         dots.push(new Marker({ element: el, anchor: "left" }).setLngLat([place.lng, place.lat]).addTo(map));
       }
     },
-    fit(points, covered, near) {
+    fit(points, covered, closest) {
       if (!points.length) return;
       const bounds = new LngLatBounds();
       for (const point of points) bounds.extend([point.lng, point.lat]);
@@ -333,7 +333,7 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
         left: still ? 40 : 60,
         right: still ? 90 : 110,
       };
-      map.fitBounds(bounds, { padding, maxZoom: near ? 17 : 12, animate: !calm });
+      map.fitBounds(bounds, { padding, maxZoom: closest, animate: !calm });
     },
     setDark(now) {
       if (now === dark) return;

@@ -223,7 +223,9 @@ export function boundsKey(points: Point[]): string {
     box[2] = Math.max(box[2], lat);
     box[3] = Math.max(box[3], lng);
   }
-  return points.length ? box.map((side) => side.toFixed(1)).join() : "";
+  // A step has to be small beside what the map shows, which is less the shorter the trip.
+  const step = Math.max(box[2] - box[0], box[3] - box[1]) < 1 ? 2 : 1;
+  return points.length ? box.map((side) => side.toFixed(step)).join() : "";
 }
 
 /** Whether where the truck was seen says more than the route does. */
@@ -283,9 +285,11 @@ function dashed(lines: Line[]): boolean {
       const before = line.points[i - 1];
       if (line.straight && before) straight += straightMiles(before, point);
     }
-  return straight > 0 && straight > straightMiles(low, high) * SEEN_SHARE;
+  return straight > SAME_MILES && straight > Math.min(straightMiles(low, high) * SEEN_SHARE, SEEN_MILES);
 }
 const SEEN_SHARE = 0.05;
+/** Somebody can zoom in on this much. */
+const SEEN_MILES = 5;
 
 /** What the picture can't say by itself, in a few words each. */
 export function routeNotes(

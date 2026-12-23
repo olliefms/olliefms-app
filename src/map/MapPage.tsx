@@ -301,6 +301,7 @@ function Trucks() {
           fit={fit}
           fitKey={chosen ? boundsKey(fit) : rows.length ? "all" : ""}
           about={chosen?.truck.id ?? "all"}
+          wide={!chosen}
           onTruck={choose}
         />
         {chosen && (

@@ -4,9 +4,13 @@ import { Link, useParams } from "react-router";
 import { NotFound, useTitle } from "../app.js";
 import { tripSays, useTripItems } from "../attention/attention.js";
 import { leftSays } from "../compliance/model.js";
+import { MapFrame } from "../map/MapFrame.js";
+import { OLD } from "../map/route.js";
 import { ago, dayFull, dayOf, duration, when } from "../time.js";
-import { beforeRest, routeName } from "../trips/model.js";
+import { beforeRest, routeName, running } from "../trips/model.js";
 import { useCan, useHours, useNow, useOpenTrips, usePositions, useTrucks } from "../trips/queries.js";
+import { TripMap } from "../trips/TripPage.js";
+import { Glyph } from "../ui/Glyph.js";
 import { Icon } from "../ui/Icon.js";
 import { dial } from "../ui/phone.js";
 import { Reading } from "../ui/Reading.js";
@@ -99,7 +103,10 @@ function Detail({ kind, thing }: { kind: Kind; thing: Thing }) {
       <div className="trip">
         <div>
           {kind === "truck" ? (
-            <TruckNow truck={thing as Truck} />
+            <>
+              <TruckNow truck={thing as Truck} />
+              <TruckMap truck={thing as Truck} />
+            </>
           ) : kind === "trailer" ? (
             <TrailerNow trailer={thing as Trailer} />
           ) : (
@@ -130,7 +137,7 @@ function TruckNow({ truck }: { truck: Truck }) {
   const now = useNow();
   const drivers = useAllDrivers();
   const trailers = useTrailers();
-  const seen = usePositions().data?.find((p) => p.truck.id === truck.id)?.position;
+  const seen = usePositions().data?.find((p) => p.truck.id === truck.id);
   const names = new Map(drivers.data?.map((driver) => [driver.id, driver.name]));
   const units = new Map(trailers.data?.map((trailer) => [trailer.id, trailer]));
   return (
@@ -159,15 +166,57 @@ function TruckNow({ truck }: { truck: Truck }) {
         </Row>
         {may("positions.latest") && (
           <Row name="Location">
-            {seen ? (
-              <Link to={`/map?truck=${truck.id}`}>Last seen {ago(seen.recordedAt, now)}, on the map</Link>
-            ) : (
-              "No position"
-            )}
+            {seen
+              ? [seen.near && `Near ${seen.near}`, ago(seen.position.recordedAt, now)]
+                  .filter(Boolean)
+                  .join(", ")
+              : "No position"}
           </Row>
         )}
       </dl>
     </section>
+  );
+}
+
+/** Where the truck is, with the trip it is on. */
+function TruckMap({ truck }: { truck: Truck }) {
+  const now = useNow();
+  const at = usePositions().data?.find((p) => p.truck.id === truck.id)?.position;
+  const trips = useOpenTrips().data?.trips.filter((trip) => trip.truck?.id === truck.id && running(trip));
+  const trip = trips?.find(({ status }) => status === "in_transit") ?? trips?.[0];
+  if (trip) return <TripMap trip={trip} now={now} />;
+  if (!at) return null;
+  const { lat, lng } = at;
+  return (
+    <div className="card flush">
+      <MapFrame
+        still
+        label={`Map of truck ${truck.unitNumber}`}
+        scene={{
+          trucks: [
+            {
+              id: truck.id,
+              label: truck.unitNumber,
+              description: `Truck ${truck.unitNumber}`,
+              lat,
+              lng,
+              tone: "quiet",
+              old: now - Date.parse(at.recordedAt) > OLD,
+              chosen: false,
+            },
+          ],
+          places: [],
+          lines: [],
+          credit: null,
+        }}
+        fit={[{ lat, lng }]}
+        fitKey={`${lat},${lng}`}
+      >
+        <Link className="button expand" to={`/map?truck=${truck.id}`}>
+          <Glyph>Open live map</Glyph>
+        </Link>
+      </MapFrame>
+    </div>
   );
 }
 
@@ -249,12 +298,15 @@ function Trips({ kind, id }: { kind: Kind; id: string }) {
         <ul>
           {trips.map((trip) => {
             const { title, tone } = tripSays(trip, items.get(trip.id), now);
+            const route = routeName(trip);
+            // The line above has just said the route.
+            const says = title === route ? "" : title.replace(`, ${route}`, "");
             return (
               <li key={trip.id}>
                 <Link to={`/trips/${trip.id}`}>
-                  {trip.tripNumber}, {routeName(trip)}
+                  {trip.tripNumber}, {route}
                 </Link>
-                <p className={`say tone-${tone}`}>{title}</p>
+                {says && <p className={`say tone-${tone}`}>{says}</p>}
               </li>
             );
           })}

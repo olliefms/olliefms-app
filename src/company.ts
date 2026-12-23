@@ -1,0 +1,81 @@
+import { useQuery } from "@tanstack/react-query";
+import type { CSSProperties } from "react";
+import { useInstall } from "./app.js";
+import { contrast } from "./theme/theme.js";
+
+/** The company as its sign-in page shows it, which the server tells anyone. */
+export interface Company {
+  name: string;
+  color?: string;
+  logo?: string;
+}
+
+const KEY = "olliefms.company";
+/** How long the page waits before it shows itself without the company. */
+const PATIENCE_MS = 2_000;
+const HEX = /^#[0-9a-f]{6}$/;
+const LOGO = /^\/brand\/logo\/[0-9a-f]{64}\.(png|jpg|webp)$/;
+
+/** Reads the server's answer. Null when the company has no name yet, or the answer is something else. */
+export function companyOf(answer: unknown, server: string): Company | null {
+  const brand = (answer as { brand?: unknown } | null)?.brand as Record<string, unknown> | null | undefined;
+  if (typeof brand?.name !== "string" || !brand.name.trim()) return null;
+  const { name, mainColor, logoUrl } = brand;
+  return {
+    name,
+    ...(typeof mainColor === "string" && HEX.test(mainColor) && { color: mainColor }),
+    ...(typeof logoUrl === "string" && LOGO.test(logoUrl) && { logo: server + logoUrl }),
+  };
+}
+
+/** What this browser was told last, so that the page opens in the company's dress at once, and offline. */
+function kept(server: string): Company | null | undefined {
+  try {
+    const { from, answer } = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    return from === server ? companyOf(answer, server) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** No company has this address, which a server for many says with an empty 404. */
+export const NOBODY = "nobody";
+
+async function ask(server: string): Promise<Company | typeof NOBODY | null> {
+  try {
+    const res = await fetch(`${server}/v1/brand`, { signal: AbortSignal.timeout(PATIENCE_MS) });
+    if (res.status === 404 && !(await res.text())) return NOBODY;
+    // A server from before it could say asks for a sign-in.
+    if (!res.ok) throw new Error(`${res.status}`);
+    const answer = await res.json();
+    try {
+      localStorage.setItem(KEY, JSON.stringify({ from: server, answer }));
+    } catch {} // full or blocked: it is asked again next time
+    return companyOf(answer, server);
+  } catch {
+    return kept(server) ?? null;
+  }
+}
+
+/** The company to show before anyone is signed in. Undefined until that is known. */
+export function useCompany(): Company | typeof NOBODY | null | undefined {
+  const { server } = useInstall().config;
+  return useQuery({
+    queryKey: ["company", server],
+    queryFn: () => ask(server),
+    // Offline it answers with what it was told last, or nobody.
+    networkMode: "always",
+    placeholderData: () => kept(server),
+  }).data;
+}
+
+const DARK = "#000000";
+
+/** The company's color on what carries it. The words on it are white or black, whichever reads better. */
+export const dress = (color: string) =>
+  ({
+    "--band": color,
+    "--accent": color,
+    "--on-accent": contrast("#ffffff", color) >= contrast(DARK, color) ? "#ffffff" : DARK,
+    "--edge": "var(--control)",
+  }) as CSSProperties;

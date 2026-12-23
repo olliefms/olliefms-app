@@ -210,17 +210,96 @@ img.brand {
 .notice {
   max-width: 440px;
   margin: 0 auto;
-  padding: max(12vh, 32px) 20px 32px;
+  padding: 32px 20px;
 }
 .notice.wide {
   max-width: 760px;
-  padding-top: 32px;
 }
-.notice > .brand,
-.notice > .button,
-.notice > .actions {
+.outside {
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  min-height: 100dvh;
+  padding: min(14vh, 128px) 16px 16px;
+  font-size: 16px;
+  background: linear-gradient(var(--band, var(--nav)) 0 0) top / 100% calc(min(14vh, 128px) + 88px) no-repeat;
+}
+.outside > main {
+  width: 100%;
+  max-width: 400px;
+  padding: 32px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 14%);
+}
+.outside header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
   margin-bottom: 24px;
+  text-align: center;
+}
+.outside h1:not(.who) {
+  margin-bottom: 8px;
+  font-size: 1.1em;
+}
+.outside .who {
+  margin: 0;
+  font-size: 1.25em;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.outside .mark {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+}
+.outside .paper {
+  max-width: 100%;
+  max-height: 80px;
+  /* Logos are made for paper, whatever a theme's surface is. */
+  background: #fff;
+}
+:root[data-dark] .outside {
+  --nav: var(--accent-soft);
+}
+:root[data-dark] .outside .paper {
+  padding: 12px;
+  border-radius: 10px;
+}
+/* A moment at most, rather than the wrong company's colors. */
+.outside.unknown {
+  background: none;
+}
+.outside.unknown > * {
+  visibility: hidden;
+}
+.outside main > .button {
+  width: 100%;
+  min-height: 44px;
+  border-color: var(--edge, transparent);
+}
+.outside main > .button.quiet {
+  margin-top: 12px;
+  border-color: var(--control);
+}
+.outside main > [role="status"] {
+  text-align: center;
+}
+.outside main > :last-child {
+  margin-bottom: 0;
+}
+.outside footer {
+  display: flex;
+  gap: 12px;
+  color: var(--text-muted);
+  font-size: 0.85em;
+}
+.outside footer a {
+  color: inherit;
 }
 /* The frame */
 .shell {
@@ -2090,17 +2169,49 @@ li > .ticks + .actions,
 .tips > li:focus {
   outline: none;
 }
-.pairing {
+.sheet.narrow {
+  width: min(380px, calc(100vw - 24px));
+}
+.pairing .qr {
+  display: block;
+  margin: 0 auto;
+}
+.pairing-wait {
   display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 4px 0 16px;
+  font-weight: 600;
 }
-.pairing > div {
-  flex: 1 1 200px;
+.pairing-wait::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
 }
-.pairing .code {
+@media (prefers-reduced-motion: no-preference) {
+  .pairing-wait::before {
+    animation: pairing-wait 1.6s ease-in-out infinite;
+  }
+}
+@keyframes pairing-wait {
+  50% {
+    opacity: 0.25;
+  }
+}
+.by-hand {
+  margin: 0 0 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.by-hand dl {
+  gap: 2px 12px;
+  margin: 0;
+}
+.by-hand .code {
   white-space: nowrap;
-  font-size: 1.4em;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;

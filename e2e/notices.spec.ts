@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { equipment } from "./fleet.js";
-import { button, heading, meanwhile, signIn, someone } from "./people.js";
+import { button, heading, leftBehind, meanwhile, signedOut, signIn, someone } from "./people.js";
 
 // The small headless browser never shows a notification; the full one does.
 test.use({ channel: "chromium" });
@@ -131,11 +131,9 @@ test("a device is turned on, comes back after signing out only if asked, and sto
   // Signing out leaves nothing that would show this person's news to the next.
   await page.goto("/account");
   await press(page, "Sign out");
-  await heading(page, "Sign in to OllieFMS");
-  expect(await page.evaluate(() => [sessionStorage.getItem("stand-in"), localStorage.length])).toEqual([
-    null,
-    0,
-  ]);
+  await signedOut(page);
+  expect(await page.evaluate(() => sessionStorage.getItem("stand-in"))).toBeNull();
+  expect(await leftBehind(page)).toEqual([]);
   await signIn(page, username, "/notifications/choices");
   await expect(page.getByRole("button", { name: "Turn on for this device" })).toBeVisible();
   await expect(row(page, "Nothing sent.")).toHaveCount(0);

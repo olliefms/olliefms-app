@@ -1,31 +1,77 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useInstall, useTitle } from "../app.js";
+import { dress, NOBODY, useCompany } from "../company.js";
 import { clearShown, dropPush, PUSH_KEY, sweepPush } from "../notices/push.js";
 import { plain } from "../problem.js";
+import { BUILTIN } from "../theme/builtin.js";
 import { Brand } from "../ui/Brand.js";
 
-/** A page outside the menu: signed out, or stopped before the app could open. */
-export function Notice({ title, children }: { title: string; children?: ReactNode }) {
-  useTitle(title);
+/**
+ * A page outside the menu: signed out, or stopped before the app could open. It looks like the server's
+ * sign-in page, which comes next (olliefms-server, src/idp/assets.ts): change both.
+ */
+export function Outside({ title, children }: { title?: string; children?: ReactNode }) {
+  const { theme } = useInstall();
+  const told = useCompany();
+  const company = told === NOBODY ? null : told;
+  const [drawn, setDrawn] = useState<string>();
+  const name = company?.name ?? theme.brand.name;
+  const icon = theme.brand.icon ?? (theme === BUILTIN ? "/icon.svg" : undefined);
+  const ours = theme.brand.logo || theme.brand.logoDark;
+  const Name = title ? "p" : "h1";
   return (
-    <main className="notice">
-      <Brand on="background" />
-      <h1>{title}</h1>
-      {children}
-      <Link to="/about">About</Link>
-    </main>
+    <div
+      className={company === undefined ? "outside unknown" : "outside"}
+      style={company?.color ? dress(company.color) : undefined}
+    >
+      <main>
+        <header>
+          {company?.logo && (
+            <img
+              className="paper"
+              src={company.logo}
+              alt=""
+              hidden={drawn !== company.logo}
+              onLoad={() => setDrawn(company.logo)}
+            />
+          )}
+          {!company && ours && <Brand on="surface" />}
+          {!company && !ours && icon && <img className="mark" src={icon} alt="" />}
+          <Name className={!company && ours ? "hidden" : "who"}>{name}</Name>
+        </header>
+        {title && <h1>{title}</h1>}
+        {children}
+      </main>
+      <footer>
+        {company && <span>{theme.brand.name}</span>}
+        <Link to="/about">About</Link>
+      </footer>
+    </div>
   );
 }
 
+export function Notice({ title, children }: { title: string; children?: ReactNode }) {
+  useTitle(title);
+  return <Outside title={title}>{children}</Outside>;
+}
+
 export function SignedOut(props: { returnTo: string; ended: boolean; problem: string | undefined }) {
-  const { session, theme } = useInstall();
+  const { session } = useInstall();
+  const nobody = useCompany() === NOBODY;
+  useTitle("Sign in");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
   // Where a sign-in ended by itself, that person's notifications go on.
   const [shows, setShows] = useState(() => !!localStorage.getItem(PUSH_KEY));
   useEffect(() => void sweepPush(), []);
   const problem = failed ?? props.problem;
+  if (nobody)
+    return (
+      <Outside title="There is no company at this address.">
+        <p>Check the spelling.</p>
+      </Outside>
+    );
   const signIn = async () => {
     setBusy(true);
     setFailed(undefined);
@@ -37,7 +83,7 @@ export function SignedOut(props: { returnTo: string; ended: boolean; problem: st
     }
   };
   return (
-    <Notice title={`Sign in to ${theme.brand.name}`}>
+    <Outside>
       {props.ended && !problem && <p role="status">You were signed out.</p>}
       {problem && (
         <p className="problem" role="alert">
@@ -60,6 +106,6 @@ export function SignedOut(props: { returnTo: string; ended: boolean; problem: st
           Stop notifications on this device
         </button>
       )}
-    </Notice>
+    </Outside>
   );
 }

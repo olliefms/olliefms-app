@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { heading, signIn, someone } from "./people.js";
+import { heading, leftBehind, signedOut, signIn, someone } from "./people.js";
 import { SERVER } from "./setup.js";
 
 // The app keeps refreshing: a stand-in still answering when a test ends would fail it.
@@ -37,11 +37,40 @@ test("signs in, comes back to the page asked for, reopens there, and signs out",
   await heading(page, "Billing");
   await page.goto("/account");
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
-  await heading(page, "Sign in to OllieFMS");
-  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+  await signedOut(page);
+  expect(await leftBehind(page)).toEqual([]);
   // The server's own session ended too: signing in asks for the password again.
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.locator('input[name="password"]')).toBeVisible();
+});
+
+test("before sign-in, shows the company as the server does, and offline as it was", async ({ page }) => {
+  await expect(async () => expect((await fetch(`${SERVER}/v1/brand`)).status).toBe(200)).toPass();
+  const logo = `/brand/logo/${"a".repeat(64)}.png`;
+  await page.route(`${SERVER}/v1/brand`, (route) =>
+    route.fulfill({ json: { brand: { name: "Summit Freight", mainColor: "#ffd400", logoUrl: logo } } }),
+  );
+  await page.route(`${SERVER}${logo}`, (route) =>
+    route.fulfill({ contentType: "image/png", body: readFileSync("public/icon-192.png") }),
+  );
+  await page.goto("/");
+  await heading(page, "Summit Freight");
+  await expect(page.locator(`img[src="${SERVER}${logo}"]`)).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toContainText("OllieFMS");
+  const button = page.getByRole("button", { name: "Sign in" });
+  await expect(button).toHaveCSS("background-color", "rgb(255, 212, 0)");
+  await expect(button).toHaveCSS("color", "rgb(0, 0, 0)");
+  await page.route(`${SERVER}/v1/brand`, (route) => route.abort());
+  await page.reload();
+  await heading(page, "Summit Freight");
+});
+
+test("says so where no company has the address", async ({ page }) => {
+  await page.route(`${SERVER}/v1/brand`, (route) => route.fulfill({ status: 404, body: "" }));
+  await page.goto("/");
+  await heading(page, "There is no company at this address.");
+  await expect(page.getByText("Check the spelling.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in" })).toHaveCount(0);
 });
 
 test("shows each person only the sections their scopes allow", async ({ page, browser }, info) => {
@@ -86,7 +115,7 @@ test("a tab follows another tab that signs out", async ({ page, context }) => {
   await heading(other, "Loads");
   await page.goto("/account");
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
-  await heading(other, "Sign in to OllieFMS");
+  await signedOut(other);
 });
 
 test("a sign-in the server has ended asks to sign in again", async ({ page }) => {
@@ -221,8 +250,8 @@ test("stays signed in when signing out can't reach the server, until told otherw
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page.getByText("you're still signed in")).toBeVisible();
   await page.getByRole("button", { name: "this device only" }).click();
-  await heading(page, "Sign in to OllieFMS");
-  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+  await signedOut(page);
+  expect(await leftBehind(page)).toEqual([]);
 });
 
 test("offers a new version, and leaves the page alone until told", async ({ page }) => {

@@ -16,6 +16,10 @@ td {
   text-align: left;
   border-bottom: 1px solid var(--border);
 }
+th + th,
+td + td {
+  white-space: nowrap;
+}
 th,
 p {
   color: var(--text-muted);

@@ -31,7 +31,7 @@ describe("the list of extensions", () => {
     [{ ...one, url: "/index.html" }, "under /extensions/"],
     [{ ...one, url: "/extensions/../index.html" }, "under /extensions/"],
     [{ ...one, reads: ["trips.update"] }, "not a server read"],
-    [{ ...one, reads: ["documents.getPage", "events.stream", "toString"] }, "not a server read"],
+    [{ ...one, reads: ["events.stream", "toString"] }, "not a server read"],
     [{ ...one, places: ["everywhere"] }, "menu, trip, load"],
     [{ ...one, places: [] }, "empty"],
     [{ ...one, id: "../x" }, "lowercase"],
@@ -62,9 +62,19 @@ describe("the list of extensions", () => {
     expect(extensionsFor(all, "load", me("trips:read", "loads:read"))).toHaveLength(0);
     expect(extensionsFor(all, "trip", me("trips:read"))).toHaveLength(0);
   });
+  it("asks for the scopes that the server wants beside the operation's own", () => {
+    const all = parseExtensions(list({ ...one, reads: ["maintenance.costs"] }), AT);
+    const me = (...scopes: string[]) => ({
+      scopePrefix: "olliefms:",
+      scopes: scopes.map((s) => `olliefms:${s}`),
+    });
+    expect(extensionsFor(all, "trip", me("maintenance:read"))).toHaveLength(0);
+    expect(extensionsFor(all, "trip", me("maintenance:read", "expenses:read"))).toHaveLength(1);
+  });
   it("counts only signed-in reads of data as reads", () => {
     expect(canRead("trips.list")).toBe(true);
-    for (const not of ["trips.create", "events.stream", "system.version", "constructor"])
+    const secret = ["idp.users.list", "tracking.get", "push.list", "webhooks.get", "devices.getPairingCode"];
+    for (const not of ["trips.create", "events.stream", "system.version", "constructor", ...secret])
       expect([not, canRead(not)]).toEqual([not, false]);
   });
 });
@@ -78,6 +88,7 @@ describe("what a frame can ask for", () => {
       height: vi.fn(),
       open: vi.fn(),
       heard: vi.fn(),
+      spent: { running: 0, lately: [] },
       ...more,
     };
     return { host, sent, say: answers(host, (m) => sent.push(m as Record<string, unknown>)) };
@@ -99,6 +110,13 @@ describe("what a frame can ask for", () => {
       await say({ type: "read", id: 1, operation });
     expect(host.call).not.toHaveBeenCalled();
     expect(sent.every(({ error }) => (error as { code: string }).code === "not-allowed")).toBe(true);
+  });
+  it("refuses an id that could be a path", async () => {
+    const { host, sent, say } = talk();
+    for (const id of ["../drivers", "a/b", "a%2fb", "a\\b", "", "..", null, {}])
+      await say({ type: "read", id: 1, operation: "trips.get", input: { path: { id } } });
+    expect(host.call).not.toHaveBeenCalled();
+    expect(sent.every(({ error }) => (error as { code: string }).code === "bad-input")).toBe(true);
   });
   it("tells it why a read failed", async () => {
     const { sent, say } = talk({ call: async () => Promise.reject(new Error("no luck")) });
@@ -124,11 +142,24 @@ describe("what a frame can ask for", () => {
   });
   it("opens only the app's own pages, and keeps its height within bounds", async () => {
     const { host, say } = talk();
-    for (const path of ["https://evil.example.com", "//evil.example.com", "/\\evil.example.com", 5])
+    for (const path of [
+      "https://evil.example.com",
+      "//evil.example.com",
+      "/\\evil.example.com",
+      "/%5cextensions/a.html",
+      "/\\extensions/a.html",
+      "/extensions/a.html",
+      "/trips/../extensions/a.html",
+      "/trips#x",
+      "/\t/evil.example.com",
+      5,
+    ])
       await say({ type: "open", path });
     expect(host.open).not.toHaveBeenCalled();
-    await say({ type: "open", path: "/trips" });
-    expect(host.open).toHaveBeenCalledWith("/trips");
+    for (const path of ["/", "/trips", "/trips/0193-ab/x", "/map?truck=0193-ab"]) {
+      await say({ type: "open", path });
+      expect(host.open).toHaveBeenLastCalledWith(path);
+    }
     for (const height of [-5, 1e9, 41.2, Number.NaN, "9"]) await say({ type: "height", height });
     expect(vi.mocked(host.height).mock.calls).toEqual([[0], [TALLEST], [42]]);
   });

@@ -64,6 +64,11 @@ jobs:
       - name: Each kind of file has its own headers
         run: |
           curl -sI localhost:4173/extensions/detention/index.html | grep -i '^content-security-policy:.*sandbox allow-scripts'
+          # By no other name does an extension come without its seal.
+          for path in %5cextensions e%5cxtensions %65xtensions /extensions ./extensions assets/../extensions; do
+            curl -s --path-as-is "localhost:4173/$path/detention/index.html" -D headers -o body
+            if grep -q detention.js body && ! grep -qi 'sandbox allow-scripts' headers; then echo "$path is not sealed"; exit 1; fi
+          done
           curl -sI localhost:4173/themes/none.svg | grep -i '^content-security-policy:.*sandbox'
           curl -sI "localhost:4173$(curl -s localhost:4173/ | grep -o '/assets/[^"]*' | head -1)" | grep -i immutable
           curl -sI localhost:4173/loads | grep -i "^content-security-policy:.*script-src 'self'"

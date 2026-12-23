@@ -85,7 +85,8 @@ server must also do what the [Caddyfile](../Caddyfile) does:
 - Send `Cache-Control: no-cache` for everything outside `/assets/`, so that new
   versions and settings are seen.
 - Send everything under `/extensions/` with the Caddyfile's own policy for it, if you use
-  [widgets or screens](extensions.md). Its `sandbox` is what keeps their code from the app's storage.
+  [widgets or screens](extensions.md). Its `sandbox` is what keeps their code from the app's storage. Refuse any
+  path with a backslash (`%5c`), and never serve those files by another path without it.
 - Send the same `Content-Security-Policy` headers, with your server's address in
   `connect-src` and `img-src`, and the map's hosts in `connect-src`. Name the hosts of widgets in `frame-src`. Sign-ins are kept in the
   browser's storage, and this policy is what stops foreign code from reading them.

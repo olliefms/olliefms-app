@@ -3,11 +3,17 @@ import { useNavigate, useParams } from "react-router";
 import { NotFound, useInstall, useMe, useOnline, useTitle } from "../app.js";
 import { onPaint, shownMode } from "../theme/apply.js";
 import { here } from "../time.js";
-import { answers, type Context } from "./bridge.js";
+import { answers, type Context, type Spent } from "./bridge.js";
 import { type Extension, extensionsFor } from "./extensions.js";
 
 /** How long one may take to say something before a person is told that it didn't open. */
 const PATIENCE = 15_000;
+const spending = new Map<string, Spent>();
+const spentBy = (id: string) => {
+  const spent = spending.get(id) ?? { running: 0, lately: [] };
+  spending.set(id, spent);
+  return spent;
+};
 
 /** The widgets that this install has for a trip or a load. */
 export function Widgets({ kind, id, changed }: { kind: "trip" | "load"; id: string; changed?: string }) {
@@ -81,11 +87,12 @@ function Frame(props: { extension: Extension; kind?: "trip" | "load"; id?: strin
         extension,
         call: (operation, input) => session.client.transport.call(operation, input as never),
         height: setHeight,
-        // Only for somebody who is in it: one can't take a person away from what they are doing.
+        // Only for somebody who is in it, and never past a form that is open.
         open: (path) => {
-          if (document.activeElement === frame.current) go(path);
+          if (document.activeElement === frame.current && !document.querySelector("dialog[open]")) go(path);
         },
         heard: () => setState("open"),
+        spent: spentBy(extension.id),
       },
       (message) => port1.postMessage(message),
     );

@@ -29,9 +29,18 @@ const ENTRIES = ["id", "name", "publisher", "version", "url", "places", "reads"]
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** Reads never offered: how the server is run, and answers that hold a secret, such as a link that lets anybody in. */
+const NEVER =
+  /^(devices|documents\.accesses|email|idp|instance|modules|principals|push|tracking|users|webhooks)(\.|$)/;
+/** Reads for which the server wants more than their operation says. */
+const ALSO: Partial<Record<OperationId, string[]>> = {
+  "maintenance.costs": ["expenses:read"],
+  "trips.hoursPlan": ["trips:read", "stops:read"],
+};
+
 /** Reads that answer with data, and change nothing. Not files, streams or what needs no sign-in. */
 export function canRead(operation: string): operation is OperationId {
-  if (!Object.hasOwn(OPERATIONS, operation)) return false;
+  if (!Object.hasOwn(OPERATIONS, operation) || NEVER.test(operation)) return false;
   const { method, response, public: open } = OPERATIONS[operation as OperationId];
   return method === "GET" && response === "json" && !open;
 }
@@ -96,7 +105,7 @@ export function parseExtensions(raw: unknown, at: string): Extension[] {
       version: words("version", 30),
       url: page?.href ?? "",
       places,
-      reads: several("reads", canRead, "a server read"),
+      reads: several("reads", canRead, "a server read it can have"),
     };
   });
   if (wrong.length) throw new Error(wrong.join("; "));
@@ -123,4 +132,11 @@ export const extensionsFor = (
   place: Place,
   me: Pick<Me, "scopes" | "scopePrefix">,
 ): Extension[] =>
-  all.filter(({ places, reads }) => places.includes(place) && reads.every((read) => can(me, read)));
+  all.filter(
+    ({ places, reads }) =>
+      places.includes(place) &&
+      reads.every(
+        (read) =>
+          can(me, read) && (ALSO[read] ?? []).every((scope) => me.scopes.includes(me.scopePrefix + scope)),
+      ),
+  );

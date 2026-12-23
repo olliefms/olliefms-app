@@ -86,6 +86,7 @@ function localConfig(): Plugin {
         const file = readFileSync(join("examples/extensions", found[1] ?? "", found[2] ?? ""));
         const kind = { html: "text/html", js: "text/javascript", css: "text/css", json: "application/json" };
         res.setHeader("content-type", kind[found[3] as keyof typeof kind]);
+        res.setHeader("access-control-allow-origin", "*");
         res.end(file);
       } catch {
         next();

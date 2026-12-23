@@ -15,8 +15,11 @@ This is the first version of the interface. It isn't yet covered by the
 - **It sees what you let it read.** It can ask for the server reads its entry lists and no others, and
   gets only what the signed-in person may see. It can't change anything on the server, and never gets the
   person's sign-in.
-- **List only publishers you trust with that data.** One on its publisher's own host can send what it
-  reads back to them. One served from your `/extensions/` folder is kept from sending it elsewhere.
+- **List only publishers you trust with that data.** Any extension could send what it
+  reads to somebody else. The seal makes that harder for one in your `/extensions/` folder, but doesn't rule
+  it out. Driver records include birth dates and license numbers.
+- **A person types into it at their own risk.** For a few seconds after a click in one, it can pull the
+  keyboard back to itself.
 - **One on a publisher's host can change at any time.** Copy the files to your own host to decide when
   they change.
 
@@ -49,13 +52,13 @@ To try the example, mount `examples/extensions` there and name `/extensions/dete
 }
 ```
 
-| Entry                          | What it takes                                                                                                                                                |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`                           | Lowercase letters, digits and hyphens, starting with a letter. Each only once                                                                                |
-| `name`, `publisher`, `version` | Shown to people. The name is the card's title or the menu's link. The About screen shows all three                                                           |
-| `url`                          | Its page: under `/extensions/` on the app's own address, or on another host with `https://`                                                                  |
-| `places`                       | Any of `menu`, `trip` and `load`                                                                                                                             |
-| `reads`                        | The server operations it may ask for, by the ids in the server's `openapi.json`. Only `GET` operations that answer with JSON. Leave it empty (`[]`) for none |
+| Entry                          | What it takes                                                                                                                                                                                                                                                                       |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                           | Lowercase letters, digits and hyphens, starting with a letter. Each only once                                                                                                                                                                                                       |
+| `name`, `publisher`, `version` | Shown to people. The name is the card's title or the menu's link. The About screen shows all three                                                                                                                                                                                  |
+| `url`                          | Its page: under `/extensions/` on the app's own address, or on another host with `https://`                                                                                                                                                                                         |
+| `places`                       | Any of `menu`, `trip` and `load`                                                                                                                                                                                                                                                    |
+| `reads`                        | The server operations it may ask for, by the ids in the server's `openapi.json`. Only `GET` operations that answer with JSON and that this version of the app knows. How the server is run, sign-ins, webhooks and tracking links are never offered. Leave it empty (`[]`) for none |
 
 All of them are required. The list must be on the app's own address and can hold 20 extensions.
 
@@ -70,9 +73,9 @@ Changes show the next time someone opens the app. Extensions need a connection.
 ## Write one
 
 An extension is a page with its own script, in any language or framework that runs in a browser. Its frame
-has no cookies or storage, and can't open windows, submit forms or reach the app's page. From
-`/extensions/` it can load only files that are there too, and no inline scripts. An address such as
-`/extensions/acme/index.html` finds its files by relative names.
+has no cookies or storage, and can't open windows, submit forms or reach the app's page. Under
+`/extensions/` it can load files from the app's own address only, and no inline scripts. Name its files
+relative to its page.
 
 [olliefms.js](../examples/extensions/detention/olliefms.js) in the example does everything below:
 
@@ -104,10 +107,10 @@ Everything after that goes over the port. Check that `event.source` is `parent`.
 - **Read:** `{ "type": "read", "id": 1, "operation": "trips.get", "input": { "path": { "id": "…" }, "query": {} } }`.
   The answer has the same `id`: `{ "type": "answer", "id": 1, "ok": true, "value": … }`, or `"ok": false` with
   an `error` of `code`, `message` and, from the server, `status`. The app's own codes are `not-allowed`,
-  `too-many` and `failed`. It answers 6 reads at once and 120 a minute.
+  `bad-input`, `too-many` and `failed`. It answers 6 reads at once and 120 a minute.
 - **Set its height:** `{ "type": "height", "height": 240 }`, in pixels, up to 4,000. A card is 150 until told.
 - **Go to a page of the app:** `{ "type": "open", "path": "/trips" }`. It works only while the person is in
-  the frame, so answer a click with it.
+  the frame and no form is open, so answer a click with it.
 
 Say something within 15 seconds of the first message, such as the height, or the app reports that the
 extension didn't open.

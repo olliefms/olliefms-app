@@ -9,8 +9,12 @@ globalThis.olliefms = (() => {
   let port;
   let context;
   let last = 0;
+  let opened;
+  const ready = new Promise((resolve) => {
+    opened = resolve;
+  });
 
-  const tell = () => port.postMessage({ type: "height", height: document.body.offsetHeight });
+  const tell = () => port.postMessage({ type: "height", height: document.documentElement.offsetHeight });
 
   // A browser puts off measuring a frame that is scrolled out of view, so it is told once more by hand.
   async function hand(listener, next) {
@@ -42,9 +46,10 @@ globalThis.olliefms = (() => {
       if (data.ok) resolve?.(data.value);
       else reject?.(Object.assign(new Error(data.error.message), data.error));
     };
-    new ResizeObserver(tell).observe(document.body);
+    new ResizeObserver(tell).observe(document.documentElement);
     take(event.data);
     tell();
+    opened();
   });
 
   return {
@@ -52,7 +57,8 @@ globalThis.olliefms = (() => {
       listeners.push(listener);
       if (context) hand(listener, context);
     },
-    read(operation, input = {}) {
+    async read(operation, input = {}) {
+      await ready;
       return new Promise((resolve, reject) => {
         last += 1;
         waiting.set(last, { resolve, reject });
@@ -60,7 +66,7 @@ globalThis.olliefms = (() => {
       });
     },
     open(path) {
-      port.postMessage({ type: "open", path });
+      port?.postMessage({ type: "open", path });
     },
   };
 })();

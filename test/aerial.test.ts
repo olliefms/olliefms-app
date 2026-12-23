@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec";
 import { expect, it } from "vitest";
+import { closest } from "../src/map/photos.js";
 
 const style = JSON.parse(readFileSync("public/aerial.json", "utf8"));
 
@@ -34,4 +35,12 @@ it("reads only from hosts the Caddyfile lets the browser reach", () => {
   ].map((m) => m[1]);
   expect(read.length).toBeGreaterThan(3);
   expect(read.filter((host) => !allowed?.includes(host ?? ""))).toEqual([]);
+});
+
+it("is looked at no closer than its sharpest photos", () => {
+  expect(closest(style)).toBe(18);
+  const only = (source: object) => closest({ ...style, sources: { source } });
+  expect(only(style.sources.far)).toBe(15);
+  expect(only({ type: "raster", tiles: [], maxzoom: 19 })).toBe(19);
+  expect(only(style.sources.openmaptiles)).toBeNull();
 });

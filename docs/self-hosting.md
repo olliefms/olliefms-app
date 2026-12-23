@@ -157,7 +157,8 @@ for, which takes several seconds and sometimes longer. The map says "Loading pho
 "Some photos didn't load." when the Survey fails to send some.
 
 - To use another service, set `OLLIEFMS_MAP_STYLE_AERIAL` (`mapStyleAerial` in `config.json`) to its
-  MapLibre style, and add its hosts to `OLLIEFMS_MAP_HOSTS`.
+  MapLibre style, and add its hosts to `OLLIEFMS_MAP_HOSTS`. Give each photo source its
+  `maxzoom` and `tileSize` in the style itself, so that the map stops where the photos are sharpest.
 - To keep these photos beside a street map of your own, set it to `/aerial.json`, and list the two
   hosts above and `https://tiles.openfreemap.org` with your own.
 - To leave the button out, set it to `none`.

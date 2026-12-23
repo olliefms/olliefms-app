@@ -195,6 +195,7 @@ test("a stop leads the office to its facility", async ({ page }) => {
 });
 
 test("a facility's yard shows from the air, and says when no photo can be had", async ({ page, context }) => {
+  test.setTimeout(60_000);
   const asked: string[] = [];
   let photos: "there" | "slow" | "far" | "missing" | "lost" = "there";
   let release = () => {};
@@ -310,5 +311,17 @@ test("a facility's yard shows from the air, and says when no photo can be had", 
   await expect(live.getByRole("button", { name: "Aerial photos" })).toHaveAttribute("aria-pressed", "false");
   await live.getByRole("button", { name: "Aerial photos" }).click();
   await expect(live).toContainText("U.S. Geological Survey");
+  asked.length = 0;
+  // It goes no closer than the photos do, and the street map does.
+  const closer = live.getByRole("button", { name: "Zoom in" });
+  await expect(async () => {
+    await closer.evaluate((button: HTMLButtonElement) => button.click());
+    await expect(closer).toBeDisabled({ timeout: 200 });
+  }).toPass();
+  await expect.poll(() => asked.some((url) => url.includes("USGSNAIPImagery"))).toBe(true);
+  await live.getByRole("button", { name: "Aerial photos" }).click();
+  await expect(closer).toBeEnabled();
+  await live.getByRole("button", { name: "Aerial photos" }).click();
+  await expect(closer).toBeDisabled();
   await expect(live.locator("button.pin").first()).toBeAttached();
 });

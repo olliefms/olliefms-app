@@ -139,12 +139,15 @@ export interface Crew {
   truckId: string;
   driverIds: string[];
   trailerIds: string[];
+  /** Whether the trailers are whatever the truck pulls, until dispatch, or were picked for this trip. */
+  follows: boolean;
 }
-const NOBODY: Crew = { truckId: "", driverIds: [], trailerIds: [] };
+const NOBODY: Crew = { truckId: "", driverIds: [], trailerIds: [], follows: false };
 export const crewOf = (trip: Trip): Crew => ({
   truckId: trip.truck?.id ?? "",
   driverIds: trip.drivers.map(({ id }) => id),
   trailerIds: trip.trailers.map(({ id }) => id),
+  follows: trip.trailersFollowTruck,
 });
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
 
@@ -154,17 +157,30 @@ export const present = (truck: Truck, away: { id: string }[]): Truck => ({
   driverIds: truck.driverIds.filter((id) => !away.some((driver) => driver.id === id)),
 });
 
-/** Another truck brings who sits in it and what it pulls, in place of what the one before it brought. */
-export function withTruck(crew: Crew, next: Truck | undefined, before: Truck | undefined): Crew {
+/**
+ * Another truck brings who sits in it and what it pulls, in place of what the one before it brought. Under way it takes
+ * over the trailers of that one.
+ */
+export function withTruck(
+  crew: Crew,
+  next: Truck | undefined,
+  before: Truck | undefined,
+  running = false,
+): Crew {
   const came = (now: string[], brought: string[] | undefined) => !now.length || same(now, brought ?? []);
+  const follows = !crew.trailerIds.length || (!running && crew.follows);
   return {
     truckId: next?.id ?? "",
     driverIds: came(crew.driverIds, before?.driverIds) ? (next?.driverIds ?? []) : crew.driverIds,
-    trailerIds: came(crew.trailerIds, before?.trailerIds) ? (next?.trailerIds ?? []) : crew.trailerIds,
+    trailerIds: follows ? (next?.trailerIds ?? []) : crew.trailerIds,
+    follows: follows && !!next,
   };
 }
 
-/** What changed of the crew. With a truck newly named, all of it: left out, the server would fill it in. */
+/**
+ * What changed of the crew. With a truck newly named, all of it: left out, the server would fill it in. Trailers that
+ * follow the truck aren't named: it may have changed them since.
+ */
 export function crewChanges(now: Crew, was: Crew): Patch {
   const truck = now.truckId !== was.truckId;
   return {
@@ -172,7 +188,13 @@ export function crewChanges(now: Crew, was: Crew): Patch {
     ...(truck || !same(now.driverIds, was.driverIds)
       ? { driverId: now.driverIds[0] ?? null, coDriverId: now.driverIds[1] ?? null }
       : {}),
-    ...(truck || !same(now.trailerIds, was.trailerIds) ? { trailerIds: now.trailerIds } : {}),
+    ...(now.follows
+      ? truck || !was.follows
+        ? { trailersFollowTruck: true }
+        : {}
+      : truck || was.follows || !same(now.trailerIds, was.trailerIds)
+        ? { trailerIds: now.trailerIds, trailersFollowTruck: false }
+        : {}),
   };
 }
 
@@ -538,7 +560,7 @@ function CrewBoxes(props: {
           <select
             value={crew.truckId}
             required={running}
-            onChange={(e) => set(withTruck(crew, truckOf(e.target.value), truckOf(crew.truckId)))}
+            onChange={(e) => set(withTruck(crew, truckOf(e.target.value), truckOf(crew.truckId), running))}
           >
             <option value="">Unassigned</option>
             {trucks.map(({ id, name }) => (
@@ -549,8 +571,30 @@ function CrewBoxes(props: {
           </select>
         </label>
         {several(DRIVERS, crew.driverIds, drivers, (driverIds) => set({ ...crew, driverIds }), running)}
-        {several(TRAILERS, crew.trailerIds, trailers, (trailerIds) => set({ ...crew, trailerIds }), false)}
+        {several(
+          TRAILERS,
+          crew.trailerIds,
+          trailers,
+          (trailerIds) => set({ ...crew, trailerIds, follows: false }),
+          false,
+        )}
       </div>
+      {!running && truckOf(crew.truckId) && (
+        <label>
+          <input
+            type="checkbox"
+            checked={crew.follows}
+            onChange={(e) =>
+              set({
+                ...crew,
+                follows: e.target.checked,
+                ...(e.target.checked ? { trailerIds: truckOf(crew.truckId)?.trailerIds ?? [] } : {}),
+              })
+            }
+          />
+          Trailers follow the truck
+        </label>
+      )}
     </fieldset>
   );
 }

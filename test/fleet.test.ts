@@ -173,11 +173,16 @@ describe("a trip's crew", () => {
     ({ id, driverIds, trailerIds }) as unknown as Truck;
   const one = truck("1", ["ana"], ["t1"]);
   const two = truck("2", ["ben", "cy"], []);
-  const none: Crew = { truckId: "", driverIds: [], trailerIds: [] };
+  const none: Crew = { truckId: "", driverIds: [], trailerIds: [], follows: false };
   it("comes with the truck, unless somebody else was chosen", () => {
     const first = withTruck(none, one, undefined);
-    expect(first).toEqual({ truckId: "1", driverIds: ["ana"], trailerIds: ["t1"] });
-    expect(withTruck(first, two, one)).toEqual({ truckId: "2", driverIds: ["ben", "cy"], trailerIds: [] });
+    expect(first).toEqual({ truckId: "1", driverIds: ["ana"], trailerIds: ["t1"], follows: true });
+    expect(withTruck(first, two, one)).toEqual({
+      truckId: "2",
+      driverIds: ["ben", "cy"],
+      trailerIds: [],
+      follows: true,
+    });
     expect(withTruck({ ...first, driverIds: ["dee"] }, two, one).driverIds).toEqual(["dee"]);
   });
   it("leaves out who is still seated but gone", () =>
@@ -188,8 +193,29 @@ describe("a trip's crew", () => {
       driverId: null,
       coDriverId: null,
       trailerIds: [],
+      trailersFollowTruck: false,
     });
     expect(crewChanges(none, none)).toEqual({});
+  });
+  it("keeps picked trailers, and those of a truck that is replaced under way", () => {
+    const picked = { ...withTruck(none, one, undefined), trailerIds: ["t9"], follows: false };
+    expect(withTruck(picked, two, one)).toMatchObject({ trailerIds: ["t9"], follows: false });
+    expect(withTruck(withTruck(none, one, undefined), two, one, true)).toMatchObject({
+      trailerIds: ["t1"],
+      follows: false,
+    });
+  });
+  it("names trailers only where they were picked", () => {
+    const first = withTruck(none, one, undefined);
+    expect(crewChanges(first, none)).toMatchObject({ trailersFollowTruck: true });
+    expect(crewChanges(first, none)).not.toHaveProperty("trailerIds");
+    // The truck pulls another since.
+    expect(crewChanges({ ...first, trailerIds: ["t2"] }, first)).toEqual({});
+    expect(crewChanges({ ...first, follows: false }, first)).toEqual({
+      trailerIds: ["t1"],
+      trailersFollowTruck: false,
+    });
+    expect(crewChanges(first, { ...first, follows: false })).toEqual({ trailersFollowTruck: true });
   });
 });
 

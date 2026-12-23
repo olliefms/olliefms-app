@@ -188,8 +188,8 @@ tablet, and the same code to type. It works once, for 15 minutes, and the page s
 address in the QR code is the server's `PUBLIC_BASE_URL`, so tablets must be able to reach that address. For a new or
 reset tablet in the same truck, use **Pair again**. If a tablet is lost or stolen, **Retire** it.
 
-Each tablet's row shows when it last called the server, its battery and power, its app version, and how many things it
-has saved but not sent yet. A tablet reports about every 5 minutes.
+Each tablet's row shows when it was last seen, its battery and power, its app version, and how many things it has
+saved but not sent, where it says so. A tablet reports about every 5 minutes; an older report shows its age.
 
 **Company features** are what every tablet may do, and how often it sends its location. A truck can have its own.
 After an upgrade many trucks may, because each keeps what its tablet could do before: they are listed under Trucks

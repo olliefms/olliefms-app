@@ -234,7 +234,7 @@ test("a truck's tablet is paired by a code, paired again and retired", async ({ 
   await expect(sheet(page).getByRole("status")).toHaveText(`Cab ${name} is paired.`, { timeout: 10_000 });
   await send(page, "Done");
   await expect(row(page, `Cab ${name}`)).toContainText(`Truck ${truck.unitNumber}`);
-  await expect(row(page, `Cab ${name}`)).toContainText("62%, on battery · App 1.4.0 · 3 unsent");
+  await expect(row(page, `Cab ${name}`)).toContainText("Battery 62% · Not on power · App 1.4.0 · 3 unsent");
   // The same tablet, by a second code. One that is cancelled can't be used.
   await press(page, `Pair again Cab ${name}`);
   await send(page, "Get pairing code");
@@ -367,16 +367,16 @@ test("a big logo is made smaller, and the company's name is saved", async ({ pag
   // Its color: refused when it isn't one, saved, and taken away again.
   const facts = page.getByRole("region", { name: "Company details" });
   await press(page, "Edit");
-  await sheet(page).getByLabel("Main color", { exact: true }).fill("green");
-  await send(page, "Save");
-  await expect(sheet(page)).toBeVisible();
-  await sheet(page).getByLabel("Main color", { exact: true }).fill("#0A7B55");
+  const color = sheet(page).getByLabel("Main color", { exact: true });
+  await color.fill("green");
+  expect(await color.evaluate((box: HTMLInputElement) => box.validity.patternMismatch)).toBe(true);
+  await color.fill("0A7B55");
   await expect(sheet(page).getByLabel("Pick main color")).toHaveValue("#0a7b55");
   await send(page, "Save");
   await said(page, "Company details saved.");
   await expect(facts).toContainText(/#0a7b55/i);
   await press(page, "Edit");
-  await sheet(page).getByLabel("Main color", { exact: true }).fill("");
+  await color.fill("");
   await send(page, "Save");
   await expect(facts).toContainText("Not set");
   expect((await meanwhile("GET", "system/brand")).mainColor).toBeNull();

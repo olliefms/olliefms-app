@@ -11,8 +11,10 @@ import { Sure } from "../ui/Sure.js";
 import { smaller } from "./logo.js";
 import { READS, useCompany, useSettingsSave } from "./queries.js";
 
-const COLOR = "#[0-9a-fA-F]{6}";
+const COLOR = "#?[0-9a-fA-F]{6}";
 const isColor = (typed: string) => new RegExp(`^${COLOR}$`).test(typed);
+/** With the # that people leave out. */
+const colorOf = (typed: string) => (typed && !typed.startsWith("#") ? `#${typed}` : typed).toLowerCase();
 
 type Brand = Result<"brand.get">;
 
@@ -86,7 +88,7 @@ function NamesForm({ brand, close }: { brand: Brand; close: () => void }) {
         const body: Body<"brand.update"> = {};
         if (boxes.changed("displayName")) body.displayName = boxes.typed("displayName") || null;
         if (boxes.changed("replyTo")) body.replyTo = boxes.typed("replyTo") || null;
-        if (boxes.changed("mainColor")) body.mainColor = boxes.typed("mainColor") || null;
+        if (boxes.changed("mainColor")) body.mainColor = colorOf(boxes.typed("mainColor")) || null;
         if (!Object.keys(body).length) return close();
         save.mutate(body, {
           onSuccess: () => {
@@ -113,7 +115,7 @@ function NamesForm({ brand, close }: { brand: Brand; close: () => void }) {
           <input
             type="color"
             aria-label="Pick main color"
-            value={isColor(boxes.typed("mainColor")) ? boxes.typed("mainColor").toLowerCase() : "#ffffff"}
+            value={isColor(boxes.typed("mainColor")) ? colorOf(boxes.typed("mainColor")) : "#808080"}
             onChange={(e) => boxes.set("mainColor", e.target.value)}
           />
           <input

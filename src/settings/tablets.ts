@@ -6,26 +6,31 @@ export type TabletSettings = Schema<"TabletSettings">;
 export type OwnTabletSettings = Schema<"OwnTabletSettings">;
 export type TabletPatch = Body<"settings.truckTablets.update">;
 
-/** A tablet reports about every 5 minutes, so what it said this long before its last call may no longer hold. */
+/** A tablet reports about every 5 minutes, so what it said longer ago than this may no longer hold. */
 const OLD = 20 * MINUTE;
 
-/** How a tablet is doing: "Seen 3 min ago · 62%, on power · App 1.4.0 · 2 unsent". */
-export function healthSays(device: Pick<Device, "lastSeenAt" | "health">, now = Date.now()): string {
-  const { lastSeenAt, health } = device;
-  const says = [lastSeenAt ? `Seen ${ago(lastSeenAt, now)}` : "Not seen yet"];
+/** How a tablet is doing: "Seen 3 min ago · Battery 62% · On power · App 1.4.0 · 2 unsent". */
+export function healthSays(
+  device: Pick<Device, "lastSeenAt" | "health" | "secretRotatedAt">,
+  now = Date.now(),
+): string {
+  // What came before it was paired again is another tablet's, or this one's before its reset.
+  const since = (at: string | null | undefined) =>
+    at && Date.parse(at) >= Date.parse(device.secretRotatedAt ?? "1970-01-01") ? at : undefined;
+  const health = since(device.health?.reportedAt) ? device.health : null;
+  // The server notes a call only every 5 minutes, so a report can be the later of the two.
+  const seen = [since(device.lastSeenAt), health?.reportedAt]
+    .filter((at) => at !== undefined)
+    .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+  const says = [seen ? `Seen ${ago(seen, now)}` : "Not seen yet"];
   if (health) {
     const { batteryPercent, onPower, appVersion, unsent, reportedAt } = health;
-    const power = [
-      batteryPercent !== null && `${batteryPercent}%`,
-      onPower !== null && (onPower ? "on power" : "on battery"),
-    ].filter(Boolean);
-    const old = now - Date.parse(reportedAt) > OLD;
-    if (power.length) {
-      const words = power.join(", ");
-      says.push(old ? `${words} (${ago(reportedAt, now)})` : words.replace(/^o/, "O"));
-    }
+    if (batteryPercent !== null) says.push(`Battery ${batteryPercent}%`);
+    if (onPower !== null) says.push(onPower ? "On power" : "Not on power");
     says.push(`App ${appVersion}`);
     if (unsent) says.push(`${unsent} unsent`);
+    if (reportedAt !== seen && now - Date.parse(reportedAt) > OLD)
+      says.push(`Reported ${ago(reportedAt, now)}`);
   }
   return says.join(" · ");
 }

@@ -583,7 +583,7 @@ div.old > :last-child {
   display: inline-block;
   width: 14px;
   height: 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control);
   border-radius: 3px;
   vertical-align: -2px;
 }

@@ -39,13 +39,3 @@ export function ownGroups(fields: OwnDriver["editableFields"]): Group[] {
 /** Whether somebody else changed one of the fields sent, since the form was opened. */
 export const clashes = (theirs: Record<string, unknown>, body: Record<string, unknown>): boolean =>
   Object.keys(theirs).some((name) => name in body);
-
-const ENDINGS: Record<string, string> = {
-  "application/pdf": "pdf",
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-  "image/heic": "heic",
-  "image/tiff": "tif",
-};
-export const ending = (type: string | null): string => ENDINGS[type?.split(";")[0]?.trim() ?? ""] ?? "bin";

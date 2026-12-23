@@ -380,7 +380,7 @@ test("a driver sees approved statements of their own and nothing to change", asy
   await page.getByRole("link", { name: /^ST-/ }).click();
   await expect(page.locator("main")).toContainText("453 loaded miles at $0.60");
   await expect(page.locator("main")).not.toContainText("For the office alone");
-  await expect(page.locator("main").getByRole("button")).toHaveText(["Download PDF"]);
+  await expect(page.locator("main").getByRole("button")).toHaveText(["View PDF", "Download PDF"]);
   expect(statement.status).toBe("approved");
 });
 

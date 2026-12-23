@@ -110,7 +110,7 @@ test("a return is put right, recorded as filed, and amended", async ({ page }) =
   await heading(page, /^As filed/);
   await expect(card(page, "By state").getByRole("row", { name: /^Arkansas/ })).toContainText("200");
   const file = page.waitForEvent("download");
-  await press(page, "PDF");
+  await press(page, "Download PDF");
   expect((await file).suggestedFilename()).toBe(`ifta-${name}-v1.pdf`);
 });
 

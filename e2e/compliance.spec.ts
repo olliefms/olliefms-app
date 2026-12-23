@@ -56,7 +56,7 @@ test("a permit is added for a truck, renewed and archived", async ({ page }) => 
   await heading(page, "Kentucky KYU license");
   await expect(page.getByText("Expiring soon, 20 days left")).toBeVisible();
   await expect(page.getByText(`KYU-${tag}`)).toBeVisible();
-  await expect(group(page, "Documents").getByRole("button", { name: /Open/ })).toBeVisible();
+  await expect(group(page, "Documents").getByRole("button", { name: /^View/ })).toBeVisible();
 
   await page.getByRole("button", { name: "Record renewal" }).click();
   const dialog = page.getByRole("dialog");
@@ -179,7 +179,7 @@ test("a certificate can be sent once there is one, whoever adds it", async ({ pa
   await heading(page, "Motor truck cargo");
   const links = [{ kind: "complianceRecord", id: policy.id }];
   await filed({ type: "insurance", links });
-  await expect(group(page, "Documents").getByRole("button", { name: /Open/ })).toHaveCount(1, {
+  await expect(group(page, "Documents").getByRole("button", { name: /^View/ })).toHaveCount(1, {
     timeout: 15_000,
   });
   await expect(page.getByRole("button", { name: "Send certificate" })).toHaveCount(0);

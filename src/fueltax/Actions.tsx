@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useInstall, useOnline } from "../app.js";
 import { useRecords } from "../compliance/queries.js";
 import { useFleetClock } from "../expenses/queries.js";
+import { FileButtons } from "../files/FileButtons.js";
 import { plain } from "../problem.js";
 import { openedOn } from "../save.js";
 import { addDays, dayFull } from "../time.js";
@@ -294,9 +295,15 @@ export function Downloads({ quarter, version }: { quarter: string; version: numb
   );
   return (
     <section className="card">
-      <h2>Download</h2>
+      <h2>Files</h2>
       <div className="actions">
-        {may("ifta.returns.pdf") && one("PDF", () => client.ifta.returns.pdf(quarter, asked), `${name}.pdf`)}
+        {may("ifta.returns.pdf") && (
+          <FileButtons
+            title={`Fuel tax return, ${name}`}
+            kind="PDF"
+            parts={[{ name, get: () => client.ifta.returns.pdf(quarter, asked) }]}
+          />
+        )}
         {may("ifta.returns.csv") &&
           one("Spreadsheet", () => client.ifta.returns.csv(quarter, asked), `${name}.csv`)}
         {may("ifta.returns.audit") &&

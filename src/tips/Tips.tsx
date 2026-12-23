@@ -2,16 +2,18 @@ import { reach } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useInstall, useMe, useOnline } from "../app.js";
+import { named } from "../files/save.js";
+import { Viewer } from "../files/Viewer.js";
 import { usePayees } from "../pay/queries.js";
 import { useSaveAbout } from "../save.js";
 import type { Stop, Trip } from "../trips/model.js";
 import { useCan, useEvery, useHolds } from "../trips/queries.js";
 import { pointLink } from "../trips/Site.js";
-import { fileNames, fileScan, useOpenPage } from "../ui/Documents.js";
+import { fileNames, fileScan } from "../ui/Documents.js";
 import { Glyph } from "../ui/Glyph.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
-import { Opens } from "../ui/Sheets.js";
+import { Opens, useView } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
 import {
   type By,
@@ -106,9 +108,14 @@ export function TipList({ tips, now, on }: { tips: Tip[]; now: number; on?: On |
 
 function TipRow({ tip, now, on }: { tip: Tip; now: number; on: On | undefined }) {
   const doubt = tipDoubt(tip);
-  const { open, problem } = useOpenPage();
-  const mayOpen = useCan()("documents.pageLink");
+  const { client } = useInstall().session;
+  const view = useView();
+  const mayOpen = useCan()("documents.pageContent");
   const title = tipTitle(tip);
+  const photos = named(
+    title,
+    tip.photoIds.map((id) => () => client.documents.pageContent(id, 1)),
+  );
   const { payees } = usePayees();
   const names = new Map(payees.map(({ id, name }) => [id, name]));
   const who = (by: By) => writers(by, names);
@@ -146,22 +153,20 @@ function TipRow({ tip, now, on }: { tip: Tip; now: number; on: On | undefined })
               </a>
             </>
           )}
-          {mayOpen &&
-            tip.photoIds.map((id, i) => (
-              <span key={id}>
-                {" · "}
-                <button type="button" className="link" onClick={() => open(id, 1)}>
-                  Photo{tip.photoIds.length > 1 && ` ${i + 1}`}
-                  <span className="hidden"> of {title}, in a new tab</span>
-                </button>
-              </span>
-            ))}
+          {mayOpen && photos.length > 0 && (
+            <>
+              {" · "}
+              <button
+                type="button"
+                className="link"
+                onClick={() => view((close) => <Viewer title={title} parts={photos} close={close} />)}
+              >
+                {photos.length > 1 ? `${photos.length} photos` : "Photo"}
+                <span className="hidden"> of {title}</span>
+              </button>
+            </>
+          )}
         </p>
-        {problem && (
-          <p className="problem" role="alert">
-            {problem}
-          </p>
-        )}
       </div>
       <TipActions tip={tip} title={title} on={on} />
     </li>

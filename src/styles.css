@@ -2442,15 +2442,15 @@ fieldset.held {
     padding: 16px 0 12px;
   }
   /* One thing to press goes beside what it is about. */
-  .need > div:has(> p + .actions:last-child > .button:only-child),
-  .list li:has(> strong:first-child + p + .actions:last-child > .button:only-child) {
+  .need > div:has(> p + .actions:last-child > :is(.button, .files):only-child),
+  .list li:has(> strong:first-child + p + .actions:last-child > :is(.button, .files):only-child) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     column-gap: 12px;
     align-items: center;
   }
-  .need > div > p + .actions:last-child:has(> .button:only-child),
-  .list li > strong:first-child + p + .actions:last-child:has(> .button:only-child) {
+  .need > div > p + .actions:last-child:has(> :is(.button, .files):only-child),
+  .list li > strong:first-child + p + .actions:last-child:has(> :is(.button, .files):only-child) {
     grid-area: 1 / 2 / span 2;
     margin: 0;
   }
@@ -2790,4 +2790,199 @@ fieldset.held {
   display: flex;
   justify-content: space-between;
   gap: 12px;
+}
+
+/* A file over the page: PDFs and photos. */
+.viewer {
+  width: min(1400px, calc(100vw - 32px));
+  height: calc(100dvh - 32px);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  overflow: hidden;
+}
+.viewer[open] {
+  display: flex;
+  flex-direction: column;
+}
+.viewer::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+.viewer > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 6px 6px 6px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.viewer > header h2 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.viewer > header .actions {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 4px;
+  margin: 0;
+}
+/* Icons on every device: these are the signs every viewer uses, and words would leave no room for the title. */
+.viewer > header .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--text);
+}
+.viewer [aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+.viewer > header .glyph > svg {
+  display: block;
+}
+.viewer > header .glyph > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.viewer > .problem {
+  margin: 8px 14px;
+}
+.viewer > .pages {
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+  overflow: auto;
+  /* Always there: one that comes and goes with the pages' size would change that size, back and forth. */
+  overflow-y: scroll;
+  background: var(--sunken);
+  text-align: center;
+}
+.viewer > .pages:focus-visible {
+  outline-offset: -3px;
+}
+.viewer .part {
+  /* As wide as what is in it, or the left of a page that was made bigger can't be scrolled to. */
+  width: fit-content;
+  min-width: 100%;
+}
+.viewer .part > p {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0 0 6px;
+}
+.viewer .part + .part {
+  margin-top: 12px;
+}
+.viewer .leaf {
+  position: relative;
+  margin: 0 auto;
+  background: #fff;
+  overflow: hidden;
+}
+.viewer .leaf + .leaf {
+  margin-top: 12px;
+}
+.viewer .leaf > img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: none;
+}
+.viewer .leaf canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.viewer .leaf > .muted {
+  position: absolute;
+  inset: 45% 0 auto;
+  color: #555;
+}
+.files {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.actions > .problem,
+.files > .problem {
+  flex: 1 0 100%;
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .viewer {
+    width: 100vw;
+    height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+  .viewer > header {
+    padding-top: max(6px, env(safe-area-inset-top));
+  }
+}
+@media (pointer: fine) and (not (any-pointer: coarse)) and (min-width: 761px) {
+  .viewer > header .button {
+    width: 34px;
+    min-height: 34px;
+  }
+}
+/* The words of a PDF, unseen over its picture. After pdf.js's own web/pdf_viewer.css. */
+.textLayer {
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  text-size-adjust: none;
+  transform-origin: 0 0;
+}
+.textLayer[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+.textLayer[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+.textLayer[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
+}
+.textLayer :is(span, br) {
+  position: absolute;
+  color: transparent;
+  cursor: text;
+  transform-origin: 0% 0%;
+  white-space: pre;
+}
+.textLayer > :not(.markedContent),
+.textLayer .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.textLayer .markedContent {
+  display: contents;
 }

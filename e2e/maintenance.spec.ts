@@ -51,7 +51,7 @@ test("a late service is booked from the list, done, and counts from then", async
     .click();
   await expect(page.getByText("412,000 mi")).toBeVisible();
   await expect(page.getByText("Lone Star Oil")).toBeVisible();
-  await expect(group(page, "Documents").getByRole("button", { name: /Open/ })).toBeVisible();
+  await expect(group(page, "Documents").getByRole("button", { name: /^View/ })).toBeVisible();
 });
 
 test("a service counted in miles is guessed at on the calendar", async ({ page }) => {

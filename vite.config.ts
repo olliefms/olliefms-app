@@ -31,6 +31,16 @@ function sourceUrl(): string {
   }
 }
 
+const PDFJS = "node_modules/pdfjs-dist";
+const pdfParts = ["cmaps", "standard_fonts", "wasm"].flatMap((part) =>
+  readdirSync(join(PDFJS, part))
+    // Of the decoders, only those in plain script: the app allows no WebAssembly.
+    // Without the Liberation fonts, a PDF that brings no sans-serif of its own is shown in the device's.
+    .filter((name) => !/liberation/i.test(name))
+    .filter((name) => part !== "wasm" || /_nowasm_fallback\.js$|^LICENSE_(?!.*(QUICKJS|QCMS))/.test(name))
+    .map((name) => join(PDFJS, part, name)),
+);
+
 /** Adds version.json, and the licence texts the About screen links to: ours and every package's in the build. */
 function extraFiles(): Plugin {
   const own = ["LICENSE", "LICENSE-EXTENSION-EXCEPTION.md"];
@@ -54,7 +64,14 @@ function extraFiles(): Plugin {
         const { name, version, license } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
         const text = readdirSync(root).find((file) => /^licen[cs]e/i.test(file));
         if (!text) this.warn(`${name} ships no licence text`);
-        return `${name} ${version} (${license})\n\n${text ? readFileSync(join(root, text), "utf8").trim() : ""}`;
+        // The PDF viewer brings fonts, decoders and stand-ins for older browsers by others.
+        const more = name === "pdfjs-dist" ? pdfParts : [];
+        const all = [
+          ...(text ? [join(root, text)] : []),
+          ...(name === "pdfjs-dist" ? ["src/files/core-js-LICENSE.txt"] : []),
+          ...more.filter((file) => /\/LICENSE/.test(file)),
+        ];
+        return `${name} ${version} (${license})\n\n${all.map((file) => readFileSync(file, "utf8").trim()).join("\n\n")}`;
       });
       this.emitFile({
         type: "asset",
@@ -67,6 +84,32 @@ function extraFiles(): Plugin {
           fileName: `licenses/${name.replace(/\.md$/, "")}.txt`,
           source: readFileSync(name),
         });
+    },
+  };
+}
+
+/**
+ * What the PDF viewer reads as it needs it: its worker, fonts, character maps and decoders for scans.
+ * They keep their names, because its code asks for them by those, in a folder named for its version.
+ */
+function pdfFiles(): Plugin {
+  const root = PDFJS;
+  const folder = `assets/pdfjs-${JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version}`;
+  const files = new Map([[`${folder}/pdf.worker.min.mjs`, join(root, "legacy/build/pdf.worker.min.mjs")]]);
+  for (const file of pdfParts) files.set(file.replace(root, folder), file);
+  return {
+    name: "pdf-files",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const file = files.get(req.url?.slice(1).split("?")[0] ?? "");
+        if (!file) return next();
+        if (/\.m?js$/.test(file)) res.setHeader("content-type", "text/javascript");
+        res.end(readFileSync(file));
+      });
+    },
+    generateBundle() {
+      for (const [fileName, file] of files)
+        this.emitFile({ type: "asset", fileName, source: readFileSync(file) });
     },
   };
 }
@@ -126,6 +169,7 @@ export default defineConfig({
   plugins: [
     react(),
     extraFiles(),
+    pdfFiles(),
     localConfig(),
     VitePWA({
       registerType: "autoUpdate",
@@ -133,7 +177,8 @@ export default defineConfig({
       manifest: false,
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,woff2,txt,webmanifest}"],
-        globIgnores: ["themes/**", "extensions/**", "push.js"],
+        // Files on record are read from the server, so the PDF viewer has no use without a connection.
+        globIgnores: ["themes/**", "extensions/**", "push.js", "assets/pdf-*.js", "assets/pdfjs-*/**"],
         importScripts: ["/push.js"],
         skipWaiting: true,
         clientsClaim: true,

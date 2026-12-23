@@ -2,13 +2,12 @@ import { type Body, OllieApiError, type Result } from "@olliefms/sdk";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useInstall, useOnline } from "../app.js";
+import { FileButtons } from "../files/FileButtons.js";
 import { useTerminals } from "../fleet/queries.js";
 import { money } from "../loads/model.js";
-import { plain } from "../problem.js";
 import { openedOn, refused } from "../save.js";
 import { dayFull, dayOf } from "../time.js";
 import { useCan, useHolds, useTrip } from "../trips/queries.js";
-import { download } from "../ui/download.js";
 import { Glyph } from "../ui/Glyph.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
@@ -476,110 +475,95 @@ function Edit({ statement: given, close }: { statement: Statement; close: () => 
 export function StatementActions({ statement }: { statement: Statement }) {
   const { client } = useInstall().session;
   const may = useCan();
-  const online = useOnline();
   const go = useNavigate();
-  const [problem, setProblem] = useState("");
   const { status, id, driverName } = statement;
   const missing = statement.incompleteTripIds.length > 0;
-  const pdf = async () => {
-    setProblem("");
-    try {
-      await download(client.settlements.pdf(id), `${statement.number ?? `${driverName} draft`}.pdf`);
-    } catch (e) {
-      setProblem(plain(e, "Download failed."));
-    }
-  };
   return (
-    <>
-      <div className="actions">
-        {status === "draft" && !missing && may("settlements.approve") && (
-          <Opens main sheet={(close) => <Approve statement={statement} close={close} />}>
-            Approve
-          </Opens>
-        )}
-        {status === "approved" && may("settlements.pay") && (
-          <Opens main sheet={(close) => <Pay statements={[statement]} close={close} />}>
-            Record payment
-          </Opens>
-        )}
-        {status === "draft" && may("payAdjustments.create") && (
-          <Opens
-            sheet={(close) => (
-              <AddAdjustment
-                driver={{ id: statement.driverId, name: driverName }}
-                statement={statement}
-                close={close}
-              />
-            )}
-          >
-            Add adjustment
-          </Opens>
-        )}
-        {status !== "draft" && may("payAdjustments.create") && (
-          <Opens
-            sheet={(close) => (
-              <AddAdjustment
-                driver={{ id: statement.driverId, name: driverName }}
-                corrects={statement}
-                close={close}
-              />
-            )}
-          >
-            Correct on next statement
-          </Opens>
-        )}
-        {status !== "paid" && may("settlements.update") && (
-          <Opens sheet={(close) => <Edit statement={statement} close={close} />}>
-            {status === "draft" ? "Dates and notes" : "Internal notes"}
-          </Opens>
-        )}
-        <button type="button" className="button quiet" disabled={!online} onClick={pdf}>
-          <Glyph>Download PDF</Glyph>
-        </button>
-        {status === "approved" && may("settlements.reopen") && (
-          <Opens
-            sheet={(close) => (
-              <Sure
-                reads={PAY}
-                title={`Reopen ${nameSays(statement)}?`}
-                submit="Reopen"
-                dismiss="Cancel"
-                words="Returns to draft and is hidden from the driver until approved."
-                done={`${nameSays(statement)} reopened.`}
-                change={(idempotencyKey) => client.settlements.reopen(id, { idempotencyKey })}
-                close={close}
-              />
-            )}
-          >
-            Reopen
-          </Opens>
-        )}
-        {status === "draft" && may("settlements.delete") && (
-          <Opens
-            sheet={(close) => (
-              <Sure
-                reads={PAY}
-                title={`Delete ${driverName}'s draft?`}
-                submit="Delete"
-                dismiss="Cancel"
-                words="Its items move to the driver's next statement."
-                done={`${driverName}'s draft deleted.`}
-                change={() => client.settlements.delete(id)}
-                after={() => go("/driver-pay")}
-                close={close}
-              />
-            )}
-          >
-            Delete
-          </Opens>
-        )}
-      </div>
-      {problem && (
-        <p className="problem" role="alert">
-          {problem}
-        </p>
+    <div className="actions">
+      {status === "draft" && !missing && may("settlements.approve") && (
+        <Opens main sheet={(close) => <Approve statement={statement} close={close} />}>
+          Approve
+        </Opens>
       )}
-    </>
+      {status === "approved" && may("settlements.pay") && (
+        <Opens main sheet={(close) => <Pay statements={[statement]} close={close} />}>
+          Record payment
+        </Opens>
+      )}
+      {status === "draft" && may("payAdjustments.create") && (
+        <Opens
+          sheet={(close) => (
+            <AddAdjustment
+              driver={{ id: statement.driverId, name: driverName }}
+              statement={statement}
+              close={close}
+            />
+          )}
+        >
+          Add adjustment
+        </Opens>
+      )}
+      {status !== "draft" && may("payAdjustments.create") && (
+        <Opens
+          sheet={(close) => (
+            <AddAdjustment
+              driver={{ id: statement.driverId, name: driverName }}
+              corrects={statement}
+              close={close}
+            />
+          )}
+        >
+          Correct on next statement
+        </Opens>
+      )}
+      {status !== "paid" && may("settlements.update") && (
+        <Opens sheet={(close) => <Edit statement={statement} close={close} />}>
+          {status === "draft" ? "Dates and notes" : "Internal notes"}
+        </Opens>
+      )}
+      <FileButtons
+        title={statement.number ?? `${driverName}, draft`}
+        kind="PDF"
+        parts={[{ name: statement.number ?? `${driverName} draft`, get: () => client.settlements.pdf(id) }]}
+      />
+      {status === "approved" && may("settlements.reopen") && (
+        <Opens
+          sheet={(close) => (
+            <Sure
+              reads={PAY}
+              title={`Reopen ${nameSays(statement)}?`}
+              submit="Reopen"
+              dismiss="Cancel"
+              words="Returns to draft and is hidden from the driver until approved."
+              done={`${nameSays(statement)} reopened.`}
+              change={(idempotencyKey) => client.settlements.reopen(id, { idempotencyKey })}
+              close={close}
+            />
+          )}
+        >
+          Reopen
+        </Opens>
+      )}
+      {status === "draft" && may("settlements.delete") && (
+        <Opens
+          sheet={(close) => (
+            <Sure
+              reads={PAY}
+              title={`Delete ${driverName}'s draft?`}
+              submit="Delete"
+              dismiss="Cancel"
+              words="Its items move to the driver's next statement."
+              done={`${driverName}'s draft deleted.`}
+              change={() => client.settlements.delete(id)}
+              after={() => go("/driver-pay")}
+              close={close}
+            />
+          )}
+        >
+          Delete
+        </Opens>
+      )}
+    </div>
   );
 }
 

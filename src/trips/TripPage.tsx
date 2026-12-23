@@ -1,6 +1,6 @@
 import { OllieApiError } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useInstall, useTitle } from "../app.js";
 import { tripSays, useTripItems } from "../attention/attention.js";
@@ -18,6 +18,7 @@ import {
   useRoute,
   wantsTrail,
 } from "../map/route.js";
+import { openedOn } from "../save.js";
 import { ago, DAY, duration, MINUTE, when } from "../time.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
@@ -137,7 +138,7 @@ const RESTS: Partial<Record<HoursPlan["events"][number]["type"], string>> = {
 function rowsOf(
   trip: Trip,
   plan: HoursPlan | undefined,
-  origin: Origin | undefined,
+  origin: Origin | null | undefined,
   empty: Map<string, number | null>,
 ): Row[] {
   const rests = (plan?.events ?? []).filter((event) => RESTS[event.type]);
@@ -237,10 +238,13 @@ export function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | un
 
 /** Where the trip before ended. It is that trip's stop, so there is nothing to do about it here. */
 function From({ origin, now }: { origin: Origin; now: number }) {
-  const { tripId, tripNumber, name, city, at, timezone, left } = origin;
+  const { tripId, tripNumber, name, city, at, source, timezone, left } = origin;
   return (
     <li className="step from">
-      <span className="time">{at && when(at, timezone ?? undefined, now)}</span>
+      <span className="time">
+        {source && <small>{source} </small>}
+        {at && when(at, timezone ?? undefined, now)}
+      </span>
       <i />
       <div>
         <strong>From {tripNumber ? name : "the end of the previous trip"}</strong>
@@ -406,13 +410,15 @@ export function Hours({ trip, plan }: { trip: Trip; plan: HoursPlan | undefined 
 /** The trip before this one, or the one it most likely is, for whoever may say so. */
 function Before({ trip }: { trip: Trip }) {
   const { client } = useInstall().session;
-  const now = useNow();
+  const [unchanged] = useState(() => openedOn("trip"));
   const origin = useOrigin(trip);
   const id = trip.previousTripId;
   const may = useCan()("trips.update") && isOpen(trip) && !id;
   const recent = useTruckTrips(trip.truck?.id ?? "", may);
-  const likely = may && recent.data ? likelyBefore(trip, recent.data.items, now) : undefined;
-  if (!id && !likely) return null;
+  const likely = may && recent.data ? likelyBefore(trip, recent.data.items) : undefined;
+  // Whoever can't open the trip before gets no link that ends nowhere.
+  if (id ? !origin && origin !== null : !likely) return null;
+  if (origin && !origin.tripId) return null;
   return (
     <>
       <dt>Previous trip</dt>
@@ -429,11 +435,15 @@ function Before({ trip }: { trip: Trip }) {
                   title={`Link ${likely.tripNumber} as the previous trip?`}
                   submit="Link"
                   dismiss="Cancel"
-                  words={`${trip.tripNumber} then starts where ${likely.tripNumber} ends.${isOpen(likely) ? ` It is dispatched automatically when ${likely.tripNumber} is delivered.` : ""}`}
+                  words={`${trip.tripNumber} then starts where ${likely.tripNumber} ends.${trip.status === "assigned" && isOpen(likely) ? ` ${trip.tripNumber} is dispatched automatically when ${likely.tripNumber} is delivered.` : ""}`}
                   done={`${likely.tripNumber} linked.`}
-                  change={(idempotencyKey) =>
-                    client.trips.update(trip.id, { previousTripId: likely.id }, { idempotencyKey })
-                  }
+                  change={async (idempotencyKey) => {
+                    await unchanged(
+                      idempotencyKey,
+                      async () => (await client.trips.get(trip.id)).previousTripId !== null,
+                    );
+                    return client.trips.update(trip.id, { previousTripId: likely.id }, { idempotencyKey });
+                  }}
                   reads={["trips", "plans", "routes", "attention"]}
                   close={close}
                 />
@@ -643,6 +653,7 @@ export function TripMap({ trip, now }: { trip: Trip; now: number }) {
     return linesOf(route, { trail: seen, covered, truck: moving ? latest : undefined, stops: at, over });
   }, [trip, route, trail.data, latest, moving, at, over]);
   const start = useMemo(() => startOf(route), [route]);
+  const first = trip.stops?.find(({ skipped }) => !skipped);
   const scene = useMemo(
     (): Scene => ({
       trucks:
@@ -661,7 +672,9 @@ export function TripMap({ trip, now }: { trip: Trip; now: number }) {
             ]
           : [],
       places: [
-        ...(origin && start ? [{ ...start, name: origin.city?.split(",")[0] ?? "Start" }] : []),
+        ...(origin && start && !(first?.facility && first.facility.id === origin.facilityId)
+          ? [{ ...start, name: origin.city?.split(",")[0] ?? "Start" }]
+          : []),
         ...(trip.stops ?? []).flatMap((stop) => {
           const where = at.get(stop.id);
           return where ? [{ ...where, name: place(stop) }] : [];
@@ -670,7 +683,7 @@ export function TripMap({ trip, now }: { trip: Trip; now: number }) {
       lines,
       credit: route?.attribution ?? null,
     }),
-    [trip, at, lines, route, latest, moving, now, origin, start],
+    [trip, at, lines, route, latest, moving, now, origin, start, first],
   );
   const fit = [...scene.places, ...scene.trucks, ...lines.flatMap(({ points }) => points)];
   if (!fit.length) return null;

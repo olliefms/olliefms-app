@@ -1,4 +1,4 @@
-import { can, type OperationId, reach } from "@olliefms/sdk";
+import { can, OllieApiError, type OperationId, reach } from "@olliefms/sdk";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useInstall, useMe } from "../app.js";
@@ -121,30 +121,37 @@ export function useTrip(id: string, fresh = false) {
   return last ? { ...query, data: last.trip, dataUpdatedAt: last.at } : query;
 }
 
-/** Where a trip starts from, when it follows another. For who can't open that one, only that it does. */
-export function useOrigin(trip: Trip): Origin | undefined {
+/** The start of a trip whose trip before isn't for this person to open. */
+const UNSEEN: Origin = {
+  tripId: null,
+  tripNumber: null,
+  facilityId: null,
+  name: "",
+  city: null,
+  at: null,
+  source: "",
+  timezone: null,
+  left: false,
+};
+
+/** Where a trip starts from, when it follows another. Null where nobody can say, undefined until it's known. */
+export function useOrigin(trip: Trip): Origin | null | undefined {
   const { client } = useInstall().session;
+  const every = useEvery();
   const id = trip.previousTripId;
-  const before = useQuery({
-    queryKey: ["trips", "one", id],
+  return useQuery({
+    queryKey: ["trips", "origin", id],
     enabled: !!id,
-    staleTime: MINUTE,
-    queryFn: () => client.trips.get(id as string),
-  });
-  if (!id) return undefined;
-  if (before.data) return endOf(before.data);
-  return before.error && refused(before.error)
-    ? {
-        tripId: null,
-        tripNumber: null,
-        facilityId: null,
-        name: "End of previous trip",
-        city: null,
-        at: null,
-        timezone: null,
-        left: false,
+    refetchInterval: every,
+    queryFn: async () => {
+      try {
+        return endOf(await client.trips.get(id as string)) ?? null;
+      } catch (e) {
+        if (e instanceof OllieApiError && (e.status === 403 || e.status === 404)) return UNSEEN;
+        throw e;
       }
-    : undefined;
+    },
+  }).data;
 }
 
 /** The latest trips of a truck. */

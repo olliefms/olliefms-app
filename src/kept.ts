@@ -4,7 +4,15 @@ import { DAY } from "./time.js";
 // What stays in the browser for opening the app with no connection: the open trips with their plans, what needs
 // somebody about them, and where the trucks were. No money, and no list of what drivers have left to drive.
 
-const KEPT = ["trips/open", "trips/one", "attention/list/trips", "attention/counts", "plans", "positions"];
+const KEPT = [
+  "trips/open",
+  "trips/one",
+  "trips/origin",
+  "attention/list/trips",
+  "attention/counts",
+  "plans",
+  "positions",
+];
 /** Older than this says more wrong than right about a trip. */
 const LONGEST = 3 * DAY;
 /** The latest read this many are kept, so that looking at trip after trip doesn't fill the browser. */

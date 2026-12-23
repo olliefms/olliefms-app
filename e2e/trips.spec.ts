@@ -330,6 +330,20 @@ test("shows the trips it last read when it opens offline, and forgets them at si
   expect(await copies()).toBe(0);
 });
 
+test("a driver sees that a trip starts at the end of one they can't open", async ({ page }) => {
+  const own = await makeWorld(SERVER, readFileSync(TOKEN_FILE, "utf8"));
+  await meanwhile("PATCH", `trips/${own.trips.late}`, { previousTripId: own.trips.rolling });
+  const username = await someone("driver", (principalId) =>
+    meanwhile("PATCH", `drivers/${own.driver}`, { principalId }),
+  );
+  await signIn(page, username, `/trips/${own.trips.late}`);
+  const steps = page.getByRole("region", { name: "Stops" }).getByRole("listitem");
+  await expect(steps.nth(0)).toContainText("From the end of the previous trip");
+  await expect(steps.nth(1)).toContainText("Empty, 40 miles");
+  await expect(page.locator("main")).not.toContainText(/T-2294|Previous trip$|Suggested/);
+  await expect(page.getByRole("link", { name: "Open", exact: true })).toHaveCount(0);
+});
+
 test("a driver opens on their own trip, not on the fleet's trucks", async ({ page }) => {
   const username = await someone("driver", (principalId) =>
     meanwhile("PATCH", `drivers/${world.driver}`, { principalId }),

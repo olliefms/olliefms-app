@@ -4,6 +4,8 @@ import { Link, useLocation } from "react-router";
 export interface SideItem {
   to: string;
   label: string;
+  /** Its address begins those of the other pages, so only the very same one is its own. */
+  end?: boolean;
   /** Says in the menu that something on the page is wrong. */
   flag?: ReactNode;
 }
@@ -11,7 +13,7 @@ export interface SideItem {
 /** The item a page belongs to: the one whose address its own begins with, and of several the longest. */
 export function itemFor(items: SideItem[], pathname: string): SideItem | undefined {
   return items
-    .filter(({ to }) => pathname === to || pathname.startsWith(`${to}/`))
+    .filter(({ to, end }) => pathname === to || (!end && pathname.startsWith(`${to}/`)))
     .sort((a, b) => b.to.length - a.to.length)[0];
 }
 

@@ -74,6 +74,8 @@ export interface Origin {
   /** "Dallas, TX", where it is known. */
   city: string | null;
   at: string | null;
+  /** What `at` is, when it isn't the time the truck left or came. */
+  source: "" | "ETA" | "Due";
   timezone: string | null | undefined;
   left: boolean;
 }
@@ -89,6 +91,8 @@ export function endOf(before: Trip | undefined): Origin | undefined {
     name: last.label ?? last.name,
     city: last.facility ? `${last.facility.city}, ${last.facility.state}` : null,
     at: last.actualDeparture ?? arrival(last),
+    source:
+      last.actualDeparture || last.actualArrival ? "" : last.eta ? "ETA" : last.appointmentStart ? "Due" : "",
     timezone: last.timezone,
     left: !!last.actualDeparture,
   };
@@ -98,7 +102,7 @@ export function endOf(before: Trip | undefined): Origin | undefined {
 export function emptyLegs(
   trip: Trip,
   legs: { stopId: string; loaded: boolean; miles: number | null; fromStopId: string | null }[],
-  origin: Origin | undefined,
+  origin: Origin | null | undefined,
 ): Map<string, number | null> {
   const siteOf = (id: string | null) =>
     id === null ? origin?.facilityId : trip.stops?.find((stop) => stop.id === id)?.facility?.id;
@@ -115,17 +119,31 @@ export function emptyLegs(
   );
 }
 
-/** The trip this one most likely follows: of its truck's trips, the last to end before this one starts. */
-export function likelyBefore(trip: Trip, others: Trip[], now = Date.now()): Trip | undefined {
-  const start = span(trip, now)?.from;
-  if (start === undefined) return undefined;
-  const taken = new Set(others.map(({ previousTripId }) => previousTripId));
-  return others
-    .flatMap((one) => {
-      const to = one.id !== trip.id && one.truck?.id === trip.truck?.id && endOf(one) && span(one, now)?.to;
-      return to && to <= start && !taken.has(one.id) ? [{ one, to }] : [];
-    })
-    .sort((a, b) => b.to - a.to)[0]?.one;
+const begins = (trip: Trip): number | undefined => {
+  const times = (trip.stops ?? []).flatMap((stop) => {
+    const at = stop.skipped ? null : arrival(stop);
+    return at ? [Date.parse(at)] : [];
+  });
+  return times.length ? Math.min(...times) : undefined;
+};
+
+/**
+ * The trip this one most likely follows: the one its truck starts right before it. Where that isn't
+ * plain, none is named: an older trip would give the wrong start and the wrong empty miles.
+ */
+export function likelyBefore(trip: Trip, others: Trip[]): Trip | undefined {
+  const start = begins(trip);
+  const runs = others.filter(
+    (one) => one.id !== trip.id && one.truck?.id === trip.truck?.id && one.status !== "cancelled",
+  );
+  if (start === undefined || !trip.truck || runs.some((one) => begins(one) === undefined)) return undefined;
+  const [last] = runs
+    .filter((one) => (begins(one) ?? start) < start)
+    .sort((a, b) => (begins(b) ?? 0) - (begins(a) ?? 0));
+  const end = last && endOf(last);
+  if (!end || others.some((one) => one.previousTripId === last.id)) return undefined;
+  const finish = span({ ...trip, status: "planned" })?.to ?? start;
+  return end.at && Date.parse(end.at) <= finish ? last : undefined;
 }
 
 /** The load numbers a trip carries, in the order it picks them up. */

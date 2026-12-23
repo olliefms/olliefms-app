@@ -16,7 +16,7 @@ import { NotOpen } from "./Setup.js";
 import { Today } from "./Today.js";
 
 const PAGES = [
-  { to: "/accounting", label: "Today" },
+  { to: "/accounting", label: "Today", end: true },
   { to: "/accounting/bills", label: "Bills" },
   { to: "/accounting/bills/vendors", label: "Vendors" },
   { to: "/accounting/bills/payments", label: "Bill payments" },

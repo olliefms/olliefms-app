@@ -230,10 +230,11 @@ test("a webhook is added, tested, changed and turned off by an owner", async ({ 
     await heading(page, name);
     await expect(page.locator(".facts > div").filter({ hasText: "What" })).toContainText("Trip running late");
     await press(page, "Send test");
-    await expect(page.getByText(/not today/)).toBeVisible();
+    // One that failed is sent again by itself, so there can be more than one by the time it is looked at.
+    await expect(page.getByText(/not today/).first()).toBeVisible();
     status = 200;
     await press(page, "Send test");
-    await expect(page.getByText("Delivered")).toBeVisible();
+    await expect(page.getByText("Delivered").first()).toBeVisible();
     expect(got[0]).toEqual({ url: "/hook", signed: true });
 
     await press(page, "Edit");

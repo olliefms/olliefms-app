@@ -42,6 +42,17 @@ export function brought(
   return { ...list, trips };
 }
 
+/** The trips read so far that follow one of these. */
+function followers(queries: QueryClient, ids: string[]): Set<string> {
+  const read = queries.getQueriesData<Trip>({ queryKey: ["trips", "one"] }).map(([, trip]) => trip);
+  const open = queries.getQueryData<OpenTrips>(["trips", "open"])?.trips ?? [];
+  return new Set(
+    [...read, ...open].flatMap((trip) =>
+      trip?.previousTripId && ids.includes(trip.previousTripId) && !ids.includes(trip.id) ? [trip.id] : [],
+    ),
+  );
+}
+
 /** Reads these trips again, and puts them in the lists on screen without reading every other one. */
 export async function readTrips(queries: QueryClient, client: OllieClient, ids: Iterable<string>) {
   const changed = [...new Set(ids)];
@@ -51,6 +62,13 @@ export async function readTrips(queries: QueryClient, client: OllieClient, ids: 
     queries.invalidateQueries({ queryKey: ["plans", id] });
     queries.invalidateQueries({ queryKey: ["routes", "trip", id] });
     queries.invalidateQueries({ queryKey: ["check-calls", id] });
+    queries.invalidateQueries({ queryKey: ["trips", "origin", id] });
+  }
+  // A trip starts where the one before it ended, so its empty miles and its plan go by that one.
+  for (const id of followers(queries, changed)) {
+    queries.invalidateQueries({ queryKey: ["plans", id] });
+    queries.invalidateQueries({ queryKey: ["routes", "trip", id] });
+    queries.invalidateQueries({ queryKey: ["trips", "one", id] });
   }
   if (changed.length > ONE_BY_ONE) {
     queries.invalidateQueries({ queryKey: ["trips"] });

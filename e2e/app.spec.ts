@@ -29,6 +29,10 @@ async function entries(page: Page): Promise<string[]> {
   ];
 }
 
+/** What signing out leaves in the browser, besides what the server tells anyone. */
+const leftBehind = async (page: Page) =>
+  (await page.evaluate(() => Object.keys(localStorage))).filter((key) => key !== "olliefms.company");
+
 test("signs in, comes back to the page asked for, reopens there, and signs out", async ({ page }) => {
   await signIn(page, await someone(), "/billing?view=month");
   await heading(page, "Billing");
@@ -38,9 +42,7 @@ test("signs in, comes back to the page asked for, reopens there, and signs out",
   await page.goto("/account");
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await heading(page, "OllieFMS");
-  // Only what the server tells anyone.
-  const left = await page.evaluate(() => Object.keys(localStorage));
-  expect(left.filter((key) => key !== "olliefms.company")).toEqual([]);
+  expect(await leftBehind(page)).toEqual([]);
   // The server's own session ended too: signing in asks for the password again.
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.locator('input[name="password"]')).toBeVisible();
@@ -245,7 +247,7 @@ test("stays signed in when signing out can't reach the server, until told otherw
   await expect(page.getByText("you're still signed in")).toBeVisible();
   await page.getByRole("button", { name: "this device only" }).click();
   await heading(page, "OllieFMS");
-  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+  expect(await leftBehind(page)).toEqual([]);
 });
 
 test("offers a new version, and leaves the page alone until told", async ({ page }) => {

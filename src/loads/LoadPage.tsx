@@ -9,7 +9,7 @@ import { History } from "../history/History.js";
 import { MapFrame } from "../map/MapFrame.js";
 import type { Scene } from "../map/provider.js";
 import { boundsKey, endsOf, linesOf, routeNotes, useRoute } from "../map/route.js";
-import { dayName, when } from "../time.js";
+import { dayName, when, zonesOf } from "../time.js";
 import { LoadMiles, Miles } from "../trips/Miles.js";
 import { crew, ISSUES } from "../trips/model.js";
 import { useCan, useNow, useOpenTrips } from "../trips/queries.js";
@@ -17,6 +17,7 @@ import { DocumentList } from "../ui/Documents.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Notes } from "../ui/Notes.js";
 import { Reading } from "../ui/Reading.js";
+import { Clocks, Recorded } from "../ui/Recorded.js";
 import { LoadActions } from "./Actions.js";
 import {
   booked,
@@ -64,7 +65,7 @@ function Detail({ load }: { load: Load }) {
   const route = loadRoute(load);
   useTitle(`${load.loadNumber}, ${route}`);
   return (
-    <>
+    <Clocks zones={zonesOf(load.stops)}>
       <header className="top">
         <div>
           <p className="muted">
@@ -103,7 +104,7 @@ function Detail({ load }: { load: Load }) {
           <Documents load={load} />
         </div>
       </div>
-    </>
+    </Clocks>
   );
 }
 
@@ -140,7 +141,9 @@ const CANCELLED = {
 const Canceled = ({ load }: { load: Load }) =>
   load.cancellation && (
     <section className="card">
-      <h2>Canceled {when(load.cancellation.cancelledAt)}</h2>
+      <h2>
+        Canceled <Recorded at={load.cancellation.cancelledAt} />
+      </h2>
       <p>
         {CANCELLED[load.cancellation.reason]}. {load.cancellation.note}
       </p>

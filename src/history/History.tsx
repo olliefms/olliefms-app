@@ -3,9 +3,9 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useInstall } from "../app.js";
 import { useFleetClock } from "../expenses/queries.js";
-import { when } from "../time.js";
 import { useCan, useNow } from "../trips/queries.js";
 import { Reading } from "../ui/Reading.js";
+import { Recorded } from "../ui/Recorded.js";
 import { type Entry, historyOf, type Line } from "./model.js";
 
 interface Of {
@@ -95,7 +95,7 @@ function Row({ entry, now }: { entry: Entry; now: number }) {
       </div>
       <span className="muted">
         {who}
-        {through && ` through ${through}`}, <time dateTime={at}>{when(at, undefined, now)}</time>
+        {through && ` through ${through}`}, <Recorded at={at} now={now} />
       </span>
     </li>
   );

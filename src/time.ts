@@ -27,12 +27,12 @@ const wall = (at: Date, timeZone: string) =>
 export function clock(iso: string | number, timeZone = here): string {
   const at = new Date(iso);
   const time = part(at, { timeZone, hour: "numeric", minute: "2-digit" }).toLowerCase();
-  if (wall(at, timeZone) === wall(at, here)) return time;
-  const zone = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
+  return wall(at, timeZone) === wall(at, here) ? time : `${time} ${zoneName(at, timeZone)}`;
+}
+const zoneName = (at: Date, timeZone: string) =>
+  new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
     .formatToParts(at)
     .find((p) => p.type === "timeZoneName")?.value;
-  return `${time} ${zone}`;
-}
 
 /** The calendar day of a moment in a zone, as YYYY-MM-DD. */
 export const dayOf = (at: string | number, timeZone = here): string =>
@@ -69,6 +69,18 @@ export function when(iso: string | number, timeZone = here, now = Date.now()): s
   return `${dayName(day)}${year}, ${clock(iso, timeZone)}`;
 }
 
+/** The clocks that places give their times on, such as a trip's stops and where it started from. */
+export const zonesOf = (
+  places: readonly ({ timezone?: string | null } | null | undefined)[] = [],
+): string[] => [...new Set(places.flatMap((place) => place?.timezone ?? []))];
+
+/** The same on the reader's clock, named where the times beside it are on another one. */
+export function recorded(iso: string, beside: readonly string[], now = Date.now()): string {
+  const at = new Date(iso);
+  const said = when(iso, here, now);
+  return beside.some((zone) => wall(at, zone) !== wall(at, here)) ? `${said} ${zoneName(at, here)}` : said;
+}
+
 /** "35 min", "4h", "4h 10m" */
 export function duration(minutes: number): string {
   const whole = Math.max(0, Math.round(minutes));
@@ -78,8 +90,8 @@ export function duration(minutes: number): string {
 }
 
 /** "just now", "12 min ago" */
-export const ago = (iso: string, now = Date.now()): string => {
-  const minutes = (now - Date.parse(iso)) / MINUTE;
+export const ago = (iso: string | number, now = Date.now()): string => {
+  const minutes = (now - new Date(iso).getTime()) / MINUTE;
   return minutes < 1 ? "just now" : `${duration(minutes)} ago`;
 };
 

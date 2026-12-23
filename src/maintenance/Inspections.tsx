@@ -21,6 +21,7 @@ import { download } from "../ui/download.js";
 import { Glyph } from "../ui/Glyph.js";
 import { type Choice, Pick } from "../ui/Pick.js";
 import { Reading } from "../ui/Reading.js";
+import { Clocks } from "../ui/Recorded.js";
 import { rowId, useRows } from "../ui/rows.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
@@ -250,7 +251,7 @@ function Detail({ report }: { report: Report }) {
   };
   const at = when(signature.at, zone);
   return (
-    <>
+    <Clocks zones={[zone]}>
       <header className="top">
         <div>
           <h1>
@@ -325,7 +326,7 @@ function Detail({ report }: { report: Report }) {
           <p className="muted">{signature.statement}</p>
         </section>
       </div>
-    </>
+    </Clocks>
   );
 }
 

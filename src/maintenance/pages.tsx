@@ -4,11 +4,13 @@ import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { NotFound, useInstall, useTitle } from "../app.js";
 import { ExpenseForm } from "../expenses/Actions.js";
+import { useFleetClock } from "../expenses/queries.js";
 import { money } from "../loads/model.js";
 import { dayFull, dayOf, when } from "../time.js";
 import { useCan, useHolds, useNow } from "../trips/queries.js";
 import { NamedDocuments } from "../ui/Documents.js";
 import { Reading } from "../ui/Reading.js";
+import { Clocks, Recorded } from "../ui/Recorded.js";
 import { Opens } from "../ui/Sheets.js";
 import { AddWork, DefectActions, JobActions, ReportDefect, UnitLink } from "./Actions.js";
 import { ReportLinks, unitReports } from "./Inspections.js";
@@ -192,9 +194,10 @@ export function DefectPage() {
 
 function DefectDetail({ defect }: { defect: Defect }) {
   const unit = unitOf(defect);
+  const { zone } = useFleetClock();
   useTitle(`Defect on ${unitName(unit)}`);
   return (
-    <>
+    <Clocks zones={defect.inspectionIds.length ? [zone] : []}>
       <header className="top">
         <div>
           <p>
@@ -225,7 +228,9 @@ function DefectDetail({ defect }: { defect: Defect }) {
           <p className="notes">{defect.description}</p>
           <dl className="facts">
             <Row name="Area">{CATEGORIES[defect.category]}</Row>
-            <Row name="Reported">{when(defect.reportedAt)}</Row>
+            <Row name="Reported">
+              <Recorded at={defect.reportedAt} />
+            </Row>
             <Reporters ids={defect.reportedByDriverIds} />
             <Row name="Odometer">{defect.odometer !== null && miles(defect.odometer)}</Row>
             <Row name="Inspections">
@@ -235,8 +240,12 @@ function DefectDetail({ defect }: { defect: Defect }) {
               {defect.maintenanceId && <Link to={`/maintenance/jobs/${defect.maintenanceId}`}>View job</Link>}
             </Row>
             <Row name="Closed">
-              {defect.resolved &&
-                `${when(defect.resolved.at)}, ${defect.resolved.resolution === "repaired" ? "repaired" : "no repair needed"}`}
+              {defect.resolved && (
+                <>
+                  <Recorded at={defect.resolved.at} />,{" "}
+                  {defect.resolved.resolution === "repaired" ? "repaired" : "no repair needed"}
+                </>
+              )}
             </Row>
           </dl>
           {defect.resolved?.note && <p className="notes">{defect.resolved.note}</p>}
@@ -250,7 +259,7 @@ function DefectDetail({ defect }: { defect: Defect }) {
         </section>
         <NamedDocuments ids={defect.documentIds} />
       </div>
-    </>
+    </Clocks>
   );
 }
 

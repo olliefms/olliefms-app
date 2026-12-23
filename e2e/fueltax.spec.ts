@@ -127,6 +127,31 @@ test("a filing isn't recorded with other figures than those shown", async ({ pag
   expect((await meanwhile("GET", `ifta/returns/${name}`)).versions).toEqual([]);
 });
 
+test.describe("where it is another day than at the office", () => {
+  test.use({ timezoneId: new Date().getUTCHours() < 12 ? "Etc/GMT+12" : "Pacific/Kiritimati" });
+  test("a filing is dated by the office's day, even before that is known", async ({ page }) => {
+    // Not recorded, so the quarter of the test before this one is still free.
+    const { name, on } = quarterFor(1);
+    const { truck } = await equipment();
+    await drove(truck.id, on(5), { TN: 300 });
+    await fueled(truck.id, on(5));
+    await page.route(
+      (url) => url.pathname === "/v1/terminals",
+      async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 3_000));
+        await route.continue();
+      },
+    );
+    await signIn(page, await someone("safety"), `/fuel-tax/returns/${name}`);
+    await press(page, "Record filing");
+    const filed = sheet(page).getByLabel("Filed on");
+    const day = await filed.inputValue();
+    // By now it is known, and a day after the latest one allowed would keep the form from being sent.
+    await page.waitForTimeout(4_000);
+    await expect(filed).toHaveAttribute("max", day);
+  });
+});
+
 test("a filing whose answer is lost is recorded once", async ({ page }) => {
   const { name, title, on } = quarterFor(2);
   const { truck } = await equipment();

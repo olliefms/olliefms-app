@@ -120,7 +120,7 @@ app uses, its version, and why a theme was refused.
 | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | "The sign-in page could not be opened"                                    | The server isn't reachable from the browser, or the app's address isn't in `CORS_ORIGINS`               |
 | The server says the redirect address isn't valid                          | The client's redirect address isn't exactly the app's address followed by `/callback`                   |
-| The server says it doesn't know the app, or the client | `OLLIEFMS_CLIENT_ID` is missing, or isn't the id from step 1 |
+| "The application that sent you here is not known to this server." | `OLLIEFMS_CLIENT_ID` is missing, or isn't the id from step 1 |
 | "There is no company at this address."                                    | The server is for many companies and none has this address: `/v1/brand` answered 404 with nothing in it |
 | "The sign-in page could not be opened", with an outside identity provider | `OLLIEFMS_IDENTITY_PROVIDER` is missing one of its addresses                                            |
 | "The map's background can't be read right now"                            | The style's address is wrong, or its host isn't in `OLLIEFMS_MAP_HOSTS`                                 |

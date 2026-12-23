@@ -1,6 +1,49 @@
 import { encode } from "uqr";
 import { describe, expect, it } from "vitest";
-import { followCompany, ownSays, qrPath, tabletBoxes, tabletPatch } from "../src/settings/tablets.js";
+import {
+  followCompany,
+  healthSays,
+  ownSays,
+  qrPath,
+  tabletBoxes,
+  tabletPatch,
+} from "../src/settings/tablets.js";
+
+describe("how a tablet is doing", () => {
+  const now = Date.parse("2026-12-23T15:00:00Z");
+  const past = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+  const health = {
+    batteryPercent: 62,
+    onPower: true,
+    appVersion: "1.4.0",
+    osVersion: "15",
+    unsent: 0,
+    reportedAt: past(4),
+  };
+  const says = (lastSeen: number | null, given: Partial<typeof health> | null) =>
+    healthSays(
+      {
+        lastSeenAt: lastSeen === null ? null : past(lastSeen),
+        health: given && { ...health, ...given },
+      },
+      now,
+    );
+
+  it("gives the last call, power, app and what is unsent", () => {
+    expect(says(3, {})).toBe("Seen 3 min ago · 62%, on power · App 1.4.0");
+    expect(says(3, { onPower: false, unsent: 2 })).toBe(
+      "Seen 3 min ago · 62%, on battery · App 1.4.0 · 2 unsent",
+    );
+  });
+  it("says how old a battery reading is once it may no longer hold", () =>
+    expect(says(180, { reportedAt: past(185) })).toBe("Seen 3h ago · 62%, on power (3h 5m ago) · App 1.4.0"));
+  it("leaves out what the tablet can't tell", () => {
+    expect(says(null, null)).toBe("Not seen yet");
+    expect(says(3, null)).toBe("Seen 3 min ago");
+    const unknown = { batteryPercent: null, onPower: null } as unknown as Partial<typeof health>;
+    expect(says(3, unknown)).toBe("Seen 3 min ago · App 1.4.0");
+  });
+});
 
 describe("a tablet's features", () => {
   it("sends only what was changed, and null to follow the level above", () => {

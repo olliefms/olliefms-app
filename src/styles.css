@@ -579,6 +579,23 @@ div.old > :last-child {
   color: var(--danger);
   font-weight: 600;
 }
+.swatch {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  vertical-align: -2px;
+}
+.color {
+  display: flex;
+  gap: 8px;
+}
+.color > input[type="color"] {
+  flex: none;
+  width: 44px;
+  padding: 3px;
+}
 .notes {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

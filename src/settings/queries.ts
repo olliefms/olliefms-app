@@ -2,6 +2,7 @@ import { OllieApiError, type Result } from "@olliefms/sdk";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useInstall } from "../app.js";
 import { useSaveAbout } from "../save.js";
+import { MINUTE } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import type { Account, Device, Principal, Program } from "./model.js";
 
@@ -71,6 +72,8 @@ export function useDevices() {
   return useQuery({
     queryKey: ["settings", "devices"],
     enabled: allowed,
+    // How a tablet is doing is not in the journal, so nothing says that it changed.
+    refetchInterval: MINUTE,
     queryFn: async ({ signal }) => {
       const devices: Device[] = [];
       for await (const device of client.devices.listAll({ limit: 200 }, { signal })) devices.push(device);

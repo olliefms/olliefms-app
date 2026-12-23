@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
 import { useInstall, useTitle } from "../app.js";
 import { useNames } from "../expenses/queries.js";
-import { when } from "../time.js";
-import { useCan } from "../trips/queries.js";
+import { useCan, useNow } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
@@ -15,6 +14,7 @@ import { READS, useDevices, useSettingsSave, useTabletSettings } from "./queries
 import {
   FEATURES,
   followCompany,
+  healthSays,
   isNumbers,
   LOCATION,
   type OwnTabletSettings,
@@ -35,6 +35,7 @@ export function Tablets() {
   const query = useDevices();
   const names = useNames();
   const settings = useTabletSettings();
+  const now = useNow();
   const { params, set } = useAsked();
   const all = params.get("retired") === "true";
   useTitle("Truck tablets");
@@ -74,9 +75,7 @@ export function Tablets() {
                   <strong>{device.name}</strong>
                   <span className="muted">{name(device)}</span>
                 </span>
-                <span className="muted">
-                  {device.lastUnlockAt ? `Last unlocked ${when(device.lastUnlockAt)}` : "Not unlocked yet"}
-                </span>
+                <span className="muted">{healthSays(device, now)}</span>
                 <span className="late">{STATUS[device.status]}</span>
                 {device.status !== "revoked" && may("devices.revoke") && (
                   <span className="actions">

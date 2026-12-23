@@ -176,12 +176,20 @@ typed ones are far from the road's, and for the empty miles driven on a trip can
 none in. Settings, Fleet rules can change this, as can `MILES_FILL` on the server: see its guide,
 [Calculated miles](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/computed-miles.md).
 
+### Company
+
+Settings, Company sets the display name, reply-to address, logo and main color. The main color is used on truck
+tablets. This app's own colors come from its [theme](themes.md).
+
 ### Truck tablets
 
 Settings, Truck tablets pairs a truck's tablet with OllieFMS Cab. **Add tablet** shows a QR code to scan on the
 tablet, and the same code to type. It works once, for 15 minutes, and the page says when the tablet has used it. The
 address in the QR code is the server's `PUBLIC_BASE_URL`, so tablets must be able to reach that address. For a new or
 reset tablet in the same truck, use **Pair again**. If a tablet is lost or stolen, **Retire** it.
+
+Each tablet's row shows when it last called the server, its battery and power, its app version, and how many things it
+has saved but not sent yet. A tablet reports about every 5 minutes.
 
 **Company features** are what every tablet may do, and how often it sends its location. A truck can have its own.
 After an upgrade many trucks may, because each keeps what its tablet could do before: they are listed under Trucks

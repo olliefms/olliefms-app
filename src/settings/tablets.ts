@@ -1,8 +1,34 @@
 import type { Body, Schema } from "@olliefms/sdk";
+import { ago, MINUTE } from "../time.js";
+import type { Device } from "./model.js";
 
 export type TabletSettings = Schema<"TabletSettings">;
 export type OwnTabletSettings = Schema<"OwnTabletSettings">;
 export type TabletPatch = Body<"settings.truckTablets.update">;
+
+/** A tablet reports about every 5 minutes, so what it said this long before its last call may no longer hold. */
+const OLD = 20 * MINUTE;
+
+/** How a tablet is doing: "Seen 3 min ago · 62%, on power · App 1.4.0 · 2 unsent". */
+export function healthSays(device: Pick<Device, "lastSeenAt" | "health">, now = Date.now()): string {
+  const { lastSeenAt, health } = device;
+  const says = [lastSeenAt ? `Seen ${ago(lastSeenAt, now)}` : "Not seen yet"];
+  if (health) {
+    const { batteryPercent, onPower, appVersion, unsent, reportedAt } = health;
+    const power = [
+      batteryPercent !== null && `${batteryPercent}%`,
+      onPower !== null && (onPower ? "on power" : "on battery"),
+    ].filter(Boolean);
+    const old = now - Date.parse(reportedAt) > OLD;
+    if (power.length) {
+      const words = power.join(", ");
+      says.push(old ? `${words} (${ago(reportedAt, now)})` : words.replace(/^o/, "O"));
+    }
+    says.push(`App ${appVersion}`);
+    if (unsent) says.push(`${unsent} unsent`);
+  }
+  return says.join(" · ");
+}
 
 export const FEATURES = [
   ["trip", "Trips"],

@@ -183,6 +183,16 @@ test("a service plan is made, put on a truck and changed", async ({ page }) => {
   expect((await meanwhile("GET", `maintenance/due?unit=${truck.id}&state=ok`)).items).toHaveLength(1);
 });
 
+test("a short sheet makes room for the list of trucks", async ({ page }) => {
+  await equipment();
+  await signIn(page, await someone("fleet_manager"), "/maintenance");
+  await page.getByRole("button", { name: "Report defect" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("option").first()).toBeVisible();
+  const [list, sheet] = [await dialog.locator(".choices").boundingBox(), await dialog.boundingBox()];
+  expect((list?.y ?? 0) + (list?.height ?? 0)).toBeLessThanOrEqual((sheet?.y ?? 0) + (sheet?.height ?? 0));
+});
+
 test("the shop's work isn't shown to who has no part in it", async ({ page }) => {
   await signIn(page, await someone("billing"), "/maintenance");
   await heading(page, "No access");

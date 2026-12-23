@@ -151,7 +151,7 @@ driver role has. With an outside identity provider, add it to your drivers there
 A trip and a load each have a History: who changed what, when, and through which program if it wasn't this app, with
 the expenses, invoices and papers filed under them. It shows to people who hold `events:read`, never to a driver by
 that role alone, and leaves out values they can't see on the record itself. Names and changes come from server commit
-`299cba3` or later.
+`299cba3` or later. With an outside identity provider the server knows no program's name, so it says "another program".
 
 The numbers beside the sections, and the list Trips opens on, are what the server
 finds that person could put right. When a silent truck, a long stop or an uncovered

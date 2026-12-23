@@ -1,6 +1,6 @@
 import type { Result } from "@olliefms/sdk";
 import { STATUS as INVOICE_STATUS } from "../billing/model.js";
-import { CARRIES, CATEGORIES, STATUS as EXPENSE_STATUS } from "../expenses/model.js";
+import { CARRIES, CATEGORIES, STATUS as EXPENSE_STATUS, FUELS, UNITS } from "../expenses/model.js";
 import { EQUIPMENT, money, paper, RATES } from "../loads/model.js";
 import { dayFull, dayOf, when } from "../time.js";
 import { STATUS as TRIP_STATUS } from "../trips/model.js";
@@ -80,7 +80,12 @@ const labelOf = (kind: string, name: string): string =>
       ? "Internal notes"
       : (LABELS[name] ?? words(name));
 
-const MONEY = /amount|balance|total|cargoValue|rate$|fee$/i;
+const MONEY = /^(amount|approvedAmount|balance|total|cargoValue|unitPrice)$/;
+/** A price by the gallon is kept to a hundredth of a cent. */
+const price = (value: number) =>
+  value.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 4 });
+/** Said to have changed and no more: a trip never shows money, or how it is paid. */
+const NOT_ON_A_TRIP = /^(payRates|driverRates|paidHours)$/;
 const LOAD_STATUS: Record<string, string> = { open: "Open", invoiced: "Invoiced", cancelled: "Canceled" };
 const CODES: Record<string, Record<string, string>> = {
   "trip.status": TRIP_STATUS,
@@ -89,29 +94,34 @@ const CODES: Record<string, Record<string, string>> = {
   "expense.status": EXPENSE_STATUS,
   "expense.category": CATEGORIES,
   "expense.chargeTo": CARRIES,
+  "expense.fuelType": FUELS,
+  "expense.unit": UNITS,
   "load.equipmentType": EQUIPMENT,
 };
 /** Fields whose value is a code. Any other text was typed by somebody, and stays as they wrote it. */
 const CODED =
   /^(status|type|kind|category|chargeTo|paidBy|serviceType|appointmentKind|equipmentType|reason|delayReason|method|payMethod|fuelType|unit)$/;
 
+const DATED = /(On|At|From|Until|Start|End|Arrival|Departure)$|^eta$/;
+const ID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
+
 /** Undefined: nothing that can be put in a few words. */
 function say(kind: string, name: string, value: unknown, zone: string | undefined, now: number) {
   if (value === null || value === undefined || value === "") return "None";
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "number")
-    return MONEY.test(name) && !/percent/i.test(name) ? money(value) : value.toLocaleString("en-US");
+    return MONEY.test(name) ? price(value) : value.toLocaleString("en-US", { maximumFractionDigits: 4 });
   if (typeof value === "string") {
     if (kind === "document" && name === "type") return paper(value);
     if (CODED.test(name)) return CODES[`${kind}.${name}`]?.[value] ?? words(value);
-    if (/^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)$/.test(value)) return when(value, zone, now);
-    if (/^\d{4}-\d\d-\d\d$/.test(value)) return dayFull(value, dayOf(now));
+    if (DATED.test(name) && /^\d{4}-\d\d-\d\dT/.test(value)) return when(value, zone, now);
+    if (DATED.test(name) && /^\d{4}-\d\d-\d\d$/.test(value)) return dayFull(value, dayOf(now));
     // An id by itself tells nobody anything.
-    return /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(value) ? undefined : value;
+    return ID.test(value) ? undefined : value;
   }
   if (Array.isArray(value)) {
     if (!value.length) return "None";
-    const said = value.map((v) => (typeof v === "string" ? v : called(v)));
+    const said = value.map((v) => (typeof v === "string" ? (ID.test(v) ? undefined : v) : called(v)));
     return said.every((v) => v !== undefined) ? said.join(", ") : undefined;
   }
   return called(value);
@@ -176,6 +186,9 @@ function stopLines(kind: string, before: unknown, after: unknown, now: number): 
       if (same(old[name], stop[name])) continue;
       const label = `${stopName(stop)}, ${lower(name === "notes" ? "Stop notes" : labelOf(kind, name))}`;
       const said = line(kind, name, old[name], stop[name], now, text(stop.timezone), label);
+      // A stop moved to another zone had its old time on the old one's clock.
+      if (said.from && old[name] && DATED.test(name))
+        said.from = say(kind, name, old[name], text(old.timezone), now) ?? said.from;
       // Before a truck has been somewhere there is nothing for its times to change from.
       lines.push(name.startsWith("actual") && !old[name] && said.to ? { label, to: said.to } : said);
     }
@@ -233,6 +246,7 @@ function insideLines(kind: string, name: string, was: Fields, is: Fields, now: n
 /** Said by the title, by another line, or only of use to a program. */
 const UNSAID: Record<string, string[]> = {
   expense: ["resubmission"],
+  scale_ticket: ["voided"],
 };
 
 /** What a trip or load went through, each said by a stamp that is set and cleared. */
@@ -261,12 +275,17 @@ interface Reader {
   clientId: string;
   /** Whether the invoices themselves are in the history, and say what the load would say of them. */
   invoices: boolean;
+  /** Whether this person has invoices' own pages. */
+  billing: boolean;
+  /** The clock of each of a trip's stops, and of the fleet. */
+  zones?: ReadonlyMap<string, string>;
+  fleet?: string;
   now?: number;
 }
 
 /** An event in words, or undefined where another one says the same. */
 export function entryOf(event: Event, reader: Reader): Entry | undefined {
-  const { kind: of, clientId, invoices, now = Date.now() } = reader;
+  const { kind: of, clientId, invoices, billing, zones, fleet, now = Date.now() } = reader;
   const { entityKind: kind, payload } = event;
   const what = event.type.slice(event.type.indexOf(".") + 1);
   const before = fields(payload.before);
@@ -287,21 +306,25 @@ export function entryOf(event: Event, reader: Reader): Entry | undefined {
     for (const [stamp, [set, cleared]] of Object.entries(STAMPS)) {
       if (!changed.includes(stamp) || (after[stamp] === undefined && before[stamp] === undefined)) continue;
       if (after[stamp] && before[stamp]) continue;
-      title = after[stamp] ? set : cleared;
+      // The next trip goes by itself when the one before is delivered, whoever recorded that.
+      title = after[stamp]
+        ? `${set}${stamp === "dispatch" && payload.afterTrip ? " automatically" : ""}`
+        : cleared;
       const { reason, note } = fields(after[stamp]);
       if (reason) lines.push({ label: "Reason", to: words(String(reason)) });
       if (text(note)) lines.push({ label: "Note", to: String(note) });
       changed = changed.filter((name) => name !== stamp && name !== "status");
       break;
     }
-    if (kind === "load" && invoices && changed.includes("invoice")) {
-      changed = changed.filter((name) => name !== "invoice");
-      if (!changed.length && !title) return undefined;
+    if (kind === "load" && changed.includes("invoice")) {
+      // Billing a load marks its lines. Whoever may not see them would be told of rates that never changed.
+      if (after.rateItems === undefined) changed = changed.filter((name) => name !== "rateItems");
+      if (invoices) changed = changed.filter((name) => name !== "invoice");
     }
   } else {
     const noun =
       kind === "document"
-        ? paper(text(payload.type) ?? "document")
+        ? paper(text(payload.type)?.replace(/^other$/, "document") ?? "document")
         : kind === "expense" && text(payload.category)
           ? `${CATEGORIES[payload.category as keyof typeof CATEGORIES] ?? words(String(payload.category))} expense`
           : kind === "invoice" && text(payload.invoiceNumber)
@@ -313,12 +336,23 @@ export function entryOf(event: Event, reader: Reader): Entry | undefined {
       changed = changed.filter((name) => name !== "status");
     }
     if (kind === "expense" && what === "voided") changed = changed.filter((name) => name !== "status");
+    const again = fields(after.resubmission);
+    if (kind === "expense" && again.resubmittedAt) {
+      verb = "resubmitted";
+      changed = changed.filter((name) => name !== "status");
+      if (text(again.note)) lines.push({ label: "Note", to: String(again.note) });
+    }
     title = `${noun} ${verb}`;
   }
   if (kind === "check_call") {
-    title = `Check call: ${lower(words(String(payload.status ?? "")))}`;
+    const status = text(payload.status);
+    title = status && status !== "other" ? `Check call: ${lower(words(status))}` : "Check call";
     if (payload.delayReason) lines.push({ label: "Reason", to: words(String(payload.delayReason)) });
-    if (text(payload.eta)) lines.push({ label: "ETA", to: when(String(payload.eta), undefined, now) });
+    if (text(payload.eta))
+      lines.push({
+        label: "ETA",
+        to: when(String(payload.eta), zones?.get(String(payload.tripStopId)), now),
+      });
   }
   if (kind === "scale_ticket" && typeof payload.grossLbs === "number")
     lines.push({ label: "Gross weight", to: `${payload.grossLbs.toLocaleString("en-US")} lb` });
@@ -328,13 +362,16 @@ export function entryOf(event: Event, reader: Reader): Entry | undefined {
 
   for (const name of changed) {
     const [was, is] = [either(name, before), either(name, after)];
-    const label = name === "driverId" ? "Drivers" : labelOf(kind, name);
+    const label = name === "driverId" && kind === "trip" ? "Drivers" : labelOf(kind, name);
     if (name === "delivery" && kind === "invoice") {
       const { method, status } = fields(payload.delivery);
       const to = [method, status].flatMap((v) => (text(v) ? [words(String(v))] : [])).join(", ");
       lines.push(to ? { label, to } : { label: `${label} changed` });
-    } else if (was === undefined && is === undefined) lines.push({ label: `${label} changed` });
+    } else if (was === undefined && is === undefined)
+      lines.push({ label: name === "rateItems" ? "Rates or billing changed" : `${label} changed` });
     else if (same(was, is)) continue;
+    else if (of === "trip" && (MONEY.test(name) || NOT_ON_A_TRIP.test(name)))
+      lines.push({ label: `${label} changed` });
     else if (name === "stops") lines.push(...stopLines(kind, was, is, now));
     else if (name === "rateItems") lines.push(...rateLines(was, is));
     else if (name === "review") {
@@ -344,7 +381,7 @@ export function entryOf(event: Event, reader: Reader): Entry | undefined {
       lines.push(line(kind, "paidOn", fields(was).paidOn, fields(is).paidOn, now));
     else if (isFields(was) && isFields(is) && called(was) === undefined && called(is) === undefined)
       lines.push(...insideLines(kind, name, was, is, now));
-    else lines.push(line(kind, name, was, is, now, undefined, label));
+    else lines.push(line(kind, name, was, is, now, fleet, label));
   }
 
   // One stop reached or left is what happened, not a field that changed.
@@ -356,18 +393,20 @@ export function entryOf(event: Event, reader: Reader): Entry | undefined {
       if (at >= 0) lines.splice(at, 1);
     }
   }
+  if (!title && !lines.length) return undefined;
   const page =
-    kind === "invoice"
+    kind === "invoice" && billing
       ? `/billing/invoices/${event.entityId}`
       : kind === "expense"
         ? `/expenses/${event.entityId}`
         : undefined;
-  const who = whoOf(event);
+  const through =
+    event.clientId && event.clientId !== clientId ? (event.clientName ?? "another program") : undefined;
   return {
     id: event.id,
     at: event.occurredAt,
-    who,
-    ...(event.clientName && event.clientId !== clientId ? { through: event.clientName } : {}),
+    who: whoOf(event),
+    ...(through ? { through } : {}),
     ...(title ? { title } : {}),
     ...(page ? { to: page } : {}),
     lines,

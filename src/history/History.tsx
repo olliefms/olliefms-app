@@ -2,13 +2,21 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useInstall } from "../app.js";
+import { useFleetClock } from "../expenses/queries.js";
 import { when } from "../time.js";
 import { useCan, useNow } from "../trips/queries.js";
 import { Reading } from "../ui/Reading.js";
 import { type Entry, historyOf, type Line } from "./model.js";
 
+interface Of {
+  kind: "trip" | "load";
+  id: string;
+  /** The clock of each of a trip's stops. */
+  zones?: ReadonlyMap<string, string>;
+}
+
 /** Who changed a trip or load, and what is filed under it. Read when somebody opens it, as few visits need it. */
-export function History({ kind, id }: { kind: "trip" | "load"; id: string }) {
+export function History(of: Of) {
   const [open, setOpen] = useState(false);
   if (!useCan()("events.list")) return null;
   return (
@@ -16,15 +24,16 @@ export function History({ kind, id }: { kind: "trip" | "load"; id: string }) {
       <summary>
         <h2>History</h2>
       </summary>
-      {open && <Entries kind={kind} id={id} />}
+      {open && <Entries {...of} />}
     </details>
   );
 }
 
-function Entries({ kind, id }: { kind: "trip" | "load"; id: string }) {
+function Entries({ kind, id, zones }: Of) {
   const { session, config } = useInstall();
   const now = useNow();
-  const invoices = useCan()("invoices.get");
+  const may = useCan();
+  const { zone } = useFleetClock();
   const query = useInfiniteQuery({
     queryKey: ["history", id],
     initialPageParam: "",
@@ -45,7 +54,10 @@ function Entries({ kind, id }: { kind: "trip" | "load"; id: string }) {
   const entries = historyOf(query.data?.pages.flatMap((page) => page.items) ?? [], {
     kind,
     clientId: config.clientId,
-    invoices,
+    invoices: may("invoices.get"),
+    billing: may("invoices.create") || may("payments.list"),
+    fleet: zone,
+    ...(zones ? { zones } : {}),
     now,
   });
   return (

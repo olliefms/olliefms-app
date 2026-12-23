@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { type Event, entryOf, historyOf } from "../src/history/model.js";
 
 const NOW = Date.parse("2026-12-22T18:00:00Z");
-const TRIP = { kind: "trip" as const, clientId: "olliefms-app", invoices: true, now: NOW };
+const TRIP = { kind: "trip" as const, clientId: "olliefms-app", invoices: true, billing: true, now: NOW };
 const LOAD = { ...TRIP, kind: "load" as const };
 const event = (type: string, payload: object = {}, more: Partial<Event> = {}) =>
   ({
@@ -156,5 +156,101 @@ describe("history", () => {
     expect(entryOf(billed, { ...LOAD, invoices: false })?.lines).toEqual([
       { label: "Invoice", from: "None", to: "INV-1" },
     ]);
+  });
+
+  it("shows no money and no pay on a trip", () => {
+    const said = (kind: string, before: object, after: object, reader = TRIP) =>
+      entryOf(updated(kind, before, after), reader)?.lines;
+    expect(said("trip", { payRates: { hourlyRate: 20 } }, { payRates: { hourlyRate: 25 } })).toEqual([
+      { label: "Trip pay changed" },
+    ]);
+    expect(said("expense", { amount: 22 }, { amount: 12 })).toEqual([{ label: "Amount changed" }]);
+    expect(said("expense", { unitPrice: 3.8999 }, { unitPrice: 3.9 }, LOAD as never)).toEqual([
+      { label: "Unit price", from: "$3.8999", to: "$3.90" },
+    ]);
+  });
+
+  it("shows ids and codes as neither, and leaves what somebody typed as it is", () => {
+    const id = "11111111-1111-4111-8111-11111111aaaa";
+    expect(entryOf(updated("expense", { documentIds: [] }, { documentIds: [id] }), LOAD)?.lines).toEqual([
+      { label: "Documents changed" },
+    ]);
+    expect(
+      entryOf(updated("load", { customerRef: null }, { customerRef: "2026-12-01" }), LOAD)?.lines,
+    ).toEqual([{ label: "Customer reference", from: "None", to: "2026-12-01" }]);
+  });
+
+  it("doesn't say that rates changed when a load was billed", () => {
+    const line = { id: "r", type: "linehaul", amount: 100, billedOn: null };
+    const billed = updated("load", { rateItems: [line] }, { rateItems: [{ ...line, billedOn: "INV-2" }] });
+    expect(entryOf(billed, LOAD)).toBeUndefined();
+    const masked = event("load.updated", {
+      changed: ["status", "invoice", "rateItems"],
+      before: { status: "open", invoice: null },
+      after: { status: "invoiced", invoice: { invoiceNumber: "INV-1" } },
+    });
+    expect(entryOf(masked, LOAD)?.lines).toEqual([{ label: "Status", from: "Open", to: "Invoiced" }]);
+  });
+
+  it("credits nobody with a trip that dispatched itself, and names a program it doesn't know", () => {
+    const next = updated(
+      "trip",
+      { dispatch: null },
+      { dispatch: { dispatchedAt: "x" } },
+      { afterTrip: "T-1" },
+    );
+    expect(entryOf(next, TRIP)?.title).toBe("Dispatched automatically");
+    expect(entryOf({ ...next, clientId: "x", clientName: null }, TRIP)?.through).toBe("another program");
+  });
+
+  it("gives each time on its own stop's clock", () => {
+    const moved = updated(
+      "load",
+      { stops: [stop("A", { appointmentStart: "2026-12-23T08:00:00-06:00" })] },
+      {
+        stops: [
+          stop("A", { appointmentStart: "2026-12-23T08:00:00-08:00", timezone: "America/Los_Angeles" }),
+        ],
+      },
+    );
+    expect(entryOf(moved, LOAD)?.lines).toEqual([
+      { label: "A dock, appointment", from: "Wed, Dec 23, 8:00 am CST", to: "Wed, Dec 23, 8:00 am PST" },
+    ]);
+    const call = event("check_call.created", {
+      status: "other",
+      eta: "2026-12-22T21:00:00Z",
+      tripStopId: "s",
+    });
+    expect(entryOf(call, { ...TRIP, zones: new Map([["s", "America/Chicago"]]) })).toMatchObject({
+      title: "Check call",
+      lines: [{ label: "ETA", to: "3:00 pm CST" }],
+    });
+  });
+
+  it("keeps what was said when an expense came back, and why a ticket was voided", () => {
+    const again = { resubmittedAt: "x", note: "Receipt attached" };
+    expect(
+      entryOf(
+        updated(
+          "expense",
+          { status: "rejected", resubmission: null },
+          { status: "submitted", resubmission: again },
+        ),
+        LOAD,
+      ),
+    ).toMatchObject({
+      title: "Expense resubmitted",
+      lines: [{ label: "Note", to: "Receipt attached" }],
+    });
+    const voided = event("scale_ticket.voided", {
+      reason: "dup",
+      changed: ["voided"],
+      before: { voided: null },
+      after: { voided: { reason: "dup" } },
+    });
+    expect(entryOf(voided, TRIP)).toMatchObject({
+      title: "Scale ticket voided",
+      lines: [{ label: "Reason", to: "dup" }],
+    });
   });
 });

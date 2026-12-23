@@ -116,7 +116,11 @@ function Detail({ trip }: { trip: Trip }) {
           <OnBoard trip={trip} />
           <TripNotes trip={trip} />
           <CheckCalls trip={trip} now={now} />
-          <History kind="trip" id={trip.id} />
+          <History
+            kind="trip"
+            id={trip.id}
+            zones={new Map(trip.stops?.map((stop) => [stop.id, stop.timezone]))}
+          />
         </div>
         <div>
           <TripMap trip={trip} now={now} />

@@ -9,6 +9,8 @@ import { at, makeWorld, type World } from "./world.js";
 // The app keeps refreshing: a stand-in still answering when a test ends would fail it.
 test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 
+// A time names its zone only to somebody on another clock.
+test.use({ timezoneId: "UTC" });
 let world: World;
 let token: string;
 test.beforeAll(async () => {
@@ -56,7 +58,8 @@ test("one trip shows its stops, miles and hours, and no money", async ({ page })
   await expect(steps.nth(0)).toContainText("Picked up, Northgate Dallas");
   await expect(steps.nth(1)).toContainText("Fueled, Texarkana");
   await expect(steps.nth(2)).toContainText("Truck seen");
-  await expect(steps.filter({ hasText: "Break, 30 min" })).toBeVisible();
+  // On the clock of the stop it comes before, as every other time in the list is.
+  await expect(steps.filter({ hasText: "Break, 30 min" })).toContainText(/C[SD]T/);
   await expect(steps.last()).toContainText("Projected");
   await expect(page.locator("main")).not.toContainText(/log governs|log decides/);
   await expect(page.getByRole("link", { name: /T-2305/ })).toBeVisible();

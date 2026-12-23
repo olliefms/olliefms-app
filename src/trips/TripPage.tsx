@@ -29,7 +29,7 @@ import { ago, DAY, duration, MINUTE, when, zonesOf } from "../time.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Notes } from "../ui/Notes.js";
 import { Reading } from "../ui/Reading.js";
-import { Clocks, Recorded } from "../ui/Recorded.js";
+import { Clocks } from "../ui/Recorded.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
 import { TripActions } from "./Actions.js";
@@ -144,7 +144,7 @@ type Row =
   | { kind: "from"; origin: Origin }
   | { kind: "empty"; stop: Stop; miles: number | null }
   | { kind: "stop"; stop: Stop; planned?: HoursPlan["stops"][number] }
-  | { kind: "rest"; event: HoursPlan["events"][number] }
+  | { kind: "rest"; event: HoursPlan["events"][number]; zone: string }
   | { kind: "now" };
 const RESTS: Partial<Record<HoursPlan["events"][number]["type"], string>> = {
   break: "Break",
@@ -176,10 +176,11 @@ function rowsOf(
         event && Date.parse(event.from) < Date.parse(planned.arriveAt);
         event = rests[++next]
       )
-        rows.push({ kind: "rest", event });
+        rows.push({ kind: "rest", event, zone: stop.timezone });
     rows.push({ kind: "stop", stop, ...(planned ? { planned } : {}) });
   }
-  for (const event of rests.slice(next)) rows.push({ kind: "rest", event });
+  const last = trip.stops?.findLast((stop) => !stop.skipped) ?? trip.stops?.at(-1);
+  if (last) for (const event of rests.slice(next)) rows.push({ kind: "rest", event, zone: last.timezone });
   return rows;
 }
 
@@ -231,7 +232,7 @@ export function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | un
             return (
               <li key={row.event.from} className="step rest">
                 <span className="time">
-                  <Recorded at={row.event.from} now={now} />
+                  <time dateTime={row.event.from}>{when(row.event.from, row.zone, now)}</time>
                 </span>
                 <i />
                 <div>

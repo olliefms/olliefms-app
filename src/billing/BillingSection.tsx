@@ -229,17 +229,20 @@ function Aging() {
 }
 
 function Ages({ totals }: { totals: Result<"receivables.aging">["totals"] }) {
+  const owed = AGES.filter(([age]) => totals[age]);
   return (
     <section className="card">
       <h2>{money(totals.total)} owed to you</h2>
-      <dl className="facts">
-        {AGES.map(([age, label]) => (
-          <div key={age}>
-            <dt>{label}</dt>
-            <dd>{money(totals[age])}</dd>
-          </div>
-        ))}
-      </dl>
+      {owed.length > 0 && (
+        <dl className="facts sums">
+          {owed.map(([age, label]) => (
+            <div key={age}>
+              <dt>{label}</dt>
+              <dd>{money(totals[age])}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </section>
   );
 }

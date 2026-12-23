@@ -214,7 +214,7 @@ test("a pressed notification opens its page, but never takes a form away", async
 
 test("times follow the zone somebody chose", async ({ page }) => {
   await signIn(page, await someone("dispatcher"), "/account");
-  await expect(page.getByText(/this device's/)).toBeVisible();
+  await expect(page.getByText(/same as this device/)).toBeVisible();
   await press(page, "Edit time zone");
   await page.getByRole("combobox", { name: "Time zone" }).selectOption({ label: "Hawaii" });
   await press(page, "Save");

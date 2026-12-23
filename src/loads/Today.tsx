@@ -67,7 +67,10 @@ function Board({ loads, more, now }: { loads: Load[]; more: boolean; now: number
                       title={title}
                       tone={tone}
                       facts={[
-                        `${item.subject.label}${load?.customer ? `, ${load.customer.name}` : ""}.`,
+                        [!title.startsWith(item.subject.label) && item.subject.label, load?.customer?.name]
+                          .filter(Boolean)
+                          .join(", ")
+                          .replace(/.$/, "$&."),
                         why,
                       ]}
                     >

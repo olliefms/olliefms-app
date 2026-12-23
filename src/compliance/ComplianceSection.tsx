@@ -1,6 +1,6 @@
 import { Link, Navigate, NavLink, Route, Routes, useParams, useSearchParams } from "react-router";
 import { NotFound, useTitle } from "../app.js";
-import { useAttention } from "../attention/attention.js";
+import { type Item, useAttention } from "../attention/attention.js";
 import { addDays, dayFull, dayOf } from "../time.js";
 import { useCan, useNow } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
@@ -10,6 +10,7 @@ import { Reading } from "../ui/Reading.js";
 import { ItemActions, RenewButton } from "./Actions.js";
 import {
   complianceWords,
+  fieldOf,
   type Holder,
   type HolderKind,
   holderPath,
@@ -119,7 +120,7 @@ function Today() {
             Loading records…
           </p>
         ) : (
-          <Ahead papers={papers} today={today} />
+          <Ahead papers={papers} today={today} items={items} />
         )}
       </div>
     </div>
@@ -136,15 +137,26 @@ const monthName = (month: string, style: "short" | "long") =>
 const NEXT = 90;
 
 /** What expires in the next 12 months, month by month, and the papers of the one chosen. */
-function Ahead({ papers, today }: { papers: Paper[]; today: string }) {
+function Ahead({ papers, today, items }: { papers: Paper[]; today: string; items: Item[] }) {
   const [params] = useSearchParams();
   const year = yearAhead(papers, today);
   const chosen = year.find(({ month }) => month === params.get("month"))?.month;
   const most = Math.max(1, ...year.map(({ count }) => count));
   const dated = running(papers);
-  const over = dated.filter(({ on }) => on < today);
+  // What the list beside this one has already isn't told twice.
+  const beside = (paper: Paper) =>
+    items.some((item) =>
+      paper.record
+        ? paper.record.id === item.subject.id
+        : paper.holder.id === item.subject.id && fieldOf(item) === paper.field,
+    );
+  const over = dated.filter((paper) => paper.on < today && !beside(paper));
   const until = addDays(today, NEXT);
-  const next = dated.filter(({ on }) => on >= today && (chosen ? on.startsWith(chosen) : on <= until));
+  const within = dated.filter(({ on }) => on >= today && on <= until);
+  const next = chosen
+    ? dated.filter(({ on }) => on >= today && on.startsWith(chosen))
+    : within.filter((paper) => !beside(paper));
+  const also = next.length < within.length;
   const undated = papers.filter(({ on }) => on === undefined);
   return (
     <>
@@ -174,10 +186,14 @@ function Ahead({ papers, today }: { papers: Paper[]; today: string }) {
       </section>
       <PaperRows title="Expired" papers={over} today={today} />
       <PaperRows
-        title={chosen ? `Expires in ${monthName(chosen, "long")}` : `Expires within ${NEXT} days`}
+        title={
+          chosen
+            ? `Expires in ${monthName(chosen, "long")}`
+            : `${also ? "Also expires" : "Expires"} within ${NEXT} days`
+        }
         papers={next}
         today={today}
-        empty="None."
+        {...(chosen || !also ? { empty: "None." } : {})}
       />
       {undated.length > 0 && (
         <p className="card">

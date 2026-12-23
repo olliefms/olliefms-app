@@ -271,7 +271,12 @@ export function routeName(trip: Trip): string {
 export const arrival = (stop: Stop): string | null =>
   stop.actualArrival ?? stop.eta ?? stop.appointmentStart ?? null;
 
-export function appointment(stop: Stop, now = Date.now()): string | undefined {
+export function appointment(
+  stop: Stop,
+  now = Date.now(),
+  /** A time said just before it: on the same day, the day isn't said again. */
+  beside?: string | null,
+): string | undefined {
   if (stop.unscheduled) return "No appointment";
   if (!stop.appointmentStart) return undefined;
   const { appointmentStart, appointmentEnd, timezone } = stop;
@@ -281,7 +286,8 @@ export function appointment(stop: Stop, now = Date.now()): string | undefined {
     : "";
   const own = !stop.load && stop.appointmentKind !== "appointment";
   const kind = stop.appointmentKind === "fcfs" ? "First come, first served" : own ? "Planned" : "Appointment";
-  return `${kind} ${when(stop.appointmentStart, stop.timezone, now)}${end}`;
+  const told = beside && dayOf(beside, timezone) === dayOf(appointmentStart, timezone);
+  return `${kind} ${told ? clock(appointmentStart, timezone) : when(appointmentStart, timezone, now)}${end}`;
 }
 
 /**

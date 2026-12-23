@@ -173,7 +173,7 @@ const KINDS: Record<string, Kind> = {
   },
   fuel_without_jurisdiction: {
     title: many("fuel purchase without a state", "fuel purchases without a state"),
-    help: "No credit for tax paid.",
+    help: "",
     tone: "bad",
   },
   fuel_unknown_jurisdiction: {
@@ -193,7 +193,7 @@ const KINDS: Record<string, Kind> = {
   },
   fuel_without_type: {
     title: many("fuel purchase without a fuel type", "fuel purchases without a fuel type"),
-    help: "Treated as diesel.",
+    help: "",
     tone: "watch",
   },
   fuel_without_miles: {
@@ -203,7 +203,7 @@ const KINDS: Record<string, Kind> = {
   },
   estimated_miles: {
     title: many("truck has estimated miles", "trucks have estimated miles"),
-    help: "Position gap: straight-line miles used. Check, and add a trip sheet if wrong.",
+    help: "",
     tone: "watch",
   },
   jumps: {

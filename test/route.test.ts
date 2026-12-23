@@ -388,7 +388,7 @@ describe("a route on the map", () => {
     expect(says(route([{ ...main, progress: "done" }]))).toEqual([]);
     const dashed = leg({ kind: "straight", ahead: line([-96, 32], [-90, 35]) });
     expect(says(route([dashed], { status: "pending" }))).toEqual(["Finding the route…"]);
-    expect(says(route([dashed], { status: "off" }))).toEqual(["Dashed: straight line, not the road"]);
+    expect(says(route([dashed], { status: "off" }))).toEqual(["Dashed: straight line"]);
   });
 });
 

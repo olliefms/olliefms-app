@@ -254,13 +254,21 @@ function SoFar({ shown, today }: { shown: Return; today: string }) {
                   {placeName(line.jurisdiction)}
                   {draft.fuel.length > 1 && `, ${line.fuelType}`}
                 </dt>
-                <dd>{!line.member ? "Non-IFTA" : line.rate === null ? "Rate missing" : money(line.due)}</dd>
+                <dd>
+                  {!line.member
+                    ? "Non-IFTA"
+                    : line.rate === null
+                      ? "Rate missing"
+                      : line.due < 0
+                        ? dueSays(line.due)
+                        : money(line.due)}
+                </dd>
               </div>
             ))}
           </dl>
         </>
       )}
-      <p className="muted">Due {dayFull(dueDay(quarter), today)}. Negative: overpaid at the pump.</p>
+      <p className="muted">Due {dayFull(dueDay(quarter), today)}.</p>
     </section>
   );
 }

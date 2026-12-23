@@ -289,12 +289,14 @@ function Owes({ customer }: { customer: Customer }) {
       )}
       <dl className="facts">
         {account
-          ? Object.entries(AGES).map(([age, label]) => (
-              <div key={age}>
-                <dt>{label}</dt>
-                <dd>{money(account.buckets[age as keyof typeof AGES])}</dd>
-              </div>
-            ))
+          ? Object.entries(AGES)
+              .filter(([age]) => age === "current" || account.buckets[age as keyof typeof AGES])
+              .map(([age, label]) => (
+                <div key={age}>
+                  <dt>{label}</dt>
+                  <dd>{money(account.buckets[age as keyof typeof AGES])}</dd>
+                </div>
+              ))
           : exposure && (
               <>
                 <dt>Overdue</dt>

@@ -6,9 +6,9 @@ page that the app shows in a sealed frame. The app isn't changed or rebuilt to u
 [examples/extensions/detention](../examples/extensions/detention) is a complete one: a card that shows how
 long each stop held the truck, with anything past two hours marked.
 
-This is the first version of the interface. It isn't yet covered by the
-[extension exception](../LICENSE-EXTENSION-EXCEPTION.md): see
-[what is](legal/EXTENSION-INTERFACES.md).
+This is version 1 of the interface. An extension that uses the app only through it can be private and
+under any terms ([the exception](../LICENSE-EXTENSION-EXCEPTION.md)). It may include the example's
+`olliefms.js`. The rest of the example is the app's own code, under the app's license.
 
 ## Before you add one
 

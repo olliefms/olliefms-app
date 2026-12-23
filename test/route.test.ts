@@ -389,6 +389,13 @@ describe("a route on the map", () => {
     const dashed = leg({ kind: "straight", ahead: line([-96, 32], [-90, 35]) });
     expect(says(route([dashed], { status: "pending" }))).toEqual(["Finding the route…"]);
     expect(says(route([dashed], { status: "off" }))).toEqual(["Dashed: straight line"]);
+    // From a yard to the stop beside it: too short to see on a map of the whole way, or no way at all.
+    const road = leg({ ahead: line([-96, 32], [-90, 35]) });
+    const beside = leg({ kind: "straight", ahead: line([-96.05, 32], [-96, 32]) });
+    const same = leg({ kind: "straight", ahead: line([-96, 32], [-96, 32]) });
+    expect(says(route([beside, road]))).toEqual([]);
+    expect(says(route([same]))).toEqual([]);
+    expect(says(route([dashed, road]))).toEqual(["Dashed: straight line"]);
   });
 });
 

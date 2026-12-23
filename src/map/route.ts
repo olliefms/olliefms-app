@@ -264,6 +264,29 @@ export function milesLeft(route: Route | undefined, stopId: string, now: number)
   return { truck, old, miles: old ? null : (truck?.milesToNextStop ?? undefined) };
 }
 
+/**
+ * Whether there is a dashed line to be seen with all the lines in view. A short one, as from a stop to a yard beside
+ * it, is behind the dots and names of its ends.
+ */
+function dashed(lines: Line[]): boolean {
+  let straight = 0;
+  const [low, high] = [
+    { lat: 90, lng: 180 },
+    { lat: -90, lng: -180 },
+  ];
+  for (const line of lines)
+    for (const [i, point] of line.points.entries()) {
+      low.lat = Math.min(low.lat, point.lat);
+      low.lng = Math.min(low.lng, point.lng);
+      high.lat = Math.max(high.lat, point.lat);
+      high.lng = Math.max(high.lng, point.lng);
+      const before = line.points[i - 1];
+      if (line.straight && before) straight += straightMiles(before, point);
+    }
+  return straight > 0 && straight > straightMiles(low, high) * SEEN_SHARE;
+}
+const SEEN_SHARE = 0.05;
+
 /** What the picture can't say by itself, in a few words each. */
 export function routeNotes(
   route: Route | undefined,
@@ -292,6 +315,6 @@ export function routeNotes(
   if (!over && legs.some(({ provider, progress }) => progress !== "done" && provider === "highways"))
     notes.push("Not a truck route: check bridges and weight limits");
   if (status === "pending" || waiting) notes.push("Finding the route…");
-  else if (lines.some(({ straight }) => straight)) notes.push("Dashed: straight line");
+  else if (dashed(lines)) notes.push("Dashed: straight line");
   return notes;
 }

@@ -164,6 +164,12 @@ describe("a trip's stops", () => {
     expect(tripClashes({ stops: [] }, further, mine)).toBe(false);
     expect(tripClashes({ stops: [] }, trip([stop("p", { type: "pickup" })]), mine)).toBe(true);
     expect(tripClashes({ driverId: "a" }, trip([], { drivers: [{ id: "b" }] }), trip([]))).toBe(true);
+    // The driver hooked another while the form was open.
+    const with_ = (id: string) => trip([], { trailers: [{ id }], trailersFollowTruck: true });
+    const kept = (id: string) => ({ trailerIds: [id], trailersFollowTruck: false });
+    expect(tripClashes(kept("t1"), with_("t3"), with_("t1"))).toBe(true);
+    expect(tripClashes(kept("t3"), with_("t3"), with_("t1"))).toBe(false);
+    expect(tripClashes({ notes: "x" }, with_("t3"), with_("t1"))).toBe(false);
     expect(tripClashes({ notes: "x" }, trip([], { drivers: [{ id: "b" }] }), trip([]))).toBe(false);
   });
 });

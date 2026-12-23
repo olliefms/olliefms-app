@@ -75,6 +75,11 @@ test("a trip is made from a truck's page, with a load, a fuel stop and the truck
   // The truck's trailer comes along, and changes with the truck until the office keeps one for the trip.
   const crew = page.locator("dd").filter({ has: page.getByRole("link", { name: trailer.unitNumber }) });
   await expect(crew).toContainText("follows truck");
+  await meanwhile("PUT", `trucks/${truck.id}/trailers`, { trailerIds: [] });
+  await page.reload();
+  await expect(page.locator("dd").filter({ hasText: "None, follows truck" })).toBeVisible();
+  await meanwhile("PUT", `trucks/${truck.id}/trailers`, { trailerIds: [trailer.id] });
+  await page.reload();
   await page.getByRole("link", { name: "Edit" }).first().click();
   const follow = page.getByRole("checkbox", { name: "Trailers follow the truck" });
   await expect(follow).toBeChecked();

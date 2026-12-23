@@ -9,6 +9,7 @@ import {
   endOf,
   type HoursPlan,
   headline,
+  instructedAt,
   lanes,
   leftToDrive,
   likelyBefore,
@@ -378,4 +379,21 @@ describe("where a trip starts", () => {
       expect(named(older, run("long", "in_transit", long))).toBeUndefined();
     });
   });
+});
+
+it("shows a load's instructions once, at the next stop it is for", () => {
+  const other = { id: "l2", loadNumber: "L-2" } as Stop["load"];
+  const [up, theirs, down] = [
+    stop("pickup", "Waco", { id: "up", load }),
+    stop("pickup", "Austin", { id: "theirs", load: other }),
+    stop("delivery", "Dallas", { id: "down", load }),
+  ];
+  const left = done(-2, -1);
+  expect(instructedAt(trip("dispatched", [up, theirs, down]), "l1")).toBe("up");
+  expect(instructedAt(trip("in_transit", [{ ...up, ...left }, theirs, down]), "l1")).toBe("down");
+  expect(instructedAt(trip("dispatched", [{ ...up, skipped: true }, theirs, down]), "l1")).toBe("down");
+  expect(instructedAt(trip("delivered", [{ ...up, ...left }, theirs, { ...down, ...left }]), "l1")).toBe(
+    "down",
+  );
+  expect(instructedAt(trip("dispatched", [up, theirs, down]), "l2")).toBe("theirs");
 });

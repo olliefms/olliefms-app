@@ -14,6 +14,7 @@ import { crew } from "../trips/model.js";
 import { useCan, useNow, useOpenTrips } from "../trips/queries.js";
 import { DocumentList } from "../ui/Documents.js";
 import { NeedRow } from "../ui/NeedRow.js";
+import { Notes } from "../ui/Notes.js";
 import { Reading } from "../ui/Reading.js";
 import { LoadActions } from "./Actions.js";
 import {
@@ -30,7 +31,7 @@ import {
   RATES,
   tripsOf,
 } from "./model.js";
-import { useDocuments, useLoad, useOwnOnly } from "./queries.js";
+import { useDocuments, useLoad } from "./queries.js";
 
 export function LoadPage({ id }: { id: string }) {
   const query = useLoad(id);
@@ -58,17 +59,9 @@ export function LoadPage({ id }: { id: string }) {
 
 function Detail({ load }: { load: Load }) {
   const now = useNow();
-  const own = useOwnOnly();
   const phase = phaseOf(load);
   const route = loadRoute(load);
-  useTitle(`${load.loadNumber}, ${own ? "load" : route}`);
-  if (own)
-    return (
-      <>
-        <h1>{load.loadNumber}</h1>
-        <p className="card notes">{load.specialInstructions ?? "No instructions."}</p>
-      </>
-    );
+  useTitle(`${load.loadNumber}, ${route}`);
   return (
     <>
       <header className="top">
@@ -93,6 +86,11 @@ function Detail({ load }: { load: Load }) {
           {load.kind !== "administrative" && <Asked load={load} now={now} />}
           <Carried load={load} now={now} />
           <Freight load={load} />
+          <section className="card">
+            <h2>Notes</h2>
+            <Notes title="Driver instructions" words={load.specialInstructions} />
+            <Notes title="Internal notes" words={load.notes} />
+          </section>
         </div>
         <div>
           <LoadMap load={load} />
@@ -181,7 +179,7 @@ function Asked({ load, now }: { load: Load; now: number }) {
                 .filter(Boolean)
                 .join(" · ")}
             </p>
-            {stop.notes && <p className="notes">{stop.notes}</p>}
+            {stop.notes && <p className="notes">Internal: {stop.notes}</p>}
             {stop.facilityIssues.map((issue) => (
               <p key={issue} className="late">
                 {ISSUES[issue]}
@@ -282,18 +280,6 @@ function Freight({ load }: { load: Load }) {
         <p className="muted">None.</p>
       )}
       <LoadMiles load={load} />
-      {load.specialInstructions && (
-        <>
-          <h3>Driver instructions</h3>
-          <p className="notes">{load.specialInstructions}</p>
-        </>
-      )}
-      {load.notes && (
-        <>
-          <h3>Office notes</h3>
-          <p className="notes">{load.notes}</p>
-        </>
-      )}
     </section>
   );
 }

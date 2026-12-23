@@ -20,7 +20,7 @@ const LOOKS: [IconName | null, string[]][] = [
   ],
   [
     "edit",
-    ["Edit", "Correct", "Dates and notes", "Office notes", "Update", "Enter rate", "Complete pay details"],
+    ["Edit", "Correct", "Dates and notes", "Internal notes", "Update", "Enter rate", "Complete pay details"],
   ],
   ["key", ["Edit roles", "Link user account", "New secret"]],
   ["people", ["Add sign-in app", "Change drivers", "Choose a driver"]],

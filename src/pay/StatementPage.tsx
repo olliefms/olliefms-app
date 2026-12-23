@@ -170,7 +170,7 @@ function Detail({ statement }: { statement: Statement }) {
             )}
             {statement.internalNotes && (
               <>
-                <h3>Office notes</h3>
+                <h3>Internal notes</h3>
                 <p className="notes">{statement.internalNotes}</p>
               </>
             )}

@@ -285,7 +285,7 @@ function NewSchedule(props: { factor: Factor; invoices: Invoice[]; close: () => 
     >
       <Ticks invoices={invoices} left={left} set={setLeft} />
       <label className="field">
-        Office notes
+        Internal notes
         <textarea rows={2} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </label>
     </Sheet>

@@ -83,6 +83,33 @@ test("a trip starts where the one before it ended, and one that follows none can
   await expect(steps.nth(1)).toContainText("Empty, 12 miles");
 });
 
+test("notes say who reads them, and a driver gets only their own", async ({ page, browser }) => {
+  const own = await makeWorld(SERVER, readFileSync(TOKEN_FILE, "utf8"));
+  const path = `trips/${own.trips.late}`;
+  await signIn(page, await someone("dispatcher"), `/${path}`);
+  const notes = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Notes", exact: true }) });
+  await expect(notes).toContainText("Driver notesNoneInternal notesNone");
+  await meanwhile("PATCH", path, { notes: "Call ahead", internalNotes: "Customer pays late" });
+  const { items } = await meanwhile("GET", `${path}/stops`);
+  await meanwhile("PATCH", `${path}/stops/${items.at(-1).id}`, { notes: "Gate 4" });
+  await expect(notes).toContainText("Driver notesCall aheadInternal notesCustomer pays late", {
+    timeout: 15_000,
+  });
+  await expect(page.getByText("Gate 4")).toBeVisible();
+
+  const driver = await someone("driver", (principalId) =>
+    meanwhile("PATCH", `drivers/${own.driver}`, { principalId }),
+  );
+  const theirs = await (await browser.newContext()).newPage();
+  await signIn(theirs, driver, `http://localhost:4173/${path}`);
+  await expect(theirs.getByText("Call ahead")).toBeVisible();
+  await expect(theirs.getByText("Gate 4")).toBeVisible();
+  await expect(theirs.locator("main")).not.toContainText(/Internal|pays late/);
+  await theirs.context().close();
+});
+
 test("a trip to the shop needs no load", async ({ page }) => {
   await signIn(page, await someone("dispatcher"), `/trips/${world.trips.shop}`);
   await heading(page, "Not dispatched, Eight drive tires");

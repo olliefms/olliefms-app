@@ -126,7 +126,7 @@ test("a change somebody else made is not written over, and one that meets no oth
   // Changed after the page read it: the form opens on how it is now.
   await meanwhile("PATCH", `loads/${id}`, { notes: "The gate moved" });
   await page.getByRole("link", { name: "Edit" }).click();
-  const notes = page.getByLabel("Office notes");
+  const notes = page.getByLabel("Internal notes");
   await expect(notes).toHaveValue("The gate moved");
   await notes.fill("The gate moved, and mine");
   await meanwhile("PATCH", `loads/${id}`, { notes: "The gate moved twice" });
@@ -336,11 +336,16 @@ test("people see no loads or money that they may not", async ({ page, browser })
   const driver = await someone("driver", (principalId) =>
     meanwhile("PATCH", `drivers/${world.driver}`, { principalId }),
   );
-  await signIn(other, driver, "http://localhost:4173/loads");
-  await heading(other, "Your loads");
-  await other.getByRole("link", { name: `L-10482-${world.tag}` }).click();
-  await heading(other, `L-10482-${world.tag}`);
-  await expect(other.getByText("Keep at 34°F")).toBeVisible();
+  // A link to a load opens the driver's trip, which says what they need of it at its next stop.
+  await signIn(other, driver, `http://localhost:4173/loads/${world.loads.late}`);
+  await expect(other).toHaveURL(new RegExp(`/trips/${world.trips.late}$`));
+  await expect(other.getByRole("link", { name: "Loads" }).filter({ visible: true })).toHaveCount(0);
+  const next = other.getByRole("listitem").filter({ hasText: "Deliver, Northgate Memphis" });
+  await expect(next).toContainText(`L-10482-${world.tag}`);
+  await expect(next).toContainText("Keep at 34°F");
+  await expect(other.getByText("Keep at 34°F")).toHaveCount(1);
   await expect(other.getByRole("main")).not.toContainText("$");
+  await other.goto("http://localhost:4173/loads");
+  await heading(other, "Your trips");
   await other.context().close();
 });

@@ -442,7 +442,7 @@ function Edit({ statement: given, close }: { statement: Statement; close: () => 
   );
   return (
     <Sheet
-      title={draft ? "Dates and notes" : "Office notes"}
+      title={draft ? "Dates and notes" : "Internal notes"}
       submit="Save changes"
       busy={save.isPending}
       problem={save.error?.message}
@@ -467,7 +467,7 @@ function Edit({ statement: given, close }: { statement: Statement; close: () => 
           {note("driverNotes", "Driver notes")}
         </>
       )}
-      {note("internalNotes", "Office notes")}
+      {note("internalNotes", "Internal notes")}
     </Sheet>
   );
 }
@@ -530,7 +530,7 @@ export function StatementActions({ statement }: { statement: Statement }) {
         )}
         {status !== "paid" && may("settlements.update") && (
           <Opens sheet={(close) => <Edit statement={statement} close={close} />}>
-            {status === "draft" ? "Dates and notes" : "Office notes"}
+            {status === "draft" ? "Dates and notes" : "Internal notes"}
           </Opens>
         )}
         <button type="button" className="button quiet" disabled={!online} onClick={pdf}>

@@ -8,6 +8,8 @@ export interface Section {
   icon: IconName;
   /** What somebody shown only their own calls it. */
   own?: string;
+  /** Nothing in it is for somebody shown only their own: what they may know of it is on another page. */
+  fleet?: boolean;
   /** The section shows for someone who may use any of these. Never a role name. */
   needs: OperationId[];
 }
@@ -15,7 +17,7 @@ export interface Section {
 /** The app's sections, in menu order. */
 export const SECTIONS: Section[] = [
   { id: "trips", label: "Trips", icon: "truck", needs: ["trips.list"] },
-  { id: "loads", label: "Loads", icon: "box", needs: ["loads.list"] },
+  { id: "loads", label: "Loads", icon: "box", fleet: true, needs: ["loads.list"] },
   { id: "map", label: "Map", icon: "map", needs: ["positions.latest"] },
   { id: "billing", label: "Billing", icon: "bill", needs: ["invoices.create", "payments.list"] },
   { id: "customers", label: "Customers", icon: "people", needs: ["customers.list"] },
@@ -35,7 +37,9 @@ export const SECTIONS: Section[] = [
 ];
 
 export const sectionsFor = (me: Pick<Me, "scopes" | "scopePrefix">): Section[] =>
-  SECTIONS.filter((section) => section.needs.some((operation) => can(me, operation))).map((section) =>
+  SECTIONS.filter(({ needs, fleet }) =>
+    needs.some((operation) => can(me, operation) && !(fleet && reach(me, operation) === "own")),
+  ).map((section) =>
     section.own && section.needs.every((operation) => reach(me, operation) === "own")
       ? { ...section, label: section.own }
       : section,

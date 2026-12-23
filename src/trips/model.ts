@@ -146,6 +146,12 @@ export function likelyBefore(trip: Trip, others: Trip[]): Trip | undefined {
   return end.at && Date.parse(end.at) <= finish ? last : undefined;
 }
 
+/** The one stop at which a load's instructions show: its next one, or its last when all are done. */
+export function instructedAt(trip: Trip, loadId: string): string | undefined {
+  const stops = (trip.stops ?? []).filter(({ load, skipped }) => load?.id === loadId && !skipped);
+  return (stops.find(({ actualDeparture }) => !actualDeparture) ?? stops.at(-1))?.id;
+}
+
 /** The load numbers a trip carries, in the order it picks them up. */
 export const loadsOf = (trip: Trip) => [
   ...new Map((trip.stops ?? []).flatMap((s) => (s.load ? [[s.load.id, s.load] as const] : []))).values(),

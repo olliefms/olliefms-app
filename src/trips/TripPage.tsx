@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { useInstall, useMe, useTitle } from "../app.js";
 import { tripSays, useTripItems } from "../attention/attention.js";
 import { FleetLink } from "../fleet/pages.js";
+import { History } from "../history/History.js";
 import { useOwnOnly } from "../loads/queries.js";
 import { MapFrame } from "../map/MapFrame.js";
 import type { Scene } from "../map/provider.js";
@@ -115,6 +116,7 @@ function Detail({ trip }: { trip: Trip }) {
           <OnBoard trip={trip} />
           <TripNotes trip={trip} />
           <CheckCalls trip={trip} now={now} />
+          <History kind="trip" id={trip.id} />
         </div>
         <div>
           <TripMap trip={trip} now={now} />

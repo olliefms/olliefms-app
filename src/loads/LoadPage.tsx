@@ -5,6 +5,7 @@ import { useTitle } from "../app.js";
 import { type Item, tripSays, useAttention, useTripItems } from "../attention/attention.js";
 import { BillLoad, unbilled } from "../billing/Actions.js";
 import { CATEGORIES } from "../expenses/model.js";
+import { History } from "../history/History.js";
 import { MapFrame } from "../map/MapFrame.js";
 import type { Scene } from "../map/provider.js";
 import { boundsKey, endsOf, linesOf, routeNotes, useRoute } from "../map/route.js";
@@ -93,6 +94,7 @@ function Detail({ load }: { load: Load }) {
               <Notes title="Internal notes" words={load.notes} />
             </div>
           </section>
+          <History kind="load" id={load.id} />
         </div>
         <div>
           <LoadMap load={load} />

@@ -674,6 +674,9 @@ summary h2 {
   display: inline-block;
   margin: 0;
 }
+.changed {
+  overflow-wrap: anywhere;
+}
 .field {
   display: grid;
   gap: 4px;

@@ -13,6 +13,8 @@ export interface AppConfig {
   mapStyleDark: string;
   /** The style with photos from the air. The maps have no button for them when absent. */
   mapStyleAerial?: string;
+  /** The address of the list of widgets and screens on this host. None when absent. */
+  extensions?: string;
   /** Settings this version doesn't know. An older copy opened offline may meet a newer file. */
   unknown?: string[];
 }
@@ -20,7 +22,16 @@ export interface AppConfig {
 /** The host didn't answer: likely to pass, unlike a wrong setting. */
 export class HostUnreachable extends Error {}
 
-const KEYS = ["server", "clientId", "theme", "scope", "mapStyle", "mapStyleDark", "mapStyleAerial"];
+const KEYS = [
+  "server",
+  "clientId",
+  "theme",
+  "scope",
+  "mapStyle",
+  "mapStyleDark",
+  "mapStyleAerial",
+  "extensions",
+];
 const MAP = {
   mapStyle: "https://tiles.openfreemap.org/styles/positron",
   mapStyleDark: "https://tiles.openfreemap.org/styles/dark",
@@ -36,7 +47,7 @@ export function parseConfig(raw: unknown, origin: string): AppConfig {
   for (const key of KEYS)
     if (given[key] !== undefined && typeof given[key] !== "string")
       throw new Error(`config.json: "${key}" must be text`);
-  const { server, clientId, theme, scope } = given as Partial<Record<string, string>>;
+  const { server, clientId, theme, scope, extensions } = given as Partial<Record<string, string>>;
 
   let url: URL;
   try {
@@ -69,11 +80,13 @@ export function parseConfig(raw: unknown, origin: string): AppConfig {
   // The built-in photos read from hosts that an install with a style of its own may not let the browser reach.
   const aerial = given.mapStyleAerial || (given.mapStyle ? "none" : "");
   if (aerial !== "none") config.mapStyleAerial = style("mapStyleAerial", MAP.mapStyleAerial);
-  if (theme) {
-    if (new URL(theme, origin).origin !== origin)
-      throw new Error(`config.json: "theme" must be on the app's own address`);
-    config.theme = new URL(theme, origin).href;
-  }
+  const own = (key: string, value: string) => {
+    if (!URL.canParse(value, origin) || new URL(value, origin).origin !== origin)
+      throw new Error(`config.json: "${key}" must be on the app's own address`);
+    return new URL(value, origin).href;
+  };
+  if (theme) config.theme = own("theme", theme);
+  if (extensions) config.extensions = own("extensions", extensions);
   if (scope) config.scope = scope;
   const unknown = Object.keys(given).filter((key) => !KEYS.includes(key));
   if (unknown.length) config.unknown = unknown;

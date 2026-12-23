@@ -78,6 +78,19 @@ function localConfig(): Plugin {
       res.setHeader("content-type", "application/json");
       res.end(readFileSync(process.env.APP_CONFIG ?? "config.local.json"));
     });
+    // The examples, to try or test against. The browser asks for these files by plain names only.
+    server.middlewares.use("/extensions", (req, res, next) => {
+      const found = /^\/([a-z]+)\/([a-z]+\.(html|js|css|json))$/.exec(req.url ?? "");
+      if (!found?.[3]) return next();
+      try {
+        const file = readFileSync(join("examples/extensions", found[1] ?? "", found[2] ?? ""));
+        const kind = { html: "text/html", js: "text/javascript", css: "text/css", json: "application/json" };
+        res.setHeader("content-type", kind[found[3] as keyof typeof kind]);
+        res.end(file);
+      } catch {
+        next();
+      }
+    });
   };
   return { name: "local-config", configureServer: serve, configurePreviewServer: serve };
 }
@@ -119,7 +132,7 @@ export default defineConfig({
       manifest: false,
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,woff2,txt,webmanifest}"],
-        globIgnores: ["themes/**", "push.js"],
+        globIgnores: ["themes/**", "extensions/**", "push.js"],
         importScripts: ["/push.js"],
         skipWaiting: true,
         clientsClaim: true,
@@ -133,7 +146,7 @@ export default defineConfig({
             urlPattern: ({ request, url, sameOrigin }) =>
               sameOrigin &&
               request.mode === "navigate" &&
-              !/^\/(v1|idp|track|brand|\.well-known|openapi\.json|llms\.txt|licenses|themes)(\/|$)/.test(
+              !/^\/(v1|idp|track|brand|\.well-known|openapi\.json|llms\.txt|licenses|themes|extensions)(\/|$)/.test(
                 url.pathname,
               ),
             handler: "NetworkOnly",
@@ -144,7 +157,10 @@ export default defineConfig({
           },
           {
             urlPattern: ({ url, sameOrigin }) =>
-              sameOrigin && (url.pathname === "/config.json" || url.pathname.startsWith("/themes/")),
+              sameOrigin &&
+              (url.pathname === "/config.json" ||
+                url.pathname.startsWith("/themes/") ||
+                /^\/extensions\/.*\.json$/.test(url.pathname)),
             handler: "NetworkFirst",
             options: { cacheName: "install", networkTimeoutSeconds: 4, plugins: [failOnServerError] },
           },

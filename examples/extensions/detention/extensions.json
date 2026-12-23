@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "extensions": [
+    {
+      "id": "detention",
+      "name": "Detention",
+      "publisher": "OllieFMS examples",
+      "version": "1.0",
+      "url": "/extensions/detention/index.html",
+      "places": ["trip"],
+      "reads": ["trips.get"]
+    }
+  ]
+}

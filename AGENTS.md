@@ -9,6 +9,9 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
 - `src/auth/session.ts`: sign-in, the tokens every tab shares, sign-out.
 - `src/sections.ts`: the menu, and what each section needs.
 - `src/theme/`: the theme format and its checks, the built-in theme, applying one.
+- `src/extensions/`: widgets and screens made by others, in sealed frames. `extensions.ts` checks the install's list and
+  `bridge.ts` answers what a frame asks. Never give a frame the token, `allow-same-origin` or a write. Its messages are
+  version 1 and documented in `docs/extensions.md`: add to them, but don't change them.
 - `src/trips/`: the Trips section. `model.ts` turns a trip into words and stretches of time.
   `StopStep.tsx` is a stop's row and what opens under it; `EditStop.tsx` changes the trip's side of a stop
   and the load's side of it apart, as two records. `Site.tsx` is what a driver needs to get into a stop. `Mine.tsx` is Trips for somebody with only their own.

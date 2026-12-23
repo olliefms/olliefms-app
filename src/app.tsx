@@ -16,6 +16,8 @@ import { ComplianceSection } from "./compliance/ComplianceSection.js";
 import type { AppConfig } from "./config.js";
 import { CustomersSection } from "./customers/CustomersSection.js";
 import { ExpensesSection } from "./expenses/ExpensesSection.js";
+import type { Extension } from "./extensions/extensions.js";
+import { ExtensionPage } from "./extensions/Frame.js";
 import { FacilitiesSection } from "./facilities/FacilitiesSection.js";
 import { FleetSection } from "./fleet/FleetSection.js";
 import { FuelTaxSection } from "./fueltax/FuelTaxSection.js";
@@ -48,6 +50,9 @@ export interface Install {
   /** Why the install's own theme was not used. */
   themeProblem?: string;
   session: Session;
+  /** The install's own widgets and screens, and why its list was not used. */
+  extensions?: Extension[];
+  extensionsProblem?: string;
 }
 
 const InstallContext = createContext<Install | undefined>(undefined);
@@ -190,6 +195,7 @@ function SignedIn({ me, stale, retry }: { me: Me; stale: boolean; retry: () => v
             />
           ))}
           {can(me, "notifications.list") && <Route path="/notifications/*" element={<NoticesSection />} />}
+          <Route path="/x/:id" element={<ExtensionPage />} />
           <Route path="/open" element={<OpenNotice />} />
           <Route path="/account" element={<Account me={me} />} />
           <Route path="/about" element={<About />} />

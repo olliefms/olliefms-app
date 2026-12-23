@@ -1,0 +1,30 @@
+body {
+  margin: 0;
+  color: var(--text);
+  background: var(--surface);
+  font:
+    14px / 1.4 system-ui,
+    sans-serif;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  padding: 4px 8px 4px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+th,
+p {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+p {
+  margin: 0;
+}
+.over {
+  color: var(--danger);
+  font-weight: 600;
+}

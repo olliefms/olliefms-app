@@ -59,6 +59,8 @@ image: write `container` for `docker` in both commands.
 | `OLLIEFMS_MAP_STYLE_DARK`    | OpenFreeMap's Dark              | The style for dark mode. With only `OLLIEFMS_MAP_STYLE` set, that one is used for both                                                                            |
 | `OLLIEFMS_MAP_STYLE_AERIAL`  | US Geological Survey photos     | The style for the aerial view, or `none` for no aerial view. With `OLLIEFMS_MAP_STYLE` set there is none unless you name one                                      |
 | `OLLIEFMS_MAP_HOSTS`         | The hosts of the map and photos | Every host the map reads from, separated by spaces: see [the map](#the-map)                                                                                       |
+| `OLLIEFMS_EXTENSIONS`        | none                            | The path of a list of extra widgets and screens, such as `/extensions/list.json`: see [widgets and screens](extensions.md)                                        |
+| `OLLIEFMS_EXTENSION_HOSTS`   | none                            | Every other host that those are on, separated by spaces, such as `https://widgets.example.com`                                                                    |
 | `PORT`                       | `8080`                          | The port inside the container                                                                                                                                     |
 
 `APP_SOURCE_URL` is a build setting. The About screen links to it as the source
@@ -79,11 +81,13 @@ The About screen names any setting it doesn't know, such as a mistyped one. Your
 server must also do what the [Caddyfile](../Caddyfile) does:
 
 - Answer any path that isn't a file with `index.html`, except under `/assets/`,
-  `/themes/` and `/licenses/`, where a missing file is a 404.
+  `/themes/`, `/extensions/` and `/licenses/`, where a missing file is a 404.
 - Send `Cache-Control: no-cache` for everything outside `/assets/`, so that new
   versions and settings are seen.
+- Send everything under `/extensions/` with the Caddyfile's own policy for it, if you use
+  [widgets or screens](extensions.md). Its `sandbox` is what keeps their code from the app's storage.
 - Send the same `Content-Security-Policy` headers, with your server's address in
-  `connect-src` and `img-src`, and the map's hosts in `connect-src`. Sign-ins are kept in the
+  `connect-src` and `img-src`, and the map's hosts in `connect-src`. Name the hosts of widgets in `frame-src`. Sign-ins are kept in the
   browser's storage, and this policy is what stops foreign code from reading them.
 
 ### On the server's own address

@@ -57,11 +57,13 @@ jobs:
           docker build -t olliefms-app:ci \
             --build-arg APP_SOURCE_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA" .
           docker run -d --name app -p 4173:8080 --read-only --cap-drop ALL \
+            -v "$PWD/examples/extensions/detention:/srv/app/extensions/detention:ro" \
             -e OLLIEFMS_SERVER=http://localhost:3000 olliefms-app:ci
           for _ in $(seq 20); do curl -sf localhost:4173/config.json && exit 0; sleep 1; done
           docker logs app; exit 1
       - name: Each kind of file has its own headers
         run: |
+          curl -sI localhost:4173/extensions/detention/index.html | grep -i '^content-security-policy:.*sandbox allow-scripts'
           curl -sI localhost:4173/themes/none.svg | grep -i '^content-security-policy:.*sandbox'
           curl -sI "localhost:4173$(curl -s localhost:4173/ | grep -o '/assets/[^"]*' | head -1)" | grep -i immutable
           curl -sI localhost:4173/loads | grep -i "^content-security-policy:.*script-src 'self'"

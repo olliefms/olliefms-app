@@ -5,7 +5,7 @@ import { Legal } from "./Legal.js";
 
 /** Open to everyone, signed in or not. */
 export function About() {
-  const { config, theme, themeProblem, session } = useInstall();
+  const { config, theme, themeProblem, extensions = [], extensionsProblem, session } = useInstall();
   useTitle("About");
   const server = useQuery({
     queryKey: ["server-version"],
@@ -26,6 +26,12 @@ export function About() {
             {theme.version && ` ${theme.version}`}
             {theme.publisher && `, by ${theme.publisher}`}
           </dd>
+          {extensions.length > 0 && (
+            <>
+              <dt>Extensions</dt>
+              <dd>{extensions.map((x) => `${x.name} ${x.version}, by ${x.publisher}`).join("; ")}</dd>
+            </>
+          )}
           <dt>Server</dt>
           <dd>
             {config.server}
@@ -43,6 +49,9 @@ export function About() {
         </dl>
         {config.unknown && (
           <p className="problem">Unknown settings in config.json: {config.unknown.join(", ")}</p>
+        )}
+        {extensionsProblem && (
+          <p className="problem">The extensions couldn't be loaded, so none are used: {extensionsProblem}</p>
         )}
         {themeProblem && (
           <p className="problem">

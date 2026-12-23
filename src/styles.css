@@ -116,6 +116,15 @@ main:focus {
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
+.extension {
+  display: block;
+  width: 100%;
+  border: 0;
+  color-scheme: inherit;
+}
+.extension.whole {
+  min-height: calc(100dvh - 200px);
+}
 .card > :last-child {
   margin-bottom: 0;
 }

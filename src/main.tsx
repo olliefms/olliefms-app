@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./app.js";
 import { CALLBACK_PATH, createSession } from "./auth/session.js";
 import { HostUnreachable, loadConfig } from "./config.js";
+import { loadExtensions } from "./extensions/extensions.js";
 import { readKept } from "./kept.js";
 import { Legal } from "./pages/Legal.js";
 import { applyTheme, loadTheme } from "./theme/apply.js";
@@ -28,7 +29,10 @@ async function start() {
     if (!storageWorks())
       throw new Error("This browser blocks storage for this site. Allow it, then try again.");
     const config = await loadConfig();
-    const { theme, problem: themeProblem } = await loadTheme(config.theme);
+    const [{ theme, problem: themeProblem }, { extensions, problem: extensionsProblem }] = await Promise.all([
+      loadTheme(config.theme),
+      loadExtensions(config.extensions),
+    ]);
     applyTheme(theme);
     const session = createSession(config);
 
@@ -46,7 +50,11 @@ async function start() {
     const kept = session.signedIn() ? await readKept(session.signInId()) : [];
     root.render(
       <StrictMode>
-        <App kept={kept} install={{ config, theme, themeProblem, session }} signInProblem={signInProblem} />
+        <App
+          kept={kept}
+          install={{ config, theme, themeProblem, extensions, extensionsProblem, session }}
+          signInProblem={signInProblem}
+        />
       </StrictMode>,
     );
   } catch (e) {

@@ -121,7 +121,7 @@ function PairingCode({ made, close }: { made: Made; close: () => void }) {
           <Qr link={made.link} />
         </div>
       )}
-      <p role="status" className={status === "waiting" && !query.isError ? "waiting" : undefined}>
+      <p role="status" className={status === "waiting" && !query.isError ? "pairing-wait" : undefined}>
         {status === "waiting" && !query.isError && "Waiting for the tablet…"}
         {status === "used" && `${name} is paired.`}
         {status === "expired" && "This code expired."}

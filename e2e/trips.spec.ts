@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createClient } from "@olliefms/sdk";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { equipment } from "./fleet.js";
-import { heading, meanwhile, signIn, someone } from "./people.js";
+import { heading, meanwhile, signedOut, signIn, someone } from "./people.js";
 import { SERVER, TOKEN_FILE } from "./setup.js";
 import { at, makeWorld, type World } from "./world.js";
 
@@ -445,7 +445,7 @@ test("shows the trips it last read when it opens offline, and forgets them at si
   await context.setOffline(false);
   await page.goto("/account");
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
-  await heading(page, "OllieFMS");
+  await signedOut(page);
   expect(await copies()).toBe(0);
 });
 

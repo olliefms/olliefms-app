@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { heading, leftBehind, signIn, someone } from "./people.js";
+import { heading, leftBehind, signedOut, signIn, someone } from "./people.js";
 import { SERVER } from "./setup.js";
 
 // The app keeps refreshing: a stand-in still answering when a test ends would fail it.
@@ -37,7 +37,7 @@ test("signs in, comes back to the page asked for, reopens there, and signs out",
   await heading(page, "Billing");
   await page.goto("/account");
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
-  await heading(page, "OllieFMS");
+  await signedOut(page);
   expect(await leftBehind(page)).toEqual([]);
   // The server's own session ended too: signing in asks for the password again.
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -63,6 +63,14 @@ test("before sign-in, shows the company as the server does, and offline as it wa
   await page.route(`${SERVER}/v1/brand`, (route) => route.abort());
   await page.reload();
   await heading(page, "Summit Freight");
+});
+
+test("says so where no company has the address", async ({ page }) => {
+  await page.route(`${SERVER}/v1/brand`, (route) => route.fulfill({ status: 404, body: "" }));
+  await page.goto("/");
+  await heading(page, "There is no company at this address.");
+  await expect(page.getByText("Check the spelling.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in" })).toHaveCount(0);
 });
 
 test("shows each person only the sections their scopes allow", async ({ page, browser }, info) => {
@@ -107,7 +115,7 @@ test("a tab follows another tab that signs out", async ({ page, context }) => {
   await heading(other, "Loads");
   await page.goto("/account");
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
-  await heading(other, "OllieFMS");
+  await signedOut(other);
 });
 
 test("a sign-in the server has ended asks to sign in again", async ({ page }) => {
@@ -242,7 +250,7 @@ test("stays signed in when signing out can't reach the server, until told otherw
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page.getByText("you're still signed in")).toBeVisible();
   await page.getByRole("button", { name: "this device only" }).click();
-  await heading(page, "OllieFMS");
+  await signedOut(page);
   expect(await leftBehind(page)).toEqual([]);
 });
 

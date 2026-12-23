@@ -87,3 +87,7 @@ export async function filed(metadata: object, pages = [PAGE]) {
 /** What signing out leaves in the browser, besides what the server tells anyone. */
 export const leftBehind = async (page: Page) =>
   (await page.evaluate(() => Object.keys(localStorage))).filter((key) => key !== "olliefms.company");
+
+/** The page before sign-in. Its heading is the company's name, which another test may be changing. */
+export const signedOut = (page: Page) =>
+  expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();

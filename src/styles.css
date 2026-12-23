@@ -260,15 +260,22 @@ img.brand {
 .outside .paper {
   max-width: 100%;
   max-height: 80px;
+  /* Logos are made for paper, whatever a theme's surface is. */
+  background: #fff;
 }
 :root[data-dark] .outside {
   --nav: var(--accent-soft);
 }
-/* Logos are made for paper. */
 :root[data-dark] .outside .paper {
   padding: 12px;
-  background: #fff;
   border-radius: 10px;
+}
+/* A moment at most, rather than the wrong company's colors. */
+.outside.unknown {
+  background: none;
+}
+.outside.unknown > * {
+  visibility: hidden;
 }
 .outside main > .button {
   width: 100%;
@@ -2169,7 +2176,7 @@ li > .ticks + .actions,
   display: block;
   margin: 0 auto;
 }
-.waiting {
+.pairing-wait {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2177,7 +2184,7 @@ li > .ticks + .actions,
   margin: 4px 0 16px;
   font-weight: 600;
 }
-.waiting::before {
+.pairing-wait::before {
   content: "";
   width: 10px;
   height: 10px;
@@ -2185,11 +2192,11 @@ li > .ticks + .actions,
   background: var(--accent);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .waiting::before {
-    animation: waiting 1.6s ease-in-out infinite;
+  .pairing-wait::before {
+    animation: pairing-wait 1.6s ease-in-out infinite;
   }
 }
-@keyframes waiting {
+@keyframes pairing-wait {
   50% {
     opacity: 0.25;
   }

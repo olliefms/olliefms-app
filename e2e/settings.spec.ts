@@ -328,6 +328,12 @@ test("a fleet setting is the company's own until it goes back to the server's", 
   expect(Object.values(sent[1] as object)).toEqual([null]);
 });
 
+// Its name heads the page before sign-in, which other tests see.
+test.afterEach(async ({ page: _ }, { title }) => {
+  if (title.startsWith("a big logo"))
+    await meanwhile("PATCH", "system/brand", { displayName: null, replyTo: null });
+});
+
 test("a big logo is made smaller, and the company's name is saved", async ({ page }, { project }) => {
   test.skip(project.name === "phone", "The company has one logo, so only one of the two sizes changes it.");
   await signIn(page, await someone("owner"), "/settings/company");
@@ -383,7 +389,6 @@ test("a big logo is made smaller, and the company's name is saved", async ({ pag
   await send(page, "Save");
   await expect(facts).toContainText("Not set");
   expect((await meanwhile("GET", "system/brand")).mainColor).toBeNull();
-  await meanwhile("PATCH", "system/brand", { displayName: null, replyTo: null });
 });
 
 test("email: what is wrong is said, and a kept password never goes to another server", async ({ page }) => {

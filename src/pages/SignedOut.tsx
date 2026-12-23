@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useInstall, useTitle } from "../app.js";
-import { dress, useCompany } from "../company.js";
+import { dress, NOBODY, useCompany } from "../company.js";
 import { clearShown, dropPush, PUSH_KEY, sweepPush } from "../notices/push.js";
 import { plain } from "../problem.js";
 import { BUILTIN } from "../theme/builtin.js";
@@ -13,16 +13,29 @@ import { Brand } from "../ui/Brand.js";
  */
 export function Outside({ title, children }: { title?: string; children?: ReactNode }) {
   const { theme } = useInstall();
-  const company = useCompany();
+  const told = useCompany();
+  const company = told === NOBODY ? null : told;
+  const [drawn, setDrawn] = useState<string>();
   const name = company?.name ?? theme.brand.name;
   const icon = theme.brand.icon ?? (theme === BUILTIN ? "/icon.svg" : undefined);
   const ours = theme.brand.logo || theme.brand.logoDark;
   const Name = title ? "p" : "h1";
   return (
-    <div className="outside" style={company?.color ? dress(company.color) : undefined}>
+    <div
+      className={company === undefined ? "outside unknown" : "outside"}
+      style={company?.color ? dress(company.color) : undefined}
+    >
       <main>
-        <header style={company === undefined ? { visibility: "hidden" } : undefined}>
-          {company?.logo && <img className="paper" src={company.logo} alt="" />}
+        <header>
+          {company?.logo && (
+            <img
+              className="paper"
+              src={company.logo}
+              alt=""
+              hidden={drawn !== company.logo}
+              onLoad={() => setDrawn(company.logo)}
+            />
+          )}
           {!company && ours && <Brand on="surface" />}
           {!company && !ours && icon && <img className="mark" src={icon} alt="" />}
           <Name className={!company && ours ? "hidden" : "who"}>{name}</Name>
@@ -45,6 +58,7 @@ export function Notice({ title, children }: { title: string; children?: ReactNod
 
 export function SignedOut(props: { returnTo: string; ended: boolean; problem: string | undefined }) {
   const { session } = useInstall();
+  const nobody = useCompany() === NOBODY;
   useTitle("Sign in");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
@@ -52,6 +66,12 @@ export function SignedOut(props: { returnTo: string; ended: boolean; problem: st
   const [shows, setShows] = useState(() => !!localStorage.getItem(PUSH_KEY));
   useEffect(() => void sweepPush(), []);
   const problem = failed ?? props.problem;
+  if (nobody)
+    return (
+      <Outside title="There is no company at this address.">
+        <p>Check the spelling.</p>
+      </Outside>
+    );
   const signIn = async () => {
     setBusy(true);
     setFailed(undefined);

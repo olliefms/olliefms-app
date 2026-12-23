@@ -103,15 +103,16 @@ Open the app's address and sign in. If the app shows "The app isn't set up yet",
 the message says which setting is wrong. The About screen shows the server the
 app uses, its version, and why a theme was refused.
 
-| What you see                                                              | Likely cause                                                                              |
-| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| "The sign-in page could not be opened"                                    | The server isn't reachable from the browser, or the app's address isn't in `CORS_ORIGINS` |
-| The server says the redirect address isn't valid                          | The client's redirect address isn't exactly the app's address followed by `/callback`     |
-| "The sign-in page could not be opened", with an outside identity provider | `OLLIEFMS_IDENTITY_PROVIDER` is missing one of its addresses                              |
-| "The map's background can't be read right now"                            | The style's address is wrong, or its host isn't in `OLLIEFMS_MAP_HOSTS`                   |
-| "Not turned on for your server", under Notifications                      | `VAPID_SUBJECT` isn't set on the server                                                   |
-| "The server can't be reached" after signing in                            | As the first row, or `OLLIEFMS_SERVER` has something after the host name                  |
-| "The sign-in page could not be opened", after changing `OLLIEFMS_SERVER`  | The page was open since before the change: reload it. See below                           |
+| What you see                                                              | Likely cause                                                                                            |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| "The sign-in page could not be opened"                                    | The server isn't reachable from the browser, or the app's address isn't in `CORS_ORIGINS`               |
+| The server says the redirect address isn't valid                          | The client's redirect address isn't exactly the app's address followed by `/callback`                   |
+| "There is no company at this address."                                    | The server is for many companies and none has this address: `/v1/brand` answered 404 with nothing in it |
+| "The sign-in page could not be opened", with an outside identity provider | `OLLIEFMS_IDENTITY_PROVIDER` is missing one of its addresses                                            |
+| "The map's background can't be read right now"                            | The style's address is wrong, or its host isn't in `OLLIEFMS_MAP_HOSTS`                                 |
+| "Not turned on for your server", under Notifications                      | `VAPID_SUBJECT` isn't set on the server                                                                 |
+| "The server can't be reached" after signing in                            | As the first row, or `OLLIEFMS_SERVER` has something after the host name                                |
+| "The sign-in page could not be opened", after changing `OLLIEFMS_SERVER`  | The page was open since before the change: reload it. See below                                         |
 
 A changed `OLLIEFMS_SERVER` reaches each person when they next load a page. The exception is a browser that last
 opened a version of the app without [this fix](https://github.com/olliefms/olliefms-app/pull/14), which kept the

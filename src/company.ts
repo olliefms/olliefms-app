@@ -12,7 +12,7 @@ export interface Company {
 
 const KEY = "olliefms.company";
 /** How long the page waits before it shows itself without the company. */
-const PATIENCE_MS = 4_000;
+const PATIENCE_MS = 2_000;
 const HEX = /^#[0-9a-f]{6}$/;
 const LOGO = /^\/brand\/logo\/[0-9a-f]{64}\.(png|jpg|webp)$/;
 
@@ -38,11 +38,14 @@ function kept(server: string): Company | null | undefined {
   }
 }
 
-async function ask(server: string): Promise<Company | null> {
+/** No company has this address, which a server for many says with an empty 404. */
+export const NOBODY = "nobody";
+
+async function ask(server: string): Promise<Company | typeof NOBODY | null> {
   try {
     const res = await fetch(`${server}/v1/brand`, { signal: AbortSignal.timeout(PATIENCE_MS) });
-    // A server from before it could say.
-    if (res.status === 404) return null;
+    if (res.status === 404 && !(await res.text())) return NOBODY;
+    // A server from before it could say asks for a sign-in.
     if (!res.ok) throw new Error(`${res.status}`);
     const answer = await res.json();
     try {
@@ -55,7 +58,7 @@ async function ask(server: string): Promise<Company | null> {
 }
 
 /** The company to show before anyone is signed in. Undefined until that is known. */
-export function useCompany(): Company | null | undefined {
+export function useCompany(): Company | typeof NOBODY | null | undefined {
   const { server } = useInstall().config;
   return useQuery({
     queryKey: ["company", server],

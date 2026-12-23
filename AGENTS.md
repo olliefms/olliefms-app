@@ -7,6 +7,9 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
 
 - `src/config.ts`: the install's settings, read from `/config.json` at start.
 - `src/auth/session.ts`: sign-in, the tokens every tab shares, sign-out.
+- `src/company.ts`, `src/pages/SignedOut.tsx`: the page before sign-in, in the company's name, logo and color. It looks
+  like the server's sign-in page (`src/idp/assets.ts` there): change both. It asks the server without the SDK, whose
+  client needs a sign-in.
 - `src/sections.ts`: the menu, and what each section needs.
 - `src/theme/`: the theme format and its checks, the built-in theme, applying one.
 - `src/extensions/`: widgets and screens made by others, in sealed frames. `extensions.ts` checks the install's list and
@@ -101,7 +104,8 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
 - **Times are on the reader's clock**: `here` in `src/time.ts`, which is the zone they chose or the device's. Never
   use the browser's own local time functions.
 - **Nothing read as one person stays for the next.** Whatever is kept in the
-  browser is removed at sign-out: add new keys to `clear()` in `session.ts`.
+  browser is removed at sign-out: add new keys to `clear()` in `session.ts`. What the server
+  tells anyone (`olliefms.company`) stays.
 - **Pages come from the host first**, and from the browser's copy only when the host
   can't answer, so new versions, settings and headers reach everyone on a reload.
 - **Function over form:** this is a back-office app. On a computer a record takes one line of a list where it

@@ -196,7 +196,11 @@ test("a stop leads the office to its facility", async ({ page }) => {
 
 test("a facility's yard shows from the air, and says when no photo can be had", async ({ page, context }) => {
   const asked: string[] = [];
-  let photos: "there" | "missing" | "lost" = "there";
+  let photos: "there" | "slow" | "far" | "missing" | "lost" = "there";
+  let release = () => {};
+  const released = new Promise<void>((done) => {
+    release = done;
+  });
   await context.route("https://tiles.openfreemap.org/**", (route) =>
     route.fulfill({
       headers: { "access-control-allow-origin": "*" },
@@ -216,11 +220,15 @@ test("a facility's yard shows from the air, and says when no photo can be had", 
     }),
   );
   // Outside, as the map's host is, and past the page's security policy all the same.
-  await context.route(/nationalmap\.gov/, (route) => {
+  await context.route(/nationalmap\.gov/, async (route) => {
+    const near = route.request().url().includes("USGSNAIPImagery");
     asked.push(route.request().url());
+    if (near && photos === "slow") await released;
+    if (near && photos === "far")
+      return route.fulfill({ status: 502, headers: { "access-control-allow-origin": "*" } });
     if (photos === "missing")
       return route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" } });
-    return photos === "there"
+    return photos !== "lost"
       ? route.fulfill({
           headers: { "access-control-allow-origin": "*" },
           contentType: "image/png",
@@ -242,8 +250,42 @@ test("a facility's yard shows from the air, and says when no photo can be had", 
   await expect(air).toHaveAttribute("aria-pressed", "true");
   await expect(map).toContainText("U.S. Geological Survey");
   // Close enough for the sharper photos, which start at the zoom that shows a yard.
-  await expect.poll(() => asked.some((url) => url.includes("USGSNAIPPlus"))).toBe(true);
-  await expect(map.getByRole("status")).toHaveCount(0);
+  await expect.poll(() => asked.some((url) => url.includes("USGSNAIPImagery"))).toBe(true);
+  await expect(map.getByRole("status")).toBeEmpty();
+
+  // Clear of the pointer, it still looks pressed.
+  await page.mouse.move(0, 0);
+  const accent = await page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement("i"));
+    probe.style.background = "var(--accent)";
+    const said = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return said;
+  });
+  await expect(air).toHaveCSS("background-color", accent);
+
+  // The Survey can take half a minute over the sharper photos, and may never send them.
+  photos = "slow";
+  await page.reload();
+  await expect(map.getByRole("status")).toHaveText("Loading photos…");
+  release();
+  await expect(map.getByRole("status")).toBeEmpty();
+  photos = "far";
+  await page.reload();
+  await expect(map.getByRole("status")).toHaveText("Some photos didn't load.");
+  // The map doesn't ask again for what is still in view, so the word stays.
+  const size = page.viewportSize() ?? { width: 0, height: 0 };
+  await page.setViewportSize({ ...size, width: size.width - 30 });
+  await page.waitForTimeout(1500);
+  await expect(map.getByRole("status")).toHaveText("Some photos didn't load.");
+  // A theme change reads the background again, and what came before doesn't count.
+  await page.route("**/aerial.json", (route) => route.abort());
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(map.getByRole("status")).toHaveText("Aerial photos unavailable here.");
+  await page.waitForTimeout(1500);
+  await expect(map.getByRole("status")).toHaveText("Aerial photos unavailable here.");
+  await page.unroute("**/aerial.json");
+  await page.emulateMedia({ colorScheme: "light" });
 
   for (const now of ["missing", "lost"] as const) {
     photos = now;
@@ -252,7 +294,7 @@ test("a facility's yard shows from the air, and says when no photo can be had", 
     await expect(map.getByRole("status")).toHaveText("Aerial photos unavailable here.");
   }
   await air.click();
-  await expect(map.getByRole("status")).toHaveCount(0);
+  await expect(map.getByRole("status")).toBeEmpty();
   await expect(map).toContainText("Street map's credit");
   await expect(map).not.toContainText("U.S. Geological Survey");
 
@@ -261,7 +303,7 @@ test("a facility's yard shows from the air, and says when no photo can be had", 
   for (let i = 0; i < 3; i++) await air.click();
   await expect(air).toHaveAttribute("aria-pressed", "true");
   await expect(map).toContainText("U.S. Geological Survey");
-  await expect(map.getByRole("status")).toHaveCount(0);
+  await expect(map.getByRole("status")).toBeEmpty();
   // The live map keeps a choice of its own.
   await page.goto("/map");
   const live = page.getByRole("region", { name: "Map of trucks" });

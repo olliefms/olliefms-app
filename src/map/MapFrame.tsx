@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useInstall } from "../app.js";
 import { onPaint, shownMode } from "../theme/apply.js";
 import { Glyph } from "../ui/Glyph.js";
-import { loadProvider, type MapView, type Point, type Scene } from "./provider.js";
+import { type Background, loadProvider, type MapView, type Point, type Scene } from "./provider.js";
 
 /**
  * A map with the install's provider. `fit` moves it when `about` changes, and when `fitKey` does until the reader
@@ -38,7 +38,7 @@ export function MapFrame(props: {
   const [aerial, setAerial] = useState(() => has && localStorage.getItem(key) === "1");
   const near = yard && aerial;
   const first = useRef(aerial);
-  const [missing, setMissing] = useState(false);
+  const [background, setBackground] = useState<Background>("there");
   const press = useRef(onTruck);
   press.current = onTruck;
 
@@ -60,7 +60,7 @@ export function MapFrame(props: {
           onMoved: () => {
             moved.current = looking.current;
           },
-          onBackground: (read) => setMissing(!read),
+          onBackground: setBackground,
         });
         setView(made);
       })
@@ -96,6 +96,12 @@ export function MapFrame(props: {
     }
   }, [view, fitKey, about, near]);
 
+  const said = {
+    there: "",
+    loading: "Loading photos…",
+    partial: "Some photos didn't load.",
+    missing: aerial ? "Aerial photos unavailable here." : "Map background unavailable.",
+  };
   return (
     <section
       ref={section}
@@ -110,18 +116,16 @@ export function MapFrame(props: {
           aria-pressed={aerial}
           onClick={() => {
             localStorage.setItem(key, aerial ? "0" : "1");
-            setMissing(false);
+            setBackground("there");
             setAerial(!aerial);
           }}
         >
           <Glyph>Aerial photos</Glyph>
         </button>
       )}
-      {(problem || missing) && (
-        <p className="old" role="status">
-          {problem ?? (aerial ? "Aerial photos unavailable here." : "Map background unavailable.")}
-        </p>
-      )}
+      <p className={background === "loading" && !problem ? "old waiting" : "old"} role="status">
+        {problem ?? said[background]}
+      </p>
       {props.children}
     </section>
   );

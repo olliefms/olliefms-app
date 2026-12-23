@@ -15,11 +15,11 @@
     "near": {
       "type": "raster",
       "tiles": [
-        "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=512,512&format=jpgpng&f=image"
+        "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=512,512&format=jpgpng&f=image"
       ],
-      "tileSize": 256,
+      "tileSize": 512,
       "minzoom": 16,
-      "maxzoom": 19
+      "maxzoom": 18
     },
     "openmaptiles": {
       "type": "vector",

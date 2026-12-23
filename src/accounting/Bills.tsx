@@ -1,4 +1,4 @@
-import { Link, NavLink, useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { useInstall, useTitle } from "../app.js";
 import { CATEGORIES } from "../expenses/model.js";
 import { useFleetClock, useNames } from "../expenses/queries.js";
@@ -26,21 +26,16 @@ import {
 } from "./queries.js";
 import { ChangeVendor, VendorForm } from "./VendorForms.js";
 
-const SHOWS = { open: "Bills", vendors: "Vendors", payments: "Payments" };
+const SHOWS = { open: "Bills", vendors: "Vendors", payments: "Bill payments" };
 
 /** Bills, who they are from, and what was paid. */
 export function Bills({ show }: { show: keyof typeof SHOWS }) {
   const writes = useWritesBooks();
+  useTitle(SHOWS[show]);
   return (
     <>
-      <div className="top">
-        <nav className="views" aria-label="Views">
-          <NavLink to="/accounting/bills" end>
-            {SHOWS.open}
-          </NavLink>
-          <NavLink to="/accounting/bills/vendors">{SHOWS.vendors}</NavLink>
-          <NavLink to="/accounting/bills/payments">{SHOWS.payments}</NavLink>
-        </nav>
+      <header className="top">
+        <h1>{SHOWS[show]}</h1>
         {writes && (
           <div className="actions">
             {show === "vendors" ? (
@@ -59,7 +54,7 @@ export function Bills({ show }: { show: keyof typeof SHOWS }) {
             )}
           </div>
         )}
-      </div>
+      </header>
       {show === "open" ? <BillList /> : show === "vendors" ? <VendorList /> : <PaymentList />}
     </>
   );

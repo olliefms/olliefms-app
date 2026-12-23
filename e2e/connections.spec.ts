@@ -99,6 +99,35 @@ test("an app people sign in to is added, and this app can't shut itself out", as
   await expect(page.getByRole("button", { name: "Remove" })).toHaveCount(0);
 });
 
+test("an agent that signs in by its web address is shut out, let in and removed", async ({ page }, {
+  project,
+}) => {
+  const name = `Agent for ${project.name}`;
+  const host = `${project.name}.example.com`;
+  const id = `https://${host}/oauth%2Fclient/metadata.json`;
+  await signIn(page, await someone("owner"), "/settings/programs");
+  await expect(row(page, name)).toContainText(`Agent from ${host}`);
+  await row(page, name).getByRole("link").click();
+  await heading(page, name);
+  await expect(page.getByText(id)).toBeVisible();
+  await page.reload();
+  await heading(page, name);
+  await press(page, "Turn off");
+  await send(page, "Turn off");
+  await said(page, "is off");
+  await press(page, "Remove");
+  await expect(sheet(page)).toContainText("This unblocks it");
+  await send(page, "Cancel");
+  await press(page, "Turn on");
+  await send(page, "Turn on");
+  await said(page, "is on");
+  await press(page, "Remove");
+  await expect(sheet(page)).toContainText("To block it, turn it off instead.");
+  await send(page, "Remove");
+  await heading(page, "Integrations");
+  await expect(row(page, name)).toHaveCount(0);
+});
+
 test("a module is set up, connected and turned on", async ({ page }, { project }) => {
   test.skip(project.name === "phone", "The server has one module, which two at once would fight over");
   await meanwhile("PUT", "modules/hello/settings", {});
@@ -201,10 +230,11 @@ test("a webhook is added, tested, changed and turned off by an owner", async ({ 
     await heading(page, name);
     await expect(page.locator(".facts > div").filter({ hasText: "What" })).toContainText("Trip running late");
     await press(page, "Send test");
-    await expect(page.getByText(/not today/)).toBeVisible();
+    // One that failed is sent again by itself, so there can be more than one by the time it is looked at.
+    await expect(page.getByText(/not today/).first()).toBeVisible();
     status = 200;
     await press(page, "Send test");
-    await expect(page.getByText("Delivered")).toBeVisible();
+    await expect(page.getByText("Delivered").first()).toBeVisible();
     expect(got[0]).toEqual({ url: "/hook", signed: true });
 
     await press(page, "Edit");

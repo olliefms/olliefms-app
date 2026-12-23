@@ -5,10 +5,13 @@ import { type Change, gather, readChanged } from "../src/live.js";
 import { requestKeys } from "../src/save.js";
 import { clock, duration, when } from "../src/time.js";
 import {
+  emptyLegs,
+  endOf,
   type HoursPlan,
   headline,
   lanes,
   leftToDrive,
+  likelyBefore,
   needsSomeone,
   type OpenTrips,
   routeName,
@@ -215,6 +218,20 @@ describe("a change made elsewhere", () => {
     expect(open()).toEqual([b.id]);
     expect(invalidated.mock.calls.map(([q]) => q?.queryKey)).not.toContainEqual(["trips"]);
   });
+  it("reads the road and plan of the trip that follows it again", async () => {
+    const { a, b, queries, read, invalidated } = setUp();
+    queries.setQueryData(["trips", "one", b.id], { ...b, previousTripId: a.id });
+    await read({ kind: "trip", entity: a.id });
+    const keys = invalidated.mock.calls.map(([q]) => q?.queryKey);
+    expect(keys).toEqual(
+      expect.arrayContaining([
+        ["trips", "origin", a.id],
+        ["routes", "trip", b.id],
+        ["plans", b.id],
+        ["trips", "one", b.id],
+      ]),
+    );
+  });
   it("reads nothing for what isn't on a trip", async () => {
     const { get, read, invalidated } = setUp();
     await read({ kind: "webhook", entity: "w1" });
@@ -275,4 +292,90 @@ it("counts a driver out at whichever limit comes first, and both drivers of a te
   });
   expect(leftToDrive([hours(480, 4), hours(660, 840)])).toBe("4 min and 11h left to drive");
   expect(leftToDrive([undefined])).toBeUndefined();
+});
+
+describe("where a trip starts", () => {
+  const place = (id: string, city: string) => ({ facility: { id, city, state: "TX" } }) as Partial<Stop>;
+  const before = trip("completed", [
+    stop("pickup", "Dallas", { ...place("f1", "Dallas"), ...done(-9, -8) }),
+    stop("delivery", "Waco", { ...place("f2", "Waco"), ...done(-5, -4) }),
+    stop("fuel", "Austin", { ...place("f3", "Austin"), skipped: true }),
+  ]);
+  const legs = (...all: [string | null, string, boolean, number | null][]) =>
+    all.map(([fromStopId, stopId, loaded, miles]) => ({ fromStopId, stopId, loaded, miles }));
+
+  it("is the last stop the trip before it made", () => {
+    expect(endOf(before)).toMatchObject({ facilityId: "f2", city: "Waco, TX", at: h(-4), left: true });
+    expect(endOf({ ...before, status: "cancelled" })).toBeUndefined();
+    expect(endOf(undefined)).toBeUndefined();
+  });
+
+  it("shows the miles entered for the only empty leg, and the road's for each of several", () => {
+    const first = stop("pickup", "Hillsboro", { id: "a", ...place("f4", "Hillsboro") });
+    const last = stop("delivery", "Dallas", { id: "b", ...place("f1", "Dallas") });
+    const yard = stop("terminal", "Dallas", { id: "c", ...place("f5", "Dallas") });
+    const next = trip("dispatched", [first, last, yard], { deadheadMiles: 40 });
+    const one = legs([null, "a", false, 35], ["a", "b", true, 60]);
+    expect(emptyLegs(next, one, endOf(before))).toEqual(new Map([["a", 40]]));
+    const two = [...one, ...legs(["b", "c", false, 9])];
+    expect(emptyLegs(next, two, endOf(before))).toEqual(
+      new Map([
+        ["a", 35],
+        ["c", 9],
+      ]),
+    );
+    // Without a known start, the miles entered aren't all the second leg's.
+    expect(emptyLegs(next, two, undefined)).toEqual(new Map([["c", 9]]));
+  });
+
+  it("has no empty leg where the trip before ended", () => {
+    const next = trip("dispatched", [stop("pickup", "Waco", { id: "a", ...place("f2", "Waco") })]);
+    expect(emptyLegs(next, legs([null, "a", false, null]), endOf(before)).size).toBe(0);
+  });
+
+  it("says whether the time is the driver's or only the appointment", () => {
+    const last = (more: Partial<Stop>) => trip("dispatched", [stop("delivery", "Waco", more)]);
+    expect(endOf(last({ appointmentStart: h(2) }))).toMatchObject({ at: h(2), source: "Due", left: false });
+    expect(endOf(last({ appointmentStart: h(2), eta: h(3) }))).toMatchObject({ at: h(3), source: "ETA" });
+    expect(endOf(last({ appointmentStart: h(2), actualArrival: h(-1) }))).toMatchObject({ source: "" });
+  });
+
+  describe("when it isn't linked", () => {
+    const truck = { id: "t1", unitNumber: "1" } as Trip["truck"];
+    const run = (id: string, status: Trip["status"], stops: Stop[], more: Partial<Trip> = {}) =>
+      trip(status, stops, { id, truck, ...more });
+    const next = run("next", "planned", [stop("pickup", "Waco", { appointmentStart: h(8) })]);
+    const older = run("older", "completed", [stop("delivery", "Waco", done(-48, -47))]);
+    const was = { ...before, id: "was", truck };
+    const named = (...others: Trip[]) => likelyBefore(next, others)?.id;
+
+    it("suggests the trip its truck starts right before it", () => {
+      expect(named(older, was, next)).toBe("was");
+      expect(named(older, { ...was, status: "cancelled" })).toBe("older");
+      expect(named({ ...was, truck: { id: "t2" } as Trip["truck"] })).toBeUndefined();
+    });
+    it("takes one whose delivery window is still open when this one starts", () => {
+      const wide = stop("delivery", "Waco", { appointmentStart: h(2), appointmentEnd: h(10) });
+      expect(named(older, run("wide", "in_transit", [wide]))).toBe("wide");
+      const sent = { ...next, status: "dispatched" as const };
+      expect(likelyBefore(sent, [older, run("wide", "in_transit", [wide])])?.id).toBe("wide");
+    });
+    it("suggests none, and never an older one, where it isn't plain", () => {
+      expect(named(older, run("untimed", "assigned", [stop("delivery", "Waco")]))).toBeUndefined();
+      expect(
+        named(
+          older,
+          was,
+          run("other", "planned", [stop("pickup", "Waco", { appointmentStart: h(20) })], {
+            previousTripId: "was",
+          }),
+        ),
+      ).toBeUndefined();
+      const long = [
+        stop("pickup", "Waco", done(-2, -1)),
+        stop("delivery", "Reno", { appointmentStart: h(30) }),
+      ];
+      expect(named(older, run("long", "in_transit", long))).toBeUndefined();
+    });
+  });
 });

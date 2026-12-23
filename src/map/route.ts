@@ -107,6 +107,13 @@ export function endsOf(route: Route | undefined): Map<string, Point> {
   return ends;
 }
 
+/** Where the first leg starts, when that isn't at a stop of the trip's own. */
+export function startOf(route: Route | undefined): Point | undefined {
+  const first = route?.legs[0];
+  if (!first || first.fromStopId !== null) return undefined;
+  return [...pointsOf(first.driven), ...pointsOf(first.ahead)][0];
+}
+
 /** What the picture can't say by itself, in a few words each. `next` is the place being driven to. */
 export function routeNotes(
   route: Route | undefined,

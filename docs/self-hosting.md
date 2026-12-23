@@ -186,6 +186,11 @@ An owner finds these under Settings:
 - **Integrations.** Software that works by itself gets a client id and a secret, and only the access ticked for
   it. An app that people sign in to gets its own entry too. Turning one off shuts it out without touching anybody's
   account. With an outside identity provider, programs are added there instead.
+- **Agents**, such as Claude, appear under Integrations by themselves when a sign-in with one is started, with the
+  host each comes from. "Never used" means nobody has finished signing in. They can do at most what their user can,
+  and `IDP_CIMD_SCOPES` on the server can limit them further. Turn one off to keep it out: a removed one is back at its next
+  sign-in. The server accepts them only with `IDP_CIMD=on`, and `IDP_CIMD_HOSTS` limits whose:
+  [Agents](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/agents.md).
 - **Modules.** Whoever runs the server installs them, with `OLLIE_MODULES` and `MODULES_SECRET_KEY` on the server:
   [Modules](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/modules.md). An owner then turns
   them on, sets them up and connects them. The other side sends the browser back to the server first and the server

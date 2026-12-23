@@ -1,11 +1,11 @@
-import { can, type OperationId, reach } from "@olliefms/sdk";
+import { can, OllieApiError, type OperationId, reach } from "@olliefms/sdk";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useInstall, useMe } from "../app.js";
 import { brought, readTrips } from "../live.js";
 import { refused, useSave } from "../save.js";
 import { MINUTE } from "../time.js";
-import { isListed, type OpenTrips, runsIn, type Status, type Trip } from "./model.js";
+import { endOf, isListed, type OpenTrips, type Origin, runsIn, type Status, type Trip } from "./model.js";
 
 /** More open trips than this and the page says that it shows only some. */
 const MOST = 2000;
@@ -119,6 +119,49 @@ export function useTrip(id: string, fresh = false) {
   if (query.data || !query.error || refused(query.error)) return query;
   const last = listed();
   return last ? { ...query, data: last.trip, dataUpdatedAt: last.at } : query;
+}
+
+/** The start of a trip whose trip before isn't for this person to open. */
+const UNSEEN: Origin = {
+  tripId: null,
+  tripNumber: null,
+  facilityId: null,
+  name: "",
+  city: null,
+  at: null,
+  source: "",
+  timezone: null,
+  left: false,
+};
+
+/** Where a trip starts from, when it follows another. Null where nobody can say, undefined until it's known. */
+export function useOrigin(trip: Trip): Origin | null | undefined {
+  const { client } = useInstall().session;
+  const every = useEvery();
+  const id = trip.previousTripId;
+  return useQuery({
+    queryKey: ["trips", "origin", id],
+    enabled: !!id,
+    refetchInterval: every,
+    queryFn: async () => {
+      try {
+        return endOf(await client.trips.get(id as string)) ?? null;
+      } catch (e) {
+        if (e instanceof OllieApiError && (e.status === 403 || e.status === 404)) return UNSEEN;
+        throw e;
+      }
+    },
+  }).data;
+}
+
+/** The latest trips of a truck. */
+export function useTruckTrips(truckId: string, enabled = true) {
+  const { client } = useInstall().session;
+  return useQuery({
+    queryKey: ["trips", "all", "of", truckId],
+    enabled: enabled && !!truckId,
+    queryFn: ({ signal }) => client.trips.list({ truckId, order: "newest", limit: 20 }, { signal }),
+  });
 }
 
 /** The hours plan of one trip: where the drivers' breaks and rests fall, and when each stop is reached. */

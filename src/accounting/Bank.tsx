@@ -52,45 +52,51 @@ import {
 import { OneBank } from "./Today.js";
 
 export function Banks() {
+  useTitle("Bank");
   const query = useBankAccounts();
   const writes = useWritesBooks();
   const all = query.data ?? [];
   const used = all.filter(({ archived }) => !archived);
   const old = all.filter(({ archived }) => archived);
   return (
-    <Reading query={query} what="Bank accounts">
-      <section className="card list" aria-label="Bank and card accounts">
-        <h2>Bank and card accounts</h2>
-        {used.length ? (
-          <ul>
-            {used.map((account) => (
-              <OneBank key={account.id} account={account} />
-            ))}
-          </ul>
-        ) : (
-          <p>Add your bank and card accounts, then import statements and match them.</p>
-        )}
-        {writes && (
-          <div className="actions">
-            <Opens main sheet={(close) => <AddBank banks={all} close={close} />}>
-              Add account
-            </Opens>
-          </div>
-        )}
-      </section>
-      {old.length > 0 && (
-        <section className="card list" aria-label="Archived">
-          <h2>Archived</h2>
-          <ul>
-            {old.map(({ id, name }) => (
-              <li key={id}>
-                <Link to={`/accounting/bank/${id}`}>{name}</Link>
-              </li>
-            ))}
-          </ul>
+    <>
+      <header className="top">
+        <h1>Bank</h1>
+      </header>
+      <Reading query={query} what="Bank accounts">
+        <section className="card list" aria-label="Bank and card accounts">
+          <h2>Bank and card accounts</h2>
+          {used.length ? (
+            <ul>
+              {used.map((account) => (
+                <OneBank key={account.id} account={account} />
+              ))}
+            </ul>
+          ) : (
+            <p>Add your bank and card accounts, then import statements and match them.</p>
+          )}
+          {writes && (
+            <div className="actions">
+              <Opens main sheet={(close) => <AddBank banks={all} close={close} />}>
+                Add account
+              </Opens>
+            </div>
+          )}
         </section>
-      )}
-    </Reading>
+        {old.length > 0 && (
+          <section className="card list" aria-label="Archived">
+            <h2>Archived</h2>
+            <ul>
+              {old.map(({ id, name }) => (
+                <li key={id}>
+                  <Link to={`/accounting/bank/${id}`}>{name}</Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </Reading>
+    </>
   );
 }
 

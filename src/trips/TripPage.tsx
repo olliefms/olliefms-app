@@ -1,6 +1,6 @@
 import { OllieApiError } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useInstall, useTitle } from "../app.js";
 import { tripSays, useTripItems } from "../attention/attention.js";
@@ -14,9 +14,11 @@ import {
   OLD,
   type Route,
   routeNotes,
+  startOf,
   useRoute,
   wantsTrail,
 } from "../map/route.js";
+import { openedOn } from "../save.js";
 import { ago, DAY, duration, MINUTE, when } from "../time.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
@@ -28,12 +30,15 @@ import {
   beforeRest,
   crew,
   currentStop,
+  emptyLegs,
   type HoursPlan,
   headline,
   isOpen,
   leftToDrive,
+  likelyBefore,
   loadsOf,
   maySkip,
+  type Origin,
   place,
   routeName,
   STATUS,
@@ -48,9 +53,11 @@ import {
   useHours,
   useNow,
   useOpenTrips,
+  useOrigin,
   usePlanQuery,
   usePositions,
   useTrip,
+  useTruckTrips,
 } from "./queries.js";
 
 export function TripPage({ id, back }: { id: string; back: () => void }) {
@@ -114,6 +121,8 @@ function Detail({ trip }: { trip: Trip }) {
 }
 
 type Row =
+  | { kind: "from"; origin: Origin }
+  | { kind: "empty"; stop: Stop; miles: number | null }
   | { kind: "stop"; stop: Stop; planned?: HoursPlan["stops"][number] }
   | { kind: "rest"; event: HoursPlan["events"][number] }
   | { kind: "now" };
@@ -125,14 +134,21 @@ const RESTS: Partial<Record<HoursPlan["events"][number]["type"], string>> = {
   restart: "34-hour restart",
 };
 
-/** The stops in order, with the breaks the drivers will need and where the truck is now between them. */
-function rowsOf(trip: Trip, plan: HoursPlan | undefined): Row[] {
+/** Where the trip starts from and its stops in order, with the empty miles, breaks and the truck between them. */
+function rowsOf(
+  trip: Trip,
+  plan: HoursPlan | undefined,
+  origin: Origin | null | undefined,
+  empty: Map<string, number | null>,
+): Row[] {
   const rests = (plan?.events ?? []).filter((event) => RESTS[event.type]);
   const current = currentStop(trip);
-  const rows: Row[] = [];
+  const rows: Row[] = origin && trip.stops?.length ? [{ kind: "from", origin }] : [];
   let next = 0;
   for (const stop of trip.stops ?? []) {
     const planned = plan?.stops.find((s) => s.tripStopId === stop.id);
+    const miles = empty.get(stop.id);
+    if (miles !== undefined) rows.push({ kind: "empty", stop, miles });
     if (stop === current && trip.status === "in_transit" && !stop.actualArrival) rows.push({ kind: "now" });
     if (planned)
       for (
@@ -147,11 +163,15 @@ function rowsOf(trip: Trip, plan: HoursPlan | undefined): Row[] {
   return rows;
 }
 
+const running = ({ status }: Trip) => status === "in_transit" || status === "dispatched";
+
 export function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | undefined; now: number }) {
   const positions = usePositions();
   const maySee = useCan()("positions.latest");
   const seen = positions.data?.find((p) => p.truck.id === trip.truck?.id)?.position;
-  const rows = rowsOf(trip, plan);
+  const origin = useOrigin(trip);
+  const route = useRoute("trip", trip.id, running(trip)).data;
+  const rows = rowsOf(trip, plan, origin, emptyLegs(trip, route?.legs ?? [], origin));
   if (!rows.length)
     return <section className="card">{trip.stops ? "No stops." : "You don't have access to stops."}</section>;
   return (
@@ -159,6 +179,15 @@ export function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | un
       <h2 id="progress">Stops</h2>
       <ol className="steps">
         {rows.map((row) => {
+          if (row.kind === "from") return <From key="from" origin={row.origin} now={now} />;
+          if (row.kind === "empty")
+            return (
+              <li key={`to ${row.stop.id}`} className="step empty">
+                <div className="muted">
+                  Empty{row.miles !== null && `, ${Math.round(row.miles).toLocaleString("en-US")} miles`}
+                </div>
+              </li>
+            );
           if (row.kind === "now")
             return (
               <li key="now" className="step here" aria-current="step">
@@ -196,10 +225,38 @@ export function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | un
       {plan && (
         <details>
           <summary>About the estimates</summary>
-          <p className="muted">{plan.notice}</p>
+          <p className="muted">
+            For planning, not a record of duty status. US property-carrier rules. Adverse driving conditions
+            and short-haul exceptions aren't included. A split rest counts only with its long part in a
+            sleeper berth.
+          </p>
         </details>
       )}
     </section>
+  );
+}
+
+/** Where the trip before ended. It is that trip's stop, so there is nothing to do about it here. */
+function From({ origin, now }: { origin: Origin; now: number }) {
+  const { tripId, tripNumber, name, city, at, source, timezone, left } = origin;
+  return (
+    <li className="step from">
+      <span className="time">
+        {source && <small>{source} </small>}
+        {at && when(at, timezone ?? undefined, now)}
+      </span>
+      <i />
+      <div>
+        <strong>From {tripNumber ? name : "the end of the previous trip"}</strong>
+        {tripNumber && (
+          <p className="muted">
+            {city && `${city} · `}
+            {left ? "End of " : "After "}
+            {tripId ? <Link to={`/trips/${tripId}`}>{tripNumber}</Link> : tripNumber}
+          </p>
+        )}
+      </div>
+    </li>
   );
 }
 
@@ -346,8 +403,58 @@ export function Hours({ trip, plan }: { trip: Trip; plan: HoursPlan | undefined 
           {warning.message}
         </p>
       ))}
-      <p className="muted">Planning estimate only. The driver's log governs.</p>
     </section>
+  );
+}
+
+/** The trip before this one, or the one it most likely is, for whoever may say so. */
+function Before({ trip }: { trip: Trip }) {
+  const { client } = useInstall().session;
+  const [unchanged] = useState(() => openedOn("trip"));
+  const origin = useOrigin(trip);
+  const id = trip.previousTripId;
+  const may = useCan()("trips.update") && isOpen(trip) && !id;
+  const recent = useTruckTrips(trip.truck?.id ?? "", may);
+  const likely = may && recent.data ? likelyBefore(trip, recent.data.items) : undefined;
+  // Whoever can't open the trip before gets no link that ends nowhere.
+  if (id ? !origin && origin !== null : !likely) return null;
+  if (origin && !origin.tripId) return null;
+  return (
+    <>
+      <dt>Previous trip</dt>
+      <dd>
+        {id && <Link to={`/trips/${id}`}>{origin?.tripNumber ?? "Open"}</Link>}
+        {likely && (
+          <>
+            <span className="suggested">
+              Suggested: {likely.tripNumber}, {routeName(likely)}
+            </span>
+            <Opens
+              sheet={(close) => (
+                <Sure
+                  title={`Link ${likely.tripNumber} as the previous trip?`}
+                  submit="Link"
+                  dismiss="Cancel"
+                  words={`${trip.tripNumber} then starts where ${likely.tripNumber} ends.${trip.status === "assigned" && isOpen(likely) ? ` ${trip.tripNumber} is dispatched automatically when ${likely.tripNumber} is delivered.` : ""}`}
+                  done={`${likely.tripNumber} linked.`}
+                  change={async (idempotencyKey) => {
+                    await unchanged(
+                      idempotencyKey,
+                      async () => (await client.trips.get(trip.id)).previousTripId !== null,
+                    );
+                    return client.trips.update(trip.id, { previousTripId: likely.id }, { idempotencyKey });
+                  }}
+                  reads={["trips", "plans", "routes", "attention"]}
+                  close={close}
+                />
+              )}
+            >
+              Link {likely.tripNumber}
+            </Opens>
+          </>
+        )}
+      </dd>
+    </>
   );
 }
 
@@ -392,14 +499,7 @@ function Running({ trip }: { trip: Trip }) {
         <dd>
           <Miles entered={trip.deadheadMiles} suggested={trip.suggestedMiles?.deadhead} />
         </dd>
-        {trip.previousTripId && (
-          <>
-            <dt>Previous trip</dt>
-            <dd>
-              <Link to={`/trips/${trip.previousTripId}`}>Open</Link>
-            </dd>
-          </>
-        )}
+        <Before trip={trip} />
         {next && (
           <>
             <dt>Next trip</dt>
@@ -513,8 +613,9 @@ export function TripMap({ trip, now }: { trip: Trip; now: number }) {
   const { client } = useInstall().session;
   const may = useCan();
   const latest = usePositions().data?.find((p) => p.truck.id === trip.truck?.id)?.position;
-  const running = trip.status === "in_transit" || trip.status === "dispatched";
-  const route = useRoute("trip", trip.id, running).data;
+  const moving = running(trip);
+  const route = useRoute("trip", trip.id, moving).data;
+  const origin = useOrigin(trip);
   const places = useFacilities(trip);
   const stops = trip.stops ?? [];
   const from = stops.find((stop) => stop.actualArrival)?.actualArrival;
@@ -523,7 +624,7 @@ export function TripMap({ trip, now }: { trip: Trip; now: number }) {
   const trail = useQuery({
     queryKey: ["trail", trip.id, trip.truck?.id, from, until],
     enabled: may("positions.list") && !!trip.truck && !!from && wantsTrail(route),
-    refetchInterval: running ? 2 * MINUTE : false,
+    refetchInterval: moving ? 2 * MINUTE : false,
     queryFn: async ({ signal }) => {
       const points = [];
       // The last day of it: a week's positions are thousands, and the older ones tell a dispatcher little.
@@ -549,12 +650,14 @@ export function TripMap({ trip, now }: { trip: Trip; now: number }) {
     const covered = new Set(
       left.flatMap(({ id }, i) => (Date.parse(left[i - 1]?.actualDeparture ?? "") >= began ? [id] : [])),
     );
-    return linesOf(route, { trail: seen, covered, truck: running ? latest : undefined, stops: at, over });
-  }, [trip, route, trail.data, latest, running, at, over]);
+    return linesOf(route, { trail: seen, covered, truck: moving ? latest : undefined, stops: at, over });
+  }, [trip, route, trail.data, latest, moving, at, over]);
+  const start = useMemo(() => startOf(route), [route]);
+  const first = trip.stops?.find(({ skipped }) => !skipped);
   const scene = useMemo(
     (): Scene => ({
       trucks:
-        running && latest && trip.truck
+        moving && latest && trip.truck
           ? [
               {
                 id: trip.truck.id,
@@ -568,14 +671,19 @@ export function TripMap({ trip, now }: { trip: Trip; now: number }) {
               },
             ]
           : [],
-      places: (trip.stops ?? []).flatMap((stop) => {
-        const where = at.get(stop.id);
-        return where ? [{ ...where, name: place(stop) }] : [];
-      }),
+      places: [
+        ...(origin && start && !(first?.facility && first.facility.id === origin.facilityId)
+          ? [{ ...start, name: origin.city?.split(",")[0] ?? "Start" }]
+          : []),
+        ...(trip.stops ?? []).flatMap((stop) => {
+          const where = at.get(stop.id);
+          return where ? [{ ...where, name: place(stop) }] : [];
+        }),
+      ],
       lines,
       credit: route?.attribution ?? null,
     }),
-    [trip, at, lines, route, latest, running, now],
+    [trip, at, lines, route, latest, moving, now, origin, start, first],
   );
   const fit = [...scene.places, ...scene.trucks, ...lines.flatMap(({ points }) => points)];
   if (!fit.length) return null;
@@ -591,7 +699,7 @@ export function TripMap({ trip, now }: { trip: Trip; now: number }) {
     <div className="card flush">
       <MapFrame still label={`Map of ${routeName(trip)}`} scene={scene} fit={fit} fitKey={boundsKey(fit)} />
       {notes.length > 0 && <p className="muted">{notes.join(" · ")}</p>}
-      {may("positions.latest") && running && trip.truck && (
+      {may("positions.latest") && moving && trip.truck && (
         <Link to={`/map?truck=${trip.truck.id}`}>Live map</Link>
       )}
     </div>

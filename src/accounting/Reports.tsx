@@ -29,6 +29,9 @@ export function Reports({ books }: { books: Books }) {
   useTitle(REPORTS[which]);
   return (
     <>
+      <header className="top">
+        <h1>Reports</h1>
+      </header>
       <div className="filters">
         <label className="field">
           Report

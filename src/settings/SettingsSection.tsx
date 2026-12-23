@@ -1,10 +1,11 @@
 import type { OperationId } from "@olliefms/sdk";
-import { type ReactNode, useEffect, useRef } from "react";
-import { Navigate, NavLink, Route, Routes, useLocation } from "react-router";
+import type { ReactNode } from "react";
+import { Navigate, Route, Routes } from "react-router";
 import { NotFound } from "../app.js";
 import { useTerminals } from "../fleet/queries.js";
 import { useCan } from "../trips/queries.js";
 import { Icon } from "../ui/Icon.js";
+import { SideMenu } from "../ui/SideMenu.js";
 import { Company } from "./Company.js";
 import { Email } from "./Email.js";
 import { ModulePage, Modules } from "./Modules.js";
@@ -89,44 +90,21 @@ function ModulesFlag() {
 export function SettingsSection() {
   const may = useCan();
   const pages = PAGES.filter(({ needs }) => needs.every(may));
-  const { pathname } = useLocation();
-  const menu = useRef<HTMLElement>(null);
-  // On a phone the menu is one row that scrolls: the page's own name mustn't be off the end of it.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: again for each page
-  useEffect(() => {
-    const row = menu.current;
-    if (!row) return;
-    const show = () => {
-      const here = row.querySelector<HTMLElement>('[aria-current="page"]');
-      if (here) row.scrollLeft = here.offsetLeft - (row.clientWidth - here.offsetWidth) / 2;
-    };
-    // The names get wider when their font arrives, and when one is flagged.
-    const watch = new ResizeObserver(show);
-    for (const link of row.children) watch.observe(link);
-    return () => watch.disconnect();
-  }, [pathname]);
   return (
-    <div className="settings">
-      <nav aria-label="Settings" ref={menu}>
-        {pages.map(({ path, label, flag }) => (
-          <NavLink key={path} to={`/settings/${path}`}>
-            {label}
-            {flag}
-          </NavLink>
+    <SideMenu
+      label="Settings"
+      items={pages.map(({ path, label, flag }) => ({ to: `/settings/${path}`, label, flag }))}
+    >
+      <Routes>
+        {pages[0] && <Route index element={<Navigate to={pages[0].path} replace />} />}
+        {pages.map(({ path, page, one }) => (
+          <Route key={path} path={path}>
+            <Route index element={page} />
+            {one && <Route path={one.path} element={one.page} />}
+          </Route>
         ))}
-      </nav>
-      <div>
-        <Routes>
-          {pages[0] && <Route index element={<Navigate to={pages[0].path} replace />} />}
-          {pages.map(({ path, page, one }) => (
-            <Route key={path} path={path}>
-              <Route index element={page} />
-              {one && <Route path={one.path} element={one.page} />}
-            </Route>
-          ))}
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </div>
-    </div>
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </SideMenu>
   );
 }

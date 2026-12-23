@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boundsKey, endsOf, linesOf, type Route, routeNotes, wantsTrail } from "../src/map/route.js";
+import { boundsKey, endsOf, linesOf, type Route, routeNotes, startOf, wantsTrail } from "../src/map/route.js";
 
 type Leg = Route["legs"][number];
 const line = (...coordinates: number[][]) => ({ type: "LineString" as const, coordinates });
@@ -153,4 +153,18 @@ describe("a route on the map", () => {
     expect(says(route([dashed], { status: "pending" }))).toEqual(["Finding the route…"]);
     expect(says(route([dashed], { status: "off" }))).toEqual(["Dashed: straight line, not the road"]);
   });
+});
+
+it("starts where the trip before ended only when the first leg comes from there", () => {
+  const way = line([-96, 32], [-95, 33]);
+  expect(startOf(route([leg({ fromStopId: null, ahead: way })]))).toEqual({ lat: 32, lng: -96 });
+  expect(startOf(route([leg({ fromStopId: null, driven: line([-97, 31], [-96, 32]), ahead: way })]))).toEqual(
+    {
+      lat: 31,
+      lng: -97,
+    },
+  );
+  expect(startOf(route([leg({ fromStopId: null })]))).toBeUndefined();
+  expect(startOf(route([leg({ ahead: way })]))).toBeUndefined();
+  expect(startOf(undefined)).toBeUndefined();
 });

@@ -55,9 +55,32 @@ test("one trip shows its stops, miles and hours, and no money", async ({ page })
   await expect(steps.nth(2)).toContainText("Truck seen");
   await expect(steps.filter({ hasText: "Break, 30 min" })).toBeVisible();
   await expect(steps.last()).toContainText("Projected");
-  await expect(page.locator("main")).toContainText("The driver's log governs.");
+  await expect(page.locator("main")).not.toContainText(/log governs|log decides/);
   await expect(page.getByRole("link", { name: /T-2305/ })).toBeVisible();
   await expect(page.locator("main")).not.toContainText(/\$|2,?345|rate|revenue|\bpay\b/i);
+});
+
+test("a trip starts where the one before it ended, and one that follows none can be linked", async ({
+  page,
+}) => {
+  await signIn(page, await someone("dispatcher"), `/trips/${world.trips.next}`);
+  const steps = page.getByRole("region", { name: "Stops" }).getByRole("listitem");
+  await expect(steps.nth(0)).toContainText(`From Northgate Memphis`);
+  await expect(steps.nth(0).getByRole("button")).toHaveCount(0);
+  await steps
+    .nth(0)
+    .getByRole("link", { name: `T-2291-${world.tag}` })
+    .click();
+  await expect(page).toHaveURL(new RegExp(world.trips.late));
+
+  // Grace's truck goes to the shop from where its last load came off.
+  await page.goto(`/trips/${world.trips.shop}`);
+  await expect(page.locator("main")).toContainText(`Suggested: T-2288-${world.tag}`);
+  await expect(page.locator("main")).not.toContainText("From Northgate");
+  await page.getByRole("button", { name: `Link T-2288-${world.tag}` }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Link", exact: true }).click();
+  await expect(steps.nth(0)).toContainText("From Northgate Dallas");
+  await expect(steps.nth(1)).toContainText("Empty, 12 miles");
 });
 
 test("a trip to the shop needs no load", async ({ page }) => {
@@ -305,6 +328,20 @@ test("shows the trips it last read when it opens offline, and forgets them at si
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await heading(page, "Sign in to OllieFMS");
   expect(await copies()).toBe(0);
+});
+
+test("a driver sees that a trip starts at the end of one they can't open", async ({ page }) => {
+  const own = await makeWorld(SERVER, readFileSync(TOKEN_FILE, "utf8"));
+  await meanwhile("PATCH", `trips/${own.trips.late}`, { previousTripId: own.trips.rolling });
+  const username = await someone("driver", (principalId) =>
+    meanwhile("PATCH", `drivers/${own.driver}`, { principalId }),
+  );
+  await signIn(page, username, `/trips/${own.trips.late}`);
+  const steps = page.getByRole("region", { name: "Stops" }).getByRole("listitem");
+  await expect(steps.nth(0)).toContainText("From the end of the previous trip");
+  await expect(steps.nth(1)).toContainText("Empty, 40 miles");
+  await expect(page.locator("main")).not.toContainText(/T-2294|Previous trip$|Suggested/);
+  await expect(page.getByRole("link", { name: "Open", exact: true })).toHaveCount(0);
 });
 
 test("a driver opens on their own trip, not on the fleet's trucks", async ({ page }) => {

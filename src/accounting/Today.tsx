@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { useInstall } from "../app.js";
+import { useInstall, useTitle } from "../app.js";
 import { useFleetClock } from "../expenses/queries.js";
 import { money } from "../loads/model.js";
 import { addDays, dayFull, when } from "../time.js";
@@ -37,18 +37,24 @@ import {
 const SOON = 7;
 
 export function Today({ books }: { books: Books }) {
+  useTitle("Accounting");
   return (
-    <div className="today even">
-      <div>
-        <Posting books={books} />
-        <BillsDue />
-        <BankLines />
+    <>
+      <header className="top">
+        <h1>Accounting</h1>
+      </header>
+      <div className="today even">
+        <div>
+          <Posting books={books} />
+          <BillsDue />
+          <BankLines />
+        </div>
+        <div>
+          <ToClose books={books} />
+          <SoFar />
+        </div>
       </div>
-      <div>
-        <ToClose books={books} />
-        <SoFar />
-      </div>
-    </div>
+    </>
   );
 }
 

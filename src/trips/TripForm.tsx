@@ -1,5 +1,4 @@
 import type { Body } from "@olliefms/sdk";
-import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useInstall, useOnline, useTitle } from "../app.js";
@@ -13,7 +12,7 @@ import { type Choice, Pick } from "../ui/Pick.js";
 import { rowId, sameRows, useRows } from "../ui/rows.js";
 import { useAllDrivers, useTrailers } from "../ui/units.js";
 import { routeName, STATUS, type Stop, type Trip } from "./model.js";
-import { useCan, useHolds, useTripSave, useTrucks } from "./queries.js";
+import { useCan, useHolds, useTripSave, useTrucks, useTruckTrips } from "./queries.js";
 
 type Created = Body<"trips.create">;
 type Patch = Body<"trips.update">;
@@ -545,12 +544,7 @@ function TripBefore(props: {
   set: (id: string) => void;
 }) {
   const { value, truckId, self, set } = props;
-  const { client } = useInstall().session;
-  const recent = useQuery({
-    queryKey: ["trips", "all", "of", truckId],
-    enabled: !!truckId,
-    queryFn: ({ signal }) => client.trips.list({ truckId, order: "newest", limit: 20 }, { signal }),
-  });
+  const recent = useTruckTrips(truckId);
   const trips = (recent.data?.items ?? []).filter((trip) => trip.id !== self && trip.status !== "cancelled");
   const known = trips.some(({ id }) => id === value);
   if (!truckId && !value) return null;

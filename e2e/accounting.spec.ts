@@ -517,8 +517,8 @@ test("a month is closed and opened again, and a file is made for another program
   await press(page, `Close ${month}`);
   await sheet(page).getByRole("button", { name: "Close month" }).click();
   await said(page, `${month} closed.`);
-  await page.getByRole("link", { name: "Books", exact: true }).click();
   await page.getByRole("link", { name: "Month close" }).click();
+  await heading(page, "Month close");
   await press(page, "Create file");
   await sheet(page).getByRole("button", { name: "Create file" }).click();
   await said(page, /File \d+ created/);

@@ -12,6 +12,9 @@ import { Icon } from "../ui/Icon.js";
 import { Said } from "../ui/Said.js";
 import { Sheets } from "../ui/Sheets.js";
 
+/** Whether the menu is only icons, in this browser. */
+const MENU_KEY = "olliefms.menu";
+
 /** The frame round every signed-in page: the menu, and on a phone a bar along the bottom. */
 export function Shell(props: {
   me: Me;
@@ -60,6 +63,12 @@ export function Shell(props: {
     return () => removeEventListener("wheel", leave, { capture: true });
   }, []);
 
+  const [small, setSmall] = useState(() => localStorage.getItem(MENU_KEY) === "small");
+  const resize = () => {
+    localStorage.setItem(MENU_KEY, small ? "full" : "small");
+    setSmall(!small);
+  };
+
   const counts = useCounts();
   const link = (section: Section) => {
     // A driver's page is about the trip they are on, and has no list for a number to count.
@@ -68,7 +77,7 @@ export function Shell(props: {
     return (
       <NavLink key={section.id} to={`/${section.id}`} onClick={() => setOpen(false)}>
         <Icon name={section.icon} />
-        <span>{section.label}</span>
+        <span className="name">{section.label}</span>
         <Count of={count} />
       </NavLink>
     );
@@ -80,17 +89,17 @@ export function Shell(props: {
       {sees && (
         <NavLink to="/notifications" onClick={() => setOpen(false)}>
           <Icon name="bell" />
-          <span>Notifications</span>
+          <span className="name">Notifications</span>
           <Count of={unread?.count ?? 0} words="unread" />
         </NavLink>
       )}
       <NavLink to="/account" onClick={() => setOpen(false)}>
         <Icon name="person" />
-        <span>{me.displayName}</span>
+        <span className="name">{me.displayName}</span>
       </NavLink>
       <NavLink to="/about" onClick={() => setOpen(false)}>
         <Icon name="info" />
-        <span>About</span>
+        <span className="name">About</span>
       </NavLink>
     </>
   );
@@ -98,14 +107,20 @@ export function Shell(props: {
   const inMore = sections.slice(4);
 
   return (
-    <div className="shell" data-navigation={theme.navigation}>
+    <div className="shell" data-navigation={theme.navigation} data-menu={small ? "small" : "full"}>
       <a className="skip" href="#main">
         Skip to content
       </a>
       <header className="menu">
-        <Link to="/" className="home">
-          <Brand on="nav" />
-        </Link>
+        <div className="head">
+          <Link to="/" className="home">
+            <Brand on="nav" />
+          </Link>
+          <button type="button" className="resize" onClick={resize}>
+            <Icon name="panel" />
+            <span className="name">{small ? "Expand menu" : "Collapse menu"}</span>
+          </button>
+        </div>
         <nav aria-label="Sections">{sections.map(link)}</nav>
         <nav aria-label="Account and app" className="own">
           {own}

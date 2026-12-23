@@ -223,7 +223,9 @@ export function boundsKey(points: Point[]): string {
     box[2] = Math.max(box[2], lat);
     box[3] = Math.max(box[3], lng);
   }
-  return points.length ? box.map((side) => side.toFixed(1)).join() : "";
+  // A step has to be small beside what the map shows, which is less the shorter the trip.
+  const step = Math.max(box[2] - box[0], box[3] - box[1]) < 1 ? 2 : 1;
+  return points.length ? box.map((side) => side.toFixed(step)).join() : "";
 }
 
 /** Whether where the truck was seen says more than the route does. */
@@ -264,6 +266,31 @@ export function milesLeft(route: Route | undefined, stopId: string, now: number)
   return { truck, old, miles: old ? null : (truck?.milesToNextStop ?? undefined) };
 }
 
+/**
+ * Whether there is a dashed line to be seen with all the lines in view. A short one, as from a stop to a yard beside
+ * it, is behind the dots and names of its ends.
+ */
+function dashed(lines: Line[]): boolean {
+  let straight = 0;
+  const [low, high] = [
+    { lat: 90, lng: 180 },
+    { lat: -90, lng: -180 },
+  ];
+  for (const line of lines)
+    for (const [i, point] of line.points.entries()) {
+      low.lat = Math.min(low.lat, point.lat);
+      low.lng = Math.min(low.lng, point.lng);
+      high.lat = Math.max(high.lat, point.lat);
+      high.lng = Math.max(high.lng, point.lng);
+      const before = line.points[i - 1];
+      if (line.straight && before) straight += straightMiles(before, point);
+    }
+  return straight > SAME_MILES && straight > Math.min(straightMiles(low, high) * SEEN_SHARE, SEEN_MILES);
+}
+const SEEN_SHARE = 0.05;
+/** Somebody can zoom in on this much. */
+const SEEN_MILES = 5;
+
 /** What the picture can't say by itself, in a few words each. */
 export function routeNotes(
   route: Route | undefined,
@@ -292,6 +319,6 @@ export function routeNotes(
   if (!over && legs.some(({ provider, progress }) => progress !== "done" && provider === "highways"))
     notes.push("Not a truck route: check bridges and weight limits");
   if (status === "pending" || waiting) notes.push("Finding the route…");
-  else if (lines.some(({ straight }) => straight)) notes.push("Dashed: straight line");
+  else if (dashed(lines)) notes.push("Dashed: straight line");
   return notes;
 }

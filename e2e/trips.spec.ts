@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createClient } from "@olliefms/sdk";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { equipment } from "./fleet.js";
 import { heading, meanwhile, signIn, someone } from "./people.js";
 import { SERVER, TOKEN_FILE } from "./setup.js";
@@ -595,6 +595,56 @@ test("a trip's map follows the road once the server finds it, and credits who fo
   await expect(pane).toHaveCount(0);
   await expect(page.getByRole("button", { name: `114-${world.tag}` }).first()).toBeFocused();
   await expect.poll(() => pins.count()).toBeGreaterThan(1);
+});
+
+test("a short trip fills its map, the small one and the large one", async ({ page }) => {
+  const [from, to] = [
+    [-96.93, 32.86],
+    [-97.31, 32.97],
+  ] as const;
+  const near = (trip: { id: string; stops: { facility: object }[] }) => {
+    const stops = trip.stops.map((stop, i) => {
+      const [lng, lat] = i ? to : from;
+      return { ...stop, facility: { ...stop.facility, lat, lng } };
+    });
+    return { ...trip, stops };
+  };
+  const { trips } = world;
+  // What others do to other trips is not this one's.
+  await page.route("**/v1/events/stream*", (route) => route.abort());
+  await page.route(/\/v1\/(trips|positions\/latest)(\/[^/]+)?(\/route)?(\?.*)?$/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const body = await response.json();
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/route") && path.includes(trips.late))
+      for (const leg of body.legs) {
+        leg.driven = null;
+        leg.ahead = { type: "LineString", coordinates: [from, to] };
+        leg.progress = "ahead";
+        body.truck = null;
+      }
+    else if (path.endsWith("/latest"))
+      for (const { position } of body.items) [position.lng, position.lat] = from;
+    else if (path.endsWith("/trips"))
+      body.items = body.items.filter(({ id }: { id: string }) => id === trips.late).map(near);
+    else if (path.endsWith(trips.late)) return route.fulfill({ response, json: near(body) });
+    await route.fulfill({ response, json: body });
+  });
+  await signIn(page, await someone("dispatcher"), `/trips/${trips.late}`);
+  const fills = async (map: Locator) =>
+    expect(async () => {
+      const [all, a, b] = await Promise.all([
+        map.boundingBox(),
+        map.locator(".place", { hasText: "Dallas" }).first().boundingBox(),
+        map.locator(".place", { hasText: "Memphis" }).boundingBox(),
+      ]);
+      if (!all || !a || !b) throw new Error("Not drawn yet");
+      expect(Math.abs(a.x - b.x) / all.width).toBeGreaterThan(0.4);
+    }).toPass({ timeout: 15_000 });
+  await fills(page.getByRole("region", { name: /^Map of/ }));
+  await page.getByRole("link", { name: "Open live map" }).click();
+  await fills(page.getByRole("region", { name: "Map of trucks" }));
 });
 
 test("a truck that never said where it is isn't looked for in silence", async ({ page }) => {

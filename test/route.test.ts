@@ -365,6 +365,9 @@ describe("a route on the map", () => {
     expect(boundsKey([a, { lat: 33, lng: -95 }, b])).toBe(boundsKey([a, { lat: 34, lng: -92 }, b]));
     expect(boundsKey([a, b, { lat: 31, lng: -95 }])).not.toBe(boundsKey([a, b]));
     expect(boundsKey([])).toBe("");
+    // Up close a mile is much of the map.
+    expect(boundsKey([{ lat: 32.01, lng: -96 }])).not.toBe(boundsKey([{ lat: 32.03, lng: -96 }]));
+    expect(boundsKey([{ lat: 32.01, lng: -96 }, b])).toBe(boundsKey([{ lat: 32.03, lng: -96 }, b]));
   });
 
   it("says what the lines can't", () => {
@@ -389,6 +392,17 @@ describe("a route on the map", () => {
     const dashed = leg({ kind: "straight", ahead: line([-96, 32], [-90, 35]) });
     expect(says(route([dashed], { status: "pending" }))).toEqual(["Finding the route…"]);
     expect(says(route([dashed], { status: "off" }))).toEqual(["Dashed: straight line"]);
+    // From a yard to the stop beside it: too short to see on a map of the whole way, or no way at all.
+    const road = leg({ ahead: line([-96, 32], [-90, 35]) });
+    const beside = leg({ kind: "straight", ahead: line([-96.05, 32], [-96, 32]) });
+    const same = leg({ kind: "straight", ahead: line([-96, 32], [-96, 32]) });
+    expect(says(route([beside, road]))).toEqual([]);
+    expect(says(route([same]))).toEqual([]);
+    // Short beside the rest, but there for whoever zooms in.
+    const across = leg({ ahead: line([-96, 32], [-80, 40]) });
+    const start = leg({ kind: "straight", ahead: line([-96.5, 32], [-96, 32]) });
+    expect(says(route([start, across]))).toEqual(["Dashed: straight line"]);
+    expect(says(route([dashed, road]))).toEqual(["Dashed: straight line"]);
   });
 });
 

@@ -16,6 +16,8 @@ export function MapFrame(props: {
   /** What is being looked at. */
   about?: string;
   still?: boolean;
+  /** What moves through it isn't followed, so it stays wide enough to keep that in view for a while. */
+  wide?: boolean;
   /** One place, where photos from the air show its yard. */
   yard?: boolean;
   onTruck?: (id: string) => void;
@@ -23,7 +25,7 @@ export function MapFrame(props: {
   children?: ReactNode;
 }) {
   const { config } = useInstall();
-  const { label, scene, fit, fitKey, about = "", still = false, yard = false, onTruck } = props;
+  const { label, scene, fit, fitKey, about = "", still = false, yard = false, wide = false, onTruck } = props;
   const frame = useRef<HTMLDivElement>(null);
   const section = useRef<HTMLElement>(null);
   const [view, setView] = useState<MapView>();
@@ -36,7 +38,8 @@ export function MapFrame(props: {
   const has = !!config.mapStyleAerial && (!still || yard);
   const key = yard ? "olliefms.aerial.yard" : "olliefms.aerial";
   const [aerial, setAerial] = useState(() => has && localStorage.getItem(key) === "1");
-  const near = yard && aerial;
+  // Close enough for a yard, for the streets of a short trip, or for the towns round a truck.
+  const closest = yard && aerial ? 17 : wide ? 8 : 12;
   const first = useRef(aerial);
   const [background, setBackground] = useState<Background>("there");
   const press = useRef(onTruck);
@@ -92,9 +95,9 @@ export function MapFrame(props: {
         return element && getComputedStyle(element).position === "absolute" ? element.offsetHeight + 8 : 0;
       };
       // The pane beside a large map lies over it where there is no room for both.
-      view?.fit(points.current, { top: over(".toward"), bottom: over(".chosen-truck") }, near);
+      view?.fit(points.current, { top: over(".toward"), bottom: over(".chosen-truck") }, closest);
     }
-  }, [view, fitKey, about, near]);
+  }, [view, fitKey, about, closest]);
 
   const said = {
     there: "",

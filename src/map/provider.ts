@@ -54,8 +54,8 @@ export interface MapOptions {
 
 export interface MapView {
   draw(scene: Scene): void;
-  /** Moves so that every point shows, clear of what covers the map's top and bottom. One point is shown at a zoom that still names the towns round it, or when `near` at one that shows the yard. */
-  fit(points: Point[], covered: { top: number; bottom: number }, near: boolean): void;
+  /** Moves so that every point shows, clear of what covers the map's top and bottom. One point is shown at a zoom that still names the towns round it, and none closer than `closest`. */
+  fit(points: Point[], covered: { top: number; bottom: number }, closest: number): void;
   setDark(dark: boolean): void;
   setAerial(aerial: boolean): void;
   destroy(): void;

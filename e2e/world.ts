@@ -14,6 +14,8 @@ export interface World {
   driver: string;
   /** Has the late trip's truck seen now. */
   seenNow: () => Promise<unknown>;
+  /** Has any truck seen somewhere two minutes ago. */
+  seenAt: (truckId: string, lat: number, lng: number) => Promise<unknown>;
 }
 
 const PLACES = {
@@ -206,6 +208,8 @@ export async function makeWorld(baseUrl: string, ownerToken: string): Promise<Wo
   });
   return {
     seenNow: () => telematics.positions.send({ positions: [seen(marcus.truckId, 0, 34.36, -92.81, 64)] }),
+    seenAt: (truckId, lat, lng) =>
+      telematics.positions.send({ positions: [seen(truckId, -1 / 30, lat, lng, 0)] }),
     tag,
     trips: { late, loading, waiting, rolling, shop, next },
     loads: { late: loads["10482"] ?? "", uncovered: loads["10499"] ?? "", delivered: loads["10478"] ?? "" },

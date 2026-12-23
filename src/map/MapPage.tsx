@@ -369,7 +369,7 @@ function Chosen(props: {
         </p>
       )}
       <p className="muted">
-        Seen {ago(position.recordedAt, now)}
+        {row.near && `Near ${row.near}. `}Seen {ago(position.recordedAt, now)}
         {position.speedMph !== null &&
           `, ${position.speedMph < 3 ? "standing" : `at ${Math.round(position.speedMph)} mph`}`}
         {notes.map((note) => ` · ${note}`)}

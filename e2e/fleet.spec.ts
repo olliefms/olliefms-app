@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { day, equipment } from "./fleet.js";
 import { button, heading, meanwhile, signIn, someone } from "./people.js";
+import { SERVER, TOKEN_FILE } from "./setup.js";
+import { makeWorld } from "./world.js";
 
 const card = (page: Page, name: string | RegExp) =>
   page.locator("section.card").filter({ has: page.getByRole("heading", { level: 2, name }) });
@@ -60,6 +63,26 @@ test("a driver joins one who is in a truck as a team, and a trailer is dropped s
   await expect(page.getByText(`Truck ${truck.unitNumber} pulls no trailer.`)).toBeVisible();
   await page.goto(`/fleet/trailers/${trailer.id}`);
   await expect(card(page, "Now")).toContainText(`${yard.name}, Dallas, TX`);
+});
+
+test("a truck's page says where it is, in words and on a map", async ({ page }) => {
+  const { truck } = await equipment();
+  const world = await makeWorld(SERVER, readFileSync(TOKEN_FILE, "utf8"));
+  await world.seenAt(truck.id, 44.8, -106.95);
+  await signIn(page, await someone("fleet_manager"), `/fleet/trucks/${truck.id}`);
+  await expect(card(page, "Now")).toContainText(/LocationNear Sheridan, WY, [23] min ago/);
+  const map = page.getByRole("region", { name: `Map of truck ${truck.unitNumber}` });
+  await expect(map).toBeVisible();
+  await map.getByRole("link", { name: "Open live map" }).click();
+  await expect(page).toHaveURL(`/map?truck=${truck.id}`);
+
+  // On a trip, the map is the trip's, and the route is said once.
+  const trip = await meanwhile("GET", `trips/${world.trips.rolling}`);
+  await page.goto(`/fleet/trucks/${trip.truck.id}`);
+  await expect(page.getByRole("region", { name: /^Map of .+ to / })).toBeVisible();
+  const line = card(page, "Trips").getByRole("listitem").filter({ hasText: trip.tripNumber });
+  const route = (await line.getByRole("link").innerText()).split(", ").slice(1).join(", ");
+  expect((await line.innerText()).split(route)).toHaveLength(2);
 });
 
 test("a new truck is added, changed, taken out of service, archived and brought back", async ({ page }) => {

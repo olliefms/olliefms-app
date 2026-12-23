@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { heading, signIn, someone } from "./people.js";
+import { heading, leftBehind, signIn, someone } from "./people.js";
 import { SERVER } from "./setup.js";
 
 // The app keeps refreshing: a stand-in still answering when a test ends would fail it.
@@ -28,10 +28,6 @@ async function entries(page: Page): Promise<string[]> {
     ...(await page.getByRole("navigation", { name: "Account and app" }).getByRole("link").allInnerTexts()),
   ];
 }
-
-/** What signing out leaves in the browser, besides what the server tells anyone. */
-const leftBehind = async (page: Page) =>
-  (await page.evaluate(() => Object.keys(localStorage))).filter((key) => key !== "olliefms.company");
 
 test("signs in, comes back to the page asked for, reopens there, and signs out", async ({ page }) => {
   await signIn(page, await someone(), "/billing?view=month");

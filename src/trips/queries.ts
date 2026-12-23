@@ -1,4 +1,4 @@
-import { can, type OperationId, reach } from "@olliefms/sdk";
+import { can, type OperationId, type Result, reach } from "@olliefms/sdk";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useInstall, useMe } from "../app.js";
@@ -201,6 +201,8 @@ export function useHours() {
 }
 
 /** Every truck's last position. Positions aren't in the journal, so they are asked for. */
+type Latest = Result<"positions.latest">["items"][number];
+
 export function usePositions() {
   const { client } = useInstall().session;
   const allowed = useCan()("positions.latest");
@@ -208,7 +210,9 @@ export function usePositions() {
     queryKey: ["positions"],
     enabled: allowed,
     refetchInterval: MINUTE / 2,
-    queryFn: async () => (await client.positions.latest({})).items,
+    // A server from before it named the nearest town leaves that out.
+    queryFn: async (): Promise<(Latest & { near?: string | null })[]> =>
+      (await client.positions.latest({})).items,
   });
 }
 

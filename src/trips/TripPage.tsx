@@ -188,7 +188,7 @@ function rowsOf(
 
 export function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | undefined; now: number }) {
   const positions = usePositions();
-  const seen = positions.data?.find((p) => p.truck.id === trip.truck?.id)?.position;
+  const { near, position: seen } = positions.data?.find((p) => p.truck.id === trip.truck?.id) ?? {};
   const maySee = useMaySeeTruck(trip);
   const origin = useOrigin(trip);
   const route = useRoute("trip", trip.id, running(trip)).data;
@@ -223,7 +223,7 @@ export function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | un
                   {maySee && (
                     <p className="muted">
                       {seen
-                        ? `Truck seen ${ago(seen.recordedAt, now)}${seen.speedMph === null ? "" : `, ${Math.round(seen.speedMph)} mph`}`
+                        ? `${near ? `Near ${near}. ` : ""}Truck seen ${ago(seen.recordedAt, now)}${seen.speedMph === null ? "" : `, ${Math.round(seen.speedMph)} mph`}`
                         : "No position reported"}
                     </p>
                   )}

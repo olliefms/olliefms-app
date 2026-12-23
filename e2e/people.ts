@@ -83,3 +83,7 @@ export async function filed(metadata: object, pages = [PAGE]) {
   expect(answer.ok, await answer.clone().text()).toBe(true);
   return answer.json();
 }
+
+/** What signing out leaves in the browser, besides what the server tells anyone. */
+export const leftBehind = async (page: Page) =>
+  (await page.evaluate(() => Object.keys(localStorage))).filter((key) => key !== "olliefms.company");

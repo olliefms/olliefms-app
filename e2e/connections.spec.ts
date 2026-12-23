@@ -104,7 +104,7 @@ test("an agent that signs in by its web address is shut out, let in and removed"
 }) => {
   const name = `Agent for ${project.name}`;
   const host = `${project.name}.example.com`;
-  const id = `https://${host}/oauth/client-metadata.json`;
+  const id = `https://${host}/oauth%2Fclient/metadata.json`;
   await signIn(page, await someone("owner"), "/settings/programs");
   await expect(row(page, name)).toContainText(`Agent from ${host}`);
   await row(page, name).getByRole("link").click();
@@ -115,6 +115,9 @@ test("an agent that signs in by its web address is shut out, let in and removed"
   await press(page, "Turn off");
   await send(page, "Turn off");
   await said(page, "is off");
+  await press(page, "Remove");
+  await expect(sheet(page)).toContainText("This unblocks it");
+  await send(page, "Cancel");
   await press(page, "Turn on");
   await send(page, "Turn on");
   await said(page, "is on");

@@ -1,7 +1,7 @@
 import { discover, discoverServer } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { NotFound, useInstall, useMe, useTitle } from "../app.js";
 import { refused } from "../save.js";
 import { when } from "../time.js";
@@ -13,7 +13,7 @@ import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
 import { Opens, useSheets } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
-import { areaSays, areasOf, capital, covers, kindSays, type Program, ticked } from "./model.js";
+import { areaSays, areasOf, capital, covers, kindSays, type Program, programIn, ticked } from "./model.js";
 import {
   READS,
   useAllWebhooks,
@@ -25,12 +25,14 @@ import {
 } from "./queries.js";
 
 const nameOf = (program: Program) => program.name || program.clientId;
-const removalSays = (kind: Program["kind"]) =>
-  kind === "metadata"
-    ? "Ends its sessions. It returns the next time a user signs in with it. To block it, turn it off instead."
-    : kind === "service"
-      ? "It is removed permanently. Its records are kept."
-      : "It and its sessions are removed permanently. Its records are kept. If it's in the server configuration, it returns at the next restart. Turn it off instead.";
+function removalSays(kind: Program["kind"], off: boolean) {
+  if (kind === "service") return "It is removed permanently. Its records are kept.";
+  if (kind !== "metadata")
+    return "It and its sessions are removed permanently. Its records are kept. If it's in the server configuration, it returns at the next restart. Turn it off instead.";
+  return off
+    ? "This unblocks it: it returns, turned on, the next time a user signs in with it."
+    : "Ends its sessions. It returns the next time a user signs in with it. To block it, turn it off instead.";
+}
 const usedSays = ({ lastUsedAt }: Program) => (lastUsedAt ? `Last used ${when(lastUsedAt)}` : "Never used");
 const LOST = "Check the list first: if it was added, open it and create a new secret.";
 
@@ -141,8 +143,7 @@ function AllWebhooks() {
 }
 
 export function ProgramPage() {
-  const { id = "" } = useParams();
-  const query = useProgram(id);
+  const query = useProgram(programIn(useLocation().pathname));
   if (query.data === null) return <NotFound />;
   return (
     <>
@@ -319,7 +320,7 @@ function Detail({ program }: { program: Program }) {
                       title={`Remove ${name}?`}
                       submit="Remove"
                       dismiss="Cancel"
-                      words={removalSays(kind)}
+                      words={removalSays(kind, off)}
                       done={`${name} removed.`}
                       change={(idempotencyKey) => client.idp.clients.remove(clientId, { idempotencyKey })}
                       after={() => go("/settings/programs")}

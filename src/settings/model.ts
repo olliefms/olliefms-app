@@ -6,6 +6,15 @@ export type Device = Schema<"Device">;
 export type Terminal = Schema<"Terminal">;
 export type Program = Schema<"IdpClient">;
 
+/** The program a page is about. The router would turn a "%2F" in its id into a slash, so this reads the address. */
+export function programIn(pathname: string): string {
+  try {
+    return decodeURIComponent(pathname.replace(/\/+$/, "").split("/").pop() ?? "");
+  } catch {
+    return "";
+  }
+}
+
 /** What sort of program this is. An agent chose its own name, so its host is what tells whose it is. */
 export function kindSays({ kind, clientId }: Pick<Program, "kind" | "clientId">): string {
   if (kind === "service") return "Service account";

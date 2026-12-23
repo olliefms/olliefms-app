@@ -5,6 +5,7 @@ import {
   areasOf,
   covers,
   kindSays,
+  programIn,
   rulesOf,
   type Setting,
   ticked,
@@ -90,4 +91,10 @@ it("names an agent by the host it comes from, since it chose its own name", () =
   expect(says("metadata", "https://claude.ai/oauth/client")).toBe("Agent from claude.ai");
   expect(says("metadata", "not an address")).toBe("Agent");
   expect(says("service", "https://claude.ai/oauth/client")).toBe("Service account");
+});
+
+it("finds the program a page is about, whatever its address holds", () => {
+  for (const id of ["olliefms-app", "https://a.example/b%2Fc?d=%2F&e=1", "https://a.example/b/c.json"])
+    expect(programIn(`/settings/programs/${encodeURIComponent(id)}`)).toBe(id);
+  expect(programIn("/settings/programs/%zz")).toBe("");
 });

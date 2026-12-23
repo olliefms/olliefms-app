@@ -1,12 +1,21 @@
 import { OllieApiError } from "@olliefms/sdk";
-import { keepPreviousData, useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { NotFound, useInstall, useOnline, useTitle } from "../app.js";
+import { useFleetClock } from "../expenses/queries.js";
 import { plain } from "../problem.js";
+import { openedOn } from "../save.js";
 import { dayOf, when } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
+import { DAY, DayBox } from "../ui/DayBox.js";
 import { NamedDocuments } from "../ui/Documents.js";
 import { download } from "../ui/download.js";
 import { Glyph } from "../ui/Glyph.js";
@@ -28,27 +37,28 @@ import {
   type ItemRow,
   KINDS,
   MOST_ITEMS,
+  overtaken,
   type Report,
   type ReportUnit,
   rowsOf,
-  waits,
+  uncertified,
 } from "./inspections.js";
 import { CATEGORIES, type Category, miles, type UnitKind } from "./model.js";
 import { useDefect, useEvery, useMaintenanceSave } from "./queries.js";
 
-const DAY = /^20\d{2}-\d{2}-\d{2}$/;
 const Back = () => (
   <p>
     <Link to="/maintenance/inspections">Inspections</Link>
   </p>
 );
 
+const NAMED = ["maintenance", "inspections", "named"];
 /** The name of the truck, trailer or driver the list is asked for, which the address gives only the id of. */
 function useNamed(of: string) {
   const { client } = useInstall().session;
   const [kind, id = ""] = of.split(":");
   return useQuery({
-    queryKey: ["maintenance", "inspections", "named", of],
+    queryKey: [...NAMED, of],
     enabled: !!id,
     staleTime: Number.POSITIVE_INFINITY,
     queryFn: async () =>
@@ -74,6 +84,8 @@ export function Inspections() {
   const [from, to] = [day("from"), day("to")];
   const of = /^(truck|trailer|driver):[\w-]+$/.test(params.get("of") ?? "") ? (params.get("of") ?? "") : "";
   const named = useNamed(of);
+  const queries = useQueryClient();
+  const { zone } = useFleetClock();
   const holder = of ? holderOf({ id: of, label: "" }) : undefined;
   const query = useInfiniteQuery({
     queryKey: ["maintenance", "inspections", "list", kind, withDefects, from, to, of],
@@ -97,21 +109,24 @@ export function Inspections() {
   });
   const reports = query.data?.pages.flatMap((page) => page.items) ?? [];
   const kinds = (["truck", "trailer", "driver"] as const).filter((kind) => may(`${kind}s.list`));
-  const label = named.data ?? (named.error ? "Not found" : "");
-  const value: Choice | undefined = of && label ? { id: of, label } : undefined;
+  const missing = named.error instanceof OllieApiError && named.error.status === 404;
+  // Somebody can have come by a link to a truck they may not look up.
+  const label = named.data ?? (missing ? "Not found" : named.error ? `Selected ${holder?.kind}` : "");
+  const value: Choice | undefined = of ? { id: of, label } : undefined;
   return (
     <>
       <search className="filters">
-        {kinds.length > 0 && (
+        {(kinds.length > 0 || of) && (
           <Pick
-            // The box takes a name only with a new choice, and here the name can come after.
-            key={value?.id ?? ""}
             label="Truck, trailer or driver"
             of="inspected"
             optional
             find={findHolders(client, kinds)}
             value={value}
-            onChange={(choice) => (choice || of) && set("of", choice?.id ?? "")}
+            onChange={(choice) => {
+              if (choice) queries.setQueryData([...NAMED, choice.id], choice.label);
+              if (choice || of) set("of", choice?.id ?? "");
+            }}
           />
         )}
         <label className="field">
@@ -132,26 +147,15 @@ export function Inspections() {
             <option value="true">With defects</option>
           </select>
         </label>
-        {[
-          { name: "from", words: "From", is: from },
-          { name: "to", words: "To", is: to },
-        ].map(({ name, words, is }) => (
-          <label key={name} className="field">
-            {words}
-            <input
-              type="date"
-              defaultValue={is}
-              onChange={(e) => (!e.target.value || DAY.test(e.target.value)) && set(name, e.target.value)}
-            />
-          </label>
-        ))}
+        <DayBox label="From" value={from} max={to} onChange={(day) => set("from", day)} />
+        <DayBox label="To" value={to} min={from} onChange={(day) => set("to", day)} />
       </search>
       <Reading query={query} what="Inspections">
         <section className="card list loads">
           <ul>
             {reports.map((report) => {
               const { title, tone } = found(report.units);
-              const left = waits(report.units);
+              const left = uncertified(report.units);
               return (
                 <li key={report.id} className="load">
                   <span>
@@ -163,8 +167,8 @@ export function Inspections() {
                     </span>
                   </span>
                   <span className={`say tone-${tone}`}>{title}</span>
-                  <span className="muted">{when(report.inspectedAt)}</span>
-                  <span className="amount">{left}</span>
+                  <span className="muted">{when(report.inspectedAt, zone)}</span>
+                  <span className="amount">{left > 0 && `${left} to certify`}</span>
                 </li>
               );
             })}
@@ -221,7 +225,8 @@ function Detail({ report }: { report: Report }) {
   const { signature } = report;
   const name = `${KINDS[report.kind]} inspection`;
   const { title, tone } = found(report.units);
-  const left = waits(report.units);
+  const left = uncertified(report.units);
+  const { zone } = useFleetClock();
   useTitle(`${name}, ${covers(report)}`);
   const pdf = async () => {
     setProblem("");
@@ -229,14 +234,14 @@ function Detail({ report }: { report: Report }) {
     try {
       await download(
         client.maintenance.inspections.pdf(report.id),
-        `${name} ${covers(report)} ${dayOf(report.inspectedAt)}.pdf`,
+        `${name} ${covers(report)} ${dayOf(report.inspectedAt, zone)}.pdf`,
       );
     } catch (e) {
       setProblem(plain(e, "Download failed."));
     }
     setBusy(false);
   };
-  const at = when(signature.at);
+  const at = when(signature.at, zone);
   return (
     <>
       <header className="top">
@@ -246,7 +251,7 @@ function Detail({ report }: { report: Report }) {
           </h1>
           <p className={`say tone-${tone}`}>
             {title}
-            {left && `. ${left}`}
+            {left > 0 && `. ${left} to certify`}
           </p>
         </div>
         <div className="actions">
@@ -263,7 +268,7 @@ function Detail({ report }: { report: Report }) {
       <div className="trip">
         <div>
           {report.units.map((unit) => (
-            <UnitCard key={unit.unitId} unit={unit} only={report.units.length === 1} />
+            <UnitCard key={unit.unitId} unit={unit} only={report.units.length === 1} zone={zone} />
           ))}
         </div>
         <section className="card">
@@ -285,13 +290,13 @@ function Detail({ report }: { report: Report }) {
             {cameLate(report) && (
               <>
                 <dt>Received</dt>
-                <dd>{when(report.receivedAt)}</dd>
+                <dd>{when(report.receivedAt, zone)}</dd>
               </>
             )}
             {report.startedAt && (
               <>
                 <dt>Started</dt>
-                <dd>{when(report.startedAt)}</dd>
+                <dd>{when(report.startedAt, zone)}</dd>
               </>
             )}
             {!report.units.some((unit) => unit.unitId === report.truckId) && (
@@ -317,9 +322,9 @@ function Detail({ report }: { report: Report }) {
   );
 }
 
-function UnitCard({ unit, only }: { unit: ReportUnit; only: boolean }) {
+function UnitCard({ unit, only, zone }: { unit: ReportUnit; only: boolean; zone: string }) {
   const { title, tone } = found([unit]);
-  const documents = unit.defects.flatMap((defect) => defect.documentIds);
+  const documents = [...new Set(unit.defects.flatMap((defect) => defect.documentIds))];
   return (
     <>
       <section className="card list">
@@ -330,7 +335,7 @@ function UnitCard({ unit, only }: { unit: ReportUnit; only: boolean }) {
         {unit.defects.length > 0 && (
           <ul>
             {unit.defects.map((defect) => (
-              <DefectRow key={defect.defectId} defect={defect} />
+              <DefectRow key={defect.defectId} defect={defect} zone={zone} />
             ))}
           </ul>
         )}
@@ -341,18 +346,22 @@ function UnitCard({ unit, only }: { unit: ReportUnit; only: boolean }) {
         ))}
         {unit.reviews.map((review) => (
           <p key={`${review.driverId} ${review.at}`}>
-            <strong>Reviewed:</strong> {review.name}, {when(review.at)}
+            <strong>Reviewed:</strong> {review.name}, {when(review.at, zone)}
             {review.viaTablet && ", on the truck's tablet"}
             {!review.certified && ", before every defect was certified"}
           </p>
         ))}
+        {/* An older report whose defects a newer one lists too waits for nobody, so this isn't a task. */}
+        {unit.awaitsReview && !uncertified([unit]) && (
+          <p className="muted">No driver has reviewed this report since its defects were certified.</p>
+        )}
       </section>
       {documents.length > 0 && <NamedDocuments ids={documents} />}
     </>
   );
 }
 
-function DefectRow({ defect }: { defect: ReportUnit["defects"][number] }) {
+function DefectRow({ defect, zone }: { defect: ReportUnit["defects"][number]; zone: string }) {
   const { certification: done } = defect;
   // The report says how the defect stands, and the buttons need the defect itself.
   const record = useDefect(defect.defectId).data;
@@ -371,11 +380,11 @@ function DefectRow({ defect }: { defect: ReportUnit["defects"][number] }) {
           .join(", ")}
         .
       </p>
-      {defect.note && <p className="notes">{defect.note}</p>}
+      {defect.note && defect.note !== defect.description && <p className="notes">{defect.note}</p>}
       {done ? (
         <p className="muted">
           Certified {done.resolution === "repaired" ? "repaired" : "as needing no repair"}
-          {done.byName && ` by ${done.byName}`}, {when(done.at)}.{done.vendor && ` ${done.vendor}.`}
+          {done.byName && ` by ${done.byName}`}, {when(done.at, zone)}.{done.vendor && ` ${done.vendor}.`}
           {done.note && ` ${done.note}`}
         </p>
       ) : (
@@ -391,28 +400,42 @@ function DefectRow({ defect }: { defect: ReportUnit["defects"][number] }) {
   );
 }
 
-/** The reports that list a defect, by kind and day. */
+const LATEST = 3;
+/**
+ * The reports that list a defect, by kind and day. Drivers can name an old one twice a day, so only the first
+ * and the latest are read until somebody asks for the rest.
+ */
 export function ReportLinks({ ids }: { ids: string[] }) {
   const { client } = useInstall().session;
+  const { zone } = useFleetClock();
+  const [all, setAll] = useState(false);
+  const shown = all || ids.length <= LATEST + 2 ? ids : [...ids.slice(0, 1), ...ids.slice(-LATEST)];
   const reports = useQueries({
-    queries: ids.map((id) => ({
+    queries: shown.map((id) => ({
       queryKey: ["maintenance", "inspections", "one", id],
       queryFn: () => client.maintenance.inspections.get(id),
     })),
   });
   return (
-    <ul className="plain">
-      {ids.map((id, i) => {
-        const report = reports[i]?.data;
-        return (
-          <li key={id}>
-            <Link to={`/maintenance/inspections/${id}`}>
-              {report ? `${KINDS[report.kind]}, ${when(report.inspectedAt)}` : "Inspection report"}
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <ul className="plain">
+        {shown.map((id, i) => {
+          const report = reports[i]?.data;
+          return (
+            <li key={id}>
+              <Link to={`/maintenance/inspections/${id}`}>
+                {report ? `${KINDS[report.kind]}, ${when(report.inspectedAt, zone)}` : "Inspection report"}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      {shown.length < ids.length && (
+        <button type="button" className="button quiet" onClick={() => setAll(true)}>
+          Show all {ids.length}
+        </button>
+      )}
+    </>
   );
 }
 
@@ -478,9 +501,15 @@ function ChecklistForm({ list: given, close }: { list: Checklist; close: () => v
   const [ask, setAsk] = useState({ askPreTrip: list.askPreTrip, askPostTrip: list.askPostTrip });
   const truck = useRows<ItemRow>(() => rowsOf(list.truck), "add-truck-item");
   const trailer = useRows<ItemRow>(() => rowsOf(list.trailer), "add-trailer-item");
+  const [guard] = useState(() => openedOn("checklist"));
   const save = useMaintenanceSave(
-    (body: Parameters<typeof client.maintenance.inspections.updateChecklist>[0], idempotencyKey) =>
-      client.maintenance.inspections.updateChecklist(body, { idempotencyKey }),
+    async (body: Parameters<typeof client.maintenance.inspections.updateChecklist>[0], idempotencyKey) => {
+      // A list takes the place of the one before, with whatever somebody else added to it.
+      await guard(idempotencyKey, async () =>
+        overtaken(body, list, await client.maintenance.inspections.getChecklist()),
+      );
+      return client.maintenance.inspections.updateChecklist(body, { idempotencyKey });
+    },
   );
   return (
     <Sheet
@@ -568,7 +597,7 @@ function Items({ kind, list }: { kind: UnitKind; list: ReturnType<typeof useRows
           type="button"
           className="button quiet"
           id={`add-${kind}-item`}
-          onClick={() => list.add({ key: crypto.randomUUID(), label: "", category: "other" })}
+          onClick={() => list.addHere({ key: crypto.randomUUID(), label: "", category: "other" })}
         >
           Add {kind} item
         </button>

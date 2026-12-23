@@ -159,6 +159,7 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
         ["documents"],
         ["maintenance", "one"],
         ["maintenance", "defects"],
+        ["maintenance", "inspections", "one"],
         ["compliance", "one"],
         ["expenses", "one"],
         ["expenses", "list"],

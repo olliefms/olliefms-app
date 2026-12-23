@@ -78,6 +78,20 @@ test("the office finds a report, certifies what it lists, and a repair that didn
   const rows = page.getByRole("listitem").filter({ hasText: `Truck 9-${tag}` });
   await expect(rows).toHaveCount(2);
   await expect(page.getByLabel("Truck, trailer or driver")).toHaveValue(`Truck 9-${tag}`);
+  // The box keeps the keyboard and what is typed, and goes empty with the filter.
+  const box = page.getByRole("combobox", { name: "Truck, trailer or driver" });
+  await box.press("End");
+  await box.press("Backspace");
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue(`Truck 9-${tag.slice(0, -1)}`);
+  await box.fill(tag);
+  await page.getByRole("option", { name: `Truck 9-${tag}` }).click();
+  await expect(box).toBeFocused();
+  await expect(rows).toHaveCount(2);
+  await page.getByRole("link", { name: "Inspections", exact: true }).click();
+  await expect(box).toHaveValue("");
+  await page.goBack();
+  await expect(box).toHaveValue(`Truck 9-${tag}`);
   await page.getByLabel("Show").selectOption("With defects");
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Unsafe to drive, 2 defects");
@@ -107,12 +121,14 @@ test("the office finds a report, certifies what it lists, and a repair that didn
   await expect(dialog).toContainText("You certify that the linked defects are repaired.");
   await dialog.getByRole("button", { name: "Record" }).click();
   await expect(leak).toContainText("Certified repaired");
-  await expect(page.getByText("Awaiting driver review")).toBeVisible();
+  const unread = page.getByText("No driver has reviewed this report");
+  await expect(unread).toBeVisible();
+  await expect(page.getByText("2 defects, certified")).toBeVisible();
 
   await driver.review(report.id);
   await page.reload();
   await expect(page.getByText("Reviewed")).toBeVisible();
-  await expect(page.getByText("Awaiting driver review")).toHaveCount(0);
+  await expect(unread).toHaveCount(0);
 
   const fixed = report.units[0].defects[0].defectId;
   const again = await driver.sign([{ defectId: fixed, itemKey: first, note: "Leaking again" }]);
@@ -130,6 +146,7 @@ test("the checklist takes a company's own items", async ({ page }) => {
   const trucks = card(page, "Trucks");
   await button(page, "Edit").click();
   await button(page, "Add truck item").click();
+  await expect(page.getByRole("dialog").getByLabel("Item", { exact: true }).last()).toBeFocused();
   await page.getByRole("dialog").getByLabel("Item", { exact: true }).last().fill(own);
   await button(page, "Save").click();
   await expect(trucks).toContainText(own);

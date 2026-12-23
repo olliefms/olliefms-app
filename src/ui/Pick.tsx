@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 export interface Choice {
   id: string;
@@ -30,10 +30,15 @@ export function Pick(props: {
   // Chosen from outside, such as a place that was just added.
   const chosen = value?.id;
   const name = value?.label;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only another choice replaces what is typed
+  // The name can come after the choice, and a choice taken away from outside takes its name with it.
+  // Typing takes one away too, but by then the box holds something else.
+  const named = useRef(name);
   useEffect(() => {
+    const was = named.current;
+    named.current = name;
     if (chosen) setTyped(name ?? "");
-  }, [chosen]);
+    else if (was) setTyped((typed) => (typed === was ? "" : typed));
+  }, [chosen, name]);
   useEffect(() => {
     const timer = setTimeout(() => setAsked(value ? "" : typed.trim()), 200);
     return () => clearTimeout(timer);

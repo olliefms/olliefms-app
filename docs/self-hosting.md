@@ -210,12 +210,12 @@ change all of this. See the server's guide,
 ## Driver inspection reports
 
 Maintenance, Inspections lists the pre-trip and post-trip reports drivers sign, with a PDF of each for an audit. A
-report that finds something sends a notification, and an unsafe defect takes the truck or trailer out of service until
+report with a new defect sends a notification, and an unsafe defect takes the truck or trailer out of service until
 its last unsafe defect is closed.
 
 Closing a defect certifies it. Finishing a job certifies its linked defects as repaired, and **No repair needed**
-certifies that the defect needs none. The person's name and the time go on the driver's report, and the next driver is
-then asked to review and sign it. If an inspection finds the same defect again, it comes back as a new one that links
+certifies that the defect needs none. If a report lists the defect, the person's name and the time go on that
+report, and the next driver is asked to review and sign it. If an inspection finds the same defect again, it comes back as a new one that links
 to the first.
 
 **Checklist** is what drivers go through. The standard items stay; add up to 30 of your own for trucks and 30 for

@@ -13,39 +13,39 @@ export const covers = (report: Pick<Report, "units">): string =>
   report.units.map((unit) => unitName({ kind: unit.kind, number: unit.unitNumber })).join(", ");
 
 const defects = (count: number) => (count === 1 ? "1 defect" : `${count} defects`);
-const CONDITION: Record<ReportUnit["condition"], { title: string; tone: Tone }> = {
-  satisfactory: { title: "No defects", tone: "good" },
-  defects: { title: "Defects", tone: "watch" },
-  unsafe: { title: "Unsafe to drive", tone: "bad" },
-};
-/** What the driver found, on one unit or on all a report covers. Once all is certified it is no longer a warning. */
-export function found(units: Pick<ReportUnit, "condition" | "defects">[]): { title: string; tone: Tone } {
-  const worst = (["unsafe", "defects"] as const).find((c) => units.some(({ condition }) => condition === c));
-  if (!worst) return CONDITION.satisfactory;
+/** What the driver found, on one unit or on all a report covers. What is certified is no longer a warning. */
+export function found(units: Pick<ReportUnit, "defects">[]): { title: string; tone: Tone } {
   const all = units.flatMap((unit) => unit.defects);
+  if (!all.length) return { title: "No defects", tone: "good" };
+  const open = all.filter((defect) => !defect.certification);
   const count = defects(all.length);
-  if (all.every((defect) => defect.certification)) return { title: `${count}, certified`, tone: "quiet" };
-  return worst === "unsafe"
-    ? { title: `${CONDITION.unsafe.title}, ${count}`, tone: "bad" }
+  if (!open.length) return { title: `${count}, certified`, tone: "quiet" };
+  return open.some((defect) => defect.unsafe)
+    ? { title: `Unsafe to drive, ${count}`, tone: "bad" }
     : { title: count, tone: "watch" };
 }
 
-/** What a report still waits for. Empty: nothing. */
-export function waits(units: Pick<ReportUnit, "defects" | "awaitsReview">[]): string {
-  const open = units.flatMap((unit) => unit.defects).filter((defect) => !defect.certification).length;
-  if (open) return `${open} to certify`;
-  return units.some((unit) => unit.awaitsReview) ? "Awaiting driver review" : "";
-}
+/** How many defects nobody has certified yet. */
+export const uncertified = (units: Pick<ReportUnit, "defects">[]): number =>
+  units.flatMap((unit) => unit.defects).filter((defect) => !defect.certification).length;
 
-/** The items of a unit by how they were answered, leaving out those with a defect, which are listed. */
-export function answered(unit: Pick<ReportUnit, "items">): [name: string, items: string[]][] {
+/**
+ * The items of a unit by how they were answered. One with a defect is left out where the defect is listed
+ * under it: one defect can stand for two items.
+ */
+export function answered(unit: Pick<ReportUnit, "items" | "defects">): [name: string, items: string[]][] {
   const of = (result: ReportUnit["items"][number]["result"]) =>
     unit.items.filter((item) => item.result === result).map(({ label }) => label);
+  const listed = new Set(unit.defects.map(({ itemKey }) => itemKey));
+  const also = unit.items
+    .filter((item) => item.result === "defect" && !listed.has(item.key))
+    .map(({ label }) => label);
   return (
     [
+      ["Also defective", also],
       ["OK", of("ok")],
       ["Not applicable", of("not_applicable")],
-      ["Not asked", of("not_answered")],
+      ["Not answered", of("not_answered")],
     ] satisfies [string, string[]][]
   ).filter(([, items]) => items.length);
 }
@@ -69,6 +69,16 @@ const listOf = (rows: ItemRow[]) =>
   }));
 const same = (rows: ItemRow[], was: Own) =>
   JSON.stringify(listOf(rows)) === JSON.stringify(listOf(rowsOf(was)));
+
+/** Whether anything about to be sent was changed by somebody else since the form was opened. */
+export const overtaken = (
+  sent: Body<"maintenance.inspections.updateChecklist">,
+  was: Checklist,
+  now: Checklist,
+): boolean =>
+  (["truck", "trailer", "askPreTrip", "askPostTrip"] as const).some(
+    (name) => sent[name] !== undefined && JSON.stringify(was[name]) !== JSON.stringify(now[name]),
+  );
 
 /** Only the lists and switches that were changed, so what somebody else changed meanwhile stays. */
 export function checklistPatch(

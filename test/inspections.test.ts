@@ -6,9 +6,10 @@ import {
   checklistPatch,
   covers,
   found,
+  overtaken,
   type ReportUnit,
   rowsOf,
-  waits,
+  uncertified,
 } from "../src/maintenance/inspections.js";
 import { pageOf } from "../src/notices/model.js";
 
@@ -33,24 +34,22 @@ describe("an inspection report", () => {
     );
   });
 
-  test("says the worst that was found on any unit", () => {
+  test("warns only of what nobody has certified", () => {
     expect(found([unit()]).title).toBe("No defects");
-    const one = unit({ condition: "defects", defects: [defect()] });
+    const one = unit({ defects: [defect()] });
     expect(found([unit(), one])).toEqual({ title: "1 defect", tone: "watch" });
-    const bad = unit({ condition: "unsafe", defects: [defect(), defect()] });
-    expect(found([one, bad])).toEqual({ title: "Unsafe to drive, 3 defects", tone: "bad" });
-    const done = unit({ condition: "unsafe", defects: [certified] });
-    expect(found([unit(), done])).toEqual({ title: "1 defect, certified", tone: "quiet" });
+    const unsafe = defect({ unsafe: true });
+    expect(found([one, unit({ defects: [unsafe] })])).toEqual({
+      title: "Unsafe to drive, 2 defects",
+      tone: "bad",
+    });
+    const fixed = { ...certified, unsafe: true };
+    expect(found([one, unit({ defects: [fixed] })])).toEqual({ title: "2 defects", tone: "watch" });
+    expect(found([unit({ defects: [fixed] })])).toEqual({ title: "1 defect, certified", tone: "quiet" });
+    expect(uncertified([one, unit({ defects: [fixed, defect()] })])).toBe(2);
   });
 
-  test("waits to be certified, then for a driver to review it", () => {
-    expect(waits([unit()])).toBe("");
-    expect(waits([unit({ defects: [defect(), certified], awaitsReview: true })])).toBe("1 to certify");
-    expect(waits([unit({ defects: [certified], awaitsReview: true })])).toBe("Awaiting driver review");
-    expect(waits([unit({ defects: [certified] })])).toBe("");
-  });
-
-  test("keeps what wasn't asked apart from what was fine, and leaves defects to their own list", () => {
+  test("keeps what wasn't answered apart from what was fine, and leaves defects to their own list", () => {
     const item = (label: string, result: ReportUnit["items"][number]["result"]) => ({
       key: label,
       label,
@@ -59,11 +58,20 @@ describe("an inspection report", () => {
     });
     expect(
       answered(
-        unit({ items: [item("Brakes", "ok"), item("Lights", "defect"), item("Chains", "not_answered")] }),
+        unit({
+          defects: [defect({ itemKey: "Lights" })],
+          items: [
+            item("Brakes", "ok"),
+            item("Lights", "defect"),
+            item("Horn", "defect"),
+            item("Chains", "not_answered"),
+          ],
+        }),
       ),
     ).toEqual([
+      ["Also defective", ["Horn"]],
       ["OK", ["Brakes"]],
-      ["Not asked", ["Chains"]],
+      ["Not answered", ["Chains"]],
     ]);
   });
 
@@ -86,6 +94,12 @@ describe("the checklist", () => {
 
   test("sends nothing where nothing was changed", () => {
     expect(checklistPatch(was, now)).toEqual({});
+  });
+  test("doesn't write over a list somebody else changed", () => {
+    const theirs = { ...was, trailer: [] };
+    expect(overtaken({ truck: [] }, was, theirs)).toBe(false);
+    expect(overtaken({ trailer: [{ label: "Tarps" }] }, was, theirs)).toBe(true);
+    expect(overtaken({ askPreTrip: false }, was, { ...theirs, askPreTrip: false })).toBe(true);
   });
   test("sends only the list that was changed, keeping the items it had", () => {
     const more = { key: "a row of the form", label: " Load bars ", category: "body" as const };

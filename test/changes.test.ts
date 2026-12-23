@@ -68,12 +68,14 @@ it("names each time's own clock where the server gives it", () => {
 it("says what kind of stop came or went", () => {
   expect(change("stop_removed", text("Dock 4"), null, "x", "pickup")).toEqual({
     label: "Pickup at Halvorsen Grain removed",
+    to: "Dock 4",
   });
   expect(change("stop_added", null, text("Dock 4"), "x", "delivery")).toMatchObject({
     label: "Delivery at Halvorsen Grain added",
   });
   expect(change("stop_removed", text("Dock 4"), null, "x", "waypoint")).toEqual({
     label: "Halvorsen Grain removed",
+    to: "Dock 4",
   });
 });
 
@@ -97,8 +99,15 @@ it.each<[TripChange["what"], TripChange["was"], TripChange["now"], string, strin
   expect(change(what, was, now)).toMatchObject({ from, to });
 });
 
-it("says a removed stop once", () => {
-  expect(change("stop_removed", text("Dock 4"), null)).toEqual({ label: "Halvorsen Grain removed" });
+it("says where and when a removed stop was", () => {
+  expect(change("stop_removed", null, null)).toEqual({ label: "Halvorsen Grain removed" });
+  expect(
+    change(
+      "stop_removed",
+      { ...time("2026-12-23T08:00:00-07:00"), text: "Dock 4", timezone: "America/Denver" },
+      null,
+    ),
+  ).toEqual({ label: "Halvorsen Grain removed", to: "Dock 4, Wed, Dec 23, 8:00 am MST" });
 });
 
 const item = {

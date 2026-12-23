@@ -90,7 +90,10 @@ describe("what runs out", () => {
   });
   it("tells no date from one that never comes", () => {
     expect(leftSays(undefined, TODAY).title).toBe("No date on record");
-    expect(leftSays("2099-01-01", TODAY).title).toBe("72 years left");
+    expect(leftSays("2028-12-22", TODAY).title).toBe("2 years left");
+    expect(leftSays("2031-12-22", TODAY).title).toBe("5 years left");
+    expect(leftSays("2029-12-21", TODAY).title).toBe("2 years left");
+    expect(leftSays("2028-12-21", TODAY).title).toBe("730 days left");
     expect(leftSays(null, TODAY).title).toBe("No expiration");
     expect(leftSays("2026-12-21", TODAY).title).toBe("Expired 1 day ago");
     expect(leftSays(TODAY, TODAY).title).toBe("Expires today");

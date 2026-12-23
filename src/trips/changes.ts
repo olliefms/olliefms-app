@@ -90,7 +90,10 @@ export function changeLine(change: TripChange, zones: ReadonlyMap<string, string
       label: `${stopSays(change)} added`,
       to: [is.text, times(is, zone, now)].filter(Boolean).join(", "),
     };
-  if (what === "stop_removed") return { label: `${stopSays(change)} removed` };
+  if (what === "stop_removed") {
+    const gone = [was?.text, was?.start && times(was, zone, now)].filter(Boolean).join(", ");
+    return { label: `${stopSays(change)} removed`, ...(gone ? { to: gone } : {}) };
+  }
   const say = (value: Value | null): string => {
     if (!value) return "None";
     if (what === "appointment") return times(value, zone, now);

@@ -167,7 +167,9 @@ export function leftSays(on: string | null | undefined, today: string): { title:
   const left = daysBetween(today, on);
   if (left < 0) return { title: `Expired ${days(-left)} ago`, tone: "bad" };
   if (left === 0) return { title: "Expires today", tone: "bad" };
-  if (left >= 730) return { title: `${Math.floor(left / 365.25)} years left`, tone: "quiet" };
+  // Whole years, once there are two: nobody counts days that far ahead.
+  const years = Number(on.slice(0, 4)) - Number(today.slice(0, 4)) - (on.slice(5) < today.slice(5) ? 1 : 0);
+  if (years >= 2) return { title: `${years} years left`, tone: "quiet" };
   return { title: `${days(left)} left`, tone: left <= SOON ? "watch" : "quiet" };
 }
 

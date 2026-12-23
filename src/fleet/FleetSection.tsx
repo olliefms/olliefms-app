@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Route, Routes, useParams } from "react-router";
 import { NotFound, useTitle } from "../app.js";
 import { ago, dayFull, dayOf } from "../time.js";
@@ -205,13 +205,18 @@ function Rows(props: {
 }) {
   const { title, kind, things, empty, children } = props;
   const [all, setAll] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  // The button goes away, so the keyboard moves on to the first row it brought.
+  useEffect(() => {
+    if (all) list.current?.children[MOST]?.querySelector("a")?.focus();
+  }, [all]);
   return (
     <section className="card list">
       <h2>
         {title}
         {things.length > 0 && `, ${things.length}`}
       </h2>
-      <ul>
+      <ul ref={list}>
         {(all ? things : things.slice(0, MOST)).map((thing) => {
           const { more, does } = children(thing);
           return (
@@ -228,6 +233,7 @@ function Rows(props: {
       {!all && things.length > MOST && (
         <button type="button" className="button quiet" onClick={() => setAll(true)}>
           Show all {things.length}
+          <span className="hidden"> {title.toLowerCase()}</span>
         </button>
       )}
       {!things.length && <p className="muted">{empty}</p>}

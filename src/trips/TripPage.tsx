@@ -1,13 +1,13 @@
-import { OllieApiError } from "@olliefms/sdk";
+import { OllieApiError, reach } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
-import { useInstall, useTitle } from "../app.js";
+import { useInstall, useMe, useTitle } from "../app.js";
 import { tripSays, useTripItems } from "../attention/attention.js";
 import { FleetLink } from "../fleet/pages.js";
 import { useOwnOnly } from "../loads/queries.js";
 import { MapFrame } from "../map/MapFrame.js";
-import type { Point, Scene } from "../map/provider.js";
+import type { Scene } from "../map/provider.js";
 import {
   boundsKey,
   endsOf,
@@ -36,6 +36,7 @@ import {
   emptyLegs,
   type HoursPlan,
   headline,
+  ISSUES,
   instructedAt,
   isOpen,
   leftToDrive,
@@ -45,6 +46,7 @@ import {
   type Origin,
   place,
   routeName,
+  SERVICE,
   STATUS,
   type Stop,
   stopTitle,
@@ -52,17 +54,18 @@ import {
 } from "./model.js";
 import {
   useCan,
-  useFacilities,
   useHolds,
   useHours,
   useNow,
   useOpenTrips,
   useOrigin,
+  useOwnTrips,
   usePlanQuery,
   usePositions,
   useTrip,
   useTruckTrips,
 } from "./queries.js";
+import { Site } from "./Site.js";
 
 export function TripPage({ id, back }: { id: string; back: () => void }) {
   const query = useTrip(id);
@@ -172,8 +175,8 @@ const running = ({ status }: Trip) => status === "in_transit" || status === "dis
 
 export function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | undefined; now: number }) {
   const positions = usePositions();
-  const maySee = useCan()("positions.latest");
   const seen = positions.data?.find((p) => p.truck.id === trip.truck?.id)?.position;
+  const maySee = useMaySeeTruck(trip);
   const origin = useOrigin(trip);
   const route = useRoute("trip", trip.id, running(trip)).data;
   const rows = rowsOf(trip, plan, origin, emptyLegs(trip, route?.legs ?? [], origin));
@@ -252,14 +255,12 @@ function From({ origin, now }: { origin: Origin; now: number }) {
       </span>
       <i />
       <div>
-        <strong>From {tripNumber ? name : "the end of the previous trip"}</strong>
-        {tripNumber && (
-          <p className="muted">
-            {city && `${city} · `}
-            {left ? "End of " : "After "}
-            {tripId ? <Link to={`/trips/${tripId}`}>{tripNumber}</Link> : tripNumber}
-          </p>
-        )}
+        <strong>From {name}</strong>
+        <p className="muted">
+          {city && `${city} · `}
+          {left ? "End of " : "After "}
+          {tripId ? <Link to={`/trips/${tripId}`}>{tripNumber}</Link> : "the previous trip"}
+        </p>
       </div>
     </li>
   );
@@ -278,15 +279,18 @@ function StopStep(props: { trip: Trip; stop: Stop; planned?: HoursPlan["stops"][
     !stop.actualArrival &&
     Date.parse(planned.arriveAt) - Date.parse(stop.eta) > 15 * MINUTE;
   const facts = [
-    stop.loadStop?.reference && `number ${stop.loadStop.reference}`,
+    stop.reference && `number ${stop.reference}`,
+    stop.serviceType && SERVICE[stop.serviceType],
     stop.skipped && "Skipped",
     stop.actualDeparture && `Left ${when(stop.actualDeparture, zone, now)}`,
     stop.lateMinutes ? `Arrived ${duration(stop.lateMinutes)} late` : "",
     !stop.actualDeparture && !stop.skipped && appointment(stop, now),
+    !stop.actualDeparture && stop.appointmentKind === "fcfs" && "first come, first served",
     !stop.actualArrival && planned && planned.miles > 0 && `${Math.round(planned.miles)} miles`,
     !stop.actualArrival && left && `${left} on arrival`,
   ];
   const late = !stop.actualArrival && !!stop.runningLateMinutes;
+  const off = trip.status === "cancelled";
   const planLate = !stop.actualArrival && !doubt && !late && planned ? planned.lateMinutes : 0;
   return (
     <li
@@ -306,7 +310,18 @@ function StopStep(props: { trip: Trip; stop: Stop; planned?: HoursPlan["stops"][
         </p>
         {late && <p className="late">{duration(stop.runningLateMinutes ?? 0)} late</p>}
         {planLate > 0 && <p className="late">About {duration(planLate)} late at current hours</p>}
+        {!off && stop.etaOpensAt && (
+          <p className="late">Closed at ETA, opens {when(stop.etaOpensAt, zone, now)}</p>
+        )}
+        {!off &&
+          !stop.actualArrival &&
+          stop.facilityIssues.map((issue) => (
+            <p key={issue} className="late">
+              {ISSUES[issue]}
+            </p>
+          ))}
         {doubt && <p className="late">Projected {when(planned.arriveAt, zone, now)}</p>}
+        {!off && <Site stop={stop} />}
         {stop.load?.hazmat && !stop.actualDeparture && !stop.skipped && (
           <p>
             <strong>Hazmat, placarded</strong>
@@ -619,25 +634,27 @@ function CheckCalls({ trip, now }: { trip: Trip; now: number }) {
   );
 }
 
-/** Where a trip's stops are, by stop: from their facility, or from the lines for who may not read those. */
-export function stopsAt(trip: Trip | undefined, places: Map<string, Point>, route: Route | undefined) {
+/** Where a trip's stops are, by stop: from their facility, or from the lines. */
+export function stopsAt(trip: Trip | undefined, route: Route | undefined) {
   const ends = endsOf(route);
   return new Map(
     (trip?.stops ?? []).flatMap(({ id, skipped, facility }) => {
-      const where = !skipped && ((facility && places.get(facility.id)) || ends.get(id));
+      if (skipped) return [];
+      const { lat, lng } = facility ?? {};
+      const where = typeof lat === "number" && typeof lng === "number" ? { lat, lng } : ends.get(id);
       return where ? [[id, where] as const] : [];
     }),
   );
 }
 
-export function TripMap({ trip, now }: { trip: Trip; now: number }) {
+/** What a map of one trip shows. */
+export function useTripScene(trip: Trip, now: number) {
   const { client } = useInstall().session;
   const may = useCan();
   const latest = usePositions().data?.find((p) => p.truck.id === trip.truck?.id)?.position;
   const moving = running(trip);
   const route = useRoute("trip", trip.id, moving).data;
   const origin = useOrigin(trip);
-  const places = useFacilities(trip);
   const stops = trip.stops ?? [];
   const from = trip.dispatch?.dispatchedAt ?? stops.find((stop) => stop.actualArrival)?.actualArrival;
   const last = stops.findLast((stop) => stop.actualArrival);
@@ -663,7 +680,7 @@ export function TripMap({ trip, now }: { trip: Trip; now: number }) {
     },
   });
   const over = !isOpen(trip);
-  const at = useMemo(() => stopsAt(trip, places, route), [trip, places, route]);
+  const at = useMemo(() => stopsAt(trip, route), [trip, route]);
   const lines = useMemo(
     () =>
       linesOf(route, {
@@ -708,7 +725,6 @@ export function TripMap({ trip, now }: { trip: Trip; now: number }) {
     [trip, at, lines, route, latest, moving, now, origin, start, first],
   );
   const fit = [...scene.places, ...scene.trucks, ...lines.flatMap(({ points }) => points)];
-  if (!fit.length) return null;
   const next = currentStop(trip);
   const longer =
     wantsTrail(route) &&
@@ -717,13 +733,26 @@ export function TripMap({ trip, now }: { trip: Trip; now: number }) {
     (until ? Date.parse(until) : now) - Date.parse(from) > DAY;
   const notes = routeNotes(route, lines, { next: next && place(next), now, over });
   if (longer) notes.push("Driven line: last 24 hours");
+  return { scene, fit, notes, latest: moving ? latest : undefined };
+}
+
+/** Whether where a trip's truck is, or that it isn't known, is for this person to be told. */
+function useMaySeeTruck(trip: Trip): boolean {
+  const reached = reach(useMe(), "positions.latest");
+  const own = useOwnTrips();
+  const seen = usePositions().data?.some((p) => p.truck.id === trip.truck?.id) ?? false;
+  return reached === "all" || seen || (own && reached === "own");
+}
+
+export function TripMap({ trip, now }: { trip: Trip; now: number }) {
+  const maySee = useMaySeeTruck(trip);
+  const { scene, fit, notes } = useTripScene(trip, now);
+  if (!fit.length) return null;
   return (
     <div className="card flush">
       <MapFrame still label={`Map of ${routeName(trip)}`} scene={scene} fit={fit} fitKey={boundsKey(fit)} />
       {notes.length > 0 && <p className="muted">{notes.join(" · ")}</p>}
-      {may("positions.latest") && moving && trip.truck && (
-        <Link to={`/map?truck=${trip.truck.id}`}>Live map</Link>
-      )}
+      {maySee && running(trip) && trip.truck && <Link to={`/map?truck=${trip.truck.id}`}>Live map</Link>}
     </div>
   );
 }

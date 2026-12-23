@@ -2,7 +2,8 @@ import type { QueryClient } from "@tanstack/react-query";
 import { DAY } from "./time.js";
 
 // What stays in the browser for opening the app with no connection: the open trips with their plans, what needs
-// somebody about them, and where the trucks were. No money, and no list of what drivers have left to drive.
+// somebody about them, and where the trucks were. A stop has the phone numbers a driver needs with no signal.
+// No money, and no list of what drivers have left to drive.
 
 const KEPT = [
   "trips/open",

@@ -7,6 +7,7 @@ import { dayFull, when } from "../time.js";
 import { useAsked } from "../ui/asked.js";
 import { NamedDocuments } from "../ui/Documents.js";
 import { Glyph } from "../ui/Glyph.js";
+import { dial } from "../ui/phone.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
@@ -417,7 +418,7 @@ function VendorDetail({ vendor }: { vendor: Vendor }) {
                 <div>
                   <dt>Phone</dt>
                   <dd>
-                    <a href={`tel:${vendor.phone}`}>{vendor.phone}</a>
+                    <a href={dial(vendor.phone)}>{vendor.phone}</a>
                   </dd>
                 </div>
               )}

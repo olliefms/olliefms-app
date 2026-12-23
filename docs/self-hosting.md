@@ -144,6 +144,10 @@ the app, under Settings, Users, or on the server, through [roles and scopes](htt
 With an outside identity provider you give it there, and the app can only keep somebody out. Access you take away is
 gone within minutes. Access you add reaches the app when the person signs in again.
 
+A driver sees their own trips, with each stop's address and what you wrote for drivers under the facility, and a map
+of their own truck while their trip is under way. The map needs the `positions:read:self` scope, which the server's
+driver role has. With an outside identity provider, add it to your drivers there, or leave it out to give them no map.
+
 The numbers beside the sections, and the list Trips opens on, are what the server
 finds that person could put right. When a silent truck, a long stop or an uncovered
 trip starts to count is set under Settings, Fleet rules: see the server's guide,

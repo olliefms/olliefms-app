@@ -38,6 +38,19 @@ export const stopTitle = (stop: Stop): string =>
   `${VERB[stop.type][stop.actualDeparture ? 1 : 0]}, ${stop.label ?? stop.name}`;
 export const place = (stop: Stop): string => (stop.facility ? stop.facility.city : stop.name);
 
+export const ISSUES: Record<Stop["facilityIssues"][number], string> = {
+  closed: "Closed at the scheduled time.",
+  appointment_required: "Appointment required, none scheduled.",
+};
+
+export const SERVICE: Record<NonNullable<Stop["serviceType"]>, string> = {
+  pre_loaded: "Preloaded",
+  live_load: "Live load",
+  live_unload: "Live unload",
+  drop_and_hook: "Drop and hook",
+  relay: "Relay",
+};
+
 export const isOpen = (trip: Trip): boolean =>
   trip.status === "planned" ||
   trip.status === "assigned" ||
@@ -95,6 +108,27 @@ export function endOf(before: Trip | undefined): Origin | undefined {
       last.actualDeparture || last.actualArrival ? "" : last.eta ? "ETA" : last.appointmentStart ? "Due" : "",
     timezone: last.timezone,
     left: !!last.actualDeparture,
+  };
+}
+
+/** The start as the trip itself has it, for whoever can't open the trip before. */
+export function originOf({ origin, stops }: Trip): Origin | null {
+  if (!origin) return null;
+  const { tripId, tripNumber, facility, timezone, departedAt } = origin;
+  const same = stops?.find(
+    ({ facility: at }) =>
+      at && at.name === facility.name && at.city === facility.city && at.state === facility.state,
+  );
+  return {
+    tripId,
+    tripNumber,
+    facilityId: same?.facility?.id ?? null,
+    name: facility.name,
+    city: `${facility.city}, ${facility.state}`,
+    at: departedAt,
+    source: "",
+    timezone,
+    left: !!departedAt,
   };
 }
 

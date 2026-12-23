@@ -1,7 +1,7 @@
 # Working on the OllieFMS app
 
 A static React app. The design record, with the reasons, is
-https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
+https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
 
 ## Layout
 
@@ -10,7 +10,9 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
 - `src/sections.ts`: the menu, and what each section needs.
 - `src/theme/`: the theme format and its checks, the built-in theme, applying one.
 - `src/trips/`: the Trips section. `model.ts` turns a trip into words and stretches of time.
+  `Site.tsx` is what a driver needs to get into a stop. `Mine.tsx` is Trips for somebody with only their own.
 - `src/map/`: the live map. `provider.ts` is what the app asks of a map; `maplibre.ts` answers it.
+  `route.ts` turns the server's route, and where the truck was seen, into lines.
 - `src/loads/`, `src/customers/`: what customers order and pay for. A trip shows no money, and a load says
   where its trip is only by asking the trip.
 - `src/billing/`: invoices, sending them, and payments. Sums are worked out in cents (`cents`), never in dollars. `remittance.ts` reads a pasted list of what a customer paid.
@@ -51,7 +53,7 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 to AP23).
   server words them. `push.ts` keeps this browser's subscription right, and `public/push.js` is the part of the
   service worker that shows and opens them. `pageOf` turns the server's paths into this app's; none is followed as it is.
 - `src/kept.ts`: the copy of the trips in the browser's database, for opening with no connection. It holds no
-  money and no personal records. Add a read to `KEPT` only if that stays so.
+  money, and of people only names and the numbers to call at a stop. Add a read to `KEPT` only if that stays so.
 - `src/live.ts`: one events stream for every open tab, and what to read again after a change.
 - `src/shell/`: the menu and the frame. `src/pages/`: the pages. `src/ui/`: shared pieces.
 - `test/`: Vitest. `e2e/`: Playwright, against a real server.

@@ -10,7 +10,7 @@ import type { Scene } from "../map/provider.js";
 import { boundsKey, endsOf, linesOf, routeNotes, useRoute } from "../map/route.js";
 import { dayName, when } from "../time.js";
 import { LoadMiles, Miles } from "../trips/Miles.js";
-import { crew } from "../trips/model.js";
+import { crew, ISSUES } from "../trips/model.js";
 import { useCan, useNow, useOpenTrips } from "../trips/queries.js";
 import { DocumentList } from "../ui/Documents.js";
 import { NeedRow } from "../ui/NeedRow.js";
@@ -144,11 +144,6 @@ const Canceled = ({ load }: { load: Load }) =>
       </p>
     </section>
   );
-
-const ISSUES = {
-  closed: "Closed at the scheduled time.",
-  appointment_required: "Appointment required, none scheduled.",
-};
 
 function stopSays(stop: LoadStop, now: number): string {
   const { trip, timezone } = stop;

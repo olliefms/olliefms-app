@@ -164,12 +164,15 @@ test("a pressed notification opens its page, but never takes a form away", async
     }),
   );
   await browser.send("ServiceWorker.enable");
-  const send = async (message: object) =>
-    browser.send("ServiceWorker.deliverPushMessage", {
+  const send = async (message: object) => {
+    await browser.send("ServiceWorker.deliverPushMessage", {
       origin: "http://localhost:4173",
       registrationId: await registered,
       data: JSON.stringify(message),
     });
+    // Asked for its notifications while one is on its way to the screen, Chrome forgets that one.
+    await page.waitForTimeout(1_000);
+  };
   const shown = () =>
     page.evaluate(async () =>
       (await (await navigator.serviceWorker.ready).getNotifications()).map(({ title, body }) => [

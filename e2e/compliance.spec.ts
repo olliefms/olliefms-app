@@ -44,7 +44,7 @@ test("a permit is added for a truck, renewed and archived", async ({ page }) => 
   const { tag } = await equipment();
   await signIn(page, await someone("safety"), `/compliance/new`);
   await heading(page, "Add record");
-  await page.getByRole("combobox", { name: "Type" }).selectOption({ label: "Kentucky KYU licence" });
+  await page.getByRole("combobox", { name: "Type" }).selectOption({ label: "Kentucky KYU license" });
   await page.getByLabel("Holder").selectOption({ label: "Truck" });
   await page.getByRole("combobox", { name: "Truck" }).fill(`9-${tag}`);
   await page.getByRole("option", { name: `Truck 9-${tag}` }).click();
@@ -53,7 +53,7 @@ test("a permit is added for a truck, renewed and archived", async ({ page }) => 
   await page.getByLabel(/States or provinces/).fill("ky");
   await page.getByLabel("Document").setInputFiles(pdf);
   await page.getByRole("button", { name: "Add record" }).click();
-  await heading(page, "Kentucky KYU licence");
+  await heading(page, "Kentucky KYU license");
   await expect(page.getByText("Expiring soon, 20 days left")).toBeVisible();
   await expect(page.getByText(`KYU-${tag}`)).toBeVisible();
   await expect(group(page, "Documents").getByRole("button", { name: /Open/ })).toBeVisible();

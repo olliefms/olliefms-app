@@ -8,6 +8,7 @@ import { dayFull, dayOf } from "../time.js";
 import { useCan, useNow } from "../trips/queries.js";
 import { NamedDocuments } from "../ui/Documents.js";
 import { Glyph } from "../ui/Glyph.js";
+import { dial } from "../ui/phone.js";
 import { Reading } from "../ui/Reading.js";
 import { useSheets } from "../ui/Sheets.js";
 import { AddToPolicy, RecordActions, TakeOffPolicy } from "./Actions.js";
@@ -107,7 +108,7 @@ function Detail({ record }: { record: ComplianceRecord }) {
                 <Row name="Agent">{insurance.agentName}</Row>
                 <Row name="Agent's email">{insurance.agentEmail}</Row>
                 <Row name="Agent's phone">
-                  {insurance.agentPhone && <a href={`tel:${insurance.agentPhone}`}>{insurance.agentPhone}</a>}
+                  {insurance.agentPhone && <a href={dial(insurance.agentPhone)}>{insurance.agentPhone}</a>}
                 </Row>
                 <Row name="Premium">{insurance.premium !== null && money(insurance.premium)}</Row>
                 <Row name="FMCSA filing">

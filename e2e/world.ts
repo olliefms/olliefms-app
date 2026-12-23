@@ -12,6 +12,8 @@ export interface World {
   customer: string;
   /** Marcus, who drives the late trip. */
   driver: string;
+  /** Has the late trip's truck seen now. */
+  seenNow: () => Promise<unknown>;
 }
 
 const PLACES = {
@@ -203,6 +205,7 @@ export async function makeWorld(baseUrl: string, ownerToken: string): Promise<Wo
     ],
   });
   return {
+    seenNow: () => telematics.positions.send({ positions: [seen(marcus.truckId, 0, 34.36, -92.81, 64)] }),
     tag,
     trips: { late, loading, waiting, rolling, shop, next },
     loads: { late: loads["10482"] ?? "", uncovered: loads["10499"] ?? "", delivered: loads["10478"] ?? "" },

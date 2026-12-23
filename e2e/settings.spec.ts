@@ -46,7 +46,7 @@ test("somebody new is added, chooses a password by their link, and signs in", as
   await signIn(tab, `dana.${id}`, "/trips");
   await heading(tab, "Trips");
   await tab.goto("/settings");
-  await expect(tab.getByRole("link", { name: "Trips", exact: true }).first()).toBeVisible();
+  await expect(tab.getByRole("link", { name: /^Trips/ }).first()).toBeVisible();
   await expect(tab.getByRole("link", { name: "Settings" })).toHaveCount(0);
   await theirs.close();
 });

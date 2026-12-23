@@ -226,7 +226,7 @@ test("another truck brings only who can drive it, and forgets the trip before", 
 /** The tests' server has no routing service, so its answers are given calculated miles on the way. */
 const answerWith = (page: Page, path: string, more: object) =>
   page.route(`**/v1/${path}`, async (route) => {
-    if (route.request().method() !== "GET") return route.fallback();
+    if (!["GET", "PATCH"].includes(route.request().method())) return route.fallback();
     const answer = await route.fetch();
     await route.fulfill({ response: answer, json: { ...(await answer.json()), ...more } });
   });
@@ -305,6 +305,7 @@ test("a cancelled trip's empty miles are asked for, so that the driver can be pa
   });
   await signIn(page, await someone("owner"), `/trips/${trip.id}`);
   await expect(page.getByText("Enter the empty miles driven, 0 for none.")).toBeVisible();
+  await expect(page.getByText(/^Suggested/)).toHaveCount(0);
   await page.getByRole("button", { name: "Enter miles" }).click();
   await expect(page.getByRole("dialog").getByLabel("Loaded miles")).toHaveCount(0);
   await page.getByRole("dialog").getByLabel("Empty miles").fill("12");
@@ -317,7 +318,7 @@ test("a cancelled trip's empty miles are asked for, so that the driver can be pa
 test("miles somebody entered meanwhile are not written over by a suggestion", async ({ page }) => {
   const trip = await meanwhile("POST", "trips", { loadedMiles: 300 });
   await page.route(`**/v1/trips/${trip.id}`, async (route) => {
-    if (route.request().method() !== "GET") return route.fallback();
+    if (!["GET", "PATCH"].includes(route.request().method())) return route.fallback();
     const answer = await route.fetch();
     const suggestedMiles = {
       loaded: 452.3,

@@ -2,23 +2,27 @@ import { OllieApiError } from "@olliefms/sdk";
 import { useState } from "react";
 import { useInstall, useOnline } from "../app.js";
 import type { Load } from "../loads/model.js";
-import { useLoadSave } from "../loads/queries.js";
+import { lacks } from "../pay/model.js";
 import { usePaySave } from "../pay/queries.js";
-import { openedOn } from "../save.js";
+import { openedOn, useSaveAbout } from "../save.js";
 import { Glyph } from "../ui/Glyph.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
 import type { Trip } from "./model.js";
-import { useCan, useTripSave } from "./queries.js";
+import { useCan } from "./queries.js";
 
 const count = (miles: number) => miles.toLocaleString("en-US", { maximumFractionDigits: 1 });
 
 type Source = "entered" | "calculated" | null | undefined;
 type Suggested = Pick<NonNullable<Trip["suggestedMiles"]>, "status" | "review">;
 
-/** Whether miles somebody entered are too far from the road's to be only another way of counting them. */
-const farOff = (entered: number, road: number): boolean => Math.abs(entered - road) > Math.max(5, road * 0.1);
+/**
+ * Whether miles somebody entered are too far from the road's to be only another way of counting them. The
+ * server allows twice as much on its built-in map, and says which it was only by asking for a look.
+ */
+const farOff = (entered: number, road: number, share: number): boolean =>
+  Math.abs(entered - road) > Math.max(5, road * share);
 
 /** The road's miles where somebody should look at them: none are entered, or others by far. */
 function toLookAt(
@@ -29,7 +33,8 @@ function toLookAt(
 ): number | null {
   if (!about?.review || road === null || road === undefined) return null;
   if (miles === null) return road;
-  return about.review === "differs" && source === "entered" && farOff(miles, road) ? road : null;
+  // One review speaks for all of a trip's miles, and miles that are missing come first in it.
+  return source === "entered" && farOff(miles, road, about.review === "differs" ? 0.1 : 0.2) ? road : null;
 }
 
 /** Miles and whose they are, and the road's beside them where somebody should look. */
@@ -53,6 +58,26 @@ export function Miles(props: {
     </>
   );
 }
+
+/** A trip's two miles. Once it is closed only missing ones matter, and cancelled, nobody drove its route. */
+export function TripMilesOf({ trip, name }: { trip: Trip; name: Name }) {
+  const loaded = name === "loadedMiles";
+  const asked = trip.status !== "cancelled" && (trip.status !== "completed" || trip[name] === null);
+  return (
+    <Miles
+      miles={trip[name]}
+      source={loaded ? trip.loadedMilesSource : trip.deadheadMilesSource}
+      road={loaded ? trip.suggestedMiles?.loaded : trip.suggestedMiles?.deadhead}
+      about={asked ? trip.suggestedMiles : null}
+    />
+  );
+}
+
+/** Says where a number that was typed is the calculated one, which the server then goes on calculating. */
+export const saysCalculated = (typed: unknown, source: Source) => {
+  if (typeof typed === "number" && source === "calculated")
+    say("Those are the calculated miles. They follow the stops.");
+};
 
 /** What an empty box for miles stands for. */
 export const milesHint = (miles: number | null | undefined, source: Source): string | undefined =>
@@ -116,34 +141,60 @@ const replaces = (entered: number, suggested: number, what: string) =>
 const changedMeanwhile = () => new Error("Someone else changed the miles. Not saved.");
 
 type Entered = Pick<Trip, "loadedMiles" | "deadheadMiles">;
-type Take = Partial<{ [K in keyof Entered]: number }>;
+type Name = keyof Entered;
+type Take = Partial<Record<Name, number>>;
+
+/** A record's miles by name, and the road's. */
+export type Known<K extends string> = Record<K, { miles: number | null; road: number | null }>;
+const known = (trip: Trip): Known<Name> => ({
+  loadedMiles: { miles: trip.loadedMiles, road: trip.suggestedMiles?.loaded ?? null },
+  deadheadMiles: { miles: trip.deadheadMiles, road: trip.suggestedMiles?.deadhead ?? null },
+});
+const knownLoad = (load: Load): Known<"miles"> => ({
+  miles: { miles: load.miles ?? null, road: load.suggestedMiles?.miles ?? null },
+});
 
 /**
- * Takes the road's miles. In place of entered ones the number is given back to the server, so that it goes
- * on following the stops. Where the company has the server fill in nothing, it is entered instead.
+ * Takes the road's miles. The server is asked to fill them in, so that they go on following the stops. Where
+ * the company has it fill in nothing they are entered instead, as the answer has them: the stops may have
+ * changed since the page was read. Miles still being worked out are left to the server.
  */
-async function takeRoad<K extends string, R extends { [Name in K]?: number | null }>(
-  take: { [Name in K]?: number },
-  shown: { [Name in K]?: number | null },
+export async function takeRoad<K extends string, R>(
+  names: K[],
   update: (body: { [Name in K]?: number | null }, step: string) => Promise<R>,
+  read: (answer: R) => Known<K>,
 ): Promise<R> {
-  const names = Object.keys(take) as K[];
-  const given = names.filter((name) => typeof shown[name] === "number");
-  if (!given.length) return update(take, "");
-  const only = (from: K[], value: (name: K) => number | null | undefined) =>
+  const body = (from: K[], value: (name: K) => number | null) =>
     Object.fromEntries(from.map((name) => [name, value(name)])) as { [Name in K]?: number | null };
-  const now = await update(
-    only(names, (name) => (given.includes(name) ? null : take[name])),
+  const answer = await update(
+    body(names, () => null),
     "",
   );
-  const empty = given.filter((name) => typeof now[name] !== "number");
-  return empty.length
-    ? update(
-        only(empty, (name) => take[name]),
-        "-enter",
-      )
-    : now;
+  const now = read(answer);
+  const left = names.filter((name) => now[name].miles === null && now[name].road !== null);
+  if (!left.length) return answer;
+  try {
+    return await update(
+      body(left, (name) => now[name].road),
+      "-enter",
+    );
+  } catch {
+    throw new Error("The old miles were cleared, but the new ones weren't saved. Try again.");
+  }
 }
+
+/** Refuses where the miles, or the road they were offered from, are no longer what was shown. */
+function unchanged<K extends string>(names: K[], now: Known<K>, shown: Known<K>): false {
+  if (names.some((name) => now[name].miles !== shown[name].miles || now[name].road !== shown[name].road))
+    throw changedMeanwhile();
+  return false;
+}
+const taken = <K extends string>(names: K[], now: Known<K>, what: string) =>
+  say(
+    names.some((name) => now[name].miles === null)
+      ? `Miles for ${what} are being calculated.`
+      : `Miles for ${what} saved.`,
+  );
 
 /** What can be taken of the road's miles: what isn't entered at once, and what is far off, one by one. */
 export function milesToTake(trip: Trip): { fill: Take; replace: Take[] } {
@@ -166,26 +217,30 @@ export function TripMiles({ trip }: { trip: Trip }) {
   const { client } = useInstall().session;
   const may = useCan()("trips.update");
   const [guard] = useState(() => openedOn("trip"));
-  const save = useTripSave(async ({ take, shown }: { take: Take; shown: Entered }, idempotencyKey) => {
-    await guard(idempotencyKey, async () => {
-      const now = await client.trips.get(trip.id);
-      if ((Object.keys(take) as (keyof Entered)[]).some((name) => now[name] !== shown[name]))
-        throw changedMeanwhile();
-      return false;
-    });
-    return takeRoad(take, shown, (body, step) =>
-      client.trips.update(trip.id, body, { idempotencyKey: `${idempotencyKey}${step}` }),
-    );
-  });
+  const save = useSaveAbout(
+    ["trips", "plans", "routes", "loads", "attention"],
+    async ({ names, shown }: { names: Name[]; shown: Known<Name> }, idempotencyKey) => {
+      await guard(idempotencyKey, async () =>
+        unchanged(names, known(await client.trips.get(trip.id)), shown),
+      );
+      return takeRoad(
+        names,
+        (body, step) => client.trips.update(trip.id, body, { idempotencyKey: `${idempotencyKey}${step}` }),
+        known,
+      );
+    },
+  );
   if (!trip.suggestedMiles) return null;
   if (trip.status === "completed" || trip.status === "cancelled") return <ClosedMiles trip={trip} />;
   const { loadedMiles, deadheadMiles } = trip;
   const { fill, replace } = milesToTake(trip);
-  const use = (take: Take) => () =>
+  const use = (take: Take) => () => {
+    const names = Object.keys(take) as Name[];
     save.mutate(
-      { take, shown: { loadedMiles, deadheadMiles } },
-      { onSuccess: () => say(`Suggested miles saved on ${trip.tripNumber}.`) },
+      { names, shown: known(trip) },
+      { onSuccess: (now) => taken(names, known(now), trip.tripNumber) },
     );
+  };
   const offers = [
     ...(Object.keys(fill).length ? [{ words: "Use suggested miles", take: use(fill) }] : []),
     ...replace.map((take) => ({
@@ -211,14 +266,16 @@ export function LoadMiles({ load }: { load: Load }) {
   const may = useCan()("loads.update");
   const [guard] = useState(() => openedOn("load"));
   const now = load.miles ?? null;
-  const save = useLoadSave(
-    async ({ miles, shown }: { miles: number; shown: number | null }, idempotencyKey) => {
-      await guard(idempotencyKey, async () => {
-        if (((await client.loads.get(load.id)).miles ?? null) !== shown) throw changedMeanwhile();
-        return false;
-      });
-      return takeRoad({ miles }, { miles: shown }, (body, step) =>
-        client.loads.update(load.id, body, { idempotencyKey: `${idempotencyKey}${step}` }),
+  const save = useSaveAbout(
+    ["loads", "routes", "attention", "trips"],
+    async (shown: Known<"miles">, idempotencyKey) => {
+      await guard(idempotencyKey, async () =>
+        unchanged(["miles"], knownLoad(await client.loads.get(load.id)), shown),
+      );
+      return takeRoad(
+        ["miles"],
+        (body, step) => client.loads.update(load.id, body, { idempotencyKey: `${idempotencyKey}${step}` }),
+        knownLoad,
       );
     },
   );
@@ -230,10 +287,9 @@ export function LoadMiles({ load }: { load: Load }) {
           {
             words: now === null ? "Use suggested miles" : replaces(now, look, "loaded miles"),
             take: () =>
-              save.mutate(
-                { miles: look, shown: now },
-                { onSuccess: () => say(`Suggested miles saved on ${load.loadNumber}.`) },
-              ),
+              save.mutate(knownLoad(load), {
+                onSuccess: (saved) => taken(["miles"], knownLoad(saved), load.loadNumber),
+              }),
           },
         ]
       : [];
@@ -249,7 +305,9 @@ function ClosedMiles({ trip }: { trip: Trip }) {
   const missing = (["loadedMiles", "deadheadMiles"] as const).filter(
     (name) => trip[name] === null && (name === "deadheadMiles" || status === "completed"),
   );
-  if (!missing.length) return null;
+  // Miles that nobody's pay goes by may stay missing, and once that pay is settled they have to.
+  const unpaid = trip.pay?.length && !trip.pay.some((pay) => lacks(pay).miles.length || lacks(pay).others);
+  if (!missing.length || unpaid) return null;
   return (
     <>
       <p className="late">
@@ -266,7 +324,7 @@ function ClosedMiles({ trip }: { trip: Trip }) {
   );
 }
 
-function EnterMiles(props: { trip: Trip; missing: (keyof Entered)[]; close: () => void }) {
+function EnterMiles(props: { trip: Trip; missing: Name[]; close: () => void }) {
   const { close } = props;
   const { client } = useInstall().session;
   const [{ trip, missing }] = useState(props);

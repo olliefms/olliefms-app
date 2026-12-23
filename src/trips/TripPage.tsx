@@ -30,7 +30,7 @@ import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
 import { TripActions } from "./Actions.js";
 import { CallList, useCheckCalls } from "./CheckCalls.js";
-import { Miles, TripMiles } from "./Miles.js";
+import { TripMiles, TripMilesOf } from "./Miles.js";
 import {
   beforeRest,
   crew,
@@ -421,21 +421,11 @@ function Running({ trip }: { trip: Trip }) {
         </dd>
         <dt>Loaded miles</dt>
         <dd>
-          <Miles
-            miles={trip.loadedMiles}
-            source={trip.loadedMilesSource}
-            road={trip.suggestedMiles?.loaded}
-            about={trip.suggestedMiles}
-          />
+          <TripMilesOf trip={trip} name="loadedMiles" />
         </dd>
         <dt>Empty miles</dt>
         <dd>
-          <Miles
-            miles={trip.deadheadMiles}
-            source={trip.deadheadMilesSource}
-            road={trip.suggestedMiles?.deadhead}
-            about={trip.suggestedMiles}
-          />
+          <TripMilesOf trip={trip} name="deadheadMiles" />
         </dd>
         <Before trip={trip} />
         {next && (

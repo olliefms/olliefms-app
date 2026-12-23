@@ -175,6 +175,20 @@ export const RULES: { title: string; about?: string; rules: Record<string, Rule>
     },
   },
   {
+    title: "Miles",
+    about: "For trips and loads where nobody entered miles.",
+    rules: {
+      MILES_FILL: {
+        label: "Calculated miles",
+        takes: {
+          auto: "Fill in from the routing service",
+          all: "Fill in, built-in map too",
+          suggest: "Suggest only",
+        },
+      },
+    },
+  },
+  {
     title: "Attention thresholds",
     rules: {
       RUNNING_LATE_NOTIFY_MINUTES: {

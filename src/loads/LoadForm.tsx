@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { useInstall, useOnline, useTitle } from "../app.js";
 import { openedOn } from "../save.js";
 import { boxValue } from "../time.js";
-import { milesHint } from "../trips/Miles.js";
+import { milesHint, saysCalculated } from "../trips/Miles.js";
 import { useCan, useHolds } from "../trips/queries.js";
 import { AddPlace, findPlaces, ZoneAsked } from "../ui/AddPlace.js";
 import { type Choice, Pick } from "../ui/Pick.js";
@@ -252,7 +252,12 @@ export function LoadForm({ load: given }: { load?: Load }) {
       ...(newRates ? { rateItems: newRates } : {}),
     };
     if (load && !Object.keys(body).length) return go(`/loads/${load.id}`);
-    save.mutate(body, { onSuccess: (saved) => go(`/loads/${saved.id}`) });
+    save.mutate(body, {
+      onSuccess: (saved) => {
+        saysCalculated(body.miles, saved.milesSource);
+        go(`/loads/${saved.id}`);
+      },
+    });
   };
   const set = (name: keyof Fields) => (e: { target: { value: string } }) =>
     setFields({ ...fields, [name]: e.target.value });

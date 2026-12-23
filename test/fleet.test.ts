@@ -9,7 +9,7 @@ import {
   type Trailer,
   type Truck,
 } from "../src/fleet/model.js";
-import { milesToTake } from "../src/trips/Miles.js";
+import { type Known, milesToTake, takeRoad } from "../src/trips/Miles.js";
 import type { Trip } from "../src/trips/model.js";
 import {
   type Crew,
@@ -214,10 +214,43 @@ it("suggested miles are taken only where somebody should look at them", () => {
   // A few miles apart is only another way of counting, and with nothing to look at nothing is offered.
   expect(milesToTake(with_(310, null))).toEqual({ fill: {}, replace: [] });
   expect(milesToTake(with_(412.5, null, null))).toEqual({ fill: {}, replace: [] });
+  // Missing miles come first in what the server says of a trip, and must not hide the others.
+  expect(milesToTake(with_(412.5, null, "incomplete")).replace).toEqual([{ loadedMiles: 412.5 }]);
   // Calculated miles are the road's already, whatever the moment shows.
   expect(milesToTake(with_(412.5, null, "differs", { loadedMilesSource: "calculated" }))).toEqual({
     fill: {},
     replace: [],
   });
   expect(milesToTake(trip([]))).toEqual({ fill: {}, replace: [] });
+});
+
+describe("taking the road's miles", () => {
+  type Answer = Known<"miles">;
+  const run = async (answers: (Answer | Error)[]) => {
+    const sent: unknown[] = [];
+    const update = async (body: object, step: string): Promise<Answer> => {
+      sent.push([body, step]);
+      const answer = answers[sent.length - 1];
+      if (!answer || answer instanceof Error) throw answer ?? new Error("asked too often");
+      return answer;
+    };
+    const end = await takeRoad(["miles"], update, (answer) => answer).catch((e: Error) => e.message);
+    return { sent, end };
+  };
+  const at = (miles: number | null, road: number | null): Answer => ({ miles: { miles, road } });
+  it("leaves them to the server where it fills them in", async () => {
+    expect((await run([at(452, 452)])).sent).toEqual([[{ miles: null }, ""]]);
+  });
+  it("enters them where it doesn't, as they are now", async () => {
+    expect((await run([at(null, 480), at(480, 480)])).sent).toEqual([
+      [{ miles: null }, ""],
+      [{ miles: 480 }, "-enter"],
+    ]);
+  });
+  it("enters nothing while the road is still being worked out", async () => {
+    expect((await run([at(null, null)])).sent).toHaveLength(1);
+  });
+  it("says that the old ones are gone where the new ones aren't saved", async () => {
+    expect((await run([at(null, 452), new Error("offline")])).end).toContain("old miles were cleared");
+  });
 });

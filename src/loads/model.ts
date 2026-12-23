@@ -159,9 +159,7 @@ export function loadWords(
     return {
       title: `${subject.label} needs ${(facts.missingDocuments ?? []).map((type) => paper(type).toLowerCase()).join(" and ")}`,
       tone: "watch",
-      more: facts.deliveredAt
-        ? `Delivered ${when(facts.deliveredAt, undefined, now)}. Required to invoice.`
-        : "Required to invoice.",
+      more: facts.deliveredAt ? `Delivered ${when(facts.deliveredAt, undefined, now)}.` : "",
     };
   if (item.kind === "load_rate_missing")
     return {

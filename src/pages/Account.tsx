@@ -45,15 +45,17 @@ export function Account({ me }: { me: Me }) {
       <h1>Your account</h1>
       <section className="card">
         <h2>{me.displayName}</h2>
-        {me.username && <p className="muted">Username: {me.username}</p>}
+        {me.username && me.username !== me.displayName && <p className="muted">Username: {me.username}</p>}
         {unreached && (
           <p className="problem" role="alert">
             Couldn't reach the server. You're still signed in. {ONLY_HERE}
           </p>
         )}
         <p className="muted">
-          Time zone: {me.preferences.timeZone ? `${zoneName(me.preferences.timeZone)}` : "this device's"} ·{" "}
-          <Link to="/notifications/choices">Notifications</Link>.
+          Time zone: {me.preferences.timeZone ? zoneName(me.preferences.timeZone) : "same as this device"}
+        </p>
+        <p>
+          <Link to="/notifications/choices">Notification settings</Link>
         </p>
         {!here && me.issuer && (
           <p className="muted">
@@ -61,7 +63,7 @@ export function Account({ me }: { me: Me }) {
           </p>
         )}
         <div className="actions">
-          <button type="button" className="button" disabled={busy} onClick={leave}>
+          <button type="button" className="button quiet" disabled={busy} onClick={leave}>
             {busy ? "Signing out…" : "Sign out"}
           </button>
           {here && may("me.update") && (

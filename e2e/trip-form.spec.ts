@@ -83,7 +83,7 @@ test("a trip to the shop has no load, and is edited, cancelled, brought back and
   await page.getByRole("option", { name: from.name }).click();
   await page.getByRole("button", { name: "Create trip" }).click();
   await heading(page, /No truck/);
-  await expect(page.locator("main")).toContainText("No loads.");
+  await expect(page.locator("main")).toContainText("LoadNone");
 
   await page.getByRole("link", { name: "Edit" }).click();
   await page.getByRole("combobox", { name: "Truck", exact: true }).selectOption(truck.id);

@@ -119,7 +119,6 @@ function Detail({ trip }: { trip: Trip }) {
           {unconfirmed && <Confirmations trip={trip} now={now} />}
           <Progress trip={trip} plan={plan} now={now} />
           {!unconfirmed && <Confirmations trip={trip} now={now} />}
-          <OnBoard trip={trip} />
           <TripNotes trip={trip} />
           <CheckCalls trip={trip} now={now} />
           <History
@@ -439,6 +438,7 @@ function Running({ trip }: { trip: Trip }) {
         <dd>
           <TripMilesOf trip={trip} name="deadheadMiles" />
         </dd>
+        <OnBoard trip={trip} />
         <Before trip={trip} />
         {next && (
           <>
@@ -462,7 +462,7 @@ function TripNotes({ trip }: { trip: Trip }) {
   if (!office && !trip.notes) return null;
   return (
     <section className="card">
-      <h2>Notes</h2>
+      <h2 className="hidden">Notes</h2>
       <div className="pair">
         <Notes title="Driver notes" words={trip.notes} />
         {office && <Notes title="Internal notes" words={trip.internalNotes} />}
@@ -478,21 +478,20 @@ function OnBoard({ trip }: { trip: Trip }) {
   const loads = loadsOf(trip);
   if (own) return null;
   return (
-    <section className="card">
-      <h2>Loads</h2>
-      {loads.length ? (
-        <ul className="plain">
-          {loads.map((load) => (
-            <li key={load.id}>
-              {may ? <Link to={`/loads/${load.id}`}>{load.loadNumber}</Link> : load.loadNumber}
-              {load.hazmat && <strong> Hazardous material</strong>}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="muted">No loads.</p>
-      )}
-    </section>
+    <>
+      <dt>{loads.length > 1 ? "Loads" : "Load"}</dt>
+      <dd>
+        {loads.length
+          ? loads.map((load, i) => (
+              <span key={load.id}>
+                {i > 0 && ", "}
+                {may ? <Link to={`/loads/${load.id}`}>{load.loadNumber}</Link> : load.loadNumber}
+                {load.hazmat && " (hazardous)"}
+              </span>
+            ))
+          : "None"}
+      </dd>
+    </>
   );
 }
 

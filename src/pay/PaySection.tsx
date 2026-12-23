@@ -243,7 +243,7 @@ function Statements({ own = false }: { own?: boolean }) {
         </search>
       )}
       <Reading query={pages} what="Statements">
-        {!statements.length && <p className="muted">No statements found.</p>}
+        {!statements.length && <p className="card muted">No statements found.</p>}
         {byPayDate(statements).map(({ day, statements: theirs }) => (
           <StatementRows
             key={day}

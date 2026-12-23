@@ -65,10 +65,18 @@ const PARTS = {
 };
 export function BooksViews({ part, books }: { part: keyof typeof PARTS; books: Books }) {
   useTitle(PARTS[part]);
+  const writes = useWritesBooks();
   return (
     <>
       <header className="top">
         <h1>{PARTS[part]}</h1>
+        {part === "entries" && writes && (
+          <div className="actions">
+            <Link className="button" to="/accounting/books/entries/new">
+              <Glyph>New entry</Glyph>
+            </Link>
+          </div>
+        )}
       </header>
       {part === "accounts" ? (
         <Accounts books={books} />
@@ -374,7 +382,6 @@ const KINDS: Record<Entry["kind"], string> = {
 };
 function Entries() {
   const { today } = useFleetClock();
-  const writes = useWritesBooks();
   const { params, q, set, box } = useAsked();
   const kind = params.get("kind") ?? "";
   const asked: Journal = {
@@ -406,13 +413,6 @@ function Entries() {
           </select>
         </label>
       </search>
-      {writes && (
-        <p>
-          <Link className="button" to="/accounting/books/entries/new">
-            <Glyph>New entry</Glyph>
-          </Link>
-        </p>
-      )}
       <Reading query={query} what="Journal">
         {query.data?.more && <Some what="entries" />}
         <section className="card list" aria-label="Entries">

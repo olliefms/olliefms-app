@@ -232,8 +232,8 @@ function Ages({ totals }: { totals: Result<"receivables.aging">["totals"] }) {
   return (
     <section className="card">
       <h2>{money(totals.total)} owed to you</h2>
-      <dl className="facts">
-        {AGES.map(([age, label]) => (
+      <dl className="facts sums">
+        {AGES.filter(([age]) => totals[age]).map(([age, label]) => (
           <div key={age}>
             <dt>{label}</dt>
             <dd>{money(totals[age])}</dd>

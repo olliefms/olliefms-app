@@ -79,7 +79,7 @@ export function AdjustmentRows(props: {
         {adjustments.length > 0 && ` (${adjustments.length})`}
       </h2>
       {more && <p className="old">Not all are shown.</p>}
-      <p className="muted">{adjustments.length ? "Included on the driver's next statement." : empty}</p>
+      {!adjustments.length && <p className="muted">{empty}</p>}
       <ul>
         {adjustments.map((adjustment) => {
           const about = `, ${ADJUSTS[adjustment.kind]}, ${adjustment.note}`;

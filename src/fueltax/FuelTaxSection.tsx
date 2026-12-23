@@ -260,7 +260,7 @@ function SoFar({ shown, today }: { shown: Return; today: string }) {
           </dl>
         </>
       )}
-      <p className="muted">Due {dayFull(dueDay(quarter), today)}. Negative: overpaid at the pump.</p>
+      <p className="muted">Due {dayFull(dueDay(quarter), today)}.</p>
     </section>
   );
 }

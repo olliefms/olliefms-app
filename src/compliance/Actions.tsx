@@ -314,8 +314,8 @@ export function ItemActions({ item }: { item: Item }) {
   if (item.kind === "ifta_return_due")
     return (
       <div className="actions">
-        <Link className="button" to={`/fuel-tax/returns/${subject.id}`}>
-          Go to the return
+        <Link className="button quiet" to={`/fuel-tax/returns/${subject.id}`}>
+          Open return
         </Link>
       </div>
     );

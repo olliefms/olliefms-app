@@ -160,7 +160,7 @@ function AddBank({ banks, close }: { banks: BankAccount[]; close: () => void }) 
         value={now.account ?? ""}
         onChange={(id) => set("account", id)}
       />
-      <p className="muted">Missing? Add it under Books first.</p>
+      <p className="muted">Missing? Add it under Accounts first.</p>
       {boxes.line("institution", "Bank", { most: 100 })}
       <Last4 value={now.last4 ?? ""} onChange={(last4) => set("last4", last4)} />
     </Sheet>

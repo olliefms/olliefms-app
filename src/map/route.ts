@@ -292,6 +292,6 @@ export function routeNotes(
   if (!over && legs.some(({ provider, progress }) => progress !== "done" && provider === "highways"))
     notes.push("Not a truck route: check bridges and weight limits");
   if (status === "pending" || waiting) notes.push("Finding the route…");
-  else if (lines.some(({ straight }) => straight)) notes.push("Dashed: straight line, not the road");
+  else if (lines.some(({ straight }) => straight)) notes.push("Dashed: straight line");
   return notes;
 }

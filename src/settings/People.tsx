@@ -94,7 +94,9 @@ function Accounts({ accounts }: { accounts: Account[] }) {
                   <Link to={`/settings/people/${account.id}`}>
                     <strong>{account.displayName}</strong>
                   </Link>
-                  <span className="muted">{account.username}</span>
+                  {account.username !== account.displayName && (
+                    <span className="muted">{account.username}</span>
+                  )}
                 </span>
                 <span>{account.roles.map(roleName).join(", ") || "No role"}</span>
                 <span className="late">{account.status === "disabled" ? "Deactivated" : ""}</span>

@@ -84,7 +84,10 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
               ? `${items.length} need${items.length === 1 ? "s" : ""} attention`
               : !attention.data
                 ? "Needs attention"
-                : "Nothing needs attention"}
+                : // Trips are late for somebody who can't put them right, too.
+                  others.length
+                  ? `${others.length} at risk`
+                  : "Nothing needs attention"}
           </h2>
           <Reading query={attention} what="Needs attention">
             <ul>
@@ -128,7 +131,7 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
           )}
           {others.length > 0 && (
             <>
-              <h2 className="next">At risk</h2>
+              {(items.length > 0 || dueOut.length > 0) && <h2 className="next">At risk</h2>}
               <ul>
                 {others.map((trip) => (
                   <Need key={trip.id} id={trip.id} {...headline(trip, now)} now={now} trip={trip} />
@@ -177,7 +180,9 @@ function Need(props: {
         stop?.actualArrival
           ? `Arrived ${when(stop.actualArrival, stop.timezone, now)}.`
           : stop?.eta && `ETA ${when(stop.eta, stop.timezone, now)}.`,
-        stop && appointment(stop, now) && `${appointment(stop, now)}.`,
+        stop &&
+          appointment(stop, now, stop.actualArrival ?? stop.eta) &&
+          `${appointment(stop, now, stop.actualArrival ?? stop.eta)}.`,
         why,
       ]
     : [`${children}.`, why];

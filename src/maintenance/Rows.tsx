@@ -64,47 +64,53 @@ export function DueRows(props: { title: React.ReactNode; due: Due[]; today: stri
     <section className="card list loads">
       <h2>{title}</h2>
       {!due.length && <p className="muted">{empty}</p>}
-      <ul>
-        {due.map((service) => {
-          const { title: says, tone } = dueSays(service);
-          const far = howFar(service, today);
-          const unit = unitOfDue(service);
-          return (
-            <li key={`${service.unitId} ${service.serviceId}`} className="load acts">
-              <span>
-                <strong>{service.serviceName}</strong>
-                <span className="muted">{every(service.intervals)}</span>
-              </span>
-              <span>
-                <span className={`say tone-${tone}`}>{says}</span>
-                <span className="muted">{far.length > 0 && `Due ${far.join("; ")}`}</span>
-              </span>
-              <span className="amount">
-                {service.openMaintenanceId ? (
-                  <Link to={`/maintenance/jobs/${service.openMaintenanceId}`}>
-                    View job<span className="hidden"> for {service.serviceName}</span>
-                  </Link>
-                ) : (
-                  <AddWork
-                    start={{
-                      unit,
-                      service: {
-                        id: service.serviceId,
-                        name: service.serviceName,
-                        category: service.category,
-                      },
-                    }}
-                    label="Schedule"
-                    of={`${service.serviceName}, ${unitName(unit)}`}
-                    quiet
-                  />
-                )}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+      <DueList due={due} today={today} />
     </section>
+  );
+}
+
+export function DueList({ due, today }: { due: Due[]; today: string }) {
+  return (
+    <ul>
+      {due.map((service) => {
+        const { title: says, tone } = dueSays(service);
+        const far = howFar(service, today);
+        const unit = unitOfDue(service);
+        return (
+          <li key={`${service.unitId} ${service.serviceId}`} className="load acts">
+            <span>
+              <strong>{service.serviceName}</strong>
+              <span className="muted">{every(service.intervals)}</span>
+            </span>
+            <span>
+              <span className={`say tone-${tone}`}>{says}</span>
+              <span className="muted">{far.length > 0 && `Due ${far.join("; ")}`}</span>
+            </span>
+            <span className="amount">
+              {service.openMaintenanceId ? (
+                <Link to={`/maintenance/jobs/${service.openMaintenanceId}`}>
+                  View job<span className="hidden"> for {service.serviceName}</span>
+                </Link>
+              ) : (
+                <AddWork
+                  start={{
+                    unit,
+                    service: {
+                      id: service.serviceId,
+                      name: service.serviceName,
+                      category: service.category,
+                    },
+                  }}
+                  label="Schedule"
+                  of={`${service.serviceName}, ${unitName(unit)}`}
+                  quiet
+                />
+              )}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

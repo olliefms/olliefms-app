@@ -1653,6 +1653,16 @@ input[type="checkbox"] {
 .pick label {
   min-height: 0;
 }
+/* A short sheet grows while the list is open, so that the list isn't cut off at its foot. Its top
+   stays where it is: a sheet in the middle would move its buttons from under the pointer. */
+.sheet:has(.pick) {
+  --top: min(12dvh, 96px);
+  max-height: calc(100dvh - var(--top) - 12px);
+  margin-top: var(--top);
+}
+.sheet:has(.choices) {
+  min-height: min(480px, calc(100dvh - var(--top) - 12px));
+}
 .choices {
   position: absolute;
   z-index: 3;
@@ -1905,7 +1915,7 @@ input[type="checkbox"] {
 .lineup > * {
   overflow-wrap: anywhere;
 }
-/* Everybody's papers in one table: whose, then a line for each. */
+/* Every driver, truck or trailer in one table: which, then a line for each paper or service. */
 .holders > section {
   display: grid;
   gap: 0 14px;

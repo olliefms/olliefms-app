@@ -31,7 +31,7 @@ import {
 import { ProgramForm, ProgramPage, Programs } from "./Programs.js";
 import { DefectPage, JobPage, UnitPage } from "./pages.js";
 import { monthStart, useCosts, useDefects, useDue, useInspected, useJobs } from "./queries.js";
-import { DefectRows, DueRows, JobRows } from "./Rows.js";
+import { DefectRows, DueList, JobRows } from "./Rows.js";
 
 const VIEWS = {
   today: "Today",
@@ -320,19 +320,21 @@ function Units() {
         </label>
       </search>
       <Reading query={query} what="Due">
-        {shown.map((services) => {
-          const [first] = services;
-          return (
-            first && (
-              <DueRows
-                key={first.unitId}
-                title={<UnitLink unit={unitOfDue(first)} />}
-                due={services}
-                today={today}
-              />
-            )
-          );
-        })}
+        {shown.length > 0 && (
+          <div className="card list loads holders">
+            {shown.map(
+              (services) =>
+                services[0] && (
+                  <section key={services[0].unitId}>
+                    <h2>
+                      <UnitLink unit={unitOfDue(services[0])} />
+                    </h2>
+                    <DueList due={services} today={today} />
+                  </section>
+                ),
+            )}
+          </div>
+        )}
         {!shown.length && (
           <p className="card muted">
             {units.size ? "No matching unit in a service plan." : "No units in a service plan."}

@@ -90,6 +90,7 @@ test("without a receipt, a change to a driver's pay asks for a reason", async ({
   // Nothing is paid back to somebody who carries the cost, so nothing needs a receipt.
   await sheet(page).getByLabel("Charge to").selectOption("driver");
   await expect(sheet(page)).toContainText("pay doesn't change");
+  await expect(sheet(page).getByText("No receipt.")).toBeVisible();
   await expect(sheet(page).getByLabel("Reason for no receipt")).toHaveCount(0);
   await sheet(page).getByLabel("Charge to").selectOption("fleet");
   await sheet(page).getByLabel("Reason for no receipt").fill("The printer was broken");

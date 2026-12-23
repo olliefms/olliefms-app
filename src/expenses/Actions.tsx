@@ -187,7 +187,11 @@ function ReviewSheet({ expense: given, close }: { expense: Expense; close: () =>
         </p>
       )}
       <Resent expense={expense} />
-      <NamedDocuments ids={expense.documentIds} />
+      {expense.documentIds.length > 0 ? (
+        <NamedDocuments ids={expense.documentIds} />
+      ) : (
+        !waives && <p className="muted">No receipt.</p>
+      )}
       <fieldset className="ticks">
         <legend>Decision</legend>
         {Object.entries(DECIDES).map(([value, words]) => (

@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { day, equipment } from "./fleet.js";
 import { heading, meanwhile, signIn, someone } from "./people.js";
 
@@ -180,7 +180,36 @@ test("a service plan is made, put on a truck and changed", async ({ page }) => {
   await expect(page.getByText("Every 15,000 mi")).toBeVisible();
   await page.goto(`/maintenance/units?q=9-${tag}`);
   await expect(group(page, `Truck 9-${tag}`)).toContainText("Needs an odometer reading");
+  await expect(page.locator(".holders")).toHaveCount(1);
   expect((await meanwhile("GET", `maintenance/due?unit=${truck.id}&state=ok`)).items).toHaveLength(1);
+});
+
+test("a short sheet makes room for the list of trucks", async ({ page }) => {
+  const { tag } = await equipment();
+  for (let i = 0; i < 5; i++) await equipment();
+  await signIn(page, await someone("fleet_manager"), "/maintenance");
+  await page.getByRole("button", { name: "Report defect" }).click();
+  const dialog = page.getByRole("dialog");
+  const options = dialog.getByRole("listbox").getByRole("option");
+  await expect(options.nth(9)).toBeAttached();
+  const foot = async (what: Locator) => {
+    const box = await what.boundingBox();
+    if (!box) throw new Error("Not shown");
+    return box.y + box.height;
+  };
+  expect(await foot(dialog.locator(".choices"))).toBeLessThanOrEqual(await foot(dialog));
+
+  // Closing the list doesn't move the buttons, so the click that closes it still counts.
+  await dialog.getByRole("combobox", { name: "Truck or trailer" }).fill(`9-${tag}`);
+  await expect(options).toHaveCount(1);
+  const cancel = dialog.getByRole("button", { name: "Cancel" });
+  const before = await foot(cancel);
+  await cancel.click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("button", { name: "Report defect" }).click();
+  await dialog.getByRole("combobox", { name: "Truck or trailer" }).press("Escape");
+  await expect(dialog.locator(".choices")).toHaveCount(0);
+  expect(await foot(cancel)).toBeCloseTo(before, 0);
 });
 
 test("the shop's work isn't shown to who has no part in it", async ({ page }) => {

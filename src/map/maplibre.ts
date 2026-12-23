@@ -145,10 +145,13 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
     map.setStyle(style, { diff: false });
   };
 
-  /** The background's photos: where they come from, whether any has come, and whether one was lost. */
+  /** The background's photos: where they come from, and whether any has come. */
   let photos: string[] = [];
   let pictured = false;
-  let lost = false;
+  /** Those in view that didn't come, and whether that was a failure. Where there is no photo at all it isn't. */
+  const lost = new Map<unknown, boolean>();
+  /** Whether a background is being fetched or couldn't be, so that there is nothing to look at. */
+  let bare = true;
   let told: Background | undefined;
   let late: number | undefined;
   const tell = (state: Background) => {
@@ -159,19 +162,23 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
   };
   // Without its photos the aerial view is an empty square, and while they are late a blurred one.
   const look = () => {
-    if (gone || !ready || !aerial) return;
+    if (gone || !ready || bare || !aerial) return;
     if (photos.some((id) => map.getSource(id) && !map.isSourceLoaded(id))) {
       // Most come at once, and need no word.
       late ??= window.setTimeout(() => tell("loading"), 1000);
       return;
     }
-    tell(lost ? (pictured ? "partial" : "missing") : "there");
+    if (lost.size && !pictured) tell("missing");
+    else tell([...lost.values()].includes(true) ? "partial" : "there");
   };
   const address = () => (aerial && options.style.aerial) || (dark ? options.style.dark : options.style.light);
   let asked = 0;
   // The style is read here and not by the map, so that one that can't be had is told apart from a lost tile.
   const paint = async () => {
     const ask = ++asked;
+    bare = true;
+    clearTimeout(late);
+    late = undefined;
     try {
       const res = await fetch(address());
       if (!res.ok) throw new Error(String(res.status));
@@ -179,13 +186,12 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
       if (gone || ask !== asked) return;
       photos = Object.keys(style.sources).filter((id) => style.sources[id]?.type === "raster");
       pictured = false;
-      lost = false;
+      lost.clear();
+      bare = false;
       setStyle(style);
       tell("there");
     } catch {
       if (gone || ask !== asked) return;
-      photos = [];
-      lost = true;
       setStyle(EMPTY);
       tell("missing");
     }
@@ -197,22 +203,27 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
   map.on("error", (e) => {
     console.warn(`Map: ${e.error?.message}`);
     if (!photo(e)) return;
-    lost = true;
+    lost.set("tile" in e && e.tile ? e.tile : e.target, true);
     look();
   });
   map.on("sourcedata", (e) => {
     if (!photo(e)) return;
-    // A tile that isn't there is no error to the map.
-    if ("tile" in e && e.tile?.state === "errored") lost = true;
-    if ("tile" in e && e.tile?.state === "loaded") pictured = true;
+    if ("tile" in e && e.tile) {
+      // A tile that isn't there is no error to the map.
+      if (e.tile.state === "errored" && !lost.has(e.tile)) lost.set(e.tile, false);
+      if (e.tile.state === "loaded") {
+        pictured = true;
+        lost.delete(e.tile);
+      }
+    }
     look();
   });
   map.on("sourcedataloading", (e) => photo(e) && look());
-  map.on("idle", look);
-  // Another place has photos of its own.
-  map.on("movestart", () => {
-    lost &&= !photos.length;
+  // Said of a tile that is no longer in view.
+  map.on("sourcedataabort", (e) => {
+    if ("tile" in e && e.tile && lost.delete(e.tile)) look();
   });
+  map.on("idle", look);
 
   return {
     draw(next) {

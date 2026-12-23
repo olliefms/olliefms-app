@@ -1195,6 +1195,16 @@ nav.actions {
   right: 56px;
   margin: 0;
 }
+.map .old:empty {
+  padding: 0;
+}
+.map p.old.waiting {
+  width: fit-content;
+  padding: 2px 10px;
+  background: var(--surface);
+  color: var(--text-muted);
+  pointer-events: none;
+}
 /* The top is where a small map says where the truck is going. */
 .map.still .old {
   top: auto;

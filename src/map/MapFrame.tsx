@@ -96,6 +96,12 @@ export function MapFrame(props: {
     }
   }, [view, fitKey, about, near]);
 
+  const said = {
+    there: "",
+    loading: "Loading photos…",
+    partial: "Some photos didn't load.",
+    missing: aerial ? "Aerial photos unavailable here." : "Map background unavailable.",
+  };
   return (
     <section
       ref={section}
@@ -117,18 +123,9 @@ export function MapFrame(props: {
           <Glyph>Aerial photos</Glyph>
         </button>
       )}
-      {(problem || background !== "there") && (
-        <p className="old" role="status">
-          {problem ??
-            (background === "loading"
-              ? "Loading photos…"
-              : background === "partial"
-                ? "Some photos didn't load."
-                : aerial
-                  ? "Aerial photos unavailable here."
-                  : "Map background unavailable.")}
-        </p>
-      )}
+      <p className={background === "loading" && !problem ? "old waiting" : "old"} role="status">
+        {problem ?? said[background]}
+      </p>
       {props.children}
     </section>
   );

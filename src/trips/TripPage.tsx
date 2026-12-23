@@ -12,6 +12,7 @@ import {
   boundsKey,
   endsOf,
   linesOf,
+  milesLeft,
   OLD,
   type Route,
   routeNotes,
@@ -44,6 +45,7 @@ import {
   type Origin,
   place,
   routeName,
+  running,
   STATUS,
   type Stop,
   type Trip,
@@ -89,7 +91,7 @@ export function TripPage({ id, back }: { id: string; back: () => void }) {
 function Detail({ trip }: { trip: Trip }) {
   const now = useNow();
   const planOf = usePlanQuery();
-  const plan = useQuery(planOf(trip)).data;
+  const plan = useQuery(planOf(trip, true, true)).data;
   const { title, tone } = tripSays(trip, useTripItems().get(trip.id), now, plan);
   useTitle(`${trip.tripNumber}, ${title}`);
   return (
@@ -166,8 +168,6 @@ function rowsOf(
   return rows;
 }
 
-const running = ({ status }: Trip) => status === "in_transit" || status === "dispatched";
-
 export function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | undefined; now: number }) {
   const positions = usePositions();
   const seen = positions.data?.find((p) => p.truck.id === trip.truck?.id)?.position;
@@ -236,6 +236,7 @@ export function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | un
               trip={trip}
               stop={stop}
               planned={row.planned}
+              miles={running(trip) ? milesLeft(route, stop.id, now).miles : undefined}
               now={now}
               open={open}
               toggle={() => setOpened(new Map(opened).set(stop.id, !open))}
@@ -613,7 +614,7 @@ function useMaySeeTruck(trip: Trip): boolean {
 export function TripMap({ trip, now }: { trip: Trip; now: number }) {
   const maySee = useMaySeeTruck(trip);
   const { scene, fit, notes, route } = useTripScene(trip, now);
-  const plan = useQuery(usePlanQuery()(trip)).data;
+  const plan = useQuery(usePlanQuery()(trip, true, true)).data;
   if (!fit.length) return null;
   return (
     <div className="card flush">

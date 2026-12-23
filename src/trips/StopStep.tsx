@@ -58,6 +58,8 @@ export function StopStep(props: {
   trip: Trip;
   stop: Stop;
   planned?: Planned | undefined;
+  /** What is left to it by road, as the map says too. The plan only estimates it. */
+  miles?: number | undefined;
   now: number;
   open: boolean;
   toggle: () => void;
@@ -67,6 +69,7 @@ export function StopStep(props: {
   const zone = stop.timezone;
   const time = stop.actualArrival ?? stop.eta ?? planned?.arriveAt ?? stop.appointmentStart;
   const source = stop.actualArrival ? "" : stop.eta ? "ETA" : planned ? "Estimated" : time ? "Due" : "";
+  const miles = props.miles ?? planned?.miles ?? 0;
   const left = planned && leftToDrive(planned.hoursOnArrival);
   const { doubt, passed } = stop.actualArrival ? { doubt: "", passed: false } : expected(stop, planned, now);
   const facts = [
@@ -76,7 +79,7 @@ export function StopStep(props: {
     stop.actualDeparture && `Left ${when(stop.actualDeparture, zone, now)}`,
     stop.lateMinutes ? `Arrived ${duration(stop.lateMinutes)} late` : "",
     !stop.actualDeparture && !stop.skipped && appointment(stop, now),
-    !stop.actualArrival && planned && planned.miles > 0 && `${Math.round(planned.miles)} miles`,
+    !stop.actualArrival && miles > 0 && `${Math.round(miles).toLocaleString("en-US")} miles`,
     !stop.actualArrival && left && `${left} on arrival`,
   ].filter(Boolean);
   const late = !stop.actualArrival && !!stop.runningLateMinutes;

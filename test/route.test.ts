@@ -6,6 +6,7 @@ import {
   endsOf,
   laterLines,
   linesOf,
+  milesLeft,
   placesOf,
   type Route,
   routeNotes,
@@ -292,6 +293,10 @@ describe("a route on the map", () => {
     const way = route([split], { truck: near });
     expect(toward(trip(), way, undefined, now)).toMatchObject({ title: "Memphis · 132 mi", late: false });
     expect(toward(trip({ id: "c" }), way, undefined, now)?.title).toBe("Memphis");
+    // The stops list says the same number, and none for another stop or an old position.
+    expect(milesLeft(way, trip().stops?.[0]?.id ?? "", now).miles).toBeCloseTo(132, 0);
+    expect(milesLeft(way, "c", now).miles).toBeUndefined();
+    expect(milesLeft(way, trip().stops?.[0]?.id ?? "", now + HOUR).miles).toBeUndefined();
     expect(toward(trip(), way, undefined, now + HOUR)?.title).toMatch(
       /^Memphis · distance unknown, last seen 1h/,
     );

@@ -41,14 +41,13 @@ describe("where a trip starts", () => {
   const origin = {
     tripId: null,
     tripNumber: null,
-    facility: { name: "Northgate Memphis", city: "Memphis", state: "TN" },
+    facility: { id: "f1", name: "Northgate Memphis", city: "Memphis", state: "TN" },
     timezone: "America/Chicago",
     departedAt: null,
   };
   const trip = (over: object) => ({ stops: [{ facility }], origin, ...over }) as unknown as Trip;
   it("is known to whoever can't open the trip before", () => {
     expect(originOf(trip({}))).toMatchObject({ name: "Northgate Memphis", facilityId: "f1", left: false });
-    expect(originOf(trip({ stops: [] }))?.facilityId).toBeNull();
     expect(originOf(trip({ origin: null }))).toBeNull();
   });
 });

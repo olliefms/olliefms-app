@@ -32,6 +32,7 @@ import {
   OLD,
   placesOf,
   routeNotes,
+  startOf,
   type Route as TripRoute,
   trailsOf,
   useLaterRoutes,
@@ -215,8 +216,13 @@ function Trucks() {
         const point = where.get(stop.id);
         return point ? [{ ...point, name: stop.facility?.city ?? stop.name }] : [];
       });
+    const start = startOf(route);
+    const from = chosen?.trip?.origin?.facility;
+    const starts = chosen?.trip?.stops?.find(({ skipped }) => !skipped)?.facility?.id;
     const places = chosen
       ? placesOf([
+          // Where an empty run to the first stop begins.
+          ...(start && from && (!from.id || from.id !== starts) ? [{ ...start, name: from.city }] : []),
           ...named(chosen.trip, at),
           ...later.flatMap((trip, i) => named(trip, stopsAt(trip, laterRoutes[i]))),
         ])

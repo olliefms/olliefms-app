@@ -254,6 +254,15 @@ export function startOf(route: Route | undefined): Point | undefined {
   return [...pointsOf(first.driven), ...pointsOf(first.ahead)][0];
 }
 
+/** How far the truck still is from the stop it is on its way to, where its position is recent enough to say. */
+export function milesLeft(route: Route | undefined, stopId: string, now: number) {
+  // The trip and its route are read apart, and one may be a stop behind the other.
+  const same = route?.legs.find(({ progress }) => progress === "current")?.stopId === stopId;
+  const truck = (same && route?.truck) || null;
+  const old = !!truck && now - Date.parse(truck.recordedAt) >= OLD;
+  return { truck, old, miles: old ? undefined : (truck?.milesToNextStop ?? undefined) };
+}
+
 /** What the picture can't say by itself, in a few words each. */
 export function routeNotes(
   route: Route | undefined,

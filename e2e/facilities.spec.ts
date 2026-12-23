@@ -221,7 +221,7 @@ test("a facility's yard shows from the air, and says when no photo can be had", 
   );
   // Outside, as the map's host is, and past the page's security policy all the same.
   await context.route(/nationalmap\.gov/, async (route) => {
-    const near = route.request().url().includes("USGSNAIPPlus");
+    const near = route.request().url().includes("USGSNAIPImagery");
     asked.push(route.request().url());
     if (near && photos === "slow") await released;
     if (near && photos === "far")
@@ -250,7 +250,7 @@ test("a facility's yard shows from the air, and says when no photo can be had", 
   await expect(air).toHaveAttribute("aria-pressed", "true");
   await expect(map).toContainText("U.S. Geological Survey");
   // Close enough for the sharper photos, which start at the zoom that shows a yard.
-  await expect.poll(() => asked.some((url) => url.includes("USGSNAIPPlus"))).toBe(true);
+  await expect.poll(() => asked.some((url) => url.includes("USGSNAIPImagery"))).toBe(true);
   await expect(map.getByRole("status")).toBeEmpty();
 
   // Clear of the pointer, it still looks pressed.

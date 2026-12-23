@@ -148,7 +148,7 @@ can be some years old. Nothing is read until somebody turns the photos on, and t
 keeps them on. It reads them from `basemap.nationalmap.gov` and `imagery.nationalmap.gov` directly,
 so the Survey sees that person's network address and which area they look at. Road and town names
 over the photos come from OpenFreeMap. The Survey makes the closest photos when they are first asked
-for, which can take half a minute. The map says "Loading photos…" until they come, or
+for, which takes several seconds and sometimes longer. The map says "Loading photos…" until they come, or
 "Some photos didn't load." when the Survey fails to send some.
 
 - To use another service, set `OLLIEFMS_MAP_STYLE_AERIAL` (`mapStyleAerial` in `config.json`) to its

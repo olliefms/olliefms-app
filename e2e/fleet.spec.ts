@@ -85,6 +85,16 @@ test("Today shows every trailer: behind a truck with or without a driver, and un
   await expect(row(/Assignments/, truck.unitNumber)).toContainText(`Trailer ${trailer.unitNumber}`);
   await meanwhile("PUT", `trucks/${truck.id}/trailers`, { trailerIds: [] });
   await today();
+  await meanwhile("PATCH", `trailers/${trailer.id}`, { outOfService: true, outOfServiceReason: "Brakes" });
+  await today();
+  await expect(row(/Out of service/, trailer.unitNumber)).toContainText("Location unknown, since");
+  await meanwhile("PUT", `trucks/${truck.id}/trailers`, { trailerIds: [trailer.id] });
+  await today();
+  await expect(row(/Out of service/, trailer.unitNumber)).toContainText(`on truck ${truck.unitNumber}`);
+  await expect(row(/Assignments/, truck.unitNumber)).toContainText("out of service");
+  await meanwhile("PUT", `trucks/${truck.id}/trailers`, { trailerIds: [] });
+  await meanwhile("PATCH", `trailers/${trailer.id}`, { outOfService: false });
+  await today();
   // The one dropped last comes first.
   await expect(row(/Unhooked trailers/, trailer.unitNumber)).toBeVisible();
   await row(/Unhooked trailers/, trailer.unitNumber)

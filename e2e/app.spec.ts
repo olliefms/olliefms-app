@@ -316,8 +316,7 @@ test.describe("with a theme", () => {
           await route.fulfill({ response: answer, json });
         },
       );
-      // The longest name of ours is the one chosen, which makes it bold.
-      await signIn(page, await someone(), "/fleet");
+      await signIn(page, await someone());
       const phone = info.project.name === "phone";
       const menu = phone ? page.getByRole("navigation", { name: "More" }) : page.locator(".menu");
       for (const width of phone ? [320, 390] : [800, 1024, 1280]) {
@@ -352,6 +351,20 @@ test.describe("with a theme", () => {
     await expect(page.getByText("radius must be a number from 0 to 24")).toBeVisible();
     await expect(page).toHaveTitle("About · OllieFMS");
   });
+});
+
+test("the menu at the side has room for each of our names, on a tablet too", async ({ page }) => {
+  await signIn(page, await someone());
+  const names = page.locator(".menu nav a .name");
+  for (const width of [820, 1024, 1366]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(names.getByText("Equipment & drivers")).toBeVisible();
+    const cut = await names.evaluateAll((all) =>
+      all.filter((one) => one.scrollWidth > one.clientWidth).map((one) => one.textContent),
+    );
+    // Only what the person is called can be too long.
+    expect(cut.filter((name) => !name?.startsWith("owner-"))).toEqual([]);
+  }
 });
 
 test("says what is wrong when the install isn't set up", async ({ page }) => {

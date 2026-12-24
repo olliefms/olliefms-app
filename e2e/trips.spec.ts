@@ -568,6 +568,8 @@ test("shows the trips it last read when it opens offline, and forgets them at si
   page,
   context,
 }) => {
+  // It waits out the app's own time limits, which leaves a busy machine too little of the usual time.
+  test.slow();
   await signIn(page, await someone("dispatcher"), "/trips");
   await expect(mine(page, "T-2291").first()).toBeVisible();
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => {}));

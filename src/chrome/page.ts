@@ -35,9 +35,9 @@ export const OPENERS = "a.button, button[data-opens]";
 
 const wordsOf = (element: Element): string => (element.textContent ?? "").replace(/\s+/g, " ").trim();
 
-/** Which record a page is about: its tab is called that, or that and then its headline. */
+/** Which record a page is about: its tab is called that, that and then its headline, or its headline and more. */
 function recordOf(tabTitle: string, headline: string): string {
-  if (tabTitle === headline) return tabTitle;
+  if (tabTitle === headline || (headline && tabTitle.startsWith(`${headline}, `))) return headline;
   if (headline && tabTitle.endsWith(`, ${headline}`)) return tabTitle.slice(0, -headline.length - 2);
   return tabTitle.split(", ")[0] ?? "";
 }

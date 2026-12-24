@@ -111,7 +111,7 @@ function JobDetail({ job }: { job: Job }) {
           <p>
             <UnitLink unit={unit} />
           </p>
-          <h1>{job.description}</h1>
+          <h1 className="record">{job.description}</h1>
           <p className={`say tone-${tone}`}>{title}</p>
         </div>
         <JobActions job={job} />

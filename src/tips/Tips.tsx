@@ -46,46 +46,50 @@ export const tipsOf = (items: ReturnType<typeof useTripTips>["data"], stop: stri
 /** Whether this person looks after every tip, or only tells of their own stops. */
 export const useTipOffice = () => useHolds()("facilities:write");
 
-/** The tips about a stop's facility, for whoever goes there and whoever sent them. */
-export function StopTips({ trip, stop, now }: { trip: Trip; stop: Stop; now: number }) {
-  const query = useTripTips(trip.id);
+/** Whether this person may tell of a stop: as its driver, or for the office. */
+function useTells(trip: Trip, stop: Stop, now: number) {
   const me = useMe();
   const may = useCan();
   const office = useTipOffice();
-  if (!may("trips.tips") || !stop.facility) return null;
   const drives =
     reach(me, "trips.leaveTip") === "own" || trip.drivers.some(({ id }) => id === me.driverProfileId);
-  const tells = drives && may("trips.leaveTip") && mayTell(trip, stop, now);
-  const on = { trip: trip.id, stop: stop.id };
+  const seen = may("trips.tips") && !!stop.facility;
+  return { seen, tells: drives && may("trips.leaveTip") && mayTell(trip, stop, now), office };
+}
+
+/** Adds a tip about a stop's facility, from among the stop's other buttons. */
+export function AddTip({ trip, stop, now }: { trip: Trip; stop: Stop; now: number }) {
+  const { seen, tells, office } = useTells(trip, stop, now);
+  const { facility } = stop;
+  if (!seen || !facility || !(tells || office)) return null;
+  return (
+    <Opens
+      about={`, ${facility.name}`}
+      sheet={(close) => (
+        <TipSheet to={tells ? { trip: trip.id, stop: stop.id } : { facility: facility.id }} close={close} />
+      )}
+    >
+      Add tip
+    </Opens>
+  );
+}
+
+/** The tips about a stop's facility, for whoever goes there and whoever sent them. */
+export function StopTips({ trip, stop, now }: { trip: Trip; stop: Stop; now: number }) {
+  const query = useTripTips(trip.id);
+  const { seen, tells } = useTells(trip, stop, now);
   const tips = tipsOf(query.data, stop.id);
-  if (!tips.length && !tells && !office && !query.error) return null;
+  const failed = query.error && !query.data;
+  if (!seen || !(tips.length || failed)) return null;
   return (
     <div>
-      <div className="beside">
-        <h3>Tips</h3>
-        {/* Holds its place while the tips load, so the button doesn't move. */}
-        {!tips.length && !query.error && (
-          <span className="muted" style={query.data ? undefined : { visibility: "hidden" }}>
-            None yet
-          </span>
-        )}
-        {(tells || office) && (
-          <Opens
-            about={`, ${stop.facility.name}`}
-            sheet={(close) => (
-              <TipSheet to={tells ? on : { facility: stop.facility?.id ?? "" }} close={close} />
-            )}
-          >
-            Add tip
-          </Opens>
-        )}
-      </div>
-      {query.error && !query.data && (
+      <h3>Tips</h3>
+      {failed && (
         <p className="problem" role="alert">
           Tips couldn't be loaded. {query.error.message}
         </p>
       )}
-      <TipList tips={tips} now={now} on={tells ? on : undefined} />
+      <TipList tips={tips} now={now} on={tells ? { trip: trip.id, stop: stop.id } : undefined} />
     </div>
   );
 }

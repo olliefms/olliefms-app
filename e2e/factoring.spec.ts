@@ -86,7 +86,9 @@ test("a pasted remittance finds its invoices, and says what it couldn't place", 
   await press(page, "Record refund");
   await expect(group(page, "Applied to")).toContainText("Unapplied$50.00");
   await expect(group(page, "Applied to")).toContainText("CK-9");
-  await expect(page.getByRole("button", { name: "Void" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Void", exact: true }).click();
+  await expect(dialog(page)).toContainText("can't be voided yet");
+  await dialog(page).getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Undo $60.00 refund" }).click();
   await press(page, "Undo");
   await expect(group(page, "Applied to")).toContainText("Unapplied$110.00");

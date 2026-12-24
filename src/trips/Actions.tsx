@@ -8,10 +8,10 @@ import { Glyph } from "../ui/Glyph.js";
 import { Icon } from "../ui/Icon.js";
 import { dial } from "../ui/phone.js";
 import { say } from "../ui/Said.js";
-import { Sheet, Zoned } from "../ui/Sheet.js";
+import { Refusal, Sheet, Zoned } from "../ui/Sheet.js";
 import { useSheets } from "../ui/Sheets.js";
 import { HoursBoxes, hoursOf, NO_HOURS } from "./Hours.js";
-import { currentStop, place, type Stop, type Trip } from "./model.js";
+import { currentStop, isAt, place, type Stop, type Trip } from "./model.js";
 import { useCan, useChange, useDrivers, useTrip, useTripSave } from "./queries.js";
 
 type CheckCallBody = Body<"checkCalls.create">;
@@ -107,7 +107,7 @@ function CheckCall({ trip, close }: { trip: Trip; close: () => void }) {
       </label>
       {stop && !stop.actualArrival && (
         <label className="field">
-          <Zoned words={`New ETA (${place(stop)})`} zone={zone} />
+          <Zoned words={`New ETA (${place(stop, trip)})`} zone={zone} />
           <input
             type="datetime-local"
             value={form.eta ?? ""}
@@ -165,7 +165,7 @@ export function StopTime({ trip, stop: live, close }: { trip: Trip; stop: Stop; 
   );
   return (
     <Sheet
-      title={`The truck ${word}, ${place(stop)}`}
+      title={`The truck ${word}, ${place(stop, trip)}`}
       submit={`Save as ${word}`}
       busy={save.isPending}
       problem={save.error?.message}
@@ -176,7 +176,7 @@ export function StopTime({ trip, stop: live, close }: { trip: Trip; stop: Stop; 
           onSuccess: () => {
             close();
             // The button it was opened from goes with the stop.
-            if (what === "actualDeparture") say(`Departure from ${place(stop)} recorded.`);
+            if (what === "actualDeparture") say(`Departure from ${place(stop, trip)} recorded.`);
           },
         })
       }
@@ -336,7 +336,9 @@ export function TripActions({ trip, full = false }: { trip: Trip; full?: boolean
             disabled={!online}
             onClick={() => show((close) => <StopTime trip={trip} stop={stop} close={close} />)}
           >
-            <Glyph>{stop.actualArrival ? `Left ${place(stop)}` : `Arrived in ${place(stop)}`}</Glyph>
+            <Glyph>
+              {stop.actualArrival ? `Left ${place(stop, trip)}` : `Arrived in ${place(stop, trip)}`}
+            </Glyph>
           </button>
         )}
         {full && trip.status === "delivered" && may("trips.complete") && (
@@ -363,10 +365,23 @@ export function TripActions({ trip, full = false }: { trip: Trip; full?: boolean
         {full && trip.status === "completed" && step("reopen", "Reopen")}
         {full && trip.status === "cancelled" && step("reinstate", "Restore")}
         {full &&
-          (trip.status === "planned" || trip.status === "assigned" || trip.status === "dispatched") &&
-          !trip.stops?.some((stop) => stop.actualDeparture) &&
+          (trip.status === "planned" || trip.status === "assigned" || rolling) &&
           may("trips.cancel") &&
-          sheet("Cancel trip", (close) => <Cancel trip={trip} close={close} />)}
+          sheet("Cancel trip", (close) => {
+            const left = trip.stops?.findLast((stop) => stop.actualDeparture);
+            return left ? (
+              <Refusal title={`${trip.tripNumber} can't be canceled`} close={close}>
+                <p>
+                  The truck has already left {place(left, trip)}.{" "}
+                  {isAt(currentStop(trip))
+                    ? "Clear its arrival at the present stop, then skip the stops it won't make."
+                    : "Skip the stops it won't make instead."}
+                </p>
+              </Refusal>
+            ) : (
+              <Cancel trip={trip} close={close} />
+            );
+          })}
         {full &&
           (trip.status === "planned" || trip.status === "assigned") &&
           may("trips.delete") &&

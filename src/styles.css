@@ -1476,6 +1476,20 @@ nav.actions {
 .facts dd > .button {
   margin-left: 12px;
 }
+/* Values stand beside their names. Sums keep to a column of their own at the far side. */
+.facts:not(.across, .sums, :has(> .total)) {
+  grid-template-columns: fit-content(45%) minmax(0, 1fr);
+}
+.facts:not(.across, .sums, :has(> .total)) dd {
+  padding-right: 24px;
+  text-align: left;
+}
+.facts:not(.across, .sums, :has(> .total)) .suggested {
+  margin-left: 0;
+}
+.facts:not(.across, .sums, :has(> .total)) .offer {
+  justify-content: start;
+}
 .flush {
   overflow: hidden;
 }
@@ -1950,14 +1964,39 @@ button.pin {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 10px 24px;
 }
-.stop-parts .facts {
-  display: block;
+/* What is known of a stop: names in one column, and all that they say in the next. */
+.stop-facts {
+  /* As wide at every stop, so that one stop's lines up with the next one's. */
+  grid-template-columns: min(8.3em, 34%) minmax(0, 1fr);
+  gap: 4px 12px;
   margin: 0;
 }
-.stop-parts .facts > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
+.stop-facts > div {
+  display: contents;
+}
+.stop-facts dd {
+  font-weight: 600;
+}
+.stop-facts dd p {
+  margin: 0;
+}
+.stop-facts :is(.notes, .address) {
+  font-weight: 400;
+}
+.stop-facts a[href^="tel:"] {
+  white-space: nowrap;
+}
+/* Short facts stand two to a line where there is room. */
+@container list (min-width: 640px) {
+  .stop-facts {
+    grid-template-columns: 8.3em minmax(0, 1fr) fit-content(24%) minmax(0, 1.4fr);
+  }
+  .stop-facts > .wide > dt {
+    grid-column: 1;
+  }
+  .stop-facts > .wide > dd {
+    grid-column: 2 / -1;
+  }
 }
 .map-side {
   position: relative;
@@ -1972,20 +2011,37 @@ button.pin {
   bottom: 32px;
   margin: 0;
 }
-.chosen-truck > h2 {
-  padding-right: 48px;
+/* The button beside the first two lines, whether it is an icon or, on a touchscreen, words. */
+.chosen-truck {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+}
+.chosen-truck > * {
+  grid-column: 1 / -1;
+}
+.chosen-truck > :is(h2, .close + *) {
+  grid-column: 1;
 }
 .chosen-truck > .close {
-  float: right;
+  grid-area: 1 / 2 / span 2;
+  align-self: start;
 }
-.chosen-truck > .toward {
-  margin-bottom: 8px;
+.chosen-truck > :is(h2, p) {
+  margin: 0 0 2px;
 }
-.chosen-truck p {
-  margin: 0 0 8px;
+.next-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 8px;
 }
-.chosen-truck .actions {
-  margin-bottom: 8px;
+.next-steps > .actions {
+  margin: 0;
+}
+.next-steps > .actions:empty {
+  display: none;
 }
 @media (max-width: 1100px) {
   .today,
@@ -2027,7 +2083,8 @@ button.pin {
     height: 46dvh;
   }
   .chosen-truck {
-    position: static;
+    position: relative;
+    inset: auto;
     border-radius: 0;
   }
   .map-list {
@@ -3150,11 +3207,21 @@ fieldset.held {
   > :is(h2:not(.hidden), .split):first-child + p.muted:last-child,
   > :is(h2:not(.hidden), .split):first-child + p.muted + ul:empty:last-child
 ),
+/* The same with one thing to do about it. */
+.card:has(> h2:not(.hidden):first-child + p.muted + .actions:last-child),
+.card > div:has(> p.muted:first-child + .actions:last-child),
 .pair > div:has(> h3:first-child + p.muted:last-child) {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 12px;
+}
+.card:has(> h2:not(.hidden):first-child + p.muted + .actions:last-child) > *,
+.card > div:has(> p.muted:first-child + .actions:last-child) > * {
+  margin: 0;
+}
+.card > div:has(> p.muted:first-child + .actions:last-child) + p {
+  margin-top: 10px;
 }
 .card > ul:empty {
   display: none;
@@ -3443,22 +3510,7 @@ fieldset.held {
     container: card / inline-size;
   }
 }
-/* Where a card is wide, values stand beside their names, two to a line, and sums stay in their column. */
-@container card (min-width: 460px) {
-  .facts:not(.across, .sums, :has(> .total)) {
-    grid-template-columns: fit-content(45%) minmax(0, 1fr);
-  }
-  .facts:not(.across, .sums, :has(> .total)) dd {
-    padding-right: 24px;
-    text-align: left;
-  }
-  .facts:not(.across, .sums, :has(> .total)) .suggested {
-    margin-left: 0;
-  }
-  .facts:not(.across, .sums, :has(> .total)) .offer {
-    justify-content: start;
-  }
-}
+/* Where a card is wide, facts stand two to a line. */
 @container card (min-width: 600px) {
   .facts:not(.across, .sums, :has(> .total)) {
     grid-template-columns: fit-content(28%) minmax(0, 1fr) fit-content(28%) minmax(0, 1fr);
@@ -3640,7 +3692,10 @@ fieldset.held {
     right: var(--gap);
     margin: 0;
   }
-  .card:not(.form *):has(> .actions:not(.pager):last-child > .button > .glyph) > :is(h2, .split):first-child {
+  .card:not(.form *, :has(> h2:first-child + p.muted + .actions)):has(
+      > .actions:not(.pager):last-child > .button > .glyph
+    )
+    > :is(h2, .split):first-child {
     padding-right: 116px;
   }
   .card > p:has(+ .actions:not(.pager):last-child > .button > .glyph) {

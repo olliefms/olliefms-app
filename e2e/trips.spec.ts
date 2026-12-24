@@ -265,7 +265,7 @@ test("closing a form gives the keyboard back to the button that opened it", asyn
   await signIn(page, await someone("dispatcher"), `/trips/${world.trips.late}`);
   const opener = page.getByRole("button", { name: "Log check call" });
   await opener.click();
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(opener).toBeFocused();
 });
 
@@ -761,7 +761,7 @@ test("a trip's map follows the road once the server finds it, and credits who fo
   // The larger map opens on this truck alone, with the same words, and what it does next.
   await card.getByRole("link", { name: "Open live map" }).click();
   const pane = page.getByRole("region", { name: `Truck 114-${world.tag}` });
-  await expect(pane).toContainText("Memphis · 175 mi");
+  await expect(pane).toContainText(/late to Memphis.*175 mi/);
   await expect(pane.getByRole("link", { name: `T-2305-${world.tag}` })).toBeVisible();
   const map = page.getByRole("region", { name: "Map of trucks" });
   const pins = map.locator("button.pin");
@@ -930,7 +930,7 @@ test("stops minutes apart are one block on the day's line, not a pile", async ({
   const row = (tag: string) => page.locator(".lanes > li").filter({ hasText: tag });
   await expect(row(test.tag).locator(".several")).toHaveAttribute(
     "title",
-    /^Allen, .+\nTo Plano, .+\nPlano, .+\nTo Allen, .+\nAllen, [^\n]+$/,
+    /^Allen\b.*, .+\nTo Plano, .+\nPlano, .+\nTo Allen\b.*, .+\nAllen\b.*, [^\n]+$/,
   );
   await expect(row(local.tag).locator(".seg.stop").first()).toBeVisible();
   // What one trip draws never lies over the rest of it.

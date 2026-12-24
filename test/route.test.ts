@@ -306,7 +306,7 @@ describe("a route on the map", () => {
       late: true,
     });
     expect(toward(trip({ eta: null }), way, undefined, now)?.says).toBe("No arrival estimate");
-    expect(toward(trip({ actualArrival: "x" }), way, undefined, now)?.title).toBe("At Memphis");
+    expect(toward(trip({ actualArrival: "x" }), way, undefined, now)?.title).toBe("In Memphis");
     expect(toward(trip({ eta: null }, "assigned"), way, undefined, now)).toBeUndefined();
     expect(toward(trip({}, "assigned"), way, undefined, now)?.title).toBe("Memphis");
     expect(toward(trip({}, "delivered"), undefined, undefined, now)).toBeUndefined();

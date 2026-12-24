@@ -1,17 +1,17 @@
 import { type OllieClient, reach } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { Link } from "react-router";
 import { useInstall, useMe } from "../app.js";
 import { hoursSay } from "../facilities/hours.js";
 import { paper } from "../loads/model.js";
 import { useSaveAbout } from "../save.js";
 import { dayOf, duration, when } from "../time.js";
-import { StopTips, tipsOf, useTripTips } from "../tips/Tips.js";
+import { AddTip, StopTips, tipsOf, useTripTips } from "../tips/Tips.js";
 import { Copy } from "../ui/Copy.js";
 import { DocumentList, fileNames, ScanBox } from "../ui/Documents.js";
 import { Icon } from "../ui/Icon.js";
-import { Notes } from "../ui/Notes.js";
+import { dial } from "../ui/phone.js";
 import { say } from "../ui/Said.js";
 import { Sheet, Zoned } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
@@ -27,6 +27,7 @@ import {
   type HoursPlan,
   hasNotes,
   ISSUES,
+  KIND,
   leftToDrive,
   maySkip,
   milesSay,
@@ -40,7 +41,7 @@ import {
   type Trip,
 } from "./model.js";
 import { useCan, useHolds } from "./queries.js";
-import { Site } from "./Site.js";
+import { mapsLink, streetOf } from "./Site.js";
 
 type Planned = HoursPlan["stops"][number];
 
@@ -79,6 +80,7 @@ export function StopStep(props: {
   const left = planned && leftToDrive(planned.hoursOnArrival);
   const { doubt, passed } = stop.actualArrival ? { doubt: "", passed: false } : expected(stop, planned, now);
   const facts = [
+    KIND[stop.type],
     stop.load?.loadNumber,
     stop.facility && `${stop.facility.city}, ${stop.facility.state}`,
     stop.skipped && "Skipped",
@@ -177,74 +179,108 @@ function Details(props: { trip: Trip; stop: Stop; planned: Planned | undefined; 
     stop.eta &&
     !expected(stop, planned, now).doubt &&
     at(planned.arriveAt) !== at(stop.eta);
-  const rows: [string, string | null | undefined | false][] = [
-    [
-      stop.load ? "Appointment" : "Planned",
-      over &&
-        (stop.appointmentStart || stop.unscheduled) &&
-        appointment(stop, now)?.replace(/^(Appointment|Planned) /, ""),
-    ],
-    ["Service", stop.serviceType && SERVICE[stop.serviceType]],
-    ["From driver's hours", plannedToo && at(planned.arriveAt)],
-    ["Arrived", stop.actualArrival && `${at(stop.actualArrival)}${BY[stop.arrivalSource ?? "manual"]}`],
-    ["Left", stop.actualDeparture && `${at(stop.actualDeparture)}${BY[stop.departureSource ?? "manual"]}`],
-    ["Time there", stop.dwellMinutes !== null && duration(stop.dwellMinutes)],
-  ];
-  const facts = rows.filter(([, says]) => says);
   const opens = useCan()("facilities.get");
   // The title gives way to the stop's own name, so the place is named here.
   const named = facility && (opens || facility.name !== (stop.label ?? stop.name)) ? facility : null;
   const hours = stop.facilityHours && hoursSay(stop.facilityHours, dayOf(now, zone));
+  const lines = (words: (string | null | undefined | false)[]) =>
+    words.filter(Boolean).map((line) => <p key={String(line)}>{line}</p>);
+  const rows: { name: ReactNode; key: string; says: ReactNode; wide?: boolean }[] = [
+    {
+      key: "Facility",
+      name: named ? "Facility" : "Address",
+      wide: true,
+      says: facility && (
+        <>
+          {named && (
+            <>
+              {opens ? <Link to={`/facilities/${named.id}`}>{named.name}</Link> : named.name}
+              {" · "}
+            </>
+          )}
+          <a className="address" href={mapsLink(facility)} target="_blank" rel="noreferrer">
+            {streetOf(facility)}
+          </a>
+        </>
+      ),
+    },
+    {
+      key: "Arrived",
+      name: "Arrived",
+      says: stop.actualArrival && `${at(stop.actualArrival)}${BY[stop.arrivalSource ?? "manual"]}`,
+    },
+    {
+      key: "Left",
+      name: "Left",
+      says:
+        stop.actualDeparture &&
+        `${at(stop.actualDeparture)}${BY[stop.departureSource ?? "manual"]}${stop.dwellMinutes === null ? "" : `, after ${duration(stop.dwellMinutes)}`}`,
+    },
+    {
+      key: "Appointment",
+      name: load ? "Appointment" : "Planned",
+      says:
+        over &&
+        (stop.appointmentStart || stop.unscheduled) &&
+        appointment(stop, now)?.replace(/^(Appointment|Planned) /, ""),
+    },
+    { key: "Service", name: "Service", says: stop.serviceType && SERVICE[stop.serviceType] },
+    { key: "Hours", name: "From driver's hours", says: plannedToo && at(planned.arriveAt) },
+    {
+      key: "Load",
+      name: "Load",
+      says: load && reached === "all" && <Link to={`/loads/${load.id}`}>{load.loadNumber}</Link>,
+    },
+    {
+      key: "Open",
+      name: <Zoned words="Hours" zone={zone} />,
+      wide: true,
+      says:
+        (hours?.length || stop.appointmentRequired !== null) &&
+        lines([
+          ...(hours ?? []),
+          stop.appointmentRequired !== null &&
+            (stop.appointmentRequired ? "Appointment required" : "No appointment needed"),
+        ]),
+    },
+    {
+      key: "Contacts",
+      name: facility?.contacts.length === 1 ? "Contact" : "Contacts",
+      wide: true,
+      says:
+        !!facility?.contacts.length &&
+        facility.contacts.map(({ name, role, phone: number }) => (
+          <p key={`${name} ${number}`}>
+            {[name, role].filter(Boolean).join(", ")} <a href={dial(number)}>{number}</a>
+          </p>
+        )),
+    },
+    ...[
+      ["Driver instructions", facility?.driverInstructions],
+      ["Load instructions", load?.specialInstructions],
+      ["Driver notes", stop.notes],
+      ["Internal notes", loadStop?.notes],
+    ].map(([name, words]) => ({
+      key: name ?? "",
+      name,
+      wide: true,
+      says: words && <p className="notes">{words}</p>,
+    })),
+  ];
   return (
     <>
-      <StopActions trip={trip} stop={stop} />
-      <div className="stop-parts">
-        {(facts.length > 0 || named || (load && reached === "all")) && (
-          <div>
-            <dl className="facts">
-              {named && (
-                <div>
-                  <dt>Facility</dt>
-                  <dd>{opens ? <Link to={`/facilities/${named.id}`}>{named.name}</Link> : named.name}</dd>
-                </div>
-              )}
-              {facts.map(([name, says]) => (
-                <div key={name}>
-                  <dt>{name}</dt>
-                  <dd>{says}</dd>
-                </div>
-              ))}
-              {load && reached === "all" && (
-                <div>
-                  <dt>Load</dt>
-                  <dd>
-                    <Link to={`/loads/${load.id}`}>{load.loadNumber}</Link>
-                  </dd>
-                </div>
-              )}
-            </dl>
-          </div>
+      <dl className="stop-facts">
+        {rows.map(
+          ({ key, name, says, wide }) =>
+            says && (
+              <div key={key} className={wide ? "wide" : undefined}>
+                <dt>{name}</dt>
+                <dd>{says}</dd>
+              </div>
+            ),
         )}
-        <div>
-          <Site stop={stop} />
-          {(hours?.length || stop.appointmentRequired !== null) && (
-            <div className="site">
-              <h3>
-                <Zoned words="Hours" zone={zone} />
-              </h3>
-              {hours?.map((line) => (
-                <p key={line}>{line}</p>
-              ))}
-              {stop.appointmentRequired !== null && (
-                <p>{stop.appointmentRequired ? "Appointment required" : "No appointment needed"}</p>
-              )}
-            </div>
-          )}
-        </div>
-        {load?.specialInstructions && <Notes title="Load instructions" words={load.specialInstructions} />}
-        {stop.notes && <Notes title="Driver notes" words={stop.notes} />}
-        {loadStop?.notes && <Notes title="Internal notes" words={loadStop.notes} />}
-      </div>
+      </dl>
+      <StopActions trip={trip} stop={stop} now={now} />
       <StopTips trip={trip} stop={stop} now={now} />
       <Calls trip={trip} stop={stop} now={now} />
       <Papers trip={trip} stop={stop} />
@@ -301,7 +337,7 @@ const TYPES = {
   own: ["receipt", "fuel_receipt", "scale_ticket", "parking_receipt", "toll_receipt", "other"],
 } as const;
 
-function AddPaper({ stop, close }: { stop: Stop; close: () => void }) {
+function AddPaper({ trip, stop, close }: { trip: Trip; stop: Stop; close: () => void }) {
   const { client } = useInstall().session;
   const types = TYPES[stop.type === "pickup" || stop.type === "delivery" ? stop.type : "own"];
   const [type, setType] = useState<string>(types[0]);
@@ -327,7 +363,7 @@ function AddPaper({ stop, close }: { stop: Stop; close: () => void }) {
   );
   return (
     <Sheet
-      title={`Add document, ${place(stop)}`}
+      title={`Add document, ${place(stop, trip)}`}
       submit="Add"
       busy={save.isPending}
       problem={save.error?.message}
@@ -356,10 +392,10 @@ function AddPaper({ stop, close }: { stop: Stop; close: () => void }) {
   );
 }
 
-function StopActions({ trip, stop }: { trip: Trip; stop: Stop }) {
+function StopActions({ trip, stop, now }: { trip: Trip; stop: Stop; now: number }) {
   const may = useCan();
   const office = useHolds()("stops:write");
-  const at = place(stop);
+  const at = place(stop, trip);
   const { record, times, notes, booking, booked } = changesAt(trip, stop, office);
   const mayUpdate = may("trips.updateStop");
   return (
@@ -383,10 +419,11 @@ function StopActions({ trip, stop }: { trip: Trip; stop: Stop }) {
         </Opens>
       )}
       {may("documents.create") && trip.status !== "cancelled" && !stop.skipped && (
-        <Opens about={at} sheet={(close) => <AddPaper stop={stop} close={close} />}>
+        <Opens about={at} sheet={(close) => <AddPaper trip={trip} stop={stop} close={close} />}>
           Add document
         </Opens>
       )}
+      <AddTip trip={trip} stop={stop} now={now} />
       <Skip trip={trip} stop={stop} />
     </div>
   );
@@ -396,7 +433,7 @@ function StopActions({ trip, stop }: { trip: Trip; stop: Stop }) {
 function Skip({ trip, stop }: { trip: Trip; stop: Stop }) {
   const { client } = useInstall().session;
   if (!useHolds()("stops:write") || !maySkip(trip, stop)) return null;
-  const at = place(stop);
+  const at = place(stop, trip);
   const { skipped } = stop;
   const others = trip.stops?.filter((s) => s.id !== stop.id && !s.skipped) ?? [];
   // A trip ends with its last stop, unless that is only a point on the way.

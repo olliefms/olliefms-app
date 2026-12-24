@@ -13,6 +13,7 @@ import {
   loadStill,
   loadWords,
   phaseOf,
+  tripWith,
 } from "../src/loads/model.js";
 import { filed } from "../src/loads/queries.js";
 import type { Trip } from "../src/trips/model.js";
@@ -294,5 +295,25 @@ describe("what a form sends", () => {
         country: "US",
       },
     });
+  });
+});
+
+describe("a trip whose load is canceled", () => {
+  const of = (id: string, more: object = {}) => ({ load: { id }, ...more });
+  const becomes = (...stops: object[]) => tripWith({ id: "mine" }, { stops } as unknown as Trip);
+  const been = { actualArrival: h(-2), actualDeparture: h(-1) };
+  it("goes with it when it carries nothing else and hasn't left a stop", () => {
+    expect(becomes(of("mine"), of("mine"))).toBe("goes");
+    expect(becomes(of("mine", { actualArrival: h(-1) }), of("mine"))).toBe("goes");
+    expect(becomes({ load: null, skipped: true, ...been }, of("mine"))).toBe("goes");
+  });
+  it("stays when it carries another load, on a skipped stop too", () => {
+    expect(becomes(of("mine"), of("other"))).toBe("carries more");
+    expect(becomes(of("mine"), of("other", { skipped: true }))).toBe("carries more");
+  });
+  it("stays once it has left a stop, and keeps a load it has reached", () => {
+    expect(becomes({ load: null, ...been }, of("mine"))).toBe("under way");
+    expect(becomes(of("mine", been), of("mine"))).toBe("picked up");
+    expect(becomes(of("mine", { actualArrival: h(-1) }), of("other"))).toBe("at its stop");
   });
 });

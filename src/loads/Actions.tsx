@@ -1,8 +1,10 @@
 import type { Body } from "@olliefms/sdk";
+import { useQueries } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useInstall, useOnline } from "../app.js";
 import type { Item } from "../attention/attention.js";
+import { useSaveAbout } from "../save.js";
 import { HOUR } from "../time.js";
 import {
   useCan,
@@ -16,7 +18,7 @@ import {
 import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
-import { ReadingSheet, Sheet } from "../ui/Sheet.js";
+import { ReadingSheet, Refusal, Sheet } from "../ui/Sheet.js";
 import { useSheets } from "../ui/Sheets.js";
 import { useAllDrivers } from "../ui/units.js";
 import {
@@ -29,6 +31,8 @@ import {
   loadRoute,
   PAPERS,
   phaseOf,
+  tripsOf,
+  tripWith,
   waiting,
 } from "./model.js";
 import { useLoad, useLoadSave } from "./queries.js";
@@ -241,29 +245,141 @@ const CANCELLED: [Body<"loads.cancel">["reason"], string][] = [
   ["other", "Other"],
 ];
 
-function Cancel({ id, number, close }: { id: string; number: string; close: () => void }) {
+/** Cancels a load, and the trips that would only have carried it. */
+function Cancel({ load, close }: { load: Load; close: () => void }) {
   const { client } = useInstall().session;
+  const may = useCan();
+  const { loadNumber: number, id } = load;
+  // As it is now: on a trip meanwhile, or off one, changes what this does.
+  const now = useLoad(id).data ?? load;
+  const on = tripsOf(now);
+  const trips = useQueries({
+    queries: on.map((trip) => ({
+      queryKey: ["trips", "one", trip.id],
+      enabled: may("trips.get"),
+      refetchOnMount: "always" as const,
+      queryFn: () => client.trips.get(trip.id),
+    })),
+  });
   const [form, setForm] = useState<Body<"loads.cancel">>({ reason: "customer_cancelled" });
-  const save = useLoadSave((body: Body<"loads.cancel">, idempotencyKey) =>
-    client.loads.cancel(id, body, { idempotencyKey }),
+  // Trips canceled here so far: when the next request fails, they are canceled all the same.
+  const [gone, setGone] = useState<string[]>([]);
+  const save = useSaveAbout(
+    ["loads", "routes", "attention", "customers", "trips", "plans", "documents"],
+    async (body: Body<"loads.cancel">, idempotencyKey) => {
+      const { stops } = await client.loads.get(id);
+      const carrying = tripsOf({ ...load, stops });
+      const known = new Set(on.map((trip) => trip.id));
+      for (const { id: tripId } of carrying) {
+        const trip = known.has(tripId) && (await client.trips.get(tripId));
+        if (
+          !trip ||
+          tripWith(load, trip) !== "goes" ||
+          (body.reason === "tonu" && trip.status !== "dispatched")
+        )
+          throw new Error("Its trip has changed. Check it here and try again.");
+      }
+      const all = [...gone];
+      for (const trip of carrying) {
+        await client.trips.cancel(trip.id, body, { idempotencyKey: `${idempotencyKey}-${trip.id}` });
+        all.push(trip.tripNumber);
+        setGone([...all]);
+      }
+      await client.loads.cancel(id, body, { idempotencyKey });
+      return all;
+    },
   );
+  const read = trips.map((query) => query.data);
+  const failed = trips.find((query) => query.error && !query.data)?.error;
+  const half = gone.length > 0 && !save.isPending && !save.isSuccess && (
+    <p role="status">
+      <strong>
+        {gone.join(" and ")} {gone.length > 1 ? "are" : "is"} canceled, but {number} is not.
+      </strong>
+    </p>
+  );
+  if (on.length && !save.isPending) {
+    const stay = on.flatMap((trip, i) => {
+      const whole = read[i];
+      if (!may("trips.get") || !may("trips.cancel"))
+        return [<p key={trip.id}>{trip.tripNumber} carries it and has to be canceled first.</p>];
+      const what = whole && tripWith(load, whole);
+      if (!whole || what === "goes") return [];
+      if (what === "picked up")
+        return [
+          <p key={trip.id}>
+            <Link to={`/trips/${trip.id}`}>{trip.tripNumber}</Link> has already left with it. If it hasn't,
+            clear that stop's times first.
+          </p>,
+        ];
+      if (what === "at its stop")
+        return [
+          <p key={trip.id}>
+            <Link to={`/trips/${trip.id}`}>{trip.tripNumber}</Link> is at its stop. First clear the arrival
+            there, then remove this load's stops from the trip.
+          </p>,
+        ];
+      return [
+        <p key={trip.id}>
+          <Link to={`/trips/${trip.id}`}>{trip.tripNumber}</Link>{" "}
+          {what === "under way" ? "is under way" : "also carries other loads"}.{" "}
+          {may("trips.update") ? (
+            <>
+              First <Link to={`/trips/${trip.id}/edit`}>remove this load's stops from it</Link>.
+            </>
+          ) : (
+            "This load's stops have to come off it first."
+          )}
+        </p>,
+      ];
+    });
+    if (stay.length)
+      return (
+        <Refusal title={`${number} can't be canceled yet`} close={close}>
+          {half}
+          {stay}
+        </Refusal>
+      );
+  }
+  // A fee for a truck not used is for one that was sent.
+  const sent = read.every((trip) => trip?.status === "dispatched");
+  const reason = form.reason === "tonu" && !sent ? "customer_cancelled" : form.reason;
+  const with_ = on.map((trip) => trip.tripNumber).join(" and ");
   return (
     <Sheet
       title={`Cancel ${number}`}
-      submit="Cancel load"
+      submit={on.length ? `Cancel load and ${on.length > 1 ? "trips" : "trip"}` : "Cancel load"}
       dismiss="Keep it"
       busy={save.isPending}
-      problem={save.error?.message}
+      waiting={read.includes(undefined)}
+      problem={save.error?.message ?? failed?.message}
       close={close}
-      onSubmit={() => save.mutate(form, { onSuccess: close })}
+      onSubmit={() =>
+        save.mutate(
+          { ...form, reason },
+          {
+            onSuccess: (all) => {
+              if (all.length) say(`${[number, ...all].join(" and ")} canceled.`);
+              close();
+            },
+          },
+        )
+      }
     >
+      {half}
+      {on.length > 0 && (
+        <p>
+          {with_} {on.length > 1 ? "carry" : "carries"} only this load and{" "}
+          {on.length > 1 ? "are canceled too" : "is canceled too"}.
+        </p>
+      )}
       <label className="field">
         Reason
         <select
-          value={form.reason}
+          value={reason}
           onChange={(e) => setForm({ ...form, reason: e.target.value as typeof form.reason })}
         >
-          {CANCELLED.map(([value, label]) => (
+          {CANCELLED.filter(([value]) => value !== "tonu" || sent).map(([value, label]) => (
             <option key={value} value={value}>
               {label}
             </option>
@@ -275,7 +391,7 @@ function Cancel({ id, number, close }: { id: string; number: string; close: () =
         <textarea
           rows={3}
           maxLength={2000}
-          required={form.reason === "other"}
+          required={reason === "other"}
           value={form.note ?? ""}
           onChange={(e) => setForm({ ...form, note: e.target.value || null })}
         />
@@ -308,9 +424,8 @@ export function LoadActions(props: { id: string; number: string; load?: Load | u
   const edit =
     may("loads.update") &&
     (about ? about.kind === "load_rate_missing" : phase !== "cancelled" || holds("rates:write"));
-  // Refused while a trip carries any of it.
-  const cancel =
-    !about && load?.status === "open" && !load.stops?.some((stop) => stop.trip) && may("loads.cancel");
+  // On a trip too: then it says what becomes of the trip, or what has to be done first.
+  const cancel = !about && load?.status === "open" && phase !== "delivered" && may("loads.cancel");
   const button = (words: string, sheet: Parameters<typeof show>[0], quiet = true) => (
     <button
       type="button"
@@ -335,9 +450,7 @@ export function LoadActions(props: { id: string; number: string; load?: Load | u
           </Link>
         )}
         {cancel &&
-          button(freight ? "Cancel load" : "Cancel", (close) => (
-            <Cancel id={id} number={number} close={close} />
-          ))}
+          button(freight ? "Cancel load" : "Cancel", (close) => <Cancel load={load} close={close} />)}
         {!about && load?.status === "cancelled" && may("loads.reinstate") && (
           <button
             type="button"

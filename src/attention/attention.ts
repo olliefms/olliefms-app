@@ -143,7 +143,7 @@ export function tripWords(
 ): { title: string; tone: Tone; more: string } {
   const { facts } = item;
   const stop = trip?.stops?.find((s) => s.id === facts.stopId);
-  const where = stop ? place(stop) : (facts.stopName ?? "its next stop");
+  const where = stop ? place(stop, trip) : (facts.stopName ?? "its next stop");
   const late = duration(facts.minutesLate ?? 0);
   const say = (title: string, tone: Tone, more = "") => ({ title, tone, more });
   switch (item.kind) {

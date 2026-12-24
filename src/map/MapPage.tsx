@@ -10,11 +10,16 @@ import {
   crew,
   currentStop,
   headline,
+  isAt,
   isOpen,
   needsSomeone,
+  place,
+  routeName,
+  type Stop,
   stopTitle,
   type Tone,
   type Trip,
+  task,
 } from "../trips/model.js";
 import { useNow, useOpenTrips, useOwnTrips, usePositions } from "../trips/queries.js";
 import { Site } from "../trips/Site.js";
@@ -87,6 +92,12 @@ function Mine() {
   );
 }
 
+/** What a headline says of the stop ahead: one that gives the trip's route says nothing of it. */
+const about = (title: string, trip: Trip) => (title.includes(routeName(trip)) ? "" : title);
+/** A stop as said under a headline, without a name the headline already has. */
+const under = (title: string, stop: Stop, trip: Trip) =>
+  about(title, trip).includes(stop.label ?? stop.name) ? task(stop) : stopTitle(stop);
+
 function Live({ trip, now }: { trip: Trip; now: number }) {
   const { scene, fit, notes, route, latest } = useTripScene(trip, now);
   const stop = currentStop(trip);
@@ -102,8 +113,8 @@ function Live({ trip, now }: { trip: Trip; now: number }) {
         </p>
         {stop && (
           <div className="next-stop">
-            <Toward trip={trip} route={route} now={now} />
-            <strong>{stopTitle(stop)}</strong>
+            {!isAt(stop) && <Toward trip={trip} route={route} now={now} above={about(title, trip)} />}
+            {under(title, stop, trip) && <strong>{under(title, stop, trip)}</strong>}
             <p className="muted">{appointment(stop, now)}</p>
             <p>
               <StopNumber stop={stop} />
@@ -214,7 +225,7 @@ function Trucks() {
     const named = (trip: Trip | undefined, where: ReadonlyMap<string, Point>) =>
       (trip?.stops ?? []).flatMap((stop) => {
         const point = where.get(stop.id);
-        return point ? [{ ...point, name: stop.facility?.city ?? stop.name }] : [];
+        return point ? [{ ...point, name: place(stop, trip) }] : [];
       });
     const start = startOf(route);
     const from = chosen?.trip?.origin?.facility;
@@ -330,7 +341,7 @@ function Unseen({ trip, close }: { trip: Trip | undefined; close: () => void }) 
   return (
     <section className="card chosen-truck" aria-label="Truck without a position">
       <h2>{trip?.truck ? `${trip.truck.unitNumber}: no position reported` : "No position reported"}</h2>
-      <button type="button" className="button close" onClick={close}>
+      <button type="button" className="button quiet close" onClick={close}>
         <Glyph>Show all trucks</Glyph>
       </button>
       {trip && <Link to={`/trips/${trip.id}`}>Open trip {trip.tripNumber}</Link>}
@@ -349,6 +360,12 @@ function Chosen(props: {
   const { row, route, later, now, notes, close } = props;
   const { trip, position } = row;
   const stop = trip && currentStop(trip);
+  const here = isAt(stop);
+  const planned = stop && appointment(stop, now);
+  const ahead = stop && [under(row.title, stop, trip), planned].filter(Boolean).join(" · ");
+  // Said unless the line above does: a truck can be long gone from a stop nobody saw it leave.
+  const near =
+    row.near && !(here && row.near === `${stop?.facility?.city}, ${stop?.facility?.state}`) && row.near;
   return (
     <section
       className="card chosen-truck"
@@ -357,27 +374,24 @@ function Chosen(props: {
     >
       <h2>
         {row.truck.unitNumber}
-        {row.title && `: ${row.title}`}
+        {trip && `, ${crew(trip.drivers)}`}
       </h2>
-      <button type="button" className="button close" onClick={close}>
+      <button type="button" className="button quiet close" onClick={close}>
         <Glyph>Show all trucks</Glyph>
       </button>
-      {trip && <Toward trip={trip} route={route} now={now} />}
-      {stop && (
-        <p>
-          {stopTitle(stop)}. {appointment(stop, now)}
-        </p>
-      )}
+      {row.title && <p className={`say tone-${row.tone}`}>{row.title}</p>}
+      {trip && !here && <Toward trip={trip} route={route} now={now} above={about(row.title, trip)} />}
+      {ahead && <p>{ahead}</p>}
       <p className="muted">
-        {row.near && `Near ${row.near}. `}Seen {ago(position.recordedAt, now)}
+        {near && `Near ${near}. `}Seen {ago(position.recordedAt, now)}
         {position.speedMph !== null &&
           `, ${position.speedMph < 3 ? "standing" : `at ${Math.round(position.speedMph)} mph`}`}
         {notes.map((note) => ` · ${note}`)}
       </p>
       {trip && (
-        <>
+        <div className="next-steps">
           <TripActions trip={trip} />
-          <p>
+          <span>
             <Link to={`/trips/${trip.id}`}>Open trip {trip.tripNumber}</Link>
             {later.map(({ id, tripNumber }, i) => (
               <Fragment key={id}>
@@ -385,8 +399,8 @@ function Chosen(props: {
                 <Link to={`/trips/${id}`}>{tripNumber}</Link>
               </Fragment>
             ))}
-          </p>
-        </>
+          </span>
+        </div>
       )}
     </section>
   );

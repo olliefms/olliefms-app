@@ -23,20 +23,37 @@ export const STATUS: Record<Status, string> = {
   cancelled: "Canceled",
 };
 
-const VERB: Record<Stop["type"], [doing: string, done: string]> = {
-  pickup: ["Pick up", "Picked up"],
-  delivery: ["Deliver", "Delivered"],
-  relay: ["Relay", "Relayed"],
+const VERB: Partial<Record<Stop["type"], [doing: string, done: string]>> = {
+  pickup: ["Pick up,", "Picked up,"],
+  delivery: ["Deliver,", "Delivered,"],
+  relay: ["Relay,", "Relayed,"],
   empty_move: ["Empty move to", "Moved empty to"],
-  fuel: ["Fuel", "Fueled"],
-  terminal: ["Terminal", "Stopped at"],
-  maintenance: ["Shop", "Shop done"],
-  waypoint: ["Pass", "Passed"],
+  fuel: ["Fuel,", "Fueled,"],
+  maintenance: ["Shop,", "Shop done,"],
 };
+/** What a stop is where nothing is done there: its title is then only its name. */
+export const KIND: Partial<Record<Stop["type"], string>> = { terminal: "Terminal", waypoint: "Waypoint" };
 
 export const stopTitle = (stop: Stop): string =>
-  `${VERB[stop.type][stop.actualDeparture ? 1 : 0]}, ${stop.label ?? stop.name}`;
-export const place = (stop: Stop): string => (stop.facility ? stop.facility.city : stop.name);
+  [VERB[stop.type]?.[stop.actualDeparture ? 1 : 0], stop.label ?? stop.name].filter(Boolean).join(" ");
+/** Whether a trip has another place in a stop's town, so that the town alone doesn't say which is meant. */
+const alike = ({ facility }: Stop, trip?: Pick<Trip, "stops">): boolean =>
+  !!trip?.stops?.some(
+    ({ skipped, facility: other }) =>
+      !skipped &&
+      other &&
+      other.id !== facility?.id &&
+      other.city === facility?.city &&
+      other.state === facility?.state,
+  );
+/** What is done at a stop, if anything, for where the line above already names the place. */
+export const task = (stop: Stop): string =>
+  VERB[stop.type]?.[stop.actualDeparture ? 1 : 0].replace(/,$| to$/, "") ?? "";
+/** A stop by its town, or by its own name among others of its trip in the same town. */
+export const place = (stop: Stop, trip?: Pick<Trip, "stops">): string =>
+  stop.facility && !alike(stop, trip) ? stop.facility.city : (stop.label ?? stop.name);
+export const standing = (stop: Stop, trip?: Pick<Trip, "stops">): string =>
+  `${stop.facility && !alike(stop, trip) ? "In" : "At"} ${place(stop, trip)}`;
 
 export const ISSUES: Record<Stop["facilityIssues"][number], string> = {
   closed: "Closed at the scheduled time",
@@ -270,7 +287,18 @@ export function routeName(trip: Trip): string {
   if (!trip.stops) return trip.tripNumber;
   if (!first || !last) return "no stops yet";
   if (stops.length === 1) return first.label ?? stopTitle(first);
-  return `${place(first)} to ${place(last)}`;
+  // Back where it began: what lies between says more than the same place twice.
+  const all = stops.slice(1, -1).filter((stop) => stop.facility?.id !== first.facility?.id);
+  // It didn't go out to buy fuel, unless there is nothing else.
+  const unfueled = all.filter(({ type }) => type !== "fuel");
+  const worked = unfueled.filter(({ type }) => type !== "waypoint");
+  const between = [worked, unfueled, all].find((some) => some.length) ?? [];
+  if (first.facility && first.facility.id === last.facility?.id && between.length) {
+    const [only, ...more] = between;
+    const from = place(first, trip);
+    return only && !more.length ? `${from} to ${place(only, trip)} and back` : `${from}, round trip`;
+  }
+  return `${place(first, trip)} to ${place(last, trip)}`;
 }
 
 /** The time a stop is expected or was reached, on the best knowledge there is. */
@@ -326,7 +354,7 @@ export function headline(trip: Trip, now = Date.now(), plan?: HoursPlan): { titl
     // Coming early is the truck's own wait: the stop's starts with its appointment.
     const held = now - Math.max(came, stop.appointmentStart ? Date.parse(stop.appointmentStart) : 0);
     return {
-      title: `In ${place(stop)} for ${duration((now - came) / MINUTE)}`,
+      title: `${standing(stop, trip)} for ${duration((now - came) / MINUTE)}`,
       tone: held > 2 * HOUR ? "watch" : "good",
     };
   }
@@ -334,23 +362,29 @@ export function headline(trip: Trip, now = Date.now(), plan?: HoursPlan): { titl
   const due = end ? Date.parse(end) : Number.POSITIVE_INFINITY;
   const eta = stop.eta ? Date.parse(stop.eta) : undefined;
   if (stop.runningLateMinutes && eta && eta >= now)
-    return { title: `${duration(stop.runningLateMinutes)} late to ${place(stop)}`, tone: "bad" };
+    return { title: `${duration(stop.runningLateMinutes)} late to ${place(stop, trip)}`, tone: "bad" };
   if (due < now)
     return eta && eta >= now
-      ? { title: `${duration((eta - due) / MINUTE)} late to ${place(stop)}`, tone: "bad" }
-      : { title: `${duration((now - due) / MINUTE)}+ late to ${place(stop)}`, tone: "bad" };
+      ? { title: `${duration((eta - due) / MINUTE)} late to ${place(stop, trip)}`, tone: "bad" }
+      : { title: `${duration((now - due) / MINUTE)}+ late to ${place(stop, trip)}`, tone: "bad" };
   const short = plan?.verdict === "late" && plan.stops.find((s) => s.lateMinutes > 0);
   if (short) {
     const where = trip.stops?.find((s) => s.id === short.tripStopId);
     return {
-      title: `Short on hours, about ${duration(short.lateMinutes)} late to ${where ? place(where) : short.name}`,
+      title: `Short on hours, about ${duration(short.lateMinutes)} late to ${where ? place(where, trip) : short.name}`,
       tone: "bad",
     };
   }
   if (eta && now - eta > 15 * MINUTE)
-    return { title: `ETA to ${place(stop)} passed ${duration((now - eta) / MINUTE)} ago`, tone: "watch" };
+    return {
+      title: `ETA to ${place(stop, trip)} passed ${duration((now - eta) / MINUTE)} ago`,
+      tone: "watch",
+    };
   const begun = trip.stops?.some((s) => s.actualArrival);
-  return { title: begun ? `En route to ${place(stop)}` : `Dispatched, ${routeName(trip)}`, tone: "good" };
+  return {
+    title: begun ? `En route to ${place(stop, trip)}` : `Dispatched, ${routeName(trip)}`,
+    tone: "good",
+  };
 }
 
 export interface Segment {
@@ -387,13 +421,13 @@ export function segments(trip: Trip, plan: HoursPlan | undefined, now = Date.now
   let left: number | undefined;
   for (const stop of stops) {
     if (!stop.actualArrival) {
-      if (left !== undefined) add(drive.get(stop.id) ?? "empty", left, now, false, `To ${place(stop)}`);
+      if (left !== undefined) add(drive.get(stop.id) ?? "empty", left, now, false, `To ${place(stop, trip)}`);
       break;
     }
     const came = Date.parse(stop.actualArrival);
-    if (left !== undefined) add(drive.get(stop.id) ?? "empty", left, came, false, `To ${place(stop)}`);
+    if (left !== undefined) add(drive.get(stop.id) ?? "empty", left, came, false, `To ${place(stop, trip)}`);
     left = stop.actualDeparture ? Date.parse(stop.actualDeparture) : undefined;
-    add("stop", came, left ?? now, false, place(stop));
+    add("stop", came, left ?? now, false, place(stop, trip));
   }
 
   if (plan) {
@@ -408,8 +442,8 @@ export function segments(trip: Trip, plan: HoursPlan | undefined, now = Date.now
             ? "Rest"
             : stop
               ? kind === "stop"
-                ? place(stop)
-                : `To ${place(stop)}`
+                ? place(stop, trip)
+                : `To ${place(stop, trip)}`
               : "";
       add(kind ?? "empty", Math.max(now, Date.parse(event.from)), Date.parse(event.to), true, label);
     }
@@ -420,7 +454,13 @@ export function segments(trip: Trip, plan: HoursPlan | undefined, now = Date.now
       const due = arrival(stop);
       if (!due) break;
       if (from !== undefined)
-        add(drive.get(stop.id) ?? "empty", Math.max(from, now), Date.parse(due), true, `To ${place(stop)}`);
+        add(
+          drive.get(stop.id) ?? "empty",
+          Math.max(from, now),
+          Date.parse(due),
+          true,
+          `To ${place(stop, trip)}`,
+        );
       from = Date.parse(due);
     }
   }

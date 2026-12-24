@@ -88,7 +88,7 @@ export function EditStop(props: {
   );
   return (
     <Sheet
-      title={`Edit stop, ${place(stop)}`}
+      title={`Edit stop, ${place(stop, trip)}`}
       submit="Save"
       busy={save.isPending}
       problem={save.error?.message}
@@ -189,7 +189,7 @@ export function EditBooking({ trip, stop: live, close }: { trip: Trip; stop: Sto
   const [reached] = useState(!!live.actualArrival);
   return (
     <Sheet
-      title={`${reached ? "Edit number and notes" : "Edit appointment"}, ${place(stop)}`}
+      title={`${reached ? "Edit number and notes" : "Edit appointment"}, ${place(stop, trip)}`}
       submit="Save"
       busy={save.isPending}
       problem={save.error?.message}

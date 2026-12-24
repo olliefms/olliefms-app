@@ -98,6 +98,23 @@ export const tripsOf = (load: Load) => [
   ).values(),
 ];
 
+/**
+ * What becomes of a trip when a load on it is cancelled: it goes too when it carries nothing else and
+ * the truck hasn't left a stop. Else it stays, and the load first has to come off it, if it still can.
+ */
+export function tripWith(
+  load: Pick<Load, "id">,
+  trip: Trip,
+): "goes" | "carries more" | "under way" | "at its stop" | "picked up" {
+  const stops = (trip.stops ?? []).filter((stop) => !stop.skipped);
+  const left = stops.some((stop) => stop.actualDeparture);
+  const more = trip.stops?.some((stop) => stop.load && stop.load.id !== load.id);
+  if (!left && !more) return "goes";
+  const reached = stops.filter((stop) => stop.load?.id === load.id && stop.actualArrival);
+  if (reached.length) return reached.some((stop) => stop.actualDeparture) ? "picked up" : "at its stop";
+  return left ? "under way" : "carries more";
+}
+
 export const nextStop = (load: Load): LoadStop | undefined =>
   load.stops?.find((stop) => !stop.trip?.actualDeparture);
 

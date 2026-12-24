@@ -626,7 +626,7 @@ export function useTripScene(trip: Trip, now: number) {
           : []),
         ...(trip.stops ?? []).flatMap((stop) => {
           const where = at.get(stop.id);
-          return where ? [{ ...where, name: place(stop) }] : [];
+          return where ? [{ ...where, name: place(stop, trip) }] : [];
         }),
       ],
       lines,

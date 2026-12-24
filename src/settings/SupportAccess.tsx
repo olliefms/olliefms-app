@@ -3,6 +3,9 @@ import { when } from "../time.js";
 import { Reading } from "../ui/Reading.js";
 import { useSupportLooks } from "./queries.js";
 
+/** The server lists no more than this. */
+const LATEST = 100;
+
 /** When somebody who runs the server looked at how this company is set up. */
 export function SupportAccess() {
   const query = useSupportLooks();
@@ -25,8 +28,8 @@ export function SupportAccess() {
                 </tr>
               </thead>
               <tbody>
-                {query.data.map(({ at, by, reason }) => (
-                  <tr key={`${at} ${by}`}>
+                {query.data.map(({ at, by, reason }, i) => (
+                  <tr key={`${at} ${i}`}>
                     <td>
                       <time dateTime={at}>{when(at)}</time>
                     </td>
@@ -36,6 +39,9 @@ export function SupportAccess() {
                 ))}
               </tbody>
             </table>
+            {query.data.length >= LATEST && (
+              <p className="muted">The latest {LATEST}. The export has all of them.</p>
+            )}
           </section>
         ) : (
           <p className="card">None yet.</p>

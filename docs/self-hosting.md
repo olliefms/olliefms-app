@@ -431,7 +431,8 @@ An owner finds these under Settings:
   sends it on to the app, so the app's address has to be in the server's `CORS_ORIGINS`, as in step 1.
 - **Support access.** Whoever runs a server for several companies can look at how one of them is set up:
   [Operator access](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/operator-access.md). That
-  company's administrators then find Support access in Settings, with the time, name and reason of each look.
+  company's administrators then find Support access in Settings, with the time, name and reason of the latest 100. The
+  export has them all, also while the account is closed.
 
 Each person can have their own notifications sent to another program, under Notifications, Settings and Webhooks. The
 server refuses addresses inside your own network unless you list them in `WEBHOOK_ALLOWED_CIDRS`, and `WEBHOOKS=off`

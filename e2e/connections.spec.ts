@@ -345,6 +345,8 @@ test("somebody who isn't an owner has no programs or modules to look at", async 
   await heading(page, "Users");
   await expect(page.getByRole("link", { name: "Integrations" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Modules" })).toHaveCount(0);
+  await page.goto("/settings/support-access");
+  await expect(page.getByRole("heading", { name: "Support access" })).toHaveCount(0);
   await page.goto("/settings/modules");
   await expect(page.getByRole("heading", { name: "Modules" })).toHaveCount(0);
 });
@@ -352,12 +354,13 @@ test("somebody who isn't an owner has no programs or modules to look at", async 
 test("an owner sees when support looked at the company's setup, and nothing before that", async ({
   page,
 }) => {
-  let items = [
+  let items: { at: string; by: string; reason: string }[] | null = [
     { at: "2026-03-02T15:04:00.000Z", by: "Sam", reason: "You wrote that invoices don't arrive" },
     { at: "2026-02-01T10:00:00.000Z", by: "Kim", reason: "Tablet offline" },
   ];
   await page.route("**/v1/settings/support-access", async (route) => {
-    // The real answer has the same shape, so a change of it shows here.
+    // Only the operator's own service can make a look, so these are stand-ins. Null: a server from before the call.
+    if (!items) return route.fulfill({ status: 404, json: { code: "not-found" } });
     const answer = await route.fetch();
     expect(await answer.json()).toEqual({ items: [] });
     await route.fulfill({ response: answer, json: { items } });
@@ -369,10 +372,12 @@ test("an owner sees when support looked at the company's setup, and nothing befo
   await expect(page.getByRole("row").nth(1)).toContainText("invoices don't arrive");
   await expect(page.getByRole("row")).toHaveCount(3);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-  items = [];
-  await page.reload();
-  await expect(page.getByText("None yet.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Support access" })).toHaveCount(0);
+  for (const none of [[], null]) {
+    items = none;
+    await page.reload();
+    await expect(page.getByText("None yet.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Support access" })).toHaveCount(0);
+  }
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 

@@ -8,6 +8,8 @@ import { contrast } from "./theme/theme.js";
 export interface Company {
   name: string;
   color?: string;
+  /** What it chose for the bar at the top, where that isn't its main color. */
+  menu?: string;
   logo?: string;
 }
 
@@ -21,23 +23,30 @@ const LOGO = /^\/brand\/logo\/[0-9a-f]{64}\.(png|jpg|webp)$/;
 export function companyOf(answer: unknown, server: string): Company | null {
   const brand = (answer as { brand?: unknown } | null)?.brand as Record<string, unknown> | null | undefined;
   if (typeof brand?.name !== "string" || !brand.name.trim()) return null;
-  const { name, mainColor, logoUrl } = brand;
+  const { name, mainColor, menuColor, logoUrl } = brand;
   return {
     name,
     ...(typeof mainColor === "string" && HEX.test(mainColor) && { color: mainColor }),
+    ...(typeof menuColor === "string" && HEX.test(menuColor) && { menu: menuColor }),
     ...(typeof logoUrl === "string" && LOGO.test(logoUrl) && { logo: server + logoUrl }),
   };
 }
 
-/** What this browser was told last, so that the page opens in the company's dress at once, and offline. */
-function kept(server: string): Company | null | undefined {
+/** The brand this server gave last, whoever asked: its colors, until the person signed in is known. */
+export function keptBrand(server: string): unknown {
   try {
     const { from, answer } = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    return from === server ? companyOf(answer, server) : undefined;
+    return from === server ? answer?.brand : undefined;
   } catch {
     return undefined;
   }
 }
+
+/** What this browser was told last, so that the page opens in the company's dress at once, and offline. */
+const kept = (server: string): Company | null | undefined => {
+  const brand = keptBrand(server);
+  return brand === undefined ? undefined : companyOf({ brand }, server);
+};
 
 /** No company has this address, which a server for many says with an empty 404. */
 export const NOBODY = "nobody";
@@ -74,11 +83,11 @@ export function useCompany(): Company | Missing | null | undefined {
 
 const DARK = "#000000";
 
-/** The company's color on what carries it. The words on it are white or black, whichever reads better. */
-export const dress = (color: string) =>
+/** The company's colors on what carries them, as it chose them. The words on it are white or black, whichever reads better. */
+export const dress = (color: string, menu = color) =>
   ({
-    "--band": color,
-    "--accent": color,
-    "--on-accent": contrast("#ffffff", color) >= contrast(DARK, color) ? "#ffffff" : DARK,
+    "--band": menu,
+    "--button": color,
+    "--on-button": contrast("#ffffff", color) >= contrast(DARK, color) ? "#ffffff" : DARK,
     "--edge": "var(--control)",
   }) as CSSProperties;

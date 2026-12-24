@@ -261,10 +261,25 @@ The server's guide has the rules:
 
 ### Company
 
-Settings, Company sets the display name, reply-to address, logo and main color. The page before sign-in and the server's
-sign-in page after it carry the name, logo and main color, once a display name is set, and truck tablets use them too.
-Anyone who opens the app's address can see those three. Logos stand on white. Inside, the app's name, logo and colors
-come from its [theme](themes.md).
+Settings, Company sets the display name and reply-to address.
+
+### Appearance
+
+Settings, Appearance sets the logo and up to two colors: a main color, for buttons and links, and a menu color. Pick
+one, take one of the suggested palettes, or use the logo's own colors. The server works out every other shade so that
+text can be read, in light and in dark, and the page shows what the office app, truck tablets, the driver app, the
+sign-in page and customers' emails will look like before anything is saved.
+
+- Colors for late, at risk and on time never follow the company's.
+- The company's colors win over those of the install's [theme](themes.md). The app's name and logo in the menu, its
+  font, corners and spacing stay the theme's. **Default colors** goes back to the theme.
+- People who are signed in see a change within five minutes, or when they open the app again.
+- The page before sign-in and the server's sign-in page after it carry the logo and both colors once a display name is
+  set. Anyone who opens the app's address can see those. Logos stand on white, so use one made for paper.
+
+This needs system:admin and a server with company palettes (migration 0101). With an older one the page has the logo
+and a main color, which only truck tablets and the pages before sign-in use. The server's guide:
+[The brand](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/email-and-branding.md#the-brand).
 
 ### Taking your data out
 

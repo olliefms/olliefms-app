@@ -13,6 +13,7 @@ import { SideMenu } from "../ui/SideMenu.js";
 import { ImportPage } from "../v2import/ImportPage.js";
 import { importNeedsSignIn, seesImport } from "../v2import/model.js";
 import { RunPage } from "../v2import/RunPage.js";
+import { Appearance } from "./Appearance.js";
 import { Company } from "./Company.js";
 import { Email } from "./Email.js";
 import { Features } from "./Features.js";
@@ -40,6 +41,7 @@ interface Page {
 
 const PAGES: Page[] = [
   { path: "company", label: "Company", needs: ["brand.update", "brand.get"], page: <Company /> },
+  { path: "appearance", label: "Appearance", needs: ["brand.update", "brand.get"], page: <Appearance /> },
   {
     path: "people",
     label: "Users",

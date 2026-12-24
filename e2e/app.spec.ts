@@ -116,7 +116,9 @@ test("before sign-in, shows the company as the server does, and offline as it wa
   await expect(async () => expect((await fetch(`${SERVER}/v1/brand`)).status).toBe(200)).toPass();
   const logo = `/brand/logo/${"a".repeat(64)}.png`;
   await page.route(`${SERVER}/v1/brand`, (route) =>
-    route.fulfill({ json: { brand: { name: "Summit Freight", mainColor: "#ffd400", logoUrl: logo } } }),
+    route.fulfill({
+      json: { brand: { name: "Summit Freight", mainColor: "#ffd400", menuColor: "#1a1a1a", logoUrl: logo } },
+    }),
   );
   await page.route(`${SERVER}${logo}`, (route) =>
     route.fulfill({ contentType: "image/png", body: readFileSync("public/icon-192.png") }),
@@ -128,6 +130,7 @@ test("before sign-in, shows the company as the server does, and offline as it wa
   const button = page.getByRole("button", { name: "Sign in" });
   await expect(button).toHaveCSS("background-color", "rgb(255, 212, 0)");
   await expect(button).toHaveCSS("color", "rgb(0, 0, 0)");
+  await expect(page.locator(".outside")).toHaveCSS("background-image", /rgb\(26, 26, 26\)/);
   await page.route(`${SERVER}/v1/brand`, (route) => route.abort());
   await page.reload();
   await heading(page, "Summit Freight");
@@ -255,6 +258,12 @@ test.describe("with a theme", () => {
 
   test("wears its name, logo, colours and menu, and keeps the notices", async ({ page }) => {
     await install(page);
+    // Another test may give the one company colors, which go over the theme's.
+    await page.route(`${SERVER}/v1/me`, async (route) => {
+      const answer = await route.fetch();
+      const me = await answer.json();
+      await route.fulfill({ response: answer, json: { ...me, brand: { ...me.brand, palette: null } } });
+    });
     await signIn(page, await someone());
     await expect(page).toHaveTitle("Trips · Tallgrass Freight");
     await expect(page.locator(".shell")).toHaveAttribute("data-navigation", "top");

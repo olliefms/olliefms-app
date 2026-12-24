@@ -89,8 +89,8 @@ main:focus {
   padding: 8px 18px;
   border: 1px solid transparent;
   border-radius: calc(var(--radius) * 0.7);
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--button);
+  color: var(--on-button);
   font-weight: 600;
   cursor: pointer;
 }
@@ -2363,6 +2363,318 @@ li > .ticks + .actions,
   display: block;
   max-width: 100%;
   max-height: 120px;
+}
+/* The company's logo and colors, with what they give beside them */
+.appearance {
+  container-type: inline-size;
+}
+.designer {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--gap);
+}
+.designer .preview {
+  position: sticky;
+  top: var(--gap);
+  max-width: none;
+}
+.color-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.color-box .color > input:not([type="color"]) {
+  width: 100px;
+}
+.color-box .wrong {
+  color: var(--danger);
+}
+.dots {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  max-width: 320px;
+  margin: 0 0 var(--after);
+}
+.dots > button {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--control);
+  cursor: pointer;
+}
+.dots > button[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--text);
+}
+.schemes {
+  margin: 0 0 var(--after);
+  padding: 0;
+  border: 0;
+}
+.schemes > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 8px;
+}
+.schemes > legend {
+  padding: 0;
+  font-size: 1em;
+  font-weight: 600;
+}
+.schemes button {
+  padding: 4px 4px 5px;
+  border: 1px solid var(--control);
+  border-radius: calc(var(--radius) * 0.7);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.schemes button[aria-pressed="true"] {
+  border-color: var(--text);
+  box-shadow: 0 0 0 1px var(--text);
+  font-weight: 600;
+}
+.strip {
+  display: flex;
+  height: 30px;
+  margin-bottom: 4px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) * 0.5);
+}
+.strip > i {
+  flex: 1;
+}
+.strip > i:first-child {
+  flex: 2;
+}
+.preview > .top {
+  margin-bottom: 8px;
+}
+.preview > .top > h2 {
+  margin: 0;
+}
+.preview fieldset {
+  margin: 0;
+  border: 0;
+}
+.views > button {
+  min-height: calc(var(--row) - 8px);
+  padding: 2px 14px;
+  border: 0;
+  border-radius: calc(var(--radius) * 0.6);
+  background: none;
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
+.views > button[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--control);
+}
+.shades {
+  width: 100%;
+  margin-bottom: var(--gap);
+  border-spacing: 4px 3px;
+  table-layout: fixed;
+  color: var(--text-muted);
+  font-size: 0.85em;
+}
+.shades th {
+  font-weight: 500;
+}
+.shades th[scope="row"] {
+  text-align: left;
+}
+.shades:is(table) :is(th, td) {
+  padding: 0;
+  border: 0;
+}
+.shades i {
+  display: block;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+/* Small pictures of the apps. Their colors are set on them, and never are the page's own. */
+.samples {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 10px 12px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.samples figure {
+  grid-column: span 4;
+  min-width: 0;
+  margin: 0;
+}
+.samples .whole {
+  grid-column: span 12;
+}
+.samples .wide {
+  grid-column: span 8;
+}
+.samples .half {
+  grid-column: span 6;
+}
+.preview figcaption {
+  padding-bottom: 3px;
+}
+.sample {
+  overflow: hidden;
+  border: 1px solid var(--control);
+  border-radius: 10px;
+  background: var(--background);
+  color: var(--text);
+}
+.sample .body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+}
+.sample .line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sample .strap {
+  padding: 8px 12px;
+  background: var(--nav);
+  color: var(--on-nav);
+  font-weight: 600;
+}
+.sample .band {
+  height: 8px;
+  background: var(--band, var(--nav));
+}
+.office {
+  display: flex;
+}
+.sample .side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  width: 116px;
+  padding: 10px 6px;
+  background: var(--nav);
+  color: var(--on-nav-muted);
+}
+.sample .side > * {
+  overflow: hidden;
+  padding: 4px 8px;
+  border-radius: 7px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sample .side > b {
+  color: var(--on-nav);
+}
+.sample .side > .under {
+  background: var(--nav-field);
+  color: var(--on-nav);
+}
+.sample .side > .current {
+  background: var(--nav-active);
+  color: var(--on-nav-active);
+}
+.sample .go {
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: var(--button);
+  color: var(--on-button);
+  font-weight: 700;
+  text-align: center;
+}
+.sample .go.quiet {
+  border: 1px solid var(--control);
+  background: var(--surface);
+  color: var(--text);
+}
+.sample .list,
+.sample .box {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.sample .box {
+  padding: 5px 10px;
+  border-color: var(--control);
+  color: var(--text-muted);
+}
+.sample .list > div {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 5px 10px;
+}
+.sample .list > div + div {
+  border-top: 1px solid var(--border);
+}
+.sample .here {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.sample .link {
+  color: var(--link);
+  text-decoration: underline;
+}
+.sample .stop-place {
+  font-size: 1.25em;
+  line-height: 1.15;
+}
+.sample .two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.sample .soft {
+  padding: 1px 10px;
+  border-radius: 99px;
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+.sample img {
+  align-self: flex-start;
+  max-width: 130px;
+  max-height: 34px;
+  padding: 3px;
+  border-radius: 6px;
+  background: #fff;
+}
+@container (max-width: 820px) {
+  .designer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .designer .preview {
+    position: static;
+  }
+}
+@container (max-width: 560px) {
+  .samples :is(.whole, .wide, .half, figure) {
+    grid-column: span 12;
+  }
+}
+@container (max-width: 360px) {
+  .sample .side {
+    width: 84px;
+  }
+  .sample .list > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .sample .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .rules dd .muted,
 .sheet fieldset label > span > .muted {

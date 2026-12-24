@@ -97,6 +97,9 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
 - **A theme is data.** Nothing from one is run, or put in the page as markup or
   CSS text. Its colours are checked for contrast, so take colours only from the
   theme's variables, in pairs that `src/theme/theme.ts` checks. A new pair goes there.
+- **A company's colors go over the theme** (`src/theme/company.ts`), as the server worked them out: derive no
+  shade here. What is filled and has words on it takes `--button` and `--on-button`, a mark without words `--accent`:
+  they differ for a yellow company.
 - **The theme format is a promise** (`docs/legal/EXTENSION-INTERFACES.md`). Adding
   an optional entry is fine. Changing or removing one needs a new format version.
 - **So is the widget interface**: the list of extensions and the messages of `src/extensions/bridge.ts`, as

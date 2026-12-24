@@ -105,11 +105,12 @@ export function useTabletSettings() {
   });
 }
 
+export const COMPANY = ["settings", "company"];
 export function useCompany() {
   const { client } = useInstall().session;
   const allowed = useCan()("brand.get");
   return useQuery({
-    queryKey: ["settings", "company"],
+    queryKey: COMPANY,
     enabled: allowed,
     queryFn: () => client.brand.get(),
   });

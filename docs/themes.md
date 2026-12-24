@@ -45,8 +45,8 @@ Only `format` and `name` are required. The built-in theme fills in the rest.
 | `density`                      | `comfortable` or `compact`. Both fit a lot on a computer screen, `compact` the most. Phones keep larger buttons                                                                                                                                            |
 | `navigation`                   | `side` or `top`: where the menu is on a computer. Phones have a bar along the bottom                                                                                                                                                                       |
 
-The page before sign-in shows the company's own name, logo and main color where it has set them
-([Company](self-hosting.md#company)), with `brand.name` below, and otherwise the theme's logo or icon.
+The page before sign-in shows the company's own name, logo and colors where it has set them
+([Appearance](self-hosting.md#appearance)), with `brand.name` below, and otherwise the theme's logo or icon.
 
 Files are named relative to `theme.json` and must be in its folder or below.
 Entries the format doesn't have are refused.
@@ -67,6 +67,9 @@ Each is written as `#rrggbb`.
 | `navField`                                              | A menu entry under the pointer                                            |
 | `navActive`, `onNavActive`                              | The menu entry of the current section                                     |
 | `danger`, `warning`, `success` and the same with `Soft` | Text for problems, warnings and good news, and the background behind each |
+
+Once somebody is signed in, colors that their company chose in Settings, Appearance go over all of these but
+`danger`, `warning`, `success` and their `Soft` ones.
 
 The app checks that text can be read: 4.5 to 1 contrast for text and 3 to 1 for
 `control`, as WCAG 2.2 AA asks. A theme that fails is refused, with the pair and

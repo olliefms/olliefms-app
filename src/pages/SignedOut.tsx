@@ -25,7 +25,7 @@ export function Outside(props: { title?: string; wide?: boolean; children?: Reac
   return (
     <div
       className={`outside${company === undefined ? " unknown" : ""}${wide ? " wide" : ""}`}
-      style={company?.color ? dress(company.color) : undefined}
+      style={company?.color ? dress(company.color, company.menu) : undefined}
     >
       <main>
         <header>

@@ -91,16 +91,16 @@ olliefms.onContext(async ({ record }) => {
 When the page has loaded, the app sends its window one message, with a `MessagePort` in `event.ports[0]`.
 Everything after that goes over the port. Check that `event.source` is `parent`.
 
-| Entry      | What it holds                                                                                             |
-| ---------- | --------------------------------------------------------------------------------------------------------- |
-| `type`     | `olliefms` the first time, then `context` when the record or the look changes                             |
-| `version`  | `1`                                                                                                       |
-| `place`    | `menu`, `trip` or `load`                                                                                  |
-| `record`   | `{ "kind": "trip", "id": "…" }`, or `null` in the menu                                                    |
-| `timeZone` | The reader's time zone. Stops have their own                                                              |
-| `mode`     | `light` or `dark`                                                                                         |
-| `colors`   | The theme's colors by [name](themes.md#colours). The helper makes `textMuted` the variable `--text-muted` |
-| `radius`   | The theme's round corners, in pixels                                                                      |
+| Entry      | What it holds                                                                                                                           |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`     | `olliefms` the first time, then `context` when the record or the look changes                                                           |
+| `version`  | `1`                                                                                                                                     |
+| `place`    | `menu`, `trip` or `load`                                                                                                                |
+| `record`   | `{ "kind": "trip", "id": "…" }`, or `null` in the menu                                                                                  |
+| `timeZone` | The reader's time zone. Stops have their own                                                                                            |
+| `mode`     | `light` or `dark`                                                                                                                       |
+| `colors`   | The colors in use, the company's or the theme's, by [name](themes.md#colours). The helper makes `textMuted` the variable `--text-muted` |
+| `radius`   | The theme's round corners, in pixels                                                                                                    |
 
 ### What it can ask
 

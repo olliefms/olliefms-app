@@ -7,7 +7,15 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { createContext, type ReactNode, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { AccountingSection } from "./accounting/AccountingSection.js";
 import type { Me, Session } from "./auth/session.js";
@@ -54,6 +62,7 @@ import {
 import { SettingsSection } from "./settings/SettingsSection.js";
 import { Shell } from "./shell/Shell.js";
 import { UpdateNotice } from "./shell/UpdateNotice.js";
+import { wearCompany } from "./theme/apply.js";
 import type { Theme } from "./theme/theme.js";
 import { MINUTE, setHere } from "./time.js";
 import { TripsSection } from "./trips/TripsSection.js";
@@ -150,6 +159,12 @@ function Pages({ signInProblem, signInNow }: { signInProblem?: string; signInNow
     setEnded(true);
     session.forget(true);
   }, [over, session]);
+  // The page before sign-in has the company's colors in its own way. While nobody is known yet, what is on stays.
+  const inside = signedIn && !over;
+  const brand = inside && me.data !== SUSPENDED ? (me.data ?? session.lastMe())?.brand : undefined;
+  useLayoutEffect(() => {
+    if (brand || !inside) wearCompany(brand);
+  }, [brand, inside]);
 
   if (!signedIn || over)
     return (

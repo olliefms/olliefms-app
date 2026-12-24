@@ -1,3 +1,4 @@
+import { OllieApiError } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useSyncExternalStore } from "react";
 import { useLocation } from "react-router";
@@ -12,7 +13,8 @@ import { type IconName, outline } from "../ui/Icon.js";
 import type { MenuLink, Told } from "./bridge.js";
 import type { PageLine } from "./page.js";
 
-/** Everything a chrome module is told. It is only what the app's own bars and menu show the same person. */
+/** Everything a chrome module is told. It is only what the app's own bars and menu show the same
+ *  person, and the list of their other apps. */
 export function useTold(props: {
   me: Me;
   sections: Section[];
@@ -22,8 +24,10 @@ export function useTold(props: {
   unread: number | null;
   line: PageLine;
   phone: boolean;
+  /** Any part of it is on the screen. */
+  drawn: boolean;
 }): Omit<Told, "area"> {
-  const { me, sections, added, countOf, unread, line, phone } = props;
+  const { me, sections, added, countOf, unread, line, phone, drawn } = props;
   const { theme, chrome, session } = useInstall();
   const { pathname } = useLocation();
   const mode = useSyncExternalStore(onPaint, shownMode);
@@ -36,12 +40,20 @@ export function useTold(props: {
     [shown],
   );
 
-  // It changes only when they sign in again. A server that has no such list says no, which comes to the same.
+  // It changes only when they sign in again.
   const apps = useQuery({
     queryKey: ["apps"],
-    enabled: !!chrome,
+    enabled: drawn,
     staleTime: Number.POSITIVE_INFINITY,
-    queryFn: () => session.client.me.apps(),
+    queryFn: async () => {
+      try {
+        return await session.client.me.apps();
+      } catch (e) {
+        // A server from before there were such lists, or one whose people sign in elsewhere.
+        if (e instanceof OllieApiError && (e.status === 404 || e.status === 403)) return { apps: null };
+        throw e;
+      }
+    },
   }).data?.apps;
 
   const { groups, apart } = menuOf(sections);
@@ -77,7 +89,7 @@ export function useTold(props: {
     version: 1,
     phone,
     app: { name: theme.brand.name },
-    apps: apps ?? null,
+    ...(apps === undefined ? {} : { apps }),
     person: { name: me.displayName, unread },
     // A section's own pages are named after it or by their tab, so only what is further in needs the way back.
     page: {

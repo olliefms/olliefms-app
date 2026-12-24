@@ -36,7 +36,7 @@ export interface Chrome {
   areas: Partial<Record<Area, AreaFrame>>;
   /** The only server reads it can ask for. */
   reads: OperationId[];
-  /** The only other sites it can open, in a tab of their own. */
+  /** The other sites it can open, in a tab of their own, besides the person's own apps. */
   links: string[];
   /** For the module itself: the app hands it over and reads nothing in it. */
   settings: Record<string, unknown>;

@@ -242,8 +242,9 @@ olliefms.onContext((next) => {
 
   // The person's own list, from the company's sign-in server, or else the one in chrome.json. There, an app that
   // goes with a section is only for those who have that section. It lets nobody in: each app has its own sign-in.
+  // Until the app knows which it is, there is none to show.
   const paths = menu.flatMap(({ links }) => links.map(({ path }) => path));
-  const apps = (next.apps ?? settings.apps ?? []).filter(
+  const apps = (next.apps === null ? (settings.apps ?? []) : (next.apps ?? [])).filter(
     ({ section }) => !section || paths.includes(`/${section}`),
   );
   at("apps").hidden = !apps.length;

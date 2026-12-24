@@ -116,10 +116,10 @@ test("it lists the person's own apps where the company's sign-in server sends th
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
   const url = "https://fuel.example.com/start?from=fleet";
   let apps: object[] = [{ name: "Fuel cards", url, icon }];
-  let asked = 0;
-  await context.route("**/v1/me/apps", (route) => {
-    asked += 1;
-    return route.fulfill({ json: { apps }, headers: { "access-control-allow-origin": "*" } });
+  let ready = Promise.resolve();
+  await context.route("**/v1/me/apps", async (route) => {
+    await ready;
+    await route.fulfill({ json: { apps }, headers: { "access-control-allow-origin": "*" } });
   });
   await install(page, EXAMPLE);
   await signIn(page, await someone("dispatcher"), "/loads/all");
@@ -135,12 +135,61 @@ test("it lists the person's own apps where the company's sign-in server sends th
   const fuel = await opened;
   await fuel.waitForURL(url);
   await fuel.close();
-  expect(asked).toBe(1);
-  // Somebody with no apps gets no selector, whatever else the module lists.
+  // Somebody with no apps gets no selector, whatever else the module lists, and not for a moment either.
   apps = [];
+  let answer = () => {};
+  ready = new Promise((resolve) => {
+    answer = resolve;
+  });
+  const asked = page.waitForRequest("**/v1/me/apps");
   await page.reload();
+  await asked;
   await expect(bar.getByRole("button", { name: /^Account/ })).toBeVisible();
+  expect(await bar.getByRole("button", { name: "Apps" }).isVisible()).toBe(false);
+  const answered = page.waitForResponse("**/v1/me/apps");
+  answer();
+  await answered;
   await expect(bar.getByRole("button", { name: "Apps" })).toBeHidden();
+});
+
+test("the next person in the same tab gets their own apps", async ({ page }) => {
+  let name = "First";
+  await page.route("**/v1/me/apps", (route) =>
+    route.fulfill({
+      json: { apps: [{ name, url: "https://fuel.example.com/", icon: null }] },
+      headers: { "access-control-allow-origin": "*" },
+    }),
+  );
+  await install(page, EXAMPLE);
+  const bar = frameOf(page, "Page bar");
+  await signIn(page, await someone("dispatcher"), "/loads/all");
+  await bar.getByRole("button", { name: "Apps" }).click();
+  await expect(bar.getByRole("button", { name: "First" })).toBeVisible();
+  name = "Second";
+  await bar.getByRole("button", { name: /^Account/ }).click();
+  await bar.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await signIn(page, await someone("dispatcher"), "/loads/all");
+  await bar.getByRole("button", { name: "Apps" }).click();
+  await expect(bar.getByRole("button", { name: "Second" })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "First" })).toHaveCount(0);
+});
+
+test("a server without such lists leaves the module its own", async ({ page }) => {
+  await page.route("**/v1/me/apps", (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: "application/problem+json",
+      body: JSON.stringify({ type: "about:blank", title: "Not Found", status: 404 }),
+      headers: { "access-control-allow-origin": "*" },
+    }),
+  );
+  await install(page, EXAMPLE);
+  await signIn(page, await someone("dispatcher"), "/loads/all");
+  const bar = frameOf(page, "Page bar");
+  await bar.getByRole("button", { name: "Apps" }).click();
+  await expect(bar.getByRole("button", { name: "Handbook" })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
 test("a module can draw every bar and the menu, and people can go back", async ({ page, isMobile }) => {

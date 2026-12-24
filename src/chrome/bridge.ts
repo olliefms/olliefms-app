@@ -26,8 +26,9 @@ export interface Told {
   app: { name: string };
   /**
    * The person's own apps, from the company's sign-in server. Null when they came in another way, or it sends none.
+   * Left out until that is known.
    */
-  apps: { name: string; url: string /** A picture as a data: address. */; icon: string | null }[] | null;
+  apps?: { name: string; url: string /** A picture as a data: address. */; icon: string | null }[] | null;
   person: { name: string /** Null for somebody who gets no notifications. */; unread: number | null };
   page: PageLine;
   /** The last group is the person's own: notifications, settings, the account and About. */

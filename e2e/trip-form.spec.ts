@@ -249,7 +249,10 @@ test("another truck brings only who can drive it, and forgets the trip before", 
   expect(now).toMatchObject({ truck: { id: two.truck.id }, drivers: [], previousTripId: null });
 });
 
-/** The tests' server has no routing service, so its answers are given calculated miles on the way. */
+/**
+ * The tests' server has no routing service, so its answers are given calculated miles on the way. To answer
+ * otherwise later, change `more`: taking a route off can hit a request on its way, which is then answered twice.
+ */
 const answerWith = (page: Page, path: string, more: object) =>
   page.route(`**/v1/${path}`, async (route) => {
     if (!["GET", "PATCH"].includes(route.request().method())) return route.fallback();
@@ -267,25 +270,20 @@ test("suggested miles are offered only where somebody should look, and entered w
     stops: load.stops.map(({ id }: { id: string }) => ({ loadStopId: id })),
   });
   const suggested = { loaded: 452.3, deadhead: null, status: "incomplete", legs: [] };
-  await answerWith(page, `trips/${trip.id}`, {
-    suggestedMiles: { ...suggested, issues: ["no_previous_trip"], review: "incomplete" },
+  const more = { suggestedMiles: { ...suggested, issues: ["no_previous_trip"], review: "incomplete" } };
+  await answerWith(page, `trips/${trip.id}`, more);
+  await answerWith(page, `loads/${load.id}`, {
+    suggestedMiles: { miles: 451, status: "ready", issues: [], legs: [], review: "empty" },
   });
   await signIn(page, await someone("dispatcher"), `/trips/${trip.id}`);
   await expect(page.getByText(/set the previous trip/)).toBeVisible();
-  await page.unrouteAll({ behavior: "wait" });
-  await answerWith(page, `trips/${trip.id}`, {
-    suggestedMiles: { ...suggested, issues: [], review: "differs" },
-  });
+  more.suggestedMiles = { ...suggested, issues: [], review: "differs" };
   await page.reload();
   await expect(page.getByText("Suggested: 452.3")).toBeVisible();
   await page.getByRole("button", { name: "Replace 340 with 452.3 loaded miles" }).click();
   await expect(page.getByText("Suggested: 452.3")).toHaveCount(0);
   await expect(page.locator("main")).toContainText("Loaded miles452.3");
   expect((await meanwhile("GET", `trips/${trip.id}`)).loadedMiles).toBe(452.3);
-  await page.unrouteAll({ behavior: "wait" });
-  await answerWith(page, `loads/${load.id}`, {
-    suggestedMiles: { miles: 451, status: "ready", issues: [], legs: [], review: "empty" },
-  });
 
   await page.goto(`/loads/${load.id}`);
   await expect(page.locator("main")).toContainText("Not enteredSuggested: 451");

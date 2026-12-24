@@ -15,6 +15,10 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
 - `src/extensions/`: widgets and screens made by others, in sealed frames. `extensions.ts` checks the install's list and
   `bridge.ts` answers what a frame asks. Never give a frame the token, `allow-same-origin` or a write. Its messages are
   version 1 and documented in `docs/extensions.md`: add to them, but don't change them.
+- `src/chrome/`: a company's own bars and menu, drawn by a module in sealed frames (`docs/chrome.md`). `chrome.ts` checks
+  its description, `bridge.ts` answers its frames, `page.ts` reads a page's title, tabs and buttons off the page and
+  `Frame.tsx` falls back to the app's own when a frame stops answering. A module may press only what opens a page or a
+  form: `a.button`, and a button `<Opens>` marks with `data-opens`. Never mark one that saves at once.
 - `src/trips/`: the Trips section. `model.ts` turns a trip into words and stretches of time.
   `StopStep.tsx` is a stop's row and what opens under it; `EditStop.tsx` changes the trip's side of a stop
   and the load's side of it apart, as two records. `Site.tsx` is what a driver needs to get into a stop. `Mine.tsx` is Trips for somebody with only their own.
@@ -106,6 +110,9 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
   an optional entry is fine. Changing or removing one needs a new format version.
 - **So is the widget interface**: the list of extensions and the messages of `src/extensions/bridge.ts`, as
   `docs/extensions.md` gives them. Add to version 1, and change or remove nothing in it.
+- **And the chrome interface**: a module's description and the messages of `src/chrome/bridge.ts`, as `docs/chrome.md`
+  gives them, on the same terms. A page keeps its title, tabs and buttons in `header.top`, where a module's bar finds
+  them. The foot line with About and "Use the standard layout" stays the app's own.
 - **The About screen stays** reachable by everyone, signed in or not, with its
   copyright, licence, warranty and source lines. The licence exception depends on it.
 - **A stop's times are shown on the stop's own clock**, naming the zone where it isn't

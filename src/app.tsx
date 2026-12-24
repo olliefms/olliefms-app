@@ -20,6 +20,7 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react
 import { AccountingSection } from "./accounting/AccountingSection.js";
 import type { Me, Session } from "./auth/session.js";
 import { BillingSection } from "./billing/BillingSection.js";
+import type { Chrome } from "./chrome/chrome.js";
 import { ask } from "./company.js";
 import { ComplianceSection } from "./compliance/ComplianceSection.js";
 import type { AppConfig } from "./config.js";
@@ -76,6 +77,9 @@ export interface Install {
   /** The install's own widgets and screens, and why its list was not used. */
   extensions?: Extension[];
   extensionsProblem?: string;
+  /** The module that draws the bars or menu, and why its description was not used. */
+  chrome?: Chrome;
+  chromeProblem?: string;
 }
 
 const InstallContext = createContext<Install | undefined>(undefined);

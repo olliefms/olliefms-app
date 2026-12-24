@@ -60,6 +60,9 @@ const PATHS = {
 } as const;
 export type IconName = keyof typeof PATHS;
 
+/** The line an icon is drawn with, on a square of 24. */
+export const outline = (name: IconName): string => PATHS[name];
+
 /** A line icon. Its words are always beside it, seen or not, so screen readers skip it. */
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   return (

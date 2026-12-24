@@ -1,4 +1,4 @@
-# OllieFMS App Extension Exception, version 1.0
+# OllieFMS App Extension Exception, version 1.1
 
 Copyright (C) 2026 OG Holdings US, Inc.
 
@@ -12,15 +12,16 @@ meaning here.
 ## 0. Purpose
 
 An installation of the Program can be given a different appearance, can use a
-different provider for a service such as maps, and can show widgets and screens
-made by others. This exception lets anyone make such extensions and convey or
-run them under licence terms of their own choosing, open or proprietary, while
-the Program itself, and every change to it, stays under the AGPL.
+different provider for a service such as maps, can show widgets and screens made
+by others, and can have its menus and bars drawn by others. This exception lets
+anyone make such extensions and convey or run them under licence terms of their
+own choosing, open or proprietary, while the Program itself, and every change to
+it, stays under the AGPL.
 
 ## 1. Definitions
 
-- **Extension Interfaces**: the theme format, the provider interface and the
-  widget interface, each as designated in the file
+- **Extension Interfaces**: the theme format, the provider interface, the widget
+  interface and the chrome interface, each as designated in the file
   `docs/legal/EXTENSION-INTERFACES.md` of the official OllieFMS app source
   repository published by OG Holdings US, Inc., in the released version of the
   Program the extension is used with. A designation made anywhere else,

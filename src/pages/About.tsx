@@ -5,7 +5,8 @@ import { Legal } from "./Legal.js";
 
 /** Open to everyone, signed in or not. `alone` where it has no menu round it though somebody is signed in. */
 export function About({ alone = false }: { alone?: boolean }) {
-  const { config, theme, themeProblem, extensions = [], extensionsProblem, session } = useInstall();
+  const { config, theme, themeProblem, session, ...install } = useInstall();
+  const { extensions = [], extensionsProblem, chrome, chromeProblem } = install;
   useTitle("About");
   const server = useQuery({
     queryKey: ["server-version"],
@@ -26,6 +27,14 @@ export function About({ alone = false }: { alone?: boolean }) {
             {theme.version && ` ${theme.version}`}
             {theme.publisher && `, by ${theme.publisher}`}
           </dd>
+          {chrome && (
+            <>
+              <dt>Layout</dt>
+              <dd>
+                {chrome.name} {chrome.version}, by {chrome.publisher}
+              </dd>
+            </>
+          )}
           {extensions.length > 0 && (
             <>
               <dt>Extensions</dt>
@@ -52,6 +61,11 @@ export function About({ alone = false }: { alone?: boolean }) {
         )}
         {extensionsProblem && (
           <p className="problem">The extensions couldn't be loaded, so none are used: {extensionsProblem}</p>
+        )}
+        {chromeProblem && (
+          <p className="problem">
+            The custom layout couldn't be loaded. Using the standard layout: {chromeProblem}
+          </p>
         )}
         {themeProblem && (
           <p className="problem">

@@ -41,8 +41,9 @@ const AT_ONCE = 6;
 const A_MINUTE = 120;
 export const TALLEST = 4000;
 
-/** The app's own paths, spelled plainly: another spelling could lead a server to something else. */
-const OWN = /^\/(?!extensions\b|themes\b)([\w-][\w.:~-]*(\/[\w-][\w.:~-]*)*)?(\?[\w.:~&=%+,-]*)?$/;
+/** The app's own paths, spelled plainly: another spelling could lead a server to something else.
+ * `/open` is where a pressed notification lands, and marks it read. */
+const OWN = /^\/(?!extensions\b|themes\b|open\b)([\w-][\w.:~-]*(\/[\w-][\w.:~-]*)*)?(\?[\w.:~&=%+,-]*)?$/;
 const plainId = (value: unknown) =>
   typeof value === "number" || (typeof value === "string" && /^[\w-][\w.:-]*$/.test(value));
 
@@ -56,6 +57,12 @@ class Refused extends Error {
     this.code = code;
   }
 }
+
+/** What a frame is told of something that went wrong. */
+export const errorOf = (e: unknown) =>
+  e instanceof OllieApiError
+    ? { code: e.code ?? "failed", status: e.status, message: e.message }
+    : { code: e instanceof Refused ? e.code : "failed", message: e instanceof Error ? e.message : "" };
 
 /** Answers what a frame sends. Whatever it is, only what is listed here can come of it. */
 export function answers(host: Host, send: (message: object) => void): (message: unknown) => Promise<void> {
@@ -95,14 +102,7 @@ export function answers(host: Host, send: (message: object) => void): (message: 
           spent.running -= 1;
         }
       } catch (e) {
-        const error =
-          e instanceof OllieApiError
-            ? { code: e.code ?? "failed", status: e.status, message: e.message }
-            : {
-                code: e instanceof Refused ? e.code : "failed",
-                message: e instanceof Error ? e.message : "",
-              };
-        send({ type: "answer", id, ok: false, error });
+        send({ type: "answer", id, ok: false, error: errorOf(e) });
       }
     }
   };

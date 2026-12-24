@@ -127,17 +127,11 @@ export async function loadExtensions(
   }
 }
 
+type Asker = Pick<Me, "scopes" | "scopePrefix">;
+/** Whether the server would do this read for this person. */
+export const mayRead = (me: Asker, read: OperationId): boolean =>
+  can(me, read) && (ALSO[read] ?? []).every((scope) => me.scopes.includes(me.scopePrefix + scope));
+
 /** Those for one place that this person may use. */
-export const extensionsFor = (
-  all: readonly Extension[],
-  place: Place,
-  me: Pick<Me, "scopes" | "scopePrefix">,
-): Extension[] =>
-  all.filter(
-    ({ places, reads }) =>
-      places.includes(place) &&
-      reads.every(
-        (read) =>
-          can(me, read) && (ALSO[read] ?? []).every((scope) => me.scopes.includes(me.scopePrefix + scope)),
-      ),
-  );
+export const extensionsFor = (all: readonly Extension[], place: Place, me: Asker): Extension[] =>
+  all.filter(({ places, reads }) => places.includes(place) && reads.every((read) => mayRead(me, read)));

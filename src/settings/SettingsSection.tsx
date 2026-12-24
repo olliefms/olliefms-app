@@ -21,8 +21,9 @@ import { ModulePage, Modules } from "./Modules.js";
 import { People } from "./People.js";
 import { Person } from "./Person.js";
 import { ProgramPage, Programs } from "./Programs.js";
-import { useEmail, useModules, useOffered } from "./queries.js";
+import { useEmail, useModules, useOffered, useSupportLooks } from "./queries.js";
 import { Rules } from "./Rules.js";
+import { SupportAccess } from "./SupportAccess.js";
 import { Tablets } from "./Tablets.js";
 import { Terminals } from "./Terminals.js";
 
@@ -88,6 +89,12 @@ const PAGES: Page[] = [
     flag: <ModulesFlag />,
   },
   {
+    path: "support-access",
+    label: "Support access",
+    needs: ["settings.supportAccess.list"],
+    page: <SupportAccess />,
+  },
+  {
     path: "export",
     label: "Export data",
     needs: ["export.get"],
@@ -140,8 +147,12 @@ export function SettingsSection() {
   // Whoever runs the server installs modules. Without one there is nothing to set.
   // Where they can't be read, the page says so.
   const modules = useModules();
-  const listed = pages.filter(
-    ({ path }) => path !== "modules" || (modules.data ? modules.data.length > 0 : modules.isError),
+  // Most who run their own server never get one of these.
+  const looks = useSupportLooks();
+  const some = ({ data, isError }: { data?: unknown[] | undefined; isError: boolean }) =>
+    data ? data.length > 0 : isError;
+  const listed = pages.filter(({ path }) =>
+    path === "modules" ? some(modules) : path === "support-access" ? some(looks) : true,
   );
   return (
     <SideMenu

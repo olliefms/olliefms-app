@@ -407,7 +407,7 @@ describe("where a trip starts", () => {
     const next = run("next", "planned", [stop("pickup", "Waco", { appointmentStart: h(8) })]);
     const older = run("older", "completed", [stop("delivery", "Waco", done(-48, -47))]);
     const was = { ...before, id: "was", truck };
-    const named = (...others: Trip[]) => likelyBefore(next, others)?.id;
+    const named = (...others: Trip[]) => likelyBefore(next, others, NOW)?.id;
 
     it("suggests the trip its truck starts right before it", () => {
       expect(named(older, was, next)).toBe("was");
@@ -418,7 +418,27 @@ describe("where a trip starts", () => {
       const wide = stop("delivery", "Waco", { appointmentStart: h(2), appointmentEnd: h(10) });
       expect(named(older, run("wide", "in_transit", [wide]))).toBe("wide");
       const sent = { ...next, status: "dispatched" as const };
-      expect(likelyBefore(sent, [older, run("wide", "in_transit", [wide])])?.id).toBe("wide");
+      expect(likelyBefore(sent, [older, run("wide", "in_transit", [wide])], NOW)?.id).toBe("wide");
+    });
+    it("suggests no trip that never set out where it can't have come before", () => {
+      const due = (start: number, end?: number) =>
+        run("due", "assigned", [
+          stop("delivery", "Billings", {
+            appointmentStart: h(start),
+            appointmentEnd: end === undefined ? null : h(end),
+          }),
+        ]);
+      expect(named(older, due(3))).toBe("due");
+      expect(named(older, due(-3))).toBeUndefined();
+      expect(named(older, due(-3, 4))).toBe("due");
+      expect(named(older, { ...due(-3), status: "in_transit" })).toBe("due");
+      const going = (status: Trip["status"], ...others: Trip[]) =>
+        likelyBefore(run("going", status, next.stops ?? []), others, NOW)?.id;
+      for (const status of ["dispatched", "in_transit"] as const) {
+        expect(going(status, older, due(3))).toBeUndefined();
+        expect(going(status, older)).toBe("older");
+      }
+      expect(going("assigned", older, due(3))).toBe("due");
     });
     it("suggests none, and never an older one, where it isn't plain", () => {
       expect(named(older, run("untimed", "assigned", [stop("delivery", "Waco")]))).toBeUndefined();

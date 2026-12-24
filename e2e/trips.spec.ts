@@ -70,7 +70,7 @@ test("one trip shows its stops, miles and hours, and no money", async ({ page })
 
 test("a trip starts where the one before it ended, and one that follows none can be linked", async ({
   page,
-}) => {
+}, info) => {
   await signIn(page, await someone("dispatcher"), `/trips/${world.trips.next}`);
   const steps = page.getByRole("region", { name: "Stops" }).getByRole("listitem");
   await expect(steps.nth(0)).toContainText(`From Northgate Memphis`);
@@ -85,6 +85,20 @@ test("a trip starts where the one before it ended, and one that follows none can
   await page.goto(`/trips/${world.trips.shop}`);
   await expect(page.locator("main")).toContainText(`Suggested: T-2288-${world.tag}`);
   await expect(page.locator("main")).not.toContainText("From Northgate");
+  // The suggestion starts where the other values do, with its button beside it, or below it on a phone.
+  const phone = info.project.name === "phone";
+  if (!phone) await page.setViewportSize({ width: 1900, height: 900 });
+  const box = async (part: Locator) => (await part.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+  const words = await box(page.locator(".offer .suggested"));
+  const link = await box(page.locator(".offer").getByRole("button"));
+  if (phone) {
+    expect(words.width).toBeGreaterThan(150);
+    expect(link.y).toBeGreaterThanOrEqual(words.y + words.height);
+  } else {
+    expect(Math.abs(words.x - (await box(page.locator(".facts dd a").first())).x)).toBeLessThan(2);
+    expect(Math.abs(words.y + words.height / 2 - link.y - link.height / 2)).toBeLessThan(2);
+    expect(link.x - words.x - words.width).toBeLessThan(12);
+  }
   await page.getByRole("button", { name: `Link T-2288-${world.tag}` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Link", exact: true }).click();
   await expect(steps.nth(0)).toContainText("From Northgate Dallas");

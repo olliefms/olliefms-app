@@ -222,6 +222,11 @@ and how long tracking links work. Each fleet setting follows the server's enviro
 its own value, and an empty box goes back to the server's. Fleet managers add people, terminals and truck
 tablets. Nobody can give access they don't have themselves.
 
+Under Single sign-on the same person links the company's own sign-in server (Authentik, Google Workspace, Microsoft
+Entra, Okta or another OpenID Connect provider) and can require it. The page shows the redirect address to register
+there. It needs server `680918e` or later; see the server's guide,
+[A company's own sign-in server](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/company-sign-in.md).
+
 The server doesn't email people their sign-in links: whoever adds somebody passes the link on. A link is
 shown once. The company's own mail server needs `MODULES_SECRET_KEY` on the server, and
 whoever runs the server can turn that choice off: see its guide,

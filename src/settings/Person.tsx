@@ -140,6 +140,7 @@ function Detail({ account }: { account: Account }) {
               </div>
             </dl>
             <Passkeys account={account} change={change || mine} mine={mine} />
+            <SignOnLink account={account} change={theirs} mine={mine} />
             {theirs && !mine && !off && may("idp.users.signOut") && (
               <div className="actions">
                 <Opens
@@ -245,6 +246,47 @@ function Passkeys({ account, change, mine }: { account: Account; change: boolean
           <p className="muted">None.</p>
         )}
       </Reading>
+    </>
+  );
+}
+
+/** Who the account is at the company's own sign-in server. */
+function SignOnLink({ account, change, mine }: { account: Account; change: boolean; mine: boolean }) {
+  const { client } = useInstall().session;
+  const may = useCan();
+  const link = account.companySignIn;
+  if (!link) return null;
+  const { displayName: name, hasPassword, passkeys } = account;
+  const stranded = !hasPassword && !passkeys;
+  return (
+    <>
+      <h3>Single sign-on</h3>
+      <p>
+        Linked {link.linkedBy === "email" ? "by email" : "by signing in"} {when(link.linkedAt)}
+        <span className="muted">, last used {when(link.lastSignInAt)}</span>
+      </p>
+      {change && may("idp.users.disconnectCompanySignIn") && (
+        <div className="actions">
+          <Opens
+            sheet={(close) => (
+              <Sure
+                title={mine ? "Unlink your account?" : `Unlink ${name}?`}
+                submit="Unlink"
+                dismiss="Cancel"
+                words={`Signs ${mine ? "you" : "them"} out everywhere within 15 minutes.${link.linkedBy === "email" ? " Whoever has this email address at your provider is linked again at their next sign-in, so correct a wrong address first." : ""}${stranded ? ` ${name} has no password or passkey, so may need a sign-in link.` : ""}`}
+                done={`${name} unlinked.`}
+                change={(idempotencyKey) =>
+                  client.idp.users.disconnectCompanySignIn(account.id, { idempotencyKey })
+                }
+                reads={READS}
+                close={close}
+              />
+            )}
+          >
+            Unlink
+          </Opens>
+        </div>
+      )}
     </>
   );
 }

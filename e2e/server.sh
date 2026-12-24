@@ -22,6 +22,12 @@ cat > "$work/clients.json" <<'J'
   ]
 }
 J
+# A company's own sign-in server, which has to answer over https.
+here=$(cd "$(dirname "$0")" && pwd)
+openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=127.0.0.1 -addext subjectAltName=IP:127.0.0.1 \
+  -keyout "$work/provider.key" -out "$work/provider.crt" 2> "$work/openssl.log" \
+  || { cat "$work/openssl.log" >&2; exit 1; }
+node "$here/provider.mjs" "$work/provider.crt" "$work/provider.key" &
 cd "$SERVER_DIR"
 export DATABASE_URL PORT=3000 PUBLIC_BASE_URL=http://localhost:3000 RP_ID=localhost RATE_LIMIT=off
 export AUTH_SECRET=end-to-end-tests-only-end-to-end-tests-only BLOB_DIR="$work/blobs"
@@ -39,6 +45,7 @@ echo '{"name": "@olliefms/module-api", "type": "module", "exports": "./index.js"
 echo "export * from '$PWD/src/module-api/index.ts';" > "$api/index.js"
 export OLLIE_MODULES="$work/hello/index.ts" MODULES_SECRET_KEY=$(head -c 32 /dev/zero | base64)
 export WEBHOOK_ALLOW_HTTP=on WEBHOOK_ALLOWED_CIDRS=127.0.0.0/8
+export NODE_EXTRA_CA_CERTS="$work/provider.crt" IDP_COMPANY_SIGN_IN_CIDRS=127.0.0.0/8
 export IDP_CLIENTS_FILE="$work/clients.json"
 export IDP_BOOTSTRAP_OWNER_USERNAME=owner IDP_BOOTSTRAP_OWNER_PASSWORD_FILE="$work/password"
 # Diesel tax rates for the quarters the tests file. There are none for gasoline, which one of them needs.

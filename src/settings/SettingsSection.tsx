@@ -21,8 +21,9 @@ import { ModulePage, Modules } from "./Modules.js";
 import { People } from "./People.js";
 import { Person } from "./Person.js";
 import { ProgramPage, Programs } from "./Programs.js";
-import { useEmail, useModules, useOffered } from "./queries.js";
+import { useCompanySignIn, useEmail, useModules, useOffered } from "./queries.js";
 import { Rules } from "./Rules.js";
+import { SignOn } from "./SignOn.js";
 import { Tablets } from "./Tablets.js";
 import { Terminals } from "./Terminals.js";
 
@@ -48,6 +49,12 @@ const PAGES: Page[] = [
     needs: ["idp.users.list"],
     page: <People />,
     one: { path: ":id", page: <Person /> },
+  },
+  {
+    path: "sign-on",
+    label: "Single sign-on",
+    needs: ["idp.companySignIn.set", "idp.companySignIn.get"],
+    page: <SignOn />,
   },
   {
     path: "terminals",
@@ -140,9 +147,12 @@ export function SettingsSection() {
   // Whoever runs the server installs modules. Without one there is nothing to set.
   // Where they can't be read, the page says so.
   const modules = useModules();
-  const listed = pages.filter(
-    ({ path }) => path !== "modules" || (modules.data ? modules.data.length > 0 : modules.isError),
-  );
+  const signOn = useCompanySignIn();
+  const there: Record<string, boolean> = {
+    modules: modules.data ? modules.data.length > 0 : modules.isError,
+    "sign-on": signOn.data ? true : signOn.isError,
+  };
+  const listed = pages.filter(({ path }) => there[path] ?? true);
   return (
     <SideMenu
       label="Settings"

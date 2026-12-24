@@ -136,6 +136,11 @@ label:has(> input[type="checkbox"]) {
   gap: 10px;
   min-height: var(--row);
 }
+/* A box with a note under its label stands beside the label. */
+label:has(> input[type="checkbox"] + span > .muted) {
+  align-items: start;
+  padding: 4px 0;
+}
 fieldset legend {
   float: left;
   width: 100%;
@@ -1653,6 +1658,9 @@ button.pin {
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+.copy svg {
+  flex: none;
 }
 .copy:hover strong {
   text-decoration: underline;

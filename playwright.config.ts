@@ -11,6 +11,13 @@ export default defineConfig({
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } },
     { name: "phone", use: { ...devices["Pixel 7"] } },
+    // What changes the whole company for everybody meanwhile. To run only these: --project=alone --no-deps
+    {
+      name: "alone",
+      testMatch: "*.alone.ts",
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } },
+      dependencies: ["desktop", "phone"],
+    },
   ],
   webServer: [
     {

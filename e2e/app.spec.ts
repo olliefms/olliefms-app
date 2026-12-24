@@ -147,25 +147,19 @@ test("says so where no company has the address", async ({ page }) => {
 test("shows each person only the sections their scopes allow", async ({ page, browser }, info) => {
   await signIn(page, await someone());
   await heading(page, "Trips");
-  expect(await menu(page)).toEqual([
-    "Trips",
-    "Loads",
-    "Map",
-    "Billing",
-    "Customers",
-    "Facilities",
-    "Fleet",
-    "Maintenance",
-    "Compliance",
-    "Driver pay",
-    "Expenses",
-    "Fuel tax",
-    "Accounting",
-    "Settings",
-    "Notifications",
-    expect.any(String),
-    "About",
-  ]);
+  const all = [
+    ...["Trips", "Loads", "Map", "Customers", "Facilities"],
+    ...["Trucks & drivers", "Maintenance", "Compliance"],
+    ...["Billing", "Driver pay", "Expenses", "Fuel tax", "Accounting"],
+    ...["Notifications", "Settings", expect.any(String), "About"],
+  ];
+  // A phone's bar has the most used.
+  if (info.project.name === "phone") all.splice(3, 0, ...all.splice(all.indexOf("Billing"), 1));
+  expect(await menu(page)).toEqual(all);
+  if (info.project.name === "phone") await page.getByRole("button", { name: "More" }).click();
+  await expect(page.getByRole("group", { name: "Finance" }).getByRole("link")).toHaveCount(
+    info.project.name === "phone" ? 4 : 5,
+  );
 
   const theirs = await (await browser.newContext(info.project.use)).newPage();
   await signIn(theirs, await someone("billing"));
@@ -279,6 +273,75 @@ test.describe("with a theme", () => {
       "rgb(23, 19, 13)",
     );
   });
+
+  for (const navigation of ["side", "top"])
+    test(`fits its menu at the ${navigation}, with every name and count`, async ({ page }, info) => {
+      await install(page, (theme) => {
+        theme.navigation = navigation;
+      });
+      const long = "Detention and layover tracker";
+      await page.route("**/config.json", (route) =>
+        route.fulfill({
+          json: {
+            server: SERVER,
+            theme: "/themes/tallgrass/theme.json",
+            extensions: "/extensions/list.json",
+          },
+        }),
+      );
+      await page.route("**/extensions/list.json", (route) =>
+        route.fulfill({
+          json: {
+            format: 1,
+            extensions: [
+              {
+                id: "long",
+                name: long,
+                publisher: "Acme",
+                version: "1.0.0",
+                url: "/extensions/long/index.html",
+                places: ["menu"],
+                reads: [],
+              },
+            ],
+          },
+        }),
+      );
+      await page.route(
+        (url) => url.pathname === "/v1/attention/counts",
+        async (route) => {
+          const answer = await route.fetch();
+          const json = await answer.json();
+          for (const section of json.sections) section.total = 27;
+          await route.fulfill({ response: answer, json });
+        },
+      );
+      await signIn(page, await someone());
+      const phone = info.project.name === "phone";
+      const menu = phone ? page.getByRole("navigation", { name: "More" }) : page.locator(".menu");
+      for (const width of phone ? [320, 390] : [800, 1024, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        if (phone && !(await menu.isVisible())) await page.getByRole("button", { name: "More" }).click();
+        await expect(menu.getByText(long)).toBeVisible();
+        const wide = await menu.evaluate((box) =>
+          [document.documentElement, box, ...box.querySelectorAll(".name")]
+            .filter((one) => one.scrollWidth > one.clientWidth && one.clientWidth > 1)
+            .map((one) => one.textContent),
+        );
+        // Only what the company or the person is called can be too long.
+        expect(wide.filter((name) => name !== long && !name?.startsWith("owner-"))).toEqual([]);
+        const lost = await menu
+          .getByRole("link")
+          .evaluateAll(
+            (links) =>
+              links
+                .map((link) => link.getBoundingClientRect())
+                .filter(({ left, right }) => left < 0 || right > innerWidth).length,
+          );
+        expect(lost).toBe(0);
+      }
+      if (phone) await expect(menu.getByText("Finance")).toBeVisible();
+    });
 
   test("is left out, with the reason, when it can't be used", async ({ page }) => {
     await install(page, (theme) => {

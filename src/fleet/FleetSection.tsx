@@ -5,6 +5,7 @@ import { ago, dayFull, dayOf } from "../time.js";
 import { useCan, useNow, useTrucks } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { Glyph } from "../ui/Glyph.js";
+import { readMore } from "../ui/more.js";
 import { Reading } from "../ui/Reading.js";
 import { useAllDrivers, useTrailers } from "../ui/units.js";
 import { QuickAction } from "./Actions.js";
@@ -33,11 +34,11 @@ const MOST = 12;
 
 function Head({ view }: { view: Kind | "today" }) {
   const may = useCan();
-  useTitle(view === "today" ? "Fleet" : `Fleet, ${LISTS[view].toLowerCase()}`);
+  useTitle(view === "today" ? "Trucks & drivers" : LISTS[view]);
   const kind = view === "today" ? "truck" : view;
   return (
     <header className="top">
-      <h1>Fleet</h1>
+      <h1>Trucks & drivers</h1>
       <div className="actions">
         <nav className="views" aria-label="Views">
           <NavLink to="/fleet" end>
@@ -324,7 +325,7 @@ function All({ kind }: { kind: Kind }) {
             type="button"
             className="button quiet"
             disabled={things.isFetchingNextPage}
-            onClick={() => things.fetchNextPage()}
+            onClick={() => readMore(things)}
           >
             {things.isFetchingNextPage ? "Loading…" : "Show more"}
           </button>

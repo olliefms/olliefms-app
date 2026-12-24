@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { useInstall } from "../app.js";
 import { useFleetClock } from "../expenses/queries.js";
 import { useCan, useNow } from "../trips/queries.js";
+import { readMore } from "../ui/more.js";
 import { Reading } from "../ui/Reading.js";
 import { Recorded } from "../ui/Recorded.js";
 import { type Entry, historyOf, type Line } from "./model.js";
@@ -73,7 +74,7 @@ function Entries({ kind, id, zones }: Of) {
           type="button"
           className="button quiet"
           disabled={query.isFetchingNextPage}
-          onClick={() => query.fetchNextPage()}
+          onClick={() => readMore(query)}
         >
           Show earlier
         </button>

@@ -45,6 +45,35 @@ test("shows a load's changes, more of them when asked", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Show earlier" })).toHaveCount(0);
 });
 
+test("asking for more isn't lost when something changes meanwhile", async ({ page }) => {
+  const load = world.loads.uncovered;
+  for (let pieces = 101; pieces <= 152; pieces++)
+    await meanwhile("PATCH", `loads/${load}`, { pieceCount: pieces });
+  // Only then does the page hear of changes.
+  const live = page.waitForResponse((response) => new URL(response.url()).pathname === "/v1/events/stream");
+  await signIn(page, await someone("dispatcher"), `/loads/${load}`);
+  await live;
+  await page.getByRole("heading", { name: "History" }).click();
+  await expect(entry(page, "151 → 152")).toBeVisible();
+  // The older ones are still on their way when somebody else's change has the list read again.
+  let asked = 0;
+  const changed = Promise.withResolvers<void>();
+  await page.route(
+    (url) => url.pathname === "/v1/events" && url.searchParams.has("cursor"),
+    async (route) => {
+      asked += 1;
+      if (asked === 1) await changed.promise;
+      await route.continue().catch(() => {});
+    },
+  );
+  await page.getByRole("button", { name: "Show earlier" }).click();
+  await expect.poll(() => asked).toBe(1);
+  await meanwhile("PATCH", `loads/${load}`, { pieceCount: 153 });
+  await expect(entry(page, "152 → 153")).toBeVisible({ timeout: 15_000 });
+  changed.resolve();
+  await expect(entry(page, "101 → 102")).toBeVisible();
+});
+
 test("a driver is shown no history", async ({ page }) => {
   await signIn(
     page,

@@ -138,6 +138,18 @@ export function useEmail(fresh = false) {
   });
 }
 
+/** The company's own sign-in server, or null where an outside identity provider keeps the accounts, or an older server has none. */
+export function useCompanySignIn() {
+  const { client } = useInstall().session;
+  const allowed = useCan()("idp.companySignIn.get");
+  return useQuery({
+    queryKey: ["settings", "sign-on"],
+    enabled: allowed,
+    refetchOnMount: "always",
+    queryFn: () => client.idp.companySignIn.get().catch(none),
+  });
+}
+
 export type MessageStatus = "queued" | "sent" | "failed" | "suppressed" | "cancelled";
 export function useMessages(status: MessageStatus | "") {
   const { client } = useInstall().session;

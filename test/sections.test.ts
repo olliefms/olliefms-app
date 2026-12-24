@@ -1,5 +1,5 @@
 import { beforeEach, expect, it } from "vitest";
-import { homeSection, keepSection, SECTIONS, sectionsFor } from "../src/sections.js";
+import { barOf, homeSection, keepSection, menuOf, SECTIONS, sectionsFor } from "../src/sections.js";
 
 const me = (...scopes: string[]) => ({ scopes, scopePrefix: "" });
 const ids = (...scopes: string[]) => sectionsFor(me(...scopes)).map((s) => s.id);
@@ -30,4 +30,14 @@ it("opens on the section last used, unless it is gone", () => {
   expect(homeSection(both)?.id).toBe("loads");
   expect(homeSection(me("trips:read"))?.id).toBe("trips");
   expect(homeSection(me())).toBeUndefined();
+});
+
+it("the menu has headers once it is long, and the phone's bar the most used", () => {
+  const named = (theirs: typeof SECTIONS) => menuOf(theirs).groups.map(({ name }) => name);
+  expect(named(SECTIONS)).toEqual(["Operations", "Fleet", "Finance"]);
+  expect(menuOf(SECTIONS).apart.map(({ id }) => id)).toEqual(["me", "settings"]);
+  const few = SECTIONS.filter(({ id }) => ["trips", "map", "expenses", "me"].includes(id));
+  expect(named(few)).toEqual([undefined]);
+  expect(barOf(SECTIONS).map(({ id }) => id)).toEqual(["trips", "loads", "map", "billing"]);
+  expect(barOf(few).map(({ id }) => id)).toEqual(["trips", "map", "expenses", "me"]);
 });

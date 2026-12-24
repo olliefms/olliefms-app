@@ -21,8 +21,9 @@ import { ModulePage, Modules } from "./Modules.js";
 import { People } from "./People.js";
 import { Person } from "./Person.js";
 import { ProgramPage, Programs } from "./Programs.js";
-import { useEmail, useModules, useOffered, useSupportLooks } from "./queries.js";
+import { useCompanySignIn, useEmail, useModules, useOffered, useSupportLooks } from "./queries.js";
 import { Rules } from "./Rules.js";
+import { SignOn } from "./SignOn.js";
 import { SupportAccess } from "./SupportAccess.js";
 import { Tablets } from "./Tablets.js";
 import { Terminals } from "./Terminals.js";
@@ -49,6 +50,12 @@ const PAGES: Page[] = [
     needs: ["idp.users.list"],
     page: <People />,
     one: { path: ":id", page: <Person /> },
+  },
+  {
+    path: "sign-on",
+    label: "Single sign-on",
+    needs: ["idp.companySignIn.set", "idp.companySignIn.get"],
+    page: <SignOn />,
   },
   {
     path: "terminals",
@@ -149,11 +156,15 @@ export function SettingsSection() {
   const modules = useModules();
   // Most who run their own server never get one of these.
   const looks = useSupportLooks();
+  const signOn = useCompanySignIn();
   const some = ({ data, isError }: { data?: unknown[] | undefined; isError: boolean }) =>
     data ? data.length > 0 : isError;
-  const listed = pages.filter(({ path }) =>
-    path === "modules" ? some(modules) : path === "support-access" ? some(looks) : true,
-  );
+  const there: Record<string, boolean> = {
+    modules: some(modules),
+    "support-access": some(looks),
+    "sign-on": signOn.data ? true : signOn.isError,
+  };
+  const listed = pages.filter(({ path }) => there[path] ?? true);
   return (
     <SideMenu
       label="Settings"

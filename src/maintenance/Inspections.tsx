@@ -17,6 +17,7 @@ import { useCan } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { DAY, DayBox } from "../ui/DayBox.js";
 import { NamedDocuments } from "../ui/Documents.js";
+import { readMore } from "../ui/more.js";
 import { type Choice, Pick } from "../ui/Pick.js";
 import { Reading } from "../ui/Reading.js";
 import { Clocks } from "../ui/Recorded.js";
@@ -190,7 +191,7 @@ export function Inspections() {
             type="button"
             className="button quiet"
             disabled={query.isFetchingNextPage}
-            onClick={() => query.fetchNextPage()}
+            onClick={() => readMore(query)}
           >
             {query.isFetchingNextPage ? "Loading…" : "Show more"}
           </button>

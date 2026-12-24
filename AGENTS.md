@@ -46,7 +46,8 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
 - `src/accounting/`: the books: bills and vendors, bank statements, reports, the journal and closing a month. The
   server posts and matches; the app never adds up a balance. Everything read is kept under `["accounting", …]`.
 - `src/settings/`: the company, people and their access, terminals, truck tablets, the fleet's settings, email,
-  the programs that may connect, the server's modules, and when support looked at the setup.
+  the company's own sign-in server, the programs that may connect, the server's modules, and when support looked at
+  the setup.
   `model.ts` has the words for scopes and fleet settings; one it doesn't know is shown in the server's own. It names
   roles, because an administrator gives them; it still decides nothing by them. `src/ui/Once.tsx` shows what the server
   tells once.
@@ -79,7 +80,8 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
   money, and of people only names, the numbers to call at a stop and a driver's own cab papers. Add a read to `KEPT` only if that stays so.
 - `src/live.ts`: one events stream for every open tab, and what to read again after a change.
 - `src/shell/`: the menu and the frame. `src/pages/`: the pages. `src/ui/`: shared pieces.
-- `test/`: Vitest. `e2e/`: Playwright, against a real server.
+- `test/`: Vitest. `e2e/`: Playwright, against a real server. A test that changes the whole company for
+  everybody goes in `*.alone.ts`, which runs after the others.
 
 ## Rules
 

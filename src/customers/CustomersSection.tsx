@@ -12,6 +12,7 @@ import { useCan, useHolds, useOn } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { COUNTRIES } from "../ui/countries.js";
 import { Glyph } from "../ui/Glyph.js";
+import { readMore } from "../ui/more.js";
 import { dial } from "../ui/phone.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
@@ -129,7 +130,7 @@ function List() {
             type="button"
             className="button quiet"
             disabled={customers.isFetchingNextPage}
-            onClick={() => customers.fetchNextPage()}
+            onClick={() => readMore(customers)}
           >
             {customers.isFetchingNextPage ? "Loading…" : "Show more"}
           </button>

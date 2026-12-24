@@ -2,6 +2,7 @@ import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { useInstall } from "../app.js";
 import { useNow } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
+import { readMore } from "../ui/more.js";
 import { Reading } from "../ui/Reading.js";
 import type { Load } from "./model.js";
 import { LoadRows } from "./Rows.js";
@@ -59,7 +60,7 @@ export function LoadPages(props: {
           type="button"
           className="button quiet"
           disabled={pages.isFetchingNextPage}
-          onClick={() => pages.fetchNextPage()}
+          onClick={() => readMore(pages)}
         >
           {pages.isFetchingNextPage ? "Loading…" : "Show more"}
         </button>

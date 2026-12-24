@@ -10,6 +10,7 @@ import { useCan, useNow } from "../trips/queries.js";
 import { mapsLink, streetOf } from "../trips/Site.js";
 import { useAsked } from "../ui/asked.js";
 import { Glyph } from "../ui/Glyph.js";
+import { readMore } from "../ui/more.js";
 import { Notes } from "../ui/Notes.js";
 import { dial } from "../ui/phone.js";
 import { Reading } from "../ui/Reading.js";
@@ -106,7 +107,7 @@ function List() {
             type="button"
             className="button quiet"
             disabled={facilities.isFetchingNextPage}
-            onClick={() => facilities.fetchNextPage()}
+            onClick={() => readMore(facilities)}
           >
             {facilities.isFetchingNextPage ? "Loading…" : "Show more"}
           </button>

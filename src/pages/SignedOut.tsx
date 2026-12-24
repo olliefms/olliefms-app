@@ -67,6 +67,12 @@ export function Suspended({ children }: { children?: ReactNode }) {
   );
 }
 
+/** Kept in a browser where the driver app was chosen last. */
+const DRIVER_KEY = "olliefms.driver-app-first";
+/** Whoever has installed the app has chosen it. */
+const installed = () =>
+  matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone;
+
 export function SignedOut(props: {
   returnTo: string;
   ended: boolean;
@@ -74,9 +80,14 @@ export function SignedOut(props: {
   /** A sign-in to start without a press, once. */
   now?: { due: boolean };
 }) {
-  const { session } = useInstall();
+  const { session, config } = useInstall();
   const told = useCompany();
   useTitle("Sign in");
+  const driverApp = installed() ? undefined : config.driverApp;
+  // The app chosen here last comes first, except for a link to one of this app's own pages.
+  const [driverFirst] = useState(
+    () => props.returnTo === "/" && !props.ended && !!localStorage.getItem(DRIVER_KEY),
+  );
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
   // Where a sign-in ended by itself, that person's notifications go on.
@@ -95,6 +106,7 @@ export function SignedOut(props: {
     setBusy(true);
     setFailed(undefined);
     try {
+      localStorage.removeItem(DRIVER_KEY);
       await session.signIn(props.returnTo);
     } catch (e) {
       setFailed(`The sign-in page could not be opened. ${plain(e, "")}`);
@@ -117,6 +129,27 @@ export function SignedOut(props: {
         <p>Check the spelling.</p>
       </Outside>
     );
+  const office = (
+    <button
+      key="office"
+      type="button"
+      className={driverApp && driverFirst ? "button quiet" : "button"}
+      disabled={busy}
+      onClick={signIn}
+    >
+      {busy ? "Opening the sign-in page…" : driverApp ? "Office app" : "Sign in"}
+    </button>
+  );
+  const driver = driverApp && (
+    <a
+      key="driver"
+      className={driverFirst ? "button" : "button quiet"}
+      href={driverApp}
+      onClick={() => localStorage.setItem(DRIVER_KEY, "1")}
+    >
+      Driver app
+    </a>
+  );
   return (
     <Outside>
       {props.ended && !problem && <p role="status">You were signed out.</p>}
@@ -125,9 +158,15 @@ export function SignedOut(props: {
           {problem}
         </p>
       )}
-      <button type="button" className="button" disabled={busy} onClick={signIn}>
-        {busy ? "Opening the sign-in page…" : "Sign in"}
-      </button>
+      {driver ? (
+        // biome-ignore lint/a11y/useSemanticElements: a fieldset is for a form, and this is two ways on.
+        <div role="group" aria-labelledby="sign-in-to" className="ways">
+          <p id="sign-in-to">Sign in to</p>
+          {driverFirst ? [driver, office] : [office, driver]}
+        </div>
+      ) : (
+        office
+      )}
       {shows && (
         <button
           type="button"

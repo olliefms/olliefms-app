@@ -47,6 +47,7 @@ export function About({ alone = false }: { alone?: boolean }) {
             </>
           )}
         </dl>
+        {config.problem && <p className="problem">{config.problem}</p>}
         {config.unknown && (
           <p className="problem">Unknown settings in config.json: {config.unknown.join(", ")}</p>
         )}

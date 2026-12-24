@@ -126,7 +126,10 @@ reverse proxy has to pass on the `Host` header as the browser sent it, and a cac
 answers apart. `{tenant}` has to be the whole first part of the host name, not `https://driver-{tenant}.example.com`,
 and any address of three parts or more counts as a company's, so send only your companies' addresses to the app. At
 an IP address or a short name such as `localhost` there is no choice. Without the Caddyfile, your
-web server has to fill in `{tenant}` itself.
+web server has to fill in `{tenant}` itself. A wrong address only leaves the choice out, and the About screen says
+what is wrong with it.
+
+In the driver app, `OLLIEFMS_OFFICE_APP` is the link back, from its commit `f7ec71a` on.
 
 ### On the server's own address
 

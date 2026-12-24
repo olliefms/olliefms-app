@@ -12,7 +12,7 @@ test("it is required of everyone, and loosened knowingly", async ({ page }) => {
   // Requiring it would lock out everybody the other tests sign in as, so the server is played here.
   const headers = { "access-control-allow-origin": "http://localhost:4173" };
   const sent: Record<string, unknown>[] = [];
-  let settings: Record<string, unknown> = {
+  let settings: Record<string, unknown> | null = {
     name: "Acme",
     issuer: ISSUER,
     clientId: "olliefms",
@@ -117,9 +117,26 @@ test("it is required of everyone, and loosened knowingly", async ({ page }) => {
   await save(page);
   await expect(page.locator(".facts")).toContainText("App list scopeapps");
   expect(sent[3]).toMatchObject({ appsScope: "apps" });
+  // Another client may not be allowed the scope, so it isn't carried over.
   await press(page, "Edit single sign-on");
+  await expect(scope).toHaveValue("apps");
+  await sheet(page).getByLabel("Client ID").fill("another");
+  await expect(scope).toHaveValue("");
+  await sheet(page).getByLabel("Client ID").fill("olliefms");
+  await expect(scope).toHaveValue("apps");
   await scope.fill("");
   await save(page);
   await expect(page.locator(".facts")).not.toContainText("App list scope");
   expect(sent[4]).toMatchObject({ appsScope: null });
+
+  // Nothing says yet whether the server knows of it, so an empty box isn't sent.
+  settings = null;
+  await page.reload();
+  await press(page, "Set up");
+  await sheet(page).getByLabel(/^Name/).fill("Acme");
+  await sheet(page).getByLabel("Issuer address").fill(ISSUER);
+  await sheet(page).getByLabel("Client ID").fill("olliefms");
+  await save(page);
+  await said(page, /^Single sign-on saved/);
+  expect(sent[5]).not.toHaveProperty("appsScope");
 });

@@ -171,13 +171,13 @@ function Form({ state, close }: { state: State; close: () => void }) {
   const [without, setWithout] = useState(false);
   const [enabled, setEnabled] = useState(was?.enabled ?? true);
   const [wanted, setRequired] = useState(was?.required ?? false);
+  const [scope, setScope] = useState<string>();
   const [matchEmail, setMatchEmail] = useState(was?.matchEmail ?? true);
   const boxes = useBoxes({
     name: was?.name ?? "",
     issuer: was?.issuer ?? "",
     clientId: was?.clientId ?? "",
     recheckDays: String(was?.recheckDays ?? 7),
-    appsScope: was?.appsScope ?? "",
   });
   const { typed, changed } = boxes;
   // The links and the secret are one provider's and one client's, and mean nothing to another.
@@ -186,7 +186,9 @@ function Form({ state, close }: { state: State; close: () => void }) {
   const proven = !!was?.provenAt && !other;
   // A server from before app lists refuses the setting, and leaves it out of its answer.
   const lists = !was || was.appsScope !== undefined;
-  const appsScope = typed("appsScope") || null;
+  // One provider's scope may be a mistake at another, and stop people there, so it is typed anew.
+  const listed = scope ?? (other ? "" : (was?.appsScope ?? ""));
+  const appsScope = listed.trim() || null;
   const required = wanted && enabled && (proven || !!was?.required) && !other;
   const save = useSettingsSave(async (body: Given, idempotencyKey) => {
     await guard(
@@ -346,8 +348,8 @@ function Form({ state, close }: { state: State; close: () => void }) {
             pattern="[\x21\x23-\x5B\x5D-\x7E]*"
             title="One scope, without spaces"
             maxLength={100}
-            value={boxes.now.appsScope ?? ""}
-            onChange={(e) => boxes.set("appsScope", e.target.value)}
+            value={listed}
+            onChange={(e) => setScope(e.target.value)}
           />
         </label>
       )}

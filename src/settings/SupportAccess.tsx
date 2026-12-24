@@ -28,8 +28,8 @@ export function SupportAccess() {
                 </tr>
               </thead>
               <tbody>
-                {query.data.map(({ at, by, reason }, i) => (
-                  <tr key={`${at} ${i}`}>
+                {query.data.map(({ at, by, reason }) => (
+                  <tr key={`${at} ${by} ${reason}`}>
                     <td>
                       <time dateTime={at}>{when(at)}</time>
                     </td>

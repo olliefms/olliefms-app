@@ -4,7 +4,7 @@ import { Link, NavLink, useLocation } from "react-router";
 import { useInstall, useOnline } from "../app.js";
 import { useCounts } from "../attention/attention.js";
 import type { Me } from "../auth/session.js";
-import type { Area } from "../chrome/chrome.js";
+import { AREAS, type Area } from "../chrome/chrome.js";
 import { ChromeFrame } from "../chrome/Frame.js";
 import { keepStandard, usePhone, useStandard } from "../chrome/layout.js";
 import { useTold } from "../chrome/told.js";
@@ -189,6 +189,7 @@ export function Shell(props: {
     unread: sees ? (unread?.count ?? 0) : null,
     line,
     phone,
+    drawn: AREAS.some((name) => area(name)),
   });
   const drawn = (name: Area) => {
     const frame = area(name);

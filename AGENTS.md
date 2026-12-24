@@ -102,6 +102,9 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
 - **A company's colors go over the theme** (`src/theme/company.ts`), as the server worked them out: derive no
   shade here. What is filled and has words on it takes `--button` and `--on-button`, a mark without words `--accent`:
   they differ for a yellow company.
+- **A company's own theme** comes with `/v1/brand` (`wearTheme` in `src/theme/apply.ts`) and goes over the install's
+  (`over`). `useInstall().theme` is what is on now, and it can change while the app is open. `src/settings/themeFile.ts`
+  turns a theme folder into what the server takes.
 - **The theme format is a promise** (`docs/legal/EXTENSION-INTERFACES.md`). Adding
   an optional entry is fine. Changing or removing one needs a new format version.
 - **So is the widget interface**: the list of extensions and the messages of `src/extensions/bridge.ts`, as

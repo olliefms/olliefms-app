@@ -107,7 +107,7 @@ server must also do what the [Caddyfile](../Caddyfile) does:
   [widgets or screens](extensions.md). Its `sandbox` is what keeps their code from the app's storage. Refuse any
   path with a backslash (`%5c`), and never serve those files by another path without it.
 - Send the same `Content-Security-Policy` headers, with your server's address in
-  `connect-src` and `img-src`, and the map's hosts in `connect-src`. Name the hosts of widgets in `frame-src`. Sign-ins are kept in the
+  `connect-src`, `img-src` and `font-src`, and the map's hosts in `connect-src`. Name the hosts of widgets in `frame-src`. Sign-ins are kept in the
   browser's storage, and this policy is what stops foreign code from reading them.
 
 ### On the server's own address
@@ -276,14 +276,16 @@ text can be read, in light and in dark, and the page shows what the office app, 
 sign-in page and customers' emails will look like before anything is saved.
 
 - Colors for late, at risk and on time never follow the company's.
-- The company's colors win over those of the install's [theme](themes.md). The app's name and logo in the menu, its
-  font, corners and spacing stay the theme's. **Default colors** goes back to the theme.
+- The company's colors win over those of the install's [theme](themes.md). **Default colors** goes back to the theme.
+- **Theme** sets the office app's name and logo in the menu, its tab icon, font, corners, spacing and menu position for
+  this company, from a [theme](themes.md#uploading-a-theme) somebody made. The other apps don't have those.
 - People who are signed in see a change within five minutes, or when they open the app again.
 - The page before sign-in and the server's sign-in page after it carry the logo and both colors once a display name is
   set. Anyone who opens the app's address can see those. Logos stand on white, so use one made for paper.
 
 This needs system:admin and a server with company palettes (migration 0101). With an older one the page has the logo
-and a main color, which only truck tablets and the pages before sign-in use. The server's guide:
+and a main color, which only truck tablets and the pages before sign-in use. Theme needs a server with company themes
+(migration 0105). The server's guide:
 [The brand](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/email-and-branding.md#the-brand).
 
 ### Taking your data out

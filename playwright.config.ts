@@ -15,6 +15,7 @@ export default defineConfig({
     {
       name: "alone",
       testMatch: "*.alone.ts",
+      workers: 1, // or they would change it for each other
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } },
       dependencies: ["desktop", "phone"],
     },

@@ -5,7 +5,7 @@
  */
 export function Legal() {
   return (
-    <section className="card">
+    <section className="card legal">
       <h2>OllieFMS app {__APP_VERSION__}</h2>
       <p>Copyright © 2026 OG Holdings US, Inc.</p>
       <p>

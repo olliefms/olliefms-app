@@ -2,10 +2,11 @@ import type { Body, Result } from "@olliefms/sdk";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ChangeEvent, useEffect, useId, useRef, useState } from "react";
 import { useInstall, useOnline, useTitle } from "../app.js";
-import { useSaveAbout } from "../save.js";
-import { shownMode } from "../theme/apply.js";
+import { THEME_SHOWN_MS, wearSaved } from "../company.js";
+import { openedOn, useSaveAbout } from "../save.js";
+import { installTheme, shownMode } from "../theme/apply.js";
 import { type CompanyColors, colorsIn, companyColors } from "../theme/company.js";
-import type { Mode } from "../theme/theme.js";
+import type { Mode, Theme } from "../theme/theme.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { Opens } from "../ui/Sheets.js";
@@ -13,7 +14,9 @@ import { Sure } from "../ui/Sure.js";
 import { smaller } from "./logo.js";
 import { type Pair, readLogo } from "./logoColors.js";
 import { Preview, stripOf } from "./Preview.js";
-import { COMPANY, READS, useCompany } from "./queries.js";
+import { COMPANY, READS, THEME, useCompany, useCompanyTheme } from "./queries.js";
+import { dataUrl, facesOf, inBase64, lookOf, readTheme, type ThemeFile } from "./themeFile.js";
+import { type Files, folder, unzip } from "./zip.js";
 
 const COLOR = "#?[0-9a-fA-F]{6}";
 const isColor = (typed: string) => new RegExp(`^${COLOR}$`).test(typed);
@@ -115,6 +118,17 @@ interface Picked {
   pair: Pair | null;
 }
 
+/** A theme that was opened, and not saved yet. */
+interface Opened {
+  /** Another one of the same name is asked about anew. */
+  id: string;
+  file: ThemeFile;
+  look: Theme;
+  /** When the saved theme that it was opened over was changed last. */
+  over: string | null;
+  faces: FontFace[];
+}
+
 function Designer({ brand }: { brand: Brand }) {
   const { config, session, theme } = useInstall();
   const { client } = session;
@@ -125,10 +139,24 @@ function Designer({ brand }: { brand: Brand }) {
   /** The colors chosen, and the saved ones that they were chosen over. */
   const [draft, setDraft] = useState<{ pair: Pair; over: Pair }>();
   const [typed, setTyped] = useState<{ main?: string | undefined; menu?: string | undefined }>({});
+  const [opened, setOpened] = useState<Opened>();
   const [problem, setProblem] = useState("");
   const [mode, setMode] = useState<Mode>(shownMode);
   const title = useRef<HTMLHeadingElement>(null);
   const colorsTitle = useRef<HTMLHeadingElement>(null);
+
+  const themes = useCompanyTheme();
+  const own = themes.data;
+  /** Counts what makes a theme that is still being read unwanted. */
+  const turn = useRef(0);
+  const [reading, setReading] = useState(false);
+  const [theirs] = useState(() => openedOn("theme"));
+  useEffect(() => {
+    for (const face of opened?.faces ?? []) document.fonts.add(face);
+    return () => {
+      for (const face of opened?.faces ?? []) document.fonts.delete(face);
+    };
+  }, [opened]);
 
   // A server from before palettes keeps a main color, for truck tablets, and nothing else.
   const full = brand.palette !== undefined;
@@ -138,14 +166,16 @@ function Designer({ brand }: { brand: Brand }) {
   const palettes = usePalettes(settled.mainColor ? settled : DEFAULT, full);
   const tried = palettes.data;
   const kept = useLogoPair(brand.logo);
-  const own = picked ? picked.pair : kept;
-  const fromLogo = usePalettes(own ?? DEFAULT, full && !!own).data;
+  const inLogo = picked ? picked.pair : kept;
+  const fromLogo = usePalettes(inLogo ?? DEFAULT, full && !!inLogo).data;
   const suggested = [
-    ...(own && fromLogo ? [{ name: "logo", ...own, palette: fromLogo.palette }] : []),
-    ...(now.mainColor ? (tried?.schemes ?? []) : []).filter((one) => !own || !same(one, own)),
+    ...(inLogo && fromLogo ? [{ name: "logo", ...inLogo, palette: fromLogo.palette }] : []),
+    ...(now.mainColor ? (tried?.schemes ?? []) : []).filter((one) => !inLogo || !same(one, inLogo)),
   ];
 
-  const change = (pair: Pair) => setDraft({ pair, over: draft?.over ?? saved });
+  const change = (pair: Pair) => setDraft((was) => ({ pair, over: was?.over ?? saved }));
+  const chosen = useRef(now.mainColor);
+  chosen.current = now.mainColor;
   /** A choice made elsewhere takes away what is half typed in a box. */
   const choose = (pair: Pair) => {
     change(pair);
@@ -154,25 +184,67 @@ function Designer({ brand }: { brand: Brand }) {
   };
   const save = useSaveAbout(
     [...READS, "me", "company"],
-    async (sent: { logo?: Blob; colors?: { pair: Pair; over: Pair } }) => {
+    async (
+      sent: {
+        logo?: Blob;
+        theme?: { id: string; file: ThemeFile; over: string | null };
+        colors?: { pair: Pair; over: Pair };
+      },
+      idempotencyKey,
+    ) => {
+      // All that others may have changed is looked at first: past this, some of it may be saved.
+      const { theme, colors } = sent;
+      const there = colors && pairOf(await client.brand.get());
+      // After a lost answer, the colors found can be the ones that this page sent.
+      const done = !colors || !there || same(there, colors.pair);
+      if (!done && !same(there, colors.over))
+        throw new Error("Someone else changed the colors. Not saved. Press Cancel to see their colors.");
+      if (theme)
+        await theirs(idempotencyKey, async () => (await client.brand.theme()).updatedAt !== theme.over);
       if (sent.logo) {
         queries.setQueryData(COMPANY, await client.brand.logoSet(sent.logo));
         // Whatever comes of the colors, the logo needn't be sent again.
         setPicked((one) => (one?.file === sent.logo ? undefined : one));
       }
-      if (!sent.colors) return;
-      const { pair, over } = sent.colors;
-      const there = pairOf(await client.brand.get());
-      // After a lost answer, the colors found can be the ones that this page sent.
-      if (same(there, pair)) return;
-      if (!same(there, over))
-        throw new Error("Someone else changed the colors. Not saved. Press Cancel to see their colors.");
+      if (theme) {
+        const files = await inBase64(theme.file.files);
+        const now = await client.brand.themeSet({ theme: theme.file.theme, files });
+        queries.setQueryData(THEME, now);
+        dressIn(now.theme);
+        setOpened((one) => (one?.id === theme.id ? undefined : one));
+      }
+      if (done) return;
+      const { pair } = colors;
       // Both, so that what is saved is what was previewed. Without a main color there is no menu color either.
       const body: Body<"brand.update"> = { mainColor: pair.mainColor };
       if (full && pair.mainColor) body.menuColor = pair.menuColor;
       queries.setQueryData(COMPANY, await client.brand.update(body));
     },
   );
+  /** Puts the theme on this page at once, and asks for it again when every copy of the server has it. */
+  function dressIn(raw: unknown) {
+    wearSaved(raw, config.server);
+    setTimeout(() => void queries.invalidateQueries({ queryKey: ["company"] }), THEME_SHOWN_MS);
+  }
+  const open = async (files: Files | Promise<Files>) => {
+    setProblem("");
+    setReading(true);
+    turn.current += 1;
+    const mine = turn.current;
+    try {
+      const file = await readTheme(await files, brand.displayName);
+      const [look, faces] = await Promise.all([lookOf(installTheme(), file), facesOf(file)]);
+      if (turn.current !== mine) return;
+      setOpened({ id: crypto.randomUUID(), file, look, faces, over: own?.updatedAt ?? null });
+      // A company that chose its colors keeps them, and the theme's are one press away.
+      if (full && file.colors && !chosen.current) choose(file.colors);
+    } catch (error) {
+      if (turn.current === mine)
+        setProblem(`The theme can't be used. ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      if (turn.current === mine) setReading(false);
+    }
+  };
   const pick = async (e: ChangeEvent<HTMLInputElement>) => {
     const chosen = e.target.files?.[0];
     // The same file chosen again counts as another try.
@@ -181,12 +253,7 @@ function Designer({ brand }: { brand: Brand }) {
     setProblem("");
     try {
       const small = await smaller(chosen);
-      const src = await new Promise<string>((done, failed) => {
-        const reader = new FileReader();
-        reader.onload = () => done(String(reader.result));
-        reader.onerror = () => failed(new Error("This image can't be opened."));
-        reader.readAsDataURL(small);
-      });
+      const src = await dataUrl(small);
       const pair = full ? await readLogo(small) : null;
       setPicked({ file: small, src, pair });
       if (pair) choose(pair);
@@ -195,7 +262,8 @@ function Designer({ brand }: { brand: Brand }) {
     }
   };
 
-  const clean = !picked && same(now, saved) && typed.main === undefined && typed.menu === undefined;
+  const clean =
+    !picked && !opened && same(now, saved) && typed.main === undefined && typed.menu === undefined;
   const logo = picked?.src ?? (brand.logo ? new URL(brand.logo.url, config.server).href : undefined);
   const wrong = problem || save.error?.message;
   const standard = colorsIn(theme, shownMode(), null);
@@ -205,10 +273,14 @@ function Designer({ brand }: { brand: Brand }) {
       className="appearance"
       onSubmit={(e) => {
         e.preventDefault();
-        if (clean) return;
+        if (clean || reading) return;
         setProblem("");
         save.mutate(
-          { ...(picked ? { logo: picked.file } : {}), ...(draft ? { colors: draft } : {}) },
+          {
+            ...(picked ? { logo: picked.file } : {}),
+            ...(opened ? { theme: { id: opened.id, file: opened.file, over: opened.over } } : {}),
+            ...(draft ? { colors: draft } : {}),
+          },
           {
             onSuccess: () => {
               setDraft(undefined);
@@ -227,9 +299,12 @@ function Designer({ brand }: { brand: Brand }) {
           <button
             type="button"
             className="button quiet"
-            disabled={clean || save.isPending}
+            disabled={(clean && !reading) || save.isPending}
             onClick={() => {
+              turn.current += 1;
+              setReading(false);
               setPicked(undefined);
+              setOpened(undefined);
               setDraft(undefined);
               setTyped({});
               setProblem("");
@@ -239,7 +314,7 @@ function Designer({ brand }: { brand: Brand }) {
           >
             Cancel
           </button>
-          <button type="submit" className="button" disabled={clean || !online || save.isPending}>
+          <button type="submit" className="button" disabled={clean || reading || !online || save.isPending}>
             {save.isPending ? "Saving…" : "Save"}
           </button>
         </div>
@@ -275,12 +350,12 @@ function Designer({ brand }: { brand: Brand }) {
               <button type="button" className="button quiet" onClick={() => file.current?.click()}>
                 {logo ? "Replace" : "Upload logo"}
               </button>
-              {full && own && !same(own, now) && (
+              {full && inLogo && !same(inLogo, now) && (
                 <button
                   type="button"
                   className="button quiet"
                   onClick={() => {
-                    choose(own);
+                    choose(inLogo);
                     colorsTitle.current?.focus();
                   }}
                 >
@@ -383,6 +458,35 @@ function Designer({ brand }: { brand: Brand }) {
               Default colors
             </button>
           </section>
+          {own === undefined && themes.error && (
+            <section className="card">
+              <Reading query={themes} what="The theme">
+                {null}
+              </Reading>
+            </section>
+          )}
+          {own?.available && (
+            <ThemeCard
+              saved={own.theme}
+              opened={opened}
+              open={open}
+              colors={
+                full && opened?.file.colors && !same(opened.file.colors, now) ? opened.file.colors : null
+              }
+              choose={(pair) => {
+                choose(pair);
+                colorsTitle.current?.focus();
+              }}
+              remove={async () => {
+                const there = await client.brand.theme();
+                // None there: this page's own request may have done it, and its answer was lost.
+                if (there.theme && there.updatedAt !== own.updatedAt)
+                  throw new Error("Someone else changed the theme. It wasn't removed.");
+                await client.brand.themeRemove();
+                dressIn(null);
+              }}
+            />
+          )}
         </div>
         {full && !tried && palettes.error && (
           <section className="card preview">
@@ -395,7 +499,8 @@ function Designer({ brand }: { brand: Brand }) {
           <Preview
             brand={brand}
             logo={logo}
-            theme={theme}
+            theme={opened?.look ?? theme}
+            ownFont={!!opened?.faces.length}
             chosen={now}
             colors={colors}
             tablet={tried.palette.tablet}
@@ -405,6 +510,95 @@ function Designer({ brand }: { brand: Brand }) {
         )}
       </div>
     </form>
+  );
+}
+
+/** The app's name, menu logo, font and shape, from a folder or ZIP file that somebody made. */
+function ThemeCard(props: {
+  saved: { name: string; publisher?: string; version?: string } | null;
+  opened: Opened | undefined;
+  open: (files: Files | Promise<Files>) => Promise<void>;
+  /** The opened theme's own colors, while others are chosen. */
+  colors: Pair | null;
+  choose: (pair: Pair) => void;
+  remove: () => Promise<void>;
+}) {
+  const { saved, opened, open, colors, choose, remove } = props;
+  const zip = useRef<HTMLInputElement>(null);
+  const whole = useRef<HTMLInputElement>(null);
+  const shown = opened?.file.theme ?? saved;
+  const take = (e: ChangeEvent<HTMLInputElement>, read: (chosen: File[]) => Files | Promise<Files>) => {
+    const chosen = [...(e.target.files ?? [])];
+    e.target.value = "";
+    if (chosen.length) void open(read(chosen));
+  };
+  return (
+    <section className="card" aria-labelledby="theme">
+      <h2 id="theme">Theme</h2>
+      <p role="status">
+        {shown ? `${shown.name} ${shown.version ?? ""}` : "Default look"}
+        {shown?.publisher && <span className="muted"> by {shown.publisher}</span>}
+      </p>
+      <input
+        ref={zip}
+        type="file"
+        className="hidden"
+        aria-label="Theme ZIP file"
+        tabIndex={-1}
+        accept=".zip,application/zip"
+        onChange={(e) => take(e, ([file]) => unzip(file as File))}
+      />
+      <input
+        ref={whole}
+        type="file"
+        className="hidden"
+        aria-label="Theme folder"
+        tabIndex={-1}
+        webkitdirectory=""
+        onChange={(e) => take(e, folder)}
+      />
+      {opened?.faces.length ? (
+        <label className="check">
+          <input key={opened.id} type="checkbox" required />
+          <span>Our font license allows use on websites</span>
+        </label>
+      ) : null}
+      <div className="actions">
+        <button type="button" className="button quiet" onClick={() => zip.current?.click()}>
+          Upload ZIP
+        </button>
+        <button type="button" className="button quiet" onClick={() => whole.current?.click()}>
+          Upload folder
+        </button>
+        {colors && (
+          <button type="button" className="button quiet" onClick={() => choose(colors)}>
+            Use theme colors
+          </button>
+        )}
+        {saved && !opened && (
+          <Opens
+            sheet={(close) => (
+              <Sure
+                title="Go back to the default look?"
+                submit="Remove theme"
+                dismiss="Cancel"
+                words="Your logo and colors stay."
+                done="Theme removed."
+                change={remove}
+                reads={READS}
+                close={close}
+              />
+            )}
+          >
+            Default look
+          </Opens>
+        )}
+      </div>
+      <p className="muted">
+        App name, menu logo, font and layout.{" "}
+        <a href="https://github.com/olliefms/olliefms-app/blob/main/docs/themes.md">Make a theme</a>
+      </p>
+    </section>
   );
 }
 

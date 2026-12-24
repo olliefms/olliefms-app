@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin, type ViteDevServer } from "vite";
@@ -123,11 +123,19 @@ function localConfig(): Plugin {
     });
     // The examples, to try or test against. The browser asks for these files by plain names only.
     server.middlewares.use("/extensions", (req, res, next) => {
-      const found = /^\/([a-z]+)\/([a-z]+\.(html|js|css|json))$/.exec(req.url ?? "");
+      const found = /^\/([a-z-]+)\/([a-z-]+\.(html|js|css|json|svg))$/.exec(req.url ?? "");
       if (!found?.[3]) return next();
       try {
-        const file = readFileSync(join("examples/extensions", found[1] ?? "", found[2] ?? ""));
-        const kind = { html: "text/html", js: "text/javascript", css: "text/css", json: "application/json" };
+        const [, name = "", part = ""] = found;
+        const at = ["examples/extensions", "examples/chrome"].map((folder) => join(folder, name, part));
+        const file = readFileSync(at.find((path) => existsSync(path)) ?? "");
+        const kind = {
+          html: "text/html",
+          js: "text/javascript",
+          css: "text/css",
+          json: "application/json",
+          svg: "image/svg+xml",
+        };
         res.setHeader("content-type", kind[found[3] as keyof typeof kind]);
         res.setHeader("access-control-allow-origin", "*");
         res.end(file);

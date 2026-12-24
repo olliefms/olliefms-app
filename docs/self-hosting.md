@@ -76,6 +76,7 @@ image: write `container` for `docker` in both commands.
 | `OLLIEFMS_MAP_HOSTS`         | The hosts of the map and photos | Every host the map reads from, separated by spaces: see [the map](#the-map)                                                                                       |
 | `OLLIEFMS_EXTENSIONS`        | none                            | The path of a list of extra widgets and screens, such as `/extensions/list.json`: see [widgets and screens](extensions.md)                                        |
 | `OLLIEFMS_EXTENSION_HOSTS`   | none                            | Every other host that those are on, separated by spaces, such as `https://widgets.example.com`                                                                    |
+| `OLLIEFMS_CHROME`            | none                            | The path of the description of a module that draws the bars or menu, such as `/extensions/acme/chrome.json`: see [chrome modules](chrome.md)                      |
 | `PORT`                       | `8080`                          | The port inside the container                                                                                                                                     |
 
 `APP_SOURCE_URL` is a build setting. The About screen links to it as the source
@@ -104,7 +105,7 @@ server must also do what the [Caddyfile](../Caddyfile) does:
 - Send `Cache-Control: no-cache` for everything outside `/assets/`, so that new
   versions and settings are seen.
 - Send everything under `/extensions/` with the Caddyfile's own policy for it, if you use
-  [widgets or screens](extensions.md). Its `sandbox` is what keeps their code from the app's storage. Refuse any
+  [widgets or screens](extensions.md) or a [chrome module](chrome.md). Its `sandbox` is what keeps their code from the app's storage. Refuse any
   path with a backslash (`%5c`), and never serve those files by another path without it.
 - Send the same `Content-Security-Policy` headers, with your server's address in
   `connect-src`, `img-src` and `font-src`, and the map's hosts in `connect-src`. Name the hosts of widgets in `frame-src`. Sign-ins are kept in the
@@ -133,6 +134,7 @@ app uses, its version, and why a theme was refused.
 | "Not turned on for your server", under Notifications                      | `VAPID_SUBJECT` isn't set on the server                                                                 |
 | "The server can't be reached" after signing in                            | As the first row, or `OLLIEFMS_SERVER` has something after the host name                                |
 | "The sign-in page could not be opened", after changing `OLLIEFMS_SERVER`  | The page was open since before the change: reload it. See below                                         |
+| A chrome module's layout is unusable                                      | Open the app's address with `?layout=standard` after it: that browser then shows the standard layout    |
 
 A changed `OLLIEFMS_SERVER` reaches each person when they next load a page. The exception is a browser that last
 opened a version of the app without [this fix](https://github.com/olliefms/olliefms-app/pull/14), which kept the

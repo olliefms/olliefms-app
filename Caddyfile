@@ -26,7 +26,7 @@
 
 	handle /config.json {
 		header Content-Type "application/json"
-		respond `{"server":"{$OLLIEFMS_SERVER}","clientId":"{$OLLIEFMS_CLIENT_ID}","theme":"{$OLLIEFMS_THEME}","scope":"{$OLLIEFMS_SCOPE}","mapStyle":"{$OLLIEFMS_MAP_STYLE}","mapStyleDark":"{$OLLIEFMS_MAP_STYLE_DARK}","mapStyleAerial":"{$OLLIEFMS_MAP_STYLE_AERIAL}","extensions":"{$OLLIEFMS_EXTENSIONS}"}`
+		respond `{"server":"{$OLLIEFMS_SERVER}","clientId":"{$OLLIEFMS_CLIENT_ID}","theme":"{$OLLIEFMS_THEME}","scope":"{$OLLIEFMS_SCOPE}","mapStyle":"{$OLLIEFMS_MAP_STYLE}","mapStyleDark":"{$OLLIEFMS_MAP_STYLE_DARK}","mapStyleAerial":"{$OLLIEFMS_MAP_STYLE_AERIAL}","extensions":"{$OLLIEFMS_EXTENSIONS}","chrome":"{$OLLIEFMS_CHROME}"}`
 	}
 
 	# A theme is data. Opened by itself, nothing in one can run.

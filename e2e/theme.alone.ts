@@ -193,3 +193,27 @@ test("one that this version can't use changes nothing, and About says why", asyn
   await expect(page.getByText(/company's theme couldn't be used: format must be 1/)).toBeVisible();
   await expect(page.locator("html")).toHaveCSS("--radius", "14px");
 });
+
+test.describe("with a custom layout", () => {
+  // The service worker would answer for the description by itself.
+  test.use({ serviceWorkers: "block" });
+  test("it takes on a theme that is saved while it is open", async ({ page }) => {
+    await page.route("**/config.json", async (route) =>
+      route.fulfill({
+        json: { ...(await (await route.fetch()).json()), chrome: "/extensions/one-line/chrome.json" },
+      }),
+    );
+    await signIn(page, await someone("owner"), "/settings/appearance");
+    const bar = page.frameLocator('iframe[title="Page bar"]').locator("html");
+    const font = () => bar.evaluate((html) => html.style.getPropertyValue("--font"));
+    const accent = () => bar.evaluate((html) => html.style.getPropertyValue("--button"));
+    await expect.poll(font).toBe('"Figtree"');
+    const before = await accent();
+    await page.getByLabel("Theme ZIP file").setInputFiles(zipped(await example()));
+    await page.getByRole("checkbox", { name: /font license/ }).check();
+    await save(page).click();
+    await said(page, "Appearance saved.");
+    await expect.poll(font).toBe('"Tall Sans"');
+    await expect.poll(accent).not.toBe(before);
+  });
+});

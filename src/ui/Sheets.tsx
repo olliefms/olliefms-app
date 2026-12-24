@@ -54,6 +54,8 @@ export function Opens(props: {
   return (
     <button
       type="button"
+      // A chrome module may press it: src/chrome/page.ts.
+      data-opens
       className={`button${props.main ? "" : " quiet"}`}
       disabled={!online}
       onClick={() => show(props.sheet)}

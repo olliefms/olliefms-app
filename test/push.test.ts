@@ -1,11 +1,22 @@
 import type { OllieClient } from "@olliefms/sdk";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { dropPush, keepPush, PUSH_KEY, sweepPush, turnOn } from "../src/notices/push.js";
+import type { Notice } from "../src/notices/model.js";
+import {
+  dropPush,
+  keepPush,
+  PUSH_KEY,
+  pushProblem,
+  pushState,
+  showOpen,
+  sweepPush,
+  turnOn,
+} from "../src/notices/push.js";
 
 const KEY = "AQID";
 let held: { endpoint: string } | null;
 let server: { id: string; endpoint: string }[];
 let made: number;
+let shown: string[];
 let line: Promise<unknown>;
 
 const subscription = (endpoint: string) => ({
@@ -37,11 +48,13 @@ beforeEach(() => {
   held = null;
   server = [];
   made = 0;
+  shown = [];
   line = Promise.resolve();
   localStorage.clear();
   const worker = {
     active: {},
     getNotifications: async () => [],
+    showNotification: async (title: string) => void shown.push(title),
     pushManager: {
       getSubscription: async () => held,
       subscribe: async () => {
@@ -118,6 +131,57 @@ it("remembers nobody when turning on fails", async () => {
   await expect(turnOn(ollie, "me", KEY)).rejects.toThrow("no");
   expect(held).toBeNull();
   expect(localStorage.getItem(PUSH_KEY)).toBeNull();
+});
+
+const refuse = async (name: string, message = "Registration failed - push service error") => {
+  const worker = await navigator.serviceWorker.ready;
+  const works = worker.pushManager.subscribe;
+  worker.pushManager.subscribe = async () => {
+    throw new DOMException(message, name);
+  };
+  return () => {
+    worker.pushManager.subscribe = works;
+  };
+};
+const notice = { id: 7, title: "Unsafe defect", body: "Truck 9", urgency: "high", payload: {} } as Notice;
+
+it("says why the browser refused", async () => {
+  const no = async (name: string, message?: string) => {
+    await refuse(name, message);
+    return turnOn(ollie, "me", KEY).then(String, pushProblem);
+  };
+  expect(await no("NotAllowedError")).toContain("Allow notifications for this site");
+  expect(await no("InvalidAccessError", "Bad key")).toBe("The browser couldn't turn on push: Bad key");
+  expect(localStorage.length).toBe(0);
+});
+
+it("shows them itself where only push is refused, until push works", async () => {
+  const again = await refuse("AbortError");
+  expect(await turnOn(ollie, "me", KEY)).toBe("open");
+  expect(server).toEqual([]);
+  await showOpen("me", notice);
+  await showOpen("you", notice);
+  expect(shown).toEqual(["Unsafe defect"]);
+  await keepPush(ollie, "me");
+  expect(await pushState("me")).toBe("open");
+  again();
+  await keepPush(ollie, "me");
+  expect(await pushState("me")).toBe("on");
+  await showOpen("me", notice);
+  expect(shown).toHaveLength(1);
+  expect(server).toHaveLength(1);
+});
+
+it("shows nothing itself once turned off, or for another person", async () => {
+  await refuse("AbortError");
+  await turnOn(ollie, "me", KEY);
+  await dropPush(ollie);
+  await showOpen("me", notice);
+  await turnOn(ollie, "me", KEY);
+  await keepPush(ollie, "you");
+  await showOpen("me", notice);
+  expect(shown).toEqual([]);
+  expect(localStorage.length).toBe(0);
 });
 
 it("sweeps a signed-out browser, but not one whose sign-in ended by itself", async () => {

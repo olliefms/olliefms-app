@@ -6,6 +6,7 @@ import { noteClosed } from "../export/closed.js";
 import { can } from "../features/model.js";
 import { gather } from "../live.js";
 import { MINUTE } from "../time.js";
+import type { Notice } from "./model.js";
 import {
   clearShown,
   closeShown,
@@ -14,6 +15,8 @@ import {
   PUSH_KEY,
   pushKey,
   pushState,
+  showOpen,
+  showsOpen,
   thisDevice,
   wantsPush,
 } from "./push.js";
@@ -73,6 +76,14 @@ export function useNoticesLive(me: Me) {
     });
     const take = (kind: string) => again.add({ id: 0, kind, entity: "" });
     channel.onmessage = (e: MessageEvent<string>) => take(e.data);
+    const shown = async (notice: Notice) => {
+      const chosen = await queries.fetchQuery({
+        queryKey: ["notices", "choices"],
+        queryFn: async () => (await session.client.notifications.settings()).items,
+        staleTime: MINUTE,
+      });
+      if (chosen.find(({ type }) => type === notice.type)?.push !== false) await showOpen(me.id, notice);
+    };
     const hold = async () => {
       let last: number | undefined;
       const stream = session.client.notifications.stream({
@@ -84,6 +95,8 @@ export function useNoticesLive(me: Me) {
         last = notice.id;
         take(notice.type);
         channel.postMessage(notice.type);
+        // Only the tab that listens gets here, so it shows once however many are open.
+        if (showsOpen(me.id)) void shown(notice).catch(() => {});
       }
     };
     (navigator.locks ? navigator.locks.request(name, { signal: stopped.signal }, hold) : hold()).catch((e) =>

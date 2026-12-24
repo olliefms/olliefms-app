@@ -63,6 +63,56 @@ const withPush = async (page: Page) => {
 };
 const listens = (page: Page) => page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
 
+test("where the browser refuses push, the open app shows notifications itself, once", async ({ page }) => {
+  const refusing = () => {
+    Object.defineProperty(navigator, "brave", { value: {} });
+    PushManager.prototype.subscribe = async () => {
+      throw new DOMException("Registration failed - push service error", "AbortError");
+    };
+    const show = ServiceWorkerRegistration.prototype.showNotification;
+    ServiceWorkerRegistration.prototype.showNotification = function (title, options) {
+      localStorage.setItem("shown", `${localStorage.getItem("shown") ?? ""}${title} ${options?.body}\n`);
+      return show.call(this, title, options);
+    };
+  };
+  await withPush(page);
+  await page.addInitScript(refusing);
+  await signIn(page, await someone("safety"), "/notifications/choices");
+  await heading(page, "Notifications");
+  await listens(page);
+  await page.reload();
+  const on = page.getByRole("button", { name: "Turn on for this device" });
+  // In words, not as an icon.
+  await expect(on).toHaveText("Turn on for this device");
+  await on.click();
+  await expect(page.getByText("On while the app is open in a tab.")).toBeVisible();
+  await expect(page.getByText("brave://settings/privacy")).toBeVisible();
+  if (process.env.SHOT)
+    await page.screenshot({ path: `${process.env.SHOT}-${test.info().project.name}.png` });
+
+  const other = await page.context().newPage();
+  await withPush(other);
+  await other.addInitScript(refusing);
+  await other.goto("/notifications");
+  await heading(other, "Notifications");
+  const one = await defect(true);
+  await expect(row(other, one.words)).toBeVisible(SOON);
+  // Other tests report defects at the same time, and this person hears of those too.
+  const shown = async (words: string) =>
+    (await page.evaluate(() => localStorage.getItem("shown")?.split("\n") ?? [])).filter((line) =>
+      line.includes(words),
+    );
+  await expect.poll(() => shown(one.words), SOON).toHaveLength(1);
+  await other.close();
+
+  await press(page, "Turn off on this device");
+  await expect(on).toBeVisible();
+  const two = await defect(true);
+  await page.goto("/notifications");
+  await expect(row(page, two.words)).toBeVisible(SOON);
+  expect(await shown(two.words)).toEqual([]);
+});
+
 test("what happened is counted, opens its page, and is read then", async ({ page }) => {
   await signIn(page, await someone("safety"), "/notifications");
   await heading(page, "Notifications");

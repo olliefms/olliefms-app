@@ -11,6 +11,8 @@ const LOOKS: [IconName | null, string[]][] = [
     null,
     [
       "Close ",
+      "Turn on for this device",
+      "Turn off on this device",
       "Download all",
       "Create key",
       "Download the rest",

@@ -11,7 +11,7 @@ export function Legal() {
       <p>
         This is free software under the{" "}
         <a href="/licenses/LICENSE.txt">GNU Affero General Public License, version 3</a>, with the{" "}
-        <a href="/licenses/LICENSE-EXTENSION-EXCEPTION.txt">OllieFMS App Extension Exception 1.0</a>. You may
+        <a href="/licenses/LICENSE-EXTENSION-EXCEPTION.txt">OllieFMS App Extension Exception 1.1</a>. You may
         share and change it under those terms.
       </p>
       <p>It comes with no warranty, to the extent the law allows.</p>

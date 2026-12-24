@@ -349,10 +349,12 @@ function Form({ state, close }: { state: State; close: () => void }) {
             value={boxes.now.appsScope ?? ""}
             onChange={(e) => boxes.set("appsScope", e.target.value)}
           />
-          <span className="muted">
-            For a chrome module that shows each person's apps. Allow the scope at your provider first.
-          </span>
         </label>
+      )}
+      {lists && (
+        <p className="muted">
+          For a chrome module that shows each person's apps. Allow the scope at your provider first.
+        </p>
       )}
       {required && (!was?.required || Number(typed("recheckDays")) < was.recheckDays) && (
         <p className="old" role="status">

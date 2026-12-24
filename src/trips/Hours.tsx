@@ -1,8 +1,8 @@
 import { type Body, type Result, reach } from "@olliefms/sdk";
-import { Fragment, useState } from "react";
-import { useInstall, useMe, useOnline } from "../app.js";
+import { useState } from "react";
+import { useInstall, useMe } from "../app.js";
 import { useSaveAbout } from "../save.js";
-import { ago, duration, MINUTE } from "../time.js";
+import { ago, duration, here, MINUTE, momentOf } from "../time.js";
 import { Recorded } from "../ui/Recorded.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
@@ -12,7 +12,6 @@ import { useHours, useNow } from "./queries.js";
 
 type HoursBody = Body<"hos.hours.create">;
 type Left = Result<"hos.available">["items"][number];
-type Parked = NonNullable<NonNullable<Left["estimate"]>["parked"]>;
 
 const DUTY: [HoursBody["status"], string][] = [
   ["on_duty", "On duty"],
@@ -93,6 +92,9 @@ const useHoursSave = <T, R>(change: (input: T, idempotencyKey: string) => Promis
 
 function EnterHours({ driver, close }: { driver: { id: string; name: string }; close: () => void }) {
   const [typed, setTyped] = useState(NO_HOURS);
+  const [since, setSince] = useState("");
+  const resting = typed.status === "off_duty" || typed.status === "sleeper";
+  const [day = "", time = ""] = since.split("T");
   const { client } = useInstall().session;
   const save = useHoursSave((body: HoursBody, idempotencyKey) =>
     client.hos.hours.create(body, { idempotencyKey }),
@@ -106,7 +108,11 @@ function EnterHours({ driver, close }: { driver: { id: string; name: string }; c
       close={close}
       onSubmit={() =>
         save.mutate(
-          { driverId: driver.id, ...hoursOf(typed) },
+          {
+            driverId: driver.id,
+            ...hoursOf(typed),
+            ...(resting && since && { restingSince: new Date(momentOf(day, time, here)).toISOString() }),
+          },
           {
             onSuccess: () => {
               say("Hours saved.");
@@ -117,6 +123,12 @@ function EnterHours({ driver, close }: { driver: { id: string; name: string }; c
       }
     >
       <HoursBoxes typed={typed} set={setTyped} required />
+      {resting && (
+        <label className="field">
+          Resting since (default: now)
+          <input type="datetime-local" value={since} onChange={(e) => setSince(e.target.value)} />
+        </label>
+      )}
     </Sheet>
   );
 }
@@ -125,52 +137,23 @@ const WHY: Record<NonNullable<Left["unusable"]>, string> = {
   none: "No hours entered.",
   too_old: "Hours out of date.",
   moved_since: "Hours out of date: a stop was reached since.",
-  may_have_rested: "Hours unknown: the truck was parked or not seen for 10 hours or more.",
+  may_have_rested: "Hours unknown: the truck was not seen for 10 hours or more.",
 };
 const minutes = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / MINUTE;
 
-/**
- * The time parked that a press can settle: one long enough for a 10-hour rest. An answer about a
- * shorter one could be carried on into a longer rest than the driver had.
- */
-export const askable = (item: Left | undefined): Parked | undefined => {
-  const parked = item?.estimate?.parked;
-  return parked && parked.counted !== "short" ? parked : undefined;
-};
-
-const asked = ({ from, to, counted }: Parked) => [from, to, counted].join();
-
-/** What a driver has left, what of it is an estimate, and the one question that settles it. */
+/** What a driver has left, and what of it is an estimate. */
 export function DriverHours({ driver }: { driver: { id: string; name: string } }) {
-  const { client } = useInstall().session;
   const hours = useHours();
   const now = useNow();
-  const online = useOnline();
   const mayEnter = reach(useMe(), "hos.hours.create") !== "none";
   const item = hours.data?.get(driver.id);
-  const parked = askable(item);
-  const answer = useHoursSave(async (offDuty: boolean, idempotencyKey) => {
-    // The truck may have left since this was read, or somebody else have answered.
-    let there: Parked | undefined;
-    for await (const one of client.hos.availableAll({ limit: 200 }))
-      if (one.driver.id === driver.id) there = askable(one);
-    if (!there || !parked || asked(there) !== asked(parked))
-      throw new Error("This changed meanwhile. Not saved. Check it again.");
-    const body = offDuty ? there.ifOffDuty : there.ifOnDuty;
-    return client.hos.hours.create({ ...body, driverId: driver.id }, { idempotencyKey });
-  });
   if (!item)
     return (
       <p className="muted">
         {hours.data ? "No hours entered." : hours.error ? "Hours unavailable." : "Loading hours…"}
       </p>
     );
-  const { now: left, estimate, unusable } = item;
-  // The answer goes for every rest that was only estimated, so each is said.
-  const rests = (estimate?.rests ?? []).filter(({ from }) => from !== parked?.from);
-  const press = (offDuty: boolean) => answer.mutate(offDuty, { onSuccess: () => say("Hours saved.") });
-  const counted = (long: number) =>
-    `counted as a ${long >= 34 * 60 ? "34-hour restart" : "10-hour rest"}, not confirmed`;
+  const { now: left, entered, estimate, unusable, restBroken } = item;
   return (
     <>
       {left ? (
@@ -185,70 +168,28 @@ export function DriverHours({ driver }: { driver: { id: string; name: string } }
           <dd>{duration(left.cycleMinutes)}</dd>
         </dl>
       ) : (
-        <p className="muted">
-          {unusable === "may_have_rested" && parked ? "Hours unknown." : WHY[unusable ?? "none"]}
-        </p>
+        <p className="muted">{WHY[unusable ?? "none"]}</p>
       )}
       {left && estimate && <p className="muted">Estimated. Truck seen {ago(estimate.seenAt, now)}.</p>}
-      {rests.map(({ from, to }) => (
-        <p key={from}>
-          Parked <Recorded at={from} now={now} /> to <Recorded at={to} now={now} /> (
-          {duration(minutes(from, to))}), {counted(minutes(from, to))}.
-        </p>
-      ))}
-      {parked && estimate && (
-        <p>
-          Parked {parked.atStop && "at a stop "}
-          {parked.to ? (
-            <>
-              <Recorded at={parked.from} now={now} /> to <Recorded at={parked.to} now={now} />
-            </>
-          ) : (
-            <>
-              since <Recorded at={parked.from} now={now} />
-            </>
-          )}{" "}
-          ({duration(minutes(parked.from, parked.to ?? estimate.seenAt))}),{" "}
-          {parked.counted === "rest"
-            ? counted(minutes(parked.from, parked.to ?? estimate.seenAt))
-            : "duty status unknown"}
-          .
+      {restBroken && entered?.restingSince && (
+        <p className="old">
+          Entered as resting since <Recorded at={entered.restingSince} now={now} />, but the truck was driven
+          after that. Rest counted from <Recorded at={entered.asOf} now={now} />.
         </p>
       )}
+      {estimate?.rests.map(({ from, to }) => (
+        <p key={from} className="muted">
+          Parked <Recorded at={from} now={now} /> to <Recorded at={to} now={now} /> (
+          {duration(minutes(from, to))}), counted as a{" "}
+          {minutes(from, to) >= 34 * 60 ? "34-hour restart" : "10-hour rest"}.
+        </p>
+      ))}
       {mayEnter && (
         <div className="actions">
-          {parked && (
-            // Another question gets buttons of its own: a press meant for the last one doesn't land on them.
-            <Fragment key={asked(parked)}>
-              <button
-                type="button"
-                className="button quiet"
-                disabled={!online || answer.isPending}
-                onClick={() => press(true)}
-              >
-                {rests.length ? "Off duty each time" : parked.to ? "Was off duty" : "Still off duty"}
-                <span className="hidden">, {driver.name}</span>
-              </button>
-              <button
-                type="button"
-                className="button quiet"
-                disabled={!online || answer.isPending}
-                onClick={() => press(false)}
-              >
-                {rests.length ? "On duty each time" : parked.to ? "Was on duty" : "On duty"}
-                <span className="hidden">, {driver.name}</span>
-              </button>
-            </Fragment>
-          )}
           <Opens about={`for ${driver.name}`} sheet={(close) => <EnterHours driver={driver} close={close} />}>
             Enter hours
           </Opens>
         </div>
-      )}
-      {answer.error && (
-        <p className="problem" role="alert">
-          {answer.error.message}
-        </p>
       )}
     </>
   );

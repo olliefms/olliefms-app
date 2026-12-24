@@ -302,9 +302,7 @@ test("a check call can carry the driver's hours, which the page then goes by", a
   await expect(page.locator("dl").first()).toContainText(/3h 1[45]m/, { timeout: 15_000 });
 });
 
-test("hours carry on while the truck is parked, and one press says whether that was a rest", async ({
-  page,
-}) => {
+test("hours carry on while the truck is parked, and can be corrected", async ({ page }) => {
   const tag = crypto.randomUUID().slice(0, 6);
   const driver = await meanwhile("POST", "drivers", { name: `Parked ${tag}` });
   const truck = await meanwhile("POST", "trucks", { unitNumber: `P-${tag}` });
@@ -324,10 +322,8 @@ test("hours carry on while the truck is parked, and one press says whether that 
     .filter({ has: page.getByRole("heading", { name: "Hours", exact: true }) });
   await expect(card).toContainText("Drive time left11h");
   await expect(card).toContainText(/Estimated\. Truck seen/);
-  await expect(card).toContainText(/Parked since .*, counted as a 10-hour rest, not confirmed\./);
-  await card.getByRole("button", { name: "On duty" }).click();
-  await expect(card).not.toContainText("counted as a 10-hour rest");
-  await expect(card).not.toContainText("Drive time left11h");
+  await expect(card).toContainText(/Parked .* to .*, counted as a 10-hour rest\./);
+  await expect(card.getByRole("button", { name: /duty/ })).toHaveCount(0);
   // Hours that are typed start empty, whatever was entered before.
   await card.getByRole("button", { name: "Enter hours" }).click();
   const form = page.getByRole("dialog");
@@ -339,15 +335,12 @@ test("hours carry on while the truck is parked, and one press says whether that 
   await form.getByRole("button", { name: "Save hours" }).click();
   await expect(form).toHaveCount(0);
   await expect(card).toContainText(/Drive time left4h (20|19)m/);
+  await expect(card).not.toContainText("counted as a 10-hour rest");
 });
 
-test("a night parked at a stop is asked about, not counted", async ({ page }) => {
+test("an entered rest that the truck was driven through is said, and can be put right", async ({ page }) => {
+  // Such an entry needs positions that came in late, so here the server's answer is put in place.
   const sent: object[] = [];
-  const entry = { asOf: at(0), windowMinutes: 840, cycleMinutes: 1800 };
-  const ifOffDuty = { ...entry, status: "off_duty", driveMinutes: 660, restingSince: at(-11) };
-  const ifOnDuty = { ...entry, status: "on_duty", driveMinutes: 90 };
-  let parked: object = { from: at(-11), to: null, atStop: true, counted: "unconfirmed", ifOffDuty, ifOnDuty };
-  let rests: object[] = [{ from: at(-60), to: at(-25) }];
   await page.route(
     (url) => url.pathname === "/v1/hos/available",
     async (route) => {
@@ -355,9 +348,9 @@ test("a night parked at a stop is asked about, not counted", async ({ page }) =>
       const all = await answer.json();
       for (const item of all.items)
         Object.assign(item, {
-          now: null,
-          unusable: "may_have_rested",
-          estimate: { seenAt: at(0), rests, parked },
+          entered: { ...item.entered, asOf: at(-2), restingSince: at(-30) },
+          restBroken: true,
+          estimate: { seenAt: at(0), rests: [{ from: at(-70), to: at(-35) }], parked: null },
         });
       await route.fulfill({ response: answer, json: all });
     },
@@ -380,41 +373,30 @@ test("a night parked at a stop is asked about, not counted", async ({ page }) =>
   const card = page
     .locator(".card")
     .filter({ has: page.getByRole("heading", { name: "Hours", exact: true }) });
-  await expect(card).toContainText("Hours unknown");
-  await expect(card).toContainText(/Parked at a stop since .* \(11h\), duty status unknown\./);
-  // The answer covers the rest before it too, so that one is said.
-  await expect(card).toContainText(/\(35h\), counted as a 34-hour restart, not confirmed\./);
-  const driverId = trip.drivers[0].id;
-  await card.getByRole("button", { name: "Off duty each time" }).click();
-  await expect(card.getByRole("alert")).toContainText("Not now.");
-  expect(sent).toEqual([{ ...ifOffDuty, driverId }]);
-  // A refusal is followed by reading the hours again.
-  const again = page.waitForResponse(
-    (r) => r.url().includes("/v1/hos/available") && r.request().method() === "GET" && sent.length === 2,
-  );
-  await card.getByRole("button", { name: "On duty each time" }).click();
-  await expect
-    .poll(() => sent)
-    .toEqual([
-      { ...ifOffDuty, driverId },
-      { ...ifOnDuty, driverId },
-    ]);
-  await expect(card.getByRole("alert")).toContainText("Not now.");
-  await again;
-
-  // The truck has left since: the answer was for another question, and is not sent.
-  parked = { ...parked, to: at(-1) };
-  rests = [];
-  await card.getByRole("button", { name: "Off duty each time" }).click();
-  await expect(card.getByRole("alert")).toContainText("Not saved. Check it again.");
-  await expect(card.getByRole("button", { name: "Was off duty" })).toBeVisible();
-  expect(sent).toHaveLength(2);
-
-  // A shorter one is not asked about, over or not.
-  parked = { ...parked, from: at(-2), to: null, counted: "short" };
-  await page.reload();
-  await expect(card.getByRole("button", { name: "Enter hours" })).toBeVisible();
-  await expect(card.getByRole("button", { name: /duty/ })).toHaveCount(0);
+  await expect(card).toContainText(/Entered as resting since .*, but the truck was driven after that\./);
+  await expect(card).toContainText(/\(35h\), counted as a 34-hour restart\./);
+  await card.getByRole("button", { name: "Enter hours" }).click();
+  const form = page.getByRole("dialog");
+  await expect(form.getByLabel("Resting since")).toHaveCount(0);
+  await form.getByLabel("Duty status").selectOption("Off duty");
+  await form.getByLabel("Driving", { exact: true }).fill("4:20");
+  await form.getByLabel("Window").fill("9");
+  await form.getByLabel("Week", { exact: true }).fill("40");
+  // Never carried over from the entry before.
+  await expect(form.getByLabel("Resting since")).toHaveValue("");
+  await form.getByLabel("Resting since").fill("2026-01-05T20:30");
+  await form.getByRole("button", { name: "Save hours" }).click();
+  await expect(form.getByRole("alert")).toContainText("Not now.");
+  expect(sent).toEqual([
+    {
+      driverId: trip.drivers[0].id,
+      status: "off_duty",
+      driveMinutes: 260,
+      windowMinutes: 540,
+      cycleMinutes: 2400,
+      restingSince: new Date("2026-01-05T20:30").toISOString(),
+    },
+  ]);
 });
 
 test("a driver between trips sees their own hours", async ({ page }) => {

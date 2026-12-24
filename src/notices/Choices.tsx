@@ -45,7 +45,7 @@ export function Choices() {
 
 const WORDS: Record<PushState, string> = {
   on: "On for this device.",
-  open: "On while the app is open in a tab. This browser blocks push.",
+  open: "On while the app is open in a tab. This browser can't reach its push service.",
   off: "Show notifications when the app is closed.",
   blocked: "Blocked by the browser. Allow notifications for this site in its settings.",
   install: "On iPhone or iPad, first use Share > Add to Home Screen and open the app from there.",
@@ -87,7 +87,7 @@ function Devices() {
     <section className="card">
       <h2>Push notifications</h2>
       <Reading query={key.data === undefined ? key : state} what="This device">
-        {publicKey === null ? (
+        {publicKey === null && now !== "open" ? (
           <p>Not enabled on your server. See the self-hosting guide.</p>
         ) : (
           now && (

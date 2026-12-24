@@ -6,7 +6,7 @@ import { noteClosed } from "../export/closed.js";
 import { can } from "../features/model.js";
 import { gather } from "../live.js";
 import { MINUTE } from "../time.js";
-import type { Notice } from "./model.js";
+import type { Choice, Notice } from "./model.js";
 import {
   clearShown,
   closeShown,
@@ -64,7 +64,7 @@ export function useNoticesLive(me: Me) {
   const allowed = can(me, "notifications.stream");
   useEffect(() => {
     if (!allowed) return;
-    const name = `olliefms.notices:${config.clientId}@${config.server}:${me.id}`;
+    const name = `olliefms.notices.2:${config.clientId}@${config.server}:${me.id}`;
     const stopped = new AbortController();
     const channel = new BroadcastChannel(name);
     const again = gather((all) => {
@@ -75,26 +75,39 @@ export function useNoticesLive(me: Me) {
           queries.invalidateQueries({ queryKey: [key] });
     });
     const take = (kind: string) => again.add({ id: 0, kind, entity: "" });
-    channel.onmessage = (e: MessageEvent<string>) => take(e.data);
+    // The tab that takes over goes on from the last one that any of them heard of.
+    let last: number | undefined;
+    channel.onmessage = ({ data }: MessageEvent<{ id: number; type: string }>) => {
+      last = data.id;
+      take(data.type);
+    };
     const shown = async (notice: Notice) => {
-      const chosen = await queries.fetchQuery({
-        queryKey: ["notices", "choices"],
-        queryFn: async () => (await session.client.notifications.settings()).items,
-        staleTime: MINUTE,
-      });
-      if (chosen.find(({ type }) => type === notice.type)?.push !== false) await showOpen(me.id, notice);
+      // As old as a push message may get before its service drops it.
+      if (Date.now() - Date.parse(notice.createdAt) > 24 * 60 * MINUTE) return;
+      const queryKey = ["notices", "choices"];
+      const choices = await queries
+        .fetchQuery({
+          queryKey,
+          queryFn: async () => (await session.client.notifications.settings()).items,
+          staleTime: 5_000,
+        })
+        .catch(() => queries.getQueryData<Choice[]>(queryKey));
+      const chosen = choices?.find(({ type }) => type === notice.type);
+      // Read elsewhere meanwhile. A type kept out of the app arrives already read.
+      if (notice.readAt && chosen?.inApp !== false) return;
+      if (chosen?.push !== false) await showOpen(me.id, notice);
     };
     const hold = async () => {
-      let last: number | undefined;
       const stream = session.client.notifications.stream({
         signal: stopped.signal,
+        ...(last === undefined ? {} : { lastEventId: last }),
         // What arrived before the stream was open is only found by reading again.
         onStatus: (status) => status === "open" && last === undefined && take("open"),
       });
       for await (const notice of stream) {
         last = notice.id;
         take(notice.type);
-        channel.postMessage(notice.type);
+        channel.postMessage({ id: notice.id, type: notice.type });
         // Only the tab that listens gets here, so it shows once however many are open.
         if (showsOpen(me.id)) void shown(notice).catch(() => {});
       }

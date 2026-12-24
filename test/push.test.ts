@@ -78,7 +78,10 @@ beforeEach(() => {
     },
   });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 it("registers again a browser that the server dropped", async () => {
   expect(await turnOn(ollie, "me", KEY)).toBe("on");
@@ -170,6 +173,18 @@ it("shows them itself where only push is refused, until push works", async () =>
   await showOpen("me", notice);
   expect(shown).toHaveLength(1);
   expect(server).toHaveLength(1);
+});
+
+it("shows them itself where the push service never answers, and not without permission", async () => {
+  vi.useFakeTimers();
+  const worker = await navigator.serviceWorker.ready;
+  worker.pushManager.subscribe = () => new Promise(() => {});
+  const turning = turnOn(ollie, "me", KEY);
+  await vi.advanceTimersByTimeAsync(21_000);
+  expect(await turning).toBe("open");
+  vi.useRealTimers();
+  Object.assign(Notification, { permission: "default" });
+  expect(await pushState("me")).toBe("off");
 });
 
 it("shows nothing itself once turned off, or for another person", async () => {

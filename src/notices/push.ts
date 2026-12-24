@@ -34,7 +34,7 @@ const isBrave = () => "brave" in navigator;
 /** What would bring push back, where this browser is known to have a setting for it. */
 export const pushHint = (): string | undefined =>
   isBrave()
-    ? 'To get them when it\'s closed, open brave://settings/privacy, turn on "Use Google services for push messaging" and restart Brave.'
+    ? `To get them when it's closed, ${/Android/.test(navigator.userAgent) ? "open Brave's privacy settings" : "open brave://settings/privacy"}, turn on "Use Google services for push messaging" and restart Brave.`
     : undefined;
 
 /** What went wrong turning them on, and what to do about it. */
@@ -72,7 +72,7 @@ export async function pushState(me: string): Promise<PushState> {
   if (Notification.permission === "denied") return "blocked";
   if (!wantsPush(me)) return "off";
   if (await held()) return "on";
-  return showsOpen(me) ? "open" : "off";
+  return showsOpen(me) && Notification.permission === "granted" ? "open" : "off";
 }
 
 /** Which of the person's devices this one is, as the server knows it. */
@@ -133,11 +133,13 @@ async function subscribe(client: OllieClient, me: string, key: string) {
     ),
   ]);
   if (!wantsPush(me)) return;
-  const made = await worker.pushManager
-    .subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) })
-    .catch((e: unknown) => {
-      throw refused(e);
-    });
+  // A push service that can't be reached may leave the question open.
+  const made = await Promise.race([
+    worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) }),
+    new Promise<never>((_, reject) => setTimeout(reject, 20_000)),
+  ]).catch((e: unknown) => {
+    throw refused(e);
+  });
   const { endpoint, keys } = made.toJSON();
   try {
     const { id } = await client.push.subscribe(

@@ -8,7 +8,7 @@ import { makeWorld } from "./world.js";
 const card = (page: Page, name: string | RegExp) =>
   page.locator("section.card").filter({ has: page.getByRole("heading", { level: 2, name }) });
 
-test("Fleet opens on idle drivers and trucks, and puts them together", async ({ page }) => {
+test("Trucks & drivers opens on idle drivers and trucks, and puts them together", async ({ page }) => {
   const { tag, truck, driver } = await equipment();
   await signIn(page, await someone("fleet_manager"), "/fleet");
   // Only the first dozen are shown until somebody asks for the rest.

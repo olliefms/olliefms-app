@@ -7,6 +7,10 @@ export interface Section {
   id: string;
   label: string;
   icon: IconName;
+  /** The header it stands under. Without one it is about the person or the app itself. */
+  group?: (typeof GROUPS)[number];
+  /** Among the first for a phone's bar. */
+  bar?: true;
   /** What somebody shown only their own calls it. */
   own?: string;
   /** Nothing in it is for somebody shown only their own: what they may know of it is on another page. */
@@ -19,27 +23,65 @@ export interface Section {
   needs: OperationId[];
 }
 
+/** What the menu's headers are, in order. */
+export const GROUPS = ["Operations", "Fleet", "Finance"] as const;
+
 /** The app's sections, in menu order. */
 export const SECTIONS: Section[] = [
-  { id: "trips", label: "Trips", icon: "truck", needs: ["trips.list"] },
-  { id: "loads", label: "Loads", icon: "box", fleet: true, needs: ["loads.list"] },
-  { id: "map", label: "Map", icon: "map", needs: ["positions.latest"] },
-  { id: "billing", label: "Billing", icon: "bill", needs: ["invoices.create", "payments.list"] },
-  { id: "customers", label: "Customers", icon: "people", needs: ["customers.list"] },
-  { id: "facilities", label: "Facilities", icon: "pin", needs: ["facilities.list"] },
-  { id: "fleet", label: "Fleet", icon: "layers", needs: ["drivers.list", "trucks.list"] },
-  { id: "maintenance", label: "Maintenance", icon: "wrench", needs: ["maintenance.list"] },
+  { id: "trips", label: "Trips", icon: "truck", group: "Operations", bar: true, needs: ["trips.list"] },
+  {
+    id: "loads",
+    label: "Loads",
+    icon: "box",
+    group: "Operations",
+    bar: true,
+    fleet: true,
+    needs: ["loads.list"],
+  },
+  { id: "map", label: "Map", icon: "map", group: "Operations", bar: true, needs: ["positions.latest"] },
+  { id: "customers", label: "Customers", icon: "people", group: "Operations", needs: ["customers.list"] },
+  { id: "facilities", label: "Facilities", icon: "pin", group: "Operations", needs: ["facilities.list"] },
+  {
+    id: "fleet",
+    label: "Trucks & drivers",
+    icon: "layers",
+    group: "Fleet",
+    needs: ["drivers.list", "trucks.list"],
+  },
+  { id: "maintenance", label: "Maintenance", icon: "wrench", group: "Fleet", needs: ["maintenance.list"] },
   {
     id: "compliance",
     label: "Compliance",
     icon: "shield",
+    group: "Fleet",
     stays: ["drivers.list", "trucks.list", "trailers.list"],
     needs: ["compliance.records.list"],
   },
-  { id: "driver-pay", label: "Driver pay", own: "Pay", icon: "wallet", needs: ["settlements.list"] },
-  { id: "expenses", label: "Expenses", icon: "receipt", needs: ["expenses.list"] },
-  { id: "fuel-tax", label: "Fuel tax", icon: "fuel", needs: ["ifta.returns.get"] },
-  { id: "accounting", label: "Accounting", icon: "book", needs: ["accounting.closeChecklist"] },
+  {
+    id: "billing",
+    label: "Billing",
+    icon: "bill",
+    group: "Finance",
+    bar: true,
+    needs: ["invoices.create", "payments.list"],
+  },
+  {
+    id: "driver-pay",
+    label: "Driver pay",
+    own: "Pay",
+    icon: "wallet",
+    group: "Finance",
+    needs: ["settlements.list"],
+  },
+  { id: "expenses", label: "Expenses", icon: "card", group: "Finance", needs: ["expenses.list"] },
+  { id: "fuel-tax", label: "Fuel tax", icon: "fuel", group: "Finance", needs: ["ifta.returns.get"] },
+  {
+    id: "accounting",
+    label: "Accounting",
+    icon: "book",
+    group: "Finance",
+    needs: ["accounting.closeChecklist"],
+  },
   { id: "me", label: "My records", icon: "clip", driver: true, needs: ["drivers.getOwn", "me.permitBook"] },
   {
     id: "settings",
@@ -48,6 +90,26 @@ export const SECTIONS: Section[] = [
     needs: ["brand.update", "idp.users.list", "terminals.update", "devices.createPairingCode", "export.get"],
   },
 ];
+
+/**
+ * The menu for these sections. The headers come once there is a list to find one's way in: with a handful
+ * they would only be more to read. Those about the person or the app itself stand apart, by the account.
+ */
+export function menuOf(theirs: Section[]) {
+  const listed = theirs.filter(({ group }) => group);
+  const groups = GROUPS.map((name) => ({
+    name,
+    sections: listed.filter(({ group }) => group === name),
+  })).filter(({ sections }) => sections.length);
+  return {
+    groups: listed.length > 6 && groups.length > 1 ? groups : [{ name: undefined, sections: listed }],
+    apart: theirs.filter(({ group }) => !group),
+  };
+}
+
+/** The four on a phone's bar: the most used, then the menu's order. */
+export const barOf = (theirs: Section[]): Section[] =>
+  [...theirs.filter(({ bar }) => bar), ...theirs.filter(({ bar }) => !bar)].slice(0, 4);
 
 /** Who is asking, as far as the menu goes. */
 export type Asker = Allowed & Partial<Pick<Me, "driverProfileId">>;
@@ -76,5 +138,5 @@ export const keepSection = (section: Section) => localStorage.setItem(LAST_SECTI
 export function homeSection(me: Asker): Section | undefined {
   const theirs = sectionsFor(me);
   const last = localStorage.getItem(LAST_SECTION_KEY);
-  return theirs.find((section) => section.id === last) ?? theirs[0];
+  return theirs.find((section) => section.id === last) ?? barOf(theirs)[0];
 }

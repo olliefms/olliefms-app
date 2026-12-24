@@ -9,7 +9,7 @@ import { type Extension, extensionsFor } from "../extensions/extensions.js";
 import { can } from "../features/model.js";
 import { Arrived, Stopped } from "../notices/Banners.js";
 import { useUnread } from "../notices/queries.js";
-import type { Section } from "../sections.js";
+import { barOf, menuOf, type Section } from "../sections.js";
 import { Brand } from "../ui/Brand.js";
 import { Tips } from "../ui/Glyph.js";
 import { Icon } from "../ui/Icon.js";
@@ -95,7 +95,37 @@ export function Shell(props: {
   );
   const sees = can(me, "notifications.list");
   const { data: unread } = useUnread(me);
-  const own = (
+  const { groups, apart } = menuOf(sections);
+  // Along the top there is room beside the account for no more than its own.
+  const top = theme.navigation === "top";
+  /** The menu's groups, leaving out what the bar already has. */
+  const grouped = (shown: (section: Section) => boolean) => {
+    const parts: { name?: string; links: ReactNode[] }[] = groups.map(({ name, sections }) => ({
+      name,
+      links: sections.filter(shown).map(link),
+    }));
+    const headed = parts.some(({ name }) => name);
+    if (headed) parts.push({ name: "Add-ons", links: added.map(extra) });
+    else parts[0]?.links.push(...added.map(extra));
+    return parts
+      .filter(({ links }) => links.length)
+      .map(({ name, links }) =>
+        name ? (
+          // biome-ignore lint/a11y/useSemanticElements: a fieldset is for a form
+          <div key={name} className="group" role="group" aria-label={name}>
+            <p className="header" aria-hidden="true">
+              {name}
+            </p>
+            {links}
+          </div>
+        ) : (
+          <div key="all" className="group">
+            {links}
+          </div>
+        ),
+      );
+  };
+  const own = (shown: (section: Section) => boolean) => (
     <>
       {sees && (
         <NavLink to="/notifications" onClick={() => setOpen(false)}>
@@ -104,6 +134,7 @@ export function Shell(props: {
           <Count of={unread?.count ?? 0} words="unread" />
         </NavLink>
       )}
+      {apart.filter(shown).map(link)}
       <NavLink to="/account" onClick={() => setOpen(false)}>
         <Icon name="person" />
         <span className="name">{me.displayName}</span>
@@ -114,8 +145,8 @@ export function Shell(props: {
       </NavLink>
     </>
   );
-  const onBar = sections.slice(0, 4);
-  const inMore = sections.slice(4);
+  const onBar = barOf(sections);
+  const inMore = sections.filter((section) => !onBar.includes(section));
 
   return (
     <div className="shell" data-navigation={theme.navigation} data-menu={small ? "small" : "full"}>
@@ -132,9 +163,9 @@ export function Shell(props: {
             <span className="name">{small ? "Expand menu" : "Collapse menu"}</span>
           </button>
         </div>
-        <nav aria-label="Sections">{[...sections.map(link), ...added.map(extra)]}</nav>
+        <nav aria-label="Sections">{[grouped(() => true), top && apart.map(link)]}</nav>
         <nav aria-label="Account and app" className="own">
-          {own}
+          {own(() => !top)}
         </nav>
       </header>
       <div className="page">
@@ -188,9 +219,8 @@ export function Shell(props: {
             onClick={() => setOpen(false)}
           />
           <nav id="more" className="more" aria-label="More">
-            {inMore.map(link)}
-            {added.map(extra)}
-            {own}
+            {grouped((section) => inMore.includes(section))}
+            <div className="group own">{own((section) => inMore.includes(section))}</div>
           </nav>
         </>
       )}

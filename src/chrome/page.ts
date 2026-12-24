@@ -17,7 +17,7 @@ export interface PageButton {
 }
 export interface PageLine {
   title: string;
-  /** The way back: the pages this one is further in than. */
+  /** The way back: the pages this one is further in than, the outermost first. */
   path: { label: string; path: string }[];
   tabs: PageTab[];
   buttons: PageButton[];
@@ -78,4 +78,21 @@ export function readLine(
     }),
   };
   return { line, tabs, buttons };
+}
+
+/** The whole way to a page from its section. The page itself links only to the last step before it. */
+export function trailOf(
+  line: PageLine,
+  section: { id: string; label: string } | undefined,
+  pathname: string,
+) {
+  if (!section) return line.path;
+  const start = { label: section.label, path: `/${section.id}` };
+  const [first] = line.path;
+  if (first)
+    return first.path.startsWith(`${start.path}/`) && first.label !== start.label
+      ? [start, ...line.path]
+      : line.path;
+  // A section's own pages are named after it or by their tab, so only what is further in needs the way back.
+  return pathname !== start.path && !line.tabs.length && line.title !== start.label ? [start] : [];
 }

@@ -11,7 +11,7 @@ import { COLORS } from "../theme/theme.js";
 import { here } from "../time.js";
 import { type IconName, outline } from "../ui/Icon.js";
 import type { MenuLink, Told } from "./bridge.js";
-import type { PageLine } from "./page.js";
+import { type PageLine, trailOf } from "./page.js";
 
 /** Everything a chrome module is told. It is only what the app's own bars and menu show the same
  *  person, and the list of their other apps. */
@@ -91,15 +91,7 @@ export function useTold(props: {
     app: { name: theme.brand.name },
     ...(apps === undefined ? {} : { apps }),
     person: { name: me.displayName, unread },
-    // A section's own pages are named after it or by their tab, so only what is further in needs the way back.
-    page: {
-      ...line,
-      path: line.path.length
-        ? line.path
-        : section && pathname !== `/${section.id}` && !line.tabs.length && line.title !== section.label
-          ? [{ label: section.label, path: `/${section.id}` }]
-          : [],
-    },
+    page: { ...line, path: trailOf(line, section, pathname) },
     menu,
     timeZone: here,
     mode,

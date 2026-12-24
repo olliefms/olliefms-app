@@ -196,12 +196,34 @@ function draw(part, given, children) {
 olliefms.onContext((next) => {
   context = next;
   const { page, person, menu, settings, phone } = next;
-  draw(at("title"), [page.path, page.title], () => [
-    ...page.path.flatMap(({ label, path }) => [
-      make("button", { type: "button", textContent: label, onclick: () => olliefms.open(path) }),
-      make("span", { textContent: "›", aria: { hidden: "true" } }),
-    ]),
-    make("strong", { textContent: page.title }),
+  // A phone has room for one step back. Names that are cut short are whole in their tooltip.
+  const back = page.path.at(-1);
+  draw(at("title"), [phone, page.path, page.title], () => [
+    ...(phone
+      ? back
+        ? [
+            make(
+              "button",
+              {
+                type: "button",
+                className: "back",
+                aria: { label: `Back to ${back.label}` },
+                onclick: () => olliefms.open(back.path),
+              },
+              icon("M15 5l-7 7 7 7"),
+            ),
+          ]
+        : []
+      : page.path.flatMap(({ label, path }) => [
+          make("button", {
+            type: "button",
+            textContent: label,
+            title: label,
+            onclick: () => olliefms.open(path),
+          }),
+          make("span", { textContent: "›", aria: { hidden: "true" } }),
+        ])),
+    make("strong", { textContent: page.title, title: page.title, aria: { current: "page" } }),
   ]);
   draw(at("tabs"), [phone, page.tabs], () =>
     phone

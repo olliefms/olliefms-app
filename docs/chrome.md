@@ -120,18 +120,18 @@ const { groups } = await olliefms.search("houston");
 When the page has loaded, the app sends its window one message, with a `MessagePort` in `event.ports[0]`.
 Everything after that goes over the port. Check that `event.source` is `parent`.
 
-| Entry                                  | What it holds                                                                                                                                                              |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `type`                                 | `olliefms` the first time, then `context` when anything below changes                                                                                                      |
-| `version`                              | `1`                                                                                                                                                                        |
-| `area`, `phone`                        | Which area this is, and whether the screen is a phone's                                                                                                                    |
-| `app`                                  | `{ "name": "…" }`, from the theme                                                                                                                                          |
-| `person`                               | `{ "name": "…", "unread": 3 }`. `unread` is `null` for somebody who gets no notifications                                                                                  |
-| `apps`                                 | The person's own apps, `null`, or left out: see [below](#a-list-of-your-other-apps)                                                                                        |
-| `page`                                 | `title`; `path`, the way back, each a `label` and `path`; `tabs`, each an `id`, `label` and `current`; `buttons`, each an `id`, `label`, `icon`, `main` and `disabled`     |
-| `menu`                                 | Groups with a `name` or `null` and `links`, each a `path`, `label`, `icon`, `count`, `current` and `bar`. The last group is notifications, settings, the account and About |
-| `settings`                             | The description's own                                                                                                                                                      |
-| `timeZone`, `mode`, `colors`, `radius` | As for a [widget](extensions.md#what-the-app-says)                                                                                                                         |
+| Entry                                  | What it holds                                                                                                                                                                              |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `type`                                 | `olliefms` the first time, then `context` when anything below changes                                                                                                                      |
+| `version`                              | `1`                                                                                                                                                                                        |
+| `area`, `phone`                        | Which area this is, and whether the screen is a phone's                                                                                                                                    |
+| `app`                                  | `{ "name": "…" }`, from the theme                                                                                                                                                          |
+| `person`                               | `{ "name": "…", "unread": 3 }`. `unread` is `null` for somebody who gets no notifications                                                                                                  |
+| `apps`                                 | The person's own apps, `null`, or left out: see [below](#a-list-of-your-other-apps)                                                                                                        |
+| `page`                                 | `title`; `path`, the way back from its section on, each a `label` and `path`; `tabs`, each an `id`, `label` and `current`; `buttons`, each an `id`, `label`, `icon`, `main` and `disabled` |
+| `menu`                                 | Groups with a `name` or `null` and `links`, each a `path`, `label`, `icon`, `count`, `current` and `bar`. The last group is notifications, settings, the account and About                 |
+| `settings`                             | The description's own                                                                                                                                                                      |
+| `timeZone`, `mode`, `colors`, `radius` | As for a [widget](extensions.md#what-the-app-says)                                                                                                                                         |
 
 An `icon` is the outline of a 24-by-24 SVG path, except in `apps`. `bar` marks the links the app's own phone bar would show. Only
 what this person may use is in `menu` and `page`.

@@ -83,6 +83,27 @@ test("its search finds records and opens one", async ({ page, isMobile }) => {
   await expect(page).toHaveURL(/\/trips$/);
 });
 
+test("its breadcrumbs lead back from a deeper page, on one line of one size", async ({ page, isMobile }) => {
+  await install(page, EXAMPLE);
+  await signIn(page, await someone("owner"), "/settings/people");
+  await page.getByRole("main").locator('a[href^="/settings/people/"]').first().click();
+  await expect(page).toHaveURL(/\/settings\/people\/.+/);
+  const crumbs = frameOf(page, "Page bar").getByRole("navigation", { name: "Breadcrumb" });
+  await expect(crumbs.getByRole("button")).toHaveText(isMobile ? [""] : ["Settings", "Users"]);
+  if (!isMobile) {
+    const seen = await crumbs.locator("button, strong").evaluateAll((parts) =>
+      parts.map((part) => {
+        const words = document.createRange();
+        words.selectNodeContents(part);
+        return `${getComputedStyle(part).fontSize} ${Math.round(words.getBoundingClientRect().top)}`;
+      }),
+    );
+    expect(new Set(seen).size).toBe(1);
+  }
+  await crumbs.getByRole("button", { name: isMobile ? "Back to Users" : "Users" }).click();
+  await expect(page).toHaveURL(/\/settings\/people$/);
+});
+
 test("it lists the company's apps, and signs out", async ({ page, context }) => {
   await context.route("https://handbook.example.com/**", (route) => route.fulfill({ body: "The handbook" }));
   await install(page, EXAMPLE);

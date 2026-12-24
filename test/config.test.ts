@@ -38,6 +38,26 @@ it.each([
   expect(() => parse(raw)).toThrow(reason);
 });
 
+it("knows the driver app's address, unless this address has no company in it", () => {
+  expect(parse({ driverApp: "https://acme.driver.example.com" }).driverApp).toBe(
+    "https://acme.driver.example.com/",
+  );
+  expect(parse({ driverApp: "" })).not.toHaveProperty("driverApp");
+  expect(parse({ driverApp: origin })).not.toHaveProperty("driverApp");
+  expect(parse({ driverApp: "https://.driver.example.com" })).not.toHaveProperty("driverApp");
+});
+
+it.each([
+  ["driver.example.com", '"driverApp" must start with https://'],
+  ["http://driver.example.com", '"driverApp" must start with https://'],
+  ["javascript:alert(1)", '"driverApp" must start with https://'],
+  ["https://{tenant}.driver.example.com", "has to fill in https://{tenant}"],
+])("opens without the driver app at %s, and says what is wrong", (driverApp, reason) => {
+  const config = parse({ driverApp });
+  expect(config).not.toHaveProperty("driverApp");
+  expect(config.problem).toContain(reason);
+});
+
 it("opens with a setting it doesn't know, and names it", () => {
   expect(parse({ sever: "https://a.example" }).unknown).toEqual(["sever"]);
 });

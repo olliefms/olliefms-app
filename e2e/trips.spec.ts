@@ -108,7 +108,8 @@ test("notes say who reads them, and a driver gets only their own", async ({ page
   const stops = page.getByRole("region", { name: "Stops" });
   await expect(stops).not.toContainText("Gate 4");
   await stops.getByRole("button", { name: /^Deliver, .*has notes/ }).click();
-  await expect(stops).toContainText("Driver notesGate 4Internal notesSlow dock");
+  // The two changes may be read one after the other, with some seconds between.
+  await expect(stops).toContainText("Driver notesGate 4Internal notesSlow dock", { timeout: 15_000 });
 
   const driver = await someone("driver", (principalId) =>
     meanwhile("PATCH", `drivers/${own.driver}`, { principalId }),

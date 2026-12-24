@@ -75,6 +75,7 @@ image: write `container` for `docker` in both commands.
 | `OLLIEFMS_MAP_STYLE_AERIAL`  | US Geological Survey photos     | The style for the aerial view, or `none` for no aerial view. With `OLLIEFMS_MAP_STYLE` set there is none unless you name one                                      |
 | `OLLIEFMS_MAP_HOSTS`         | The hosts of the map and photos | Every host the map reads from, separated by spaces: see [the map](#the-map)                                                                                       |
 | `OLLIEFMS_EXTENSIONS`        | none                            | The path of a list of extra widgets and screens, such as `/extensions/list.json`: see [widgets and screens](extensions.md)                                        |
+| `OLLIEFMS_DRIVER_APP`        | none                            | The [driver app](https://github.com/olliefms/olliefms-driver)'s address: see [the driver app](#the-driver-app)                                                    |
 | `OLLIEFMS_EXTENSION_HOSTS`   | none                            | Every other host that those are on, separated by spaces, such as `https://widgets.example.com`                                                                    |
 | `OLLIEFMS_CHROME`            | none                            | The path of the description of a module that draws the bars or menu, such as `/extensions/acme/chrome.json`: see [chrome modules](chrome.md)                      |
 | `PORT`                       | `8080`                          | The port inside the container                                                                                                                                     |
@@ -110,6 +111,26 @@ server must also do what the [Caddyfile](../Caddyfile) does:
 - Send the same `Content-Security-Policy` headers, with your server's address in
   `connect-src` and `img-src`, and the map's hosts in `connect-src`. Name the hosts of widgets in `frame-src`. Sign-ins are kept in the
   browser's storage, and this policy is what stops foreign code from reading them.
+
+### The driver app
+
+If your drivers use the [driver app](https://github.com/olliefms/olliefms-driver), set `OLLIEFMS_DRIVER_APP`
+(`driverApp` in `config.json`) to its address, such as `https://driver.example.com`. The page before sign-in then
+offers **Office app** and **Driver app**, so people need to know only one address. The browser puts the one they
+chose last first. It never goes to the driver app by itself, and the choice isn't shown once the office app is
+installed. Leave `/sign-in` off the address, so that a driver can put the app on the phone before signing in.
+
+When one office app serves [several tenants](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/tenancy.md),
+write `{tenant}` for the first part of the address the page was opened at. With
+`https://{tenant}.driver.example.com`, the page at `acme.example.com` leads to `acme.driver.example.com`. Your
+reverse proxy has to pass on the `Host` header as the browser sent it, and a cache in between must keep each host's
+answers apart. `{tenant}` has to be the whole first part of the host name, not `https://driver-{tenant}.example.com`,
+and any address of three parts or more counts as a company's, so send only your companies' addresses to the app. At
+an IP address or a short name such as `localhost` there is no choice. Without the Caddyfile, your
+web server has to fill in `{tenant}` itself. A wrong address only leaves the choice out, and the About screen says
+what is wrong with it.
+
+In the driver app, `OLLIEFMS_OFFICE_APP` is the link back, from its commit `f7ec71a` on.
 
 ### On the server's own address
 

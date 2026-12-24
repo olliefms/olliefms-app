@@ -407,7 +407,7 @@ describe("where a trip starts", () => {
     const next = run("next", "planned", [stop("pickup", "Waco", { appointmentStart: h(8) })]);
     const older = run("older", "completed", [stop("delivery", "Waco", done(-48, -47))]);
     const was = { ...before, id: "was", truck };
-    const named = (...others: Trip[]) => likelyBefore(next, others)?.id;
+    const named = (...others: Trip[]) => likelyBefore(next, others, NOW)?.id;
 
     it("suggests the trip its truck starts right before it", () => {
       expect(named(older, was, next)).toBe("was");
@@ -418,7 +418,22 @@ describe("where a trip starts", () => {
       const wide = stop("delivery", "Waco", { appointmentStart: h(2), appointmentEnd: h(10) });
       expect(named(older, run("wide", "in_transit", [wide]))).toBe("wide");
       const sent = { ...next, status: "dispatched" as const };
-      expect(likelyBefore(sent, [older, run("wide", "in_transit", [wide])])?.id).toBe("wide");
+      expect(likelyBefore(sent, [older, run("wide", "in_transit", [wide])], NOW)?.id).toBe("wide");
+    });
+    it("suggests no trip that never set out where it can't have come before", () => {
+      const forgotten = run("forgotten", "assigned", [
+        stop("delivery", "Billings", { appointmentStart: h(-3) }),
+      ]);
+      expect(named(older, forgotten)).toBeUndefined();
+      expect(named(older, { ...forgotten, status: "in_transit" })).toBe("forgotten");
+      const going = run("going", "in_transit", [
+        stop("pickup", "Macon", done(-1, -0.5)),
+        stop("delivery", "Macon", { appointmentStart: h(1) }),
+      ]);
+      const behind = (...others: Trip[]) => likelyBefore(going, others, NOW)?.id;
+      expect(behind(forgotten, older)).toBe("older");
+      expect(behind(run("untimed", "assigned", [stop("delivery", "Waco")]), older)).toBe("older");
+      expect(behind(forgotten)).toBeUndefined();
     });
     it("suggests none, and never an older one, where it isn't plain", () => {
       expect(named(older, run("untimed", "assigned", [stop("delivery", "Waco")]))).toBeUndefined();

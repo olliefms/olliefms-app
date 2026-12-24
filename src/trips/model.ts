@@ -160,14 +160,23 @@ const begins = (trip: Trip): number | undefined => {
   return times.length ? Math.min(...times) : undefined;
 };
 
+const underWay = (trip: Trip): boolean =>
+  trip.status === "in_transit" || !!trip.stops?.some((stop) => stop.actualArrival);
+
 /**
  * The trip this one most likely follows: the one its truck starts right before it. Where that isn't
  * plain, none is named: an older trip would give the wrong start and the wrong empty miles.
  */
-export function likelyBefore(trip: Trip, others: Trip[]): Trip | undefined {
+export function likelyBefore(trip: Trip, others: Trip[], now: number): Trip | undefined {
   const start = begins(trip);
+  const under = underWay(trip);
   const runs = others.filter(
-    (one) => one.id !== trip.id && one.truck?.id === trip.truck?.id && one.status !== "cancelled",
+    (one) =>
+      one.id !== trip.id &&
+      one.truck?.id === trip.truck?.id &&
+      one.status !== "cancelled" &&
+      // A truck that is on this trip has the one before it behind it.
+      (!under || !isOpen(one)),
   );
   if (start === undefined || !trip.truck || runs.some((one) => begins(one) === undefined)) return undefined;
   const [last] = runs
@@ -175,6 +184,8 @@ export function likelyBefore(trip: Trip, others: Trip[]): Trip | undefined {
     .sort((a, b) => (begins(b) ?? 0) - (begins(a) ?? 0));
   const end = last && endOf(last);
   if (!end || others.some((one) => one.previousTripId === last.id)) return undefined;
+  // One that should have ended by now and never set out may well not be driven at all.
+  if (!under && end.at && Date.parse(end.at) < now && isOpen(last) && !running(last)) return undefined;
   const finish = span({ ...trip, status: "planned" })?.to ?? start;
   return end.at && Date.parse(end.at) <= finish ? last : undefined;
 }

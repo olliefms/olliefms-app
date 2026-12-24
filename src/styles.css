@@ -2420,6 +2420,31 @@ input[type="checkbox"] {
   color: var(--text-muted);
   font-weight: 500;
 }
+/* A suggested value and the button that takes it. An icon stays beside it, words may need a line of their own. */
+dd.offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: end;
+  gap: 8px;
+}
+@media (pointer: fine) and (not (any-pointer: coarse)) and (min-width: 761px) {
+  dd.offer {
+    flex-wrap: nowrap;
+  }
+  dt:has(+ .offer) {
+    align-self: center;
+  }
+}
+.offer > .suggested {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: break-word;
+}
+.facts .offer > .button {
+  flex: none;
+  margin: 0;
+}
 /* The button stays beside words that need more lines than one. */
 .split.beside {
   flex-wrap: nowrap;
@@ -3387,6 +3412,12 @@ fieldset.held {
   .facts:not(.across, .sums, :has(> .total)) dd {
     padding-right: 24px;
     text-align: left;
+  }
+  .facts:not(.across, .sums, :has(> .total)) .suggested {
+    margin-left: 0;
+  }
+  .facts:not(.across, .sums, :has(> .total)) .offer {
+    justify-content: start;
   }
 }
 @container card (min-width: 600px) {

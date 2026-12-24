@@ -350,14 +350,14 @@ function Before({ trip }: { trip: Trip }) {
   const id = trip.previousTripId;
   const may = useCan()("trips.update") && isOpen(trip) && !id;
   const recent = useTruckTrips(trip.truck?.id ?? "", may);
-  const likely = may && recent.data ? likelyBefore(trip, recent.data.items) : undefined;
+  const likely = may && recent.data ? likelyBefore(trip, recent.data.items, Date.now()) : undefined;
   // Whoever can't open the trip before gets no link that ends nowhere.
   if (id ? !origin && origin !== null : !likely) return null;
   if (origin && !origin.tripId) return null;
   return (
     <>
       <dt>Previous trip</dt>
-      <dd>
+      <dd className={likely ? "offer" : undefined}>
         {id && <Link to={`/trips/${id}`}>{origin?.tripNumber ?? "Open"}</Link>}
         {likely && (
           <>

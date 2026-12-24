@@ -43,7 +43,7 @@ export const SECTIONS: Section[] = [
   { id: "facilities", label: "Facilities", icon: "pin", group: "Operations", needs: ["facilities.list"] },
   {
     id: "fleet",
-    label: "Trucks & drivers",
+    label: "Equipment & drivers",
     icon: "layers",
     group: "Fleet",
     needs: ["drivers.list", "trucks.list"],

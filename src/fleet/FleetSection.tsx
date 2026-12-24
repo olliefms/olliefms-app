@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Route, Routes, useParams } from "react-router";
 import { NotFound, useTitle } from "../app.js";
 import { ago, dayFull, dayOf } from "../time.js";
@@ -34,11 +34,11 @@ const MOST = 12;
 
 function Head({ view }: { view: Kind | "today" }) {
   const may = useCan();
-  useTitle(view === "today" ? "Trucks & drivers" : LISTS[view]);
+  useTitle(view === "today" ? "Equipment & drivers" : LISTS[view]);
   const kind = view === "today" ? "truck" : view;
   return (
     <header className="top">
-      <h1>Trucks & drivers</h1>
+      <h1>Equipment & drivers</h1>
       <div className="actions">
         <nav className="views" aria-label="Views">
           <NavLink to="/fleet" end>
@@ -72,14 +72,11 @@ function Today() {
   const missing =
     reads.find((read) => read.data === undefined) ?? reads.find((read) => read.error) ?? reads[0];
   const found = idle(trucks.data ?? [], trailers.data ?? [], drivers.data ?? [], today);
-  const dropped = found.dropped
-    .sort((a, b) => (b.droppedAt ?? "").localeCompare(a.droppedAt ?? ""))
-    .slice(0, MOST);
-  const places = usePlaceNames(dropped.map((trailer) => trailer.droppedFacilityId));
   const names = new Map(drivers.data?.map(({ id, name }) => [id, name]));
-  const units = new Map(trailers.data?.map(({ id, unitNumber }) => [id, unitNumber]));
+  const units = new Map(trailers.data?.map((trailer) => [trailer.id, trailer]));
+  const numbers = new Map(trucks.data?.map(({ id, unitNumber }) => [id, unitNumber]));
   if (!missing) return null;
-  const sees = { trucks: may("trucks.list"), drivers: may("drivers.list") };
+  const sees = { trucks: may("trucks.list"), trailers: may("trailers.list"), drivers: may("drivers.list") };
   return (
     <Reading query={missing} what="Fleet lists">
       <div className="today">
@@ -99,7 +96,19 @@ function Today() {
               things={found.empty.sort(byNumber)}
               empty="All trucks assigned."
             >
-              {(truck) => ({ more: truckSays(truck as Truck), does: "seat" })}
+              {(truck) => ({
+                more: (
+                  <>
+                    {truckSays(truck as Truck)}
+                    <Pulled
+                      ids={(truck as Truck).trailerIds}
+                      units={units}
+                      after={!!truckSays(truck as Truck)}
+                    />
+                  </>
+                ),
+                does: "seat",
+              })}
             </Rows>
           )}
           {sees.drivers && (
@@ -112,12 +121,12 @@ function Today() {
               {(driver) => ({ more: CLASSED[(driver as Driver).classification], does: "seat" })}
             </Rows>
           )}
-          {sees.trucks && (
+          {(sees.trucks || sees.trailers) && (
             <section className="card list">
               <h2>Out of service{found.off.length > 0 && `, ${found.off.length}`}</h2>
               <ul>
                 {found.off.map(({ kind, unit }) => (
-                  <li key={unit.id} className="split">
+                  <li key={unit.id} className="split beside">
                     <span>
                       <Link to={fleetPath(kind, unit.id)}>{nameOf(kind, unit)}</Link>
                       <span className="muted">
@@ -125,6 +134,16 @@ function Today() {
                         {[unit.outOfServiceReason, unit.outOfServiceAt && ago(unit.outOfServiceAt, now)]
                           .filter(Boolean)
                           .join(", ")}
+                        {"trailerIds" in unit ? (
+                          <Pulled ids={unit.trailerIds} units={units} after />
+                        ) : unit.truckId ? (
+                          `, on truck ${numbers.get(unit.truckId) ?? ""}`
+                        ) : (
+                          <>
+                            {unit.droppedAt ? ", " : ", never hooked"}
+                            {unit.droppedAt && <Dropped trailer={unit} today={today} />}
+                          </>
+                        )}
                       </span>
                     </span>
                     <QuickAction kind={kind} thing={unit} does="back" />
@@ -136,6 +155,19 @@ function Today() {
           )}
         </div>
         <div>
+          {sees.trailers && (
+            <Rows
+              title="Unhooked trailers"
+              kind="trailer"
+              things={found.dropped.sort((a, b) => (b.droppedAt ?? "").localeCompare(a.droppedAt ?? ""))}
+              empty={trailers.data?.length ? "All trailers in service are hooked." : "None."}
+            >
+              {(trailer) => ({
+                more: trailerSays(trailer as Trailer),
+                side: <Dropped trailer={trailer as Trailer} today={today} />,
+              })}
+            </Rows>
+          )}
           {sees.trucks && (
             <section className="card list">
               <h2>Assignments{found.working.length > 0 && `, ${found.working.length} trucks`}</h2>
@@ -154,41 +186,14 @@ function Today() {
                       ))}
                     </span>
                     <span className="muted">
-                      {truck.outOfService
-                        ? "Out of service"
-                        : truck.trailerIds.length
-                          ? `Trailer ${truck.trailerIds.map((id) => units.get(id) ?? "?").join(", ")}`
-                          : "No trailer"}
+                      {truck.outOfService && "Out of service"}
+                      <Pulled ids={truck.trailerIds} units={units} after={truck.outOfService} />
+                      {!truck.outOfService && !truck.trailerIds.length && "No trailer"}
                     </span>
                   </li>
                 ))}
               </ul>
               {!found.working.length && <p className="muted">No assignments.</p>}
-            </section>
-          )}
-          {found.dropped.length > 0 && (
-            <section className="card list">
-              <h2>Trailers not hooked, {found.dropped.length}</h2>
-              <ul>
-                {dropped.map((trailer) => (
-                  <li key={trailer.id} className="split">
-                    <span>
-                      <Link to={fleetPath("trailer", trailer.id)}>{trailer.unitNumber}</Link>{" "}
-                      <span className="muted">{trailerSays(trailer)}</span>
-                    </span>
-                    <span className="muted">
-                      {trailer.droppedAt
-                        ? `${places.get(trailer.droppedFacilityId ?? "") ?? "Location unknown"}, since ${dayFull(dayOf(trailer.droppedAt), today)}`
-                        : "Never hooked"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              {found.dropped.length > MOST && (
-                <p>
-                  <Link to="/fleet/trailers">All trailers</Link>
-                </p>
-              )}
             </section>
           )}
         </div>
@@ -197,12 +202,34 @@ function Today() {
   );
 }
 
+/** The trailers a truck pulls, each leading to its own page. */
+function Pulled({ ids, units, after }: { ids: string[]; units: Map<string, Trailer>; after?: boolean }) {
+  return ids.map((id, i) => {
+    const trailer = units.get(id);
+    return (
+      <Fragment key={id}>
+        {(i > 0 || after) && ", "}
+        <FleetLink kind="trailer" id={id} name={trailer ? nameOf("trailer", trailer) : "Trailer"} />
+        {trailer?.outOfService && <span className="late"> out of service</span>}
+      </Fragment>
+    );
+  });
+}
+
+/** Where a trailer behind no truck was left, and when. */
+function Dropped({ trailer, today }: { trailer: Trailer; today: string }) {
+  const places = usePlaceNames([trailer.droppedFacilityId]);
+  return trailer.droppedAt
+    ? `${places.get(trailer.droppedFacilityId ?? "") ?? "Location unknown"}, since ${dayFull(dayOf(trailer.droppedAt), today)}`
+    : "Never hooked";
+}
+
 function Rows(props: {
   title: string;
   kind: Kind;
   things: Thing[];
   empty?: string;
-  children: (thing: Thing) => { more: string; does: "seat" | "checked" };
+  children: (thing: Thing) => { more: ReactNode; does?: "seat" | "checked"; side?: ReactNode };
 }) {
   const { title, kind, things, empty, children } = props;
   const [all, setAll] = useState(false);
@@ -219,14 +246,15 @@ function Rows(props: {
       </h2>
       <ul ref={list}>
         {(all ? things : things.slice(0, MOST)).map((thing) => {
-          const { more, does } = children(thing);
+          const { more, does, side } = children(thing);
           return (
             <li key={thing.id} className="split">
               <span>
                 <Link to={fleetPath(kind, thing.id)}>{nameOf(kind, thing)}</Link>{" "}
                 <span className="muted">{more}</span>
               </span>
-              <QuickAction kind={kind} thing={thing} does={does} />
+              {side && <span className="muted">{side}</span>}
+              {does && <QuickAction kind={kind} thing={thing} does={does} />}
             </li>
           );
         })}

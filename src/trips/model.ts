@@ -23,19 +23,19 @@ export const STATUS: Record<Status, string> = {
   cancelled: "Canceled",
 };
 
-const VERB: Record<Stop["type"], [doing: string, done: string]> = {
-  pickup: ["Pick up", "Picked up"],
-  delivery: ["Deliver", "Delivered"],
-  relay: ["Relay", "Relayed"],
+const VERB: Partial<Record<Stop["type"], [doing: string, done: string]>> = {
+  pickup: ["Pick up,", "Picked up,"],
+  delivery: ["Deliver,", "Delivered,"],
+  relay: ["Relay,", "Relayed,"],
   empty_move: ["Empty move to", "Moved empty to"],
-  fuel: ["Fuel", "Fueled"],
-  terminal: ["Terminal", "Stopped at"],
-  maintenance: ["Shop", "Shop done"],
-  waypoint: ["Pass", "Passed"],
+  fuel: ["Fuel,", "Fueled,"],
+  maintenance: ["Shop,", "Shop done,"],
 };
+/** What a stop is where nothing is done there: its title is then only its name. */
+export const KIND: Partial<Record<Stop["type"], string>> = { terminal: "Terminal", waypoint: "Waypoint" };
 
 export const stopTitle = (stop: Stop): string =>
-  `${VERB[stop.type][stop.actualDeparture ? 1 : 0]}, ${stop.label ?? stop.name}`;
+  [VERB[stop.type]?.[stop.actualDeparture ? 1 : 0], stop.label ?? stop.name].filter(Boolean).join(" ");
 export const place = (stop: Stop): string => (stop.facility ? stop.facility.city : stop.name);
 
 export const ISSUES: Record<Stop["facilityIssues"][number], string> = {

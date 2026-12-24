@@ -1476,6 +1476,20 @@ nav.actions {
 .facts dd > .button {
   margin-left: 12px;
 }
+/* Values stand beside their names. Sums keep to a column of their own at the far side. */
+.facts:not(.across, .sums, :has(> .total)) {
+  grid-template-columns: fit-content(45%) minmax(0, 1fr);
+}
+.facts:not(.across, .sums, :has(> .total)) dd {
+  padding-right: 24px;
+  text-align: left;
+}
+.facts:not(.across, .sums, :has(> .total)) .suggested {
+  margin-left: 0;
+}
+.facts:not(.across, .sums, :has(> .total)) .offer {
+  justify-content: start;
+}
 .flush {
   overflow: hidden;
 }
@@ -1950,14 +1964,39 @@ button.pin {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 10px 24px;
 }
-.stop-parts .facts {
-  display: block;
+/* What is known of a stop: names in one column, and all that they say in the next. */
+.stop-facts {
+  /* As wide at every stop, so that one stop's lines up with the next one's. */
+  grid-template-columns: min(8.3em, 34%) minmax(0, 1fr);
+  gap: 4px 12px;
   margin: 0;
 }
-.stop-parts .facts > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
+.stop-facts > div {
+  display: contents;
+}
+.stop-facts dd {
+  font-weight: 600;
+}
+.stop-facts dd p {
+  margin: 0;
+}
+.stop-facts :is(.notes, .address) {
+  font-weight: 400;
+}
+.stop-facts a[href^="tel:"] {
+  white-space: nowrap;
+}
+/* Short facts stand two to a line where there is room. */
+@container list (min-width: 640px) {
+  .stop-facts {
+    grid-template-columns: 8.3em minmax(0, 1fr) fit-content(24%) minmax(0, 1.4fr);
+  }
+  .stop-facts > .wide > dt {
+    grid-column: 1;
+  }
+  .stop-facts > .wide > dd {
+    grid-column: 2 / -1;
+  }
 }
 .map-side {
   position: relative;
@@ -3404,22 +3443,7 @@ fieldset.held {
     container: card / inline-size;
   }
 }
-/* Where a card is wide, values stand beside their names, two to a line, and sums stay in their column. */
-@container card (min-width: 460px) {
-  .facts:not(.across, .sums, :has(> .total)) {
-    grid-template-columns: fit-content(45%) minmax(0, 1fr);
-  }
-  .facts:not(.across, .sums, :has(> .total)) dd {
-    padding-right: 24px;
-    text-align: left;
-  }
-  .facts:not(.across, .sums, :has(> .total)) .suggested {
-    margin-left: 0;
-  }
-  .facts:not(.across, .sums, :has(> .total)) .offer {
-    justify-content: start;
-  }
-}
+/* Where a card is wide, facts stand two to a line. */
 @container card (min-width: 600px) {
   .facts:not(.across, .sums, :has(> .total)) {
     grid-template-columns: fit-content(28%) minmax(0, 1fr) fit-content(28%) minmax(0, 1fr);

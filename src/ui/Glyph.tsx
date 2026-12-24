@@ -53,6 +53,7 @@ const LOOKS: [IconName | null, string[]][] = [
   ["archive", ["Archive"]],
   ["undo", ["Reopen", "Undo", "Restore", "Unapply", "Reset to company", "Include", "Reverse", "Unsuppress"]],
   ["clip", ["Add document", "Add receipt"]],
+  ["tip", ["Add tip"]],
   ["upload", ["Import statement"]],
   ["plus", ["Add", "New", "Enter", "Add deduction", "Add invoices", "New entry"]],
   ["plus", ["Edit extra access", "Add expense", "Open account", "New statement", "Create file"]],

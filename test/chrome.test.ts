@@ -19,6 +19,7 @@ describe("the description of a chrome module", () => {
   });
   it("fills in what may be left out", () => {
     expect(parseChrome(one, AT)).toEqual({
+      at: AT,
       id: "acme",
       name: "Acme bar",
       publisher: "Acme",

@@ -1,6 +1,5 @@
 import type { OperationId } from "@olliefms/sdk";
-import type { AppConfig } from "../config.js";
-import { readJson } from "../config.js";
+import { HostUnreachable, readJson } from "../config.js";
 import { canRead } from "../extensions/extensions.js";
 
 // The description of a chrome module, version 1, as docs/chrome.md gives it. It is data: what it names runs
@@ -29,6 +28,8 @@ export interface AreaFrame {
 }
 
 export interface Chrome {
+  /** The address of its description. */
+  at: string;
   id: string;
   name: string;
   publisher: string;
@@ -160,6 +161,7 @@ export function parseChrome(raw: unknown, at: string): Chrome {
     wrong.push(`"settings" can hold ${MOST_SETTINGS.toLocaleString("en")} characters`);
 
   const chrome: Chrome = {
+    at,
     id,
     name: words("name", 40),
     publisher: words("publisher", 60),
@@ -173,14 +175,18 @@ export function parseChrome(raw: unknown, at: string): Chrome {
   return chrome;
 }
 
-/** The install's chrome module, or none with the reason when its description can't be used. */
-export async function loadChrome(url: AppConfig["chrome"]): Promise<{ chrome?: Chrome; problem?: string }> {
+/** The app waits this long for it before it opens. */
+const PATIENCE = 4_000;
+/** A chrome module, or none with the reason when its description can't be used. */
+export async function loadChrome(
+  url: string | undefined,
+): Promise<{ chrome?: Chrome; problem?: string /** Likely to pass. */; unreachable?: true }> {
   if (!url) return {};
   try {
-    return { chrome: parseChrome(await readJson(url, "the description"), url) };
+    return { chrome: parseChrome(await readJson(url, "the description", PATIENCE), url) };
   } catch (e) {
     const problem = e instanceof Error ? e.message : String(e);
     console.error(`The chrome module at ${url} was not used: ${problem}`);
-    return { problem };
+    return { problem, ...(e instanceof HostUnreachable && { unreachable: true }) };
   }
 }

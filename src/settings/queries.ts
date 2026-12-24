@@ -77,6 +77,17 @@ export function usePasskeys(id: string) {
   });
 }
 
+export const LAYOUT = ["settings", "chrome"];
+/** The company's chrome module, and whether it is on. Null on a server from before there were such modules. */
+export function useCompanyChrome() {
+  const { client } = useInstall().session;
+  return useQuery({
+    queryKey: LAYOUT,
+    enabled: useCan()("settings.chrome.update"),
+    queryFn: async () => (await client.settings.chrome.get().catch(none))?.chrome ?? null,
+  });
+}
+
 export function useDevices() {
   const { client } = useInstall().session;
   const allowed = useCan()("devices.list");

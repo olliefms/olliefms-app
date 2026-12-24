@@ -1,0 +1,357 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  --control-size: 32px;
+  background: transparent;
+  font:
+    14px / 1.5 var(--font, system-ui),
+    system-ui,
+    sans-serif;
+  color: var(--text);
+}
+:root[data-phone] {
+  --control-size: 40px;
+  font-size: 16px;
+}
+body {
+  margin: 0;
+}
+#bar [hidden],
+.panel[hidden] {
+  display: none;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: -1px;
+}
+svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dots {
+  stroke-width: 4;
+}
+
+#bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 22px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+[data-phone] #bar {
+  height: 48px;
+  padding: 0 16px;
+}
+#title {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 60px;
+  margin: 0;
+  white-space: nowrap;
+}
+#title strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 18px;
+  font-weight: 700;
+}
+[data-phone] #title strong {
+  font-size: 20px;
+}
+#title button {
+  padding: 4px 0;
+  color: var(--link);
+  text-decoration: underline;
+}
+#tabs {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--sunken);
+  scrollbar-width: none;
+}
+#tabs:empty,
+#buttons:empty {
+  display: none;
+}
+#tabs button {
+  flex: none;
+  padding: 4px 12px;
+  border-radius: 8px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#tabs [aria-current] {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--control);
+}
+#buttons {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+#buttons button {
+  display: grid;
+  place-items: center;
+  min-width: var(--control-size);
+  height: var(--control-size);
+  padding: 0 6px;
+  border: 1px solid var(--control);
+  border-radius: 10px;
+  background: var(--surface);
+  font-weight: 600;
+}
+#buttons svg {
+  width: 18px;
+  height: 18px;
+}
+
+#search {
+  display: flex;
+  flex: 1 1 260px;
+  align-items: center;
+  gap: 8px;
+  min-width: 200px;
+  max-width: 460px;
+  height: 32px;
+  margin: 0 auto;
+  padding: 0 10px;
+  border: 1px solid var(--control);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-muted);
+}
+#search:focus-within {
+  outline: 3px solid var(--link);
+  outline-offset: 1px;
+  color: var(--text);
+}
+#search svg {
+  width: 16px;
+  height: 16px;
+}
+#words {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+}
+#words::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+#words::-webkit-search-cancel-button {
+  display: none;
+}
+kbd {
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+#search:focus-within kbd,
+#cancel,
+#find {
+  display: none;
+}
+#own {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+#own button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--control-size);
+  height: var(--control-size);
+  padding: 0;
+  border-radius: 10px;
+}
+#own button:hover {
+  background: var(--sunken);
+}
+#own #find {
+  display: none;
+}
+#own #me,
+#own #me:hover {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--button);
+  color: var(--on-button);
+  font-size: 12px;
+  font-weight: 700;
+}
+#bell b {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--button);
+  color: var(--on-button);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+/* Where the box doesn't fit, a button opens it over the whole bar. */
+.tight #search {
+  display: none;
+}
+#bar.tight #find {
+  display: grid;
+}
+#bar.searching > :not(#search, #cancel) {
+  display: none;
+}
+#bar.searching #search {
+  display: flex;
+  max-width: none;
+  height: 36px;
+}
+#bar.searching #cancel {
+  display: block;
+  padding: 8px 0;
+  font-weight: 700;
+}
+
+.panel {
+  position: absolute;
+  top: 48px;
+  right: 22px;
+  max-height: calc(100dvh - 64px);
+  overflow-y: auto;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 27%);
+}
+[data-phone] .panel {
+  top: 54px;
+  right: 8px;
+}
+[data-phone] :is(#results, #none) {
+  left: 8px;
+}
+#none {
+  padding: 14px 18px;
+  color: var(--text-muted);
+}
+#results p {
+  margin: 6px 10px 2px;
+  color: var(--text-muted);
+  font-size: 0.8em;
+  font-weight: 650;
+}
+[role="option"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+[data-phone] [role="option"] {
+  padding-block: 9px;
+}
+[role="option"][aria-selected="true"],
+[role="option"]:hover {
+  background: var(--accent-soft);
+}
+[role="option"] span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-muted);
+}
+#app-list:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(var(--columns, 3), 88px);
+  gap: 4px;
+}
+#app-list button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 10px 4px;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
+#app-list i,
+#app-list img {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+#app-list i {
+  background: var(--button);
+  color: var(--on-button);
+  font-style: normal;
+  font-weight: 700;
+}
+#account {
+  min-width: 200px;
+}
+#account p {
+  margin: 4px 10px 6px;
+  font-weight: 700;
+}
+#account button {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 9px;
+  text-align: left;
+}
+:is(#account, #app-list) button:hover {
+  background: var(--accent-soft);
+}
+@media (forced-colors: active) {
+  [aria-selected="true"],
+  #tabs [aria-current] {
+    outline: 2px solid;
+  }
+}

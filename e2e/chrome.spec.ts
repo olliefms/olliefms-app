@@ -1,0 +1,244 @@
+import { readFileSync } from "node:fs";
+import { expect, type Page, test } from "@playwright/test";
+import { heading, signIn, someone } from "./people.js";
+import { SERVER, TOKEN_FILE } from "./setup.js";
+import { makeWorld, type World } from "./world.js";
+
+// The description is a stand-in, which the service worker would answer for by itself.
+test.use({ serviceWorkers: "block" });
+let world: World;
+test.beforeAll(async () => {
+  world = await makeWorld(SERVER, readFileSync(TOKEN_FILE, "utf8"));
+});
+test.beforeEach(({ context }) => context.route("https://tiles.openfreemap.org/**", (route) => route.abort()));
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
+const EXAMPLE = "/extensions/one-line/chrome.json";
+const MADE = "/extensions/made/chrome.json";
+const install = (page: Page, chrome: string) =>
+  page.route("**/config.json", async (route) =>
+    route.fulfill({ json: { ...(await (await route.fetch()).json()), chrome } }),
+  );
+/** An install with a module of one page, which every area shows. */
+async function installMade(page: Page, areas: object, script: string) {
+  await install(page, MADE);
+  const json = { format: 1, id: "made", name: "Acme layout", publisher: "Acme", version: "3.1", areas };
+  await page.route(`**${MADE}`, (route) => route.fulfill({ json }));
+  await page.route("**/extensions/made/index.html", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><html lang="en"><title>x</title><body><p></p><script>
+        const said = document.querySelector("p");
+        addEventListener("message", ({ data, ports: [port] }) => { ${script} });
+      </script></body></html>`,
+    }),
+  );
+}
+const ANSWERS = `said.textContent = "This is the " + data.area;
+  port.onmessage = ({ data }) => data.type === "ping" && port.postMessage({ type: "pong" });
+  port.postMessage({ type: "ready" });`;
+const frameOf = (page: Page, title: string) => page.frameLocator(`iframe[title="${title}"]`);
+
+test("the example puts a page's title, tabs and buttons on its line", async ({ page, isMobile }) => {
+  await install(page, EXAMPLE);
+  await signIn(page, await someone("owner"), "/loads/all");
+  const bar = frameOf(page, "Page bar");
+  await expect(bar.getByText("Loads", { exact: true })).toBeVisible();
+  // The title is still there for a screen reader, once on the screen.
+  await expect(page.getByRole("heading", { level: 1, name: "Loads" })).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  const pages = page.getByRole("main").getByRole("link", { name: "Today" });
+  if (isMobile) return expect(pages).toBeVisible();
+  await expect(pages).toBeHidden();
+  await bar.getByRole("button", { name: "Today" }).click();
+  await expect(page).toHaveURL(/\/loads$/);
+  await expect(bar.getByRole("button", { name: "Today" })).toHaveAttribute("aria-current", "page");
+  await bar.getByRole("button", { name: "New load" }).click();
+  await expect(page).toHaveURL(/\/loads\/new$/);
+});
+
+test("its search finds records and opens one", async ({ page, isMobile }) => {
+  await install(page, EXAMPLE);
+  await signIn(page, await someone("dispatcher"), "/loads/all");
+  const trip = await (
+    await fetch(`${SERVER}/v1/trips/${world.trips.loading}`, {
+      headers: { authorization: `Bearer ${readFileSync(TOKEN_FILE, "utf8")}` },
+    })
+  ).json();
+  const bar = frameOf(page, "Page bar");
+  await expect(bar.getByRole("button", { name: /^Account/ })).toBeVisible();
+  if (isMobile) await bar.getByRole("button", { name: "Search" }).click();
+  else await page.keyboard.press("/");
+  const words = bar.getByRole("combobox", { name: "Search" });
+  await expect(words).toBeFocused();
+  await words.pressSequentially(trip.tripNumber);
+  await expect(bar.getByRole("option").first()).toContainText(trip.tripNumber);
+  await words.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/trips/${world.trips.loading}$`));
+  await expect(bar.getByRole("listbox")).toBeHidden();
+  // A record keeps its own headline and buttons, and has one way back.
+  await expect(bar.locator("#title")).toContainText(trip.tripNumber);
+  await expect(page.getByRole("main").getByRole("link", { name: "Trips", exact: true })).toBeHidden();
+  await bar.getByRole("button", { name: "Trips" }).click();
+  await expect(page).toHaveURL(/\/trips$/);
+});
+
+test("it lists the company's apps, and signs out", async ({ page, context }) => {
+  await context.route("https://handbook.example.com/**", (route) => route.fulfill({ body: "The handbook" }));
+  await install(page, EXAMPLE);
+  // No billing for a driver, so not the app that goes with it.
+  await signIn(page, await someone("driver"), "/account");
+  const bar = frameOf(page, "Page bar");
+  await bar.getByRole("button", { name: "Apps" }).click();
+  await expect(bar.getByRole("button", { name: "Handbook" })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Books" })).toHaveCount(0);
+  // The frame reaches over the page now, and what isn't drawn on closes it.
+  await page.mouse.click(300, 600);
+  await expect(bar.getByRole("button", { name: "Handbook" })).toBeHidden();
+  await bar.getByRole("button", { name: "Apps" }).click();
+  const opened = context.waitForEvent("page");
+  await bar.getByRole("button", { name: "Handbook" }).click();
+  const handbook = await opened;
+  await handbook.waitForURL("https://handbook.example.com/");
+  expect(await handbook.evaluate(() => [opener, document.referrer])).toEqual([null, ""]);
+  await handbook.close();
+  await bar.getByRole("button", { name: /^Account/ }).click();
+  await bar.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+});
+
+test("a module can draw every bar and the menu, and people can go back", async ({ page, isMobile }) => {
+  const url = "index.html";
+  const areas = { top: { url, height: 40 }, menu: { url, width: 200 }, line: { url, height: 40 } };
+  await installMade(page, { ...areas, bottom: { url, height: 56 } }, ANSWERS);
+  await signIn(page, await someone("dispatcher"), "/loads/all");
+  const shown = ["Top bar", "Page bar", isMobile ? "Bottom bar" : "Menu"];
+  for (const title of shown) await expect(frameOf(page, title).getByText("This is the")).toBeVisible();
+  await expect(page.locator("iframe")).toHaveCount(3);
+  await expect(page.getByRole("navigation", { name: isMobile ? "Main sections" : "Sections" })).toHaveCount(
+    0,
+  );
+  await page.getByRole("contentinfo").getByRole("link", { name: "About" }).click();
+  await expect(page.getByText("Acme layout 3.1, by Acme")).toBeVisible();
+  await page.getByRole("button", { name: "Use the standard layout" }).click();
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Loads/ }).first()).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Use the custom layout" })).toBeVisible();
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await page.getByRole("button", { name: "Use the custom layout" }).click();
+  await expect(page.locator("iframe")).toHaveCount(3);
+  await page.goto("/loads/all?layout=standard&order=oldest");
+  await expect(page).toHaveURL(/\/loads\/all\?order=oldest$/);
+  await heading(page, "Loads");
+  await expect(page.locator("iframe")).toHaveCount(0);
+});
+
+test("one that never answers gives way to the standard layout", async ({ page }) => {
+  await installMade(page, { line: { url: "index.html", height: 40 } }, "");
+  await signIn(page, await someone("owner"), "/loads/all");
+  await expect(page.locator("iframe")).toHaveCount(1);
+  await expect(page.getByText("Acme layout didn't open.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await heading(page, "Loads");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator("iframe")).toHaveCount(1);
+});
+
+test("one that stops answering does too", async ({ page }) => {
+  await installMade(
+    page,
+    { line: { url: "index.html", height: 40 } },
+    `port.postMessage({ type: "ready" });`,
+  );
+  await signIn(page, await someone("owner"), "/loads/all");
+  await expect(page.getByText("Acme layout didn't open.")).toBeVisible({ timeout: 25_000 });
+});
+
+test("it does nothing by itself", async ({ page }) => {
+  const script = `port.postMessage({ type: "ready" });
+    for (const message of [{ type: "sign-out" }, { type: "open", path: "/settings" }, { type: "grow", open: true },
+      { type: "tab", id: "0:Today" }, { type: "link", url: "https://example.com/" }]) port.postMessage(message);
+    said.textContent = "Asked";`;
+  await installMade(page, { line: { url: "index.html", height: 40, takes: ["tabs"] } }, script);
+  await signIn(page, await someone("owner"), "/loads/all");
+  await expect(frameOf(page, "Page bar").getByText("Asked")).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(new URL(page.url()).pathname).toBe("/loads/all");
+  expect((await page.locator("iframe").boundingBox())?.height).toBe(40);
+});
+
+test("a description with a mistake is not used, and About says why", async ({ page }) => {
+  await installMade(page, { line: { url: "https://example.com/bar.html", height: 40 } }, "");
+  await signIn(page, await someone("owner"));
+  await page.goto("/about");
+  await expect(page.getByText(/"url" must be under \/extensions\//)).toBeVisible();
+  await expect(page.locator("iframe")).toHaveCount(0);
+});
+
+test("the pages fit beside its bars", async ({ page, isMobile }) => {
+  const url = "index.html";
+  await installMade(page, { top: { url, height: 40 }, line: { url, height: 44 } }, ANSWERS);
+  await signIn(page, await someone("owner"), "/map");
+  await expect(frameOf(page, "Page bar").getByText("This is the line")).toBeVisible();
+  await expect(page.locator(".map-page")).toBeVisible();
+  if (!isMobile)
+    expect(
+      await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
+    ).toBeLessThanOrEqual(0);
+  // What the keyboard goes back to is not under them.
+  await page.goto("/customers/new");
+  const name = page.getByRole("textbox", { name: "Name", exact: true }).first();
+  await expect(name).toBeVisible();
+  await expect(frameOf(page, "Page bar").getByText("This is the line")).toBeVisible();
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await name.focus();
+  expect((await name.boundingBox())?.y).toBeGreaterThanOrEqual(84);
+});
+
+test("a menu across the top stays one, under a module's bar", async ({ page, isMobile }) => {
+  test.skip(isMobile, "A phone has its menu at the bottom");
+  const url = "index.html";
+  await installMade(page, { top: { url, height: 40 }, line: { url, height: 44 } }, ANSWERS);
+  await page.route("**/config.json", async (route) =>
+    route.fulfill({
+      json: { server: SERVER, clientId: "olliefms-app", chrome: MADE, theme: "/themes/top/theme.json" },
+    }),
+  );
+  const theme = { format: 1, name: "Top", navigation: "top" };
+  await page.route("**/themes/top/theme.json", (route) => route.fulfill({ json: theme }));
+  await signIn(page, await someone("owner"), "/loads/all");
+  await expect(frameOf(page, "Top bar").getByText("This is the top")).toBeVisible();
+  expect((await page.locator("header.menu").boundingBox())?.height).toBeLessThan(120);
+  expect((await page.locator("main").boundingBox())?.y).toBeLessThan(300);
+});
+
+test("the / key brings the keyboard, does nothing else, and can be turned off", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "A phone has no keys");
+  const script = `port.onmessage = ({ data }) => {
+      if (data.type === "ping") port.postMessage({ type: "pong" });
+      if (data.type !== "slash") return;
+      port.postMessage({ type: "sign-out" });
+      port.postMessage({ type: "tab", id: "0:Today" });
+      said.textContent = "Slashed";
+    };
+    port.postMessage({ type: "ready" });
+    said.textContent = "Here";`;
+  await installMade(page, { line: { url: "index.html", height: 40, takes: ["tabs"], slash: true } }, script);
+  await signIn(page, await someone("owner"), "/loads/all");
+  const bar = frameOf(page, "Page bar");
+  await expect(bar.getByText("Here")).toBeVisible();
+  await page.keyboard.press("/");
+  await expect(bar.getByText("Slashed")).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(new URL(page.url()).pathname).toBe("/loads/all");
+  await page.goto("/account");
+  await page.getByRole("checkbox", { name: "Press / to search" }).uncheck();
+  await expect(bar.getByText("Here")).toBeVisible();
+  await page.keyboard.press("/");
+  await page.waitForTimeout(300);
+  await expect(bar.getByText("Here")).toBeVisible();
+});

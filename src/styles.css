@@ -181,7 +181,7 @@ dd {
 .sayings {
   position: sticky;
   z-index: 2;
-  top: 0;
+  top: var(--bars, 0px);
 }
 /* Not green: that something was done is news, not a state, so it wears the company's colors. */
 .banner.fine {
@@ -646,6 +646,116 @@ progress.wide {
   }
 }
 
+/* The areas that a chrome module draws. Its frame reaches over the page only while something in it is open. */
+.chrome {
+  position: sticky;
+  z-index: 4;
+  top: 0;
+  height: var(--size);
+  background: var(--surface);
+}
+.chrome > iframe {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  color-scheme: inherit;
+}
+.chrome[data-area="top"] {
+  z-index: 5;
+  grid-column: 1 / -1;
+}
+.shell[data-top] {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.shell[data-top] .menu,
+.shell[data-top] .chrome[data-area="menu"] {
+  top: var(--top);
+}
+.shell[data-top]:not([data-navigation="top"]) .menu,
+.shell[data-top] .chrome[data-area="menu"] {
+  height: calc(100dvh - var(--top));
+}
+/* The app's own menu across the top scrolls away, so that it isn't under the module's line. */
+.shell[data-line][data-navigation="top"] .menu {
+  position: static;
+}
+/* What the keyboard comes to isn't hidden under the bars. */
+.shell:is([data-top], [data-line]) main * {
+  scroll-margin-top: calc(var(--bars) + 8px);
+}
+.shell[data-top] .chrome[data-area="line"] {
+  top: var(--top);
+}
+.chrome[data-area="menu"] {
+  width: var(--size);
+  height: 100dvh;
+  background: var(--nav);
+}
+.chrome[data-area="bottom"] {
+  position: fixed;
+  inset: auto 0 0;
+  height: calc(var(--size) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.chrome[data-grown] {
+  z-index: 6;
+}
+.chrome[data-grown]:is([data-area="top"], [data-area="line"]) > iframe {
+  height: calc(100dvh - var(--y));
+}
+.chrome[data-grown][data-area="menu"] > iframe {
+  width: calc(100vw - var(--x));
+}
+.chrome[data-grown][data-area="bottom"] > iframe {
+  top: auto;
+  height: 100dvh;
+}
+.shell[data-menu="module"] {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+/* What a module's bar shows isn't on the page a second time. Screen readers keep the page's heading. */
+.shell[data-line] main h1:not(header.top > div h1) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.shell[data-line] :is(main, .sided > div) > p:first-child:not([class]):has(> a:only-child),
+.shell[data-line~="tabs"] main header.top:has(> h1) nav.views,
+.shell[data-line~="buttons"] main header.top:has(> h1) :is(a.button, button[data-opens]) {
+  display: none;
+}
+.shell[data-line] .page main:not(:has(.map-page)) {
+  padding-top: 14px;
+}
+.shell[data-line="title tabs buttons"]
+  main
+  header.top:has(> h1):not(:has(button:not([data-opens]), select, input, .problem)) {
+  margin: 0;
+}
+.foot {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 20px;
+  height: var(--foot);
+  padding: 0 16px;
+  font-size: 0.8rem;
+}
+.foot > * {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* Phones */
 .bar,
 .more,
@@ -656,6 +766,9 @@ progress.wide {
   .shell {
     display: block;
     padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+  .shell[data-bottom] {
+    padding-bottom: calc(var(--bottom) + env(safe-area-inset-bottom));
   }
   .menu {
     display: none;
@@ -790,6 +903,8 @@ progress.wide {
 }
 @media print {
   .menu,
+  .chrome,
+  .foot,
   .bar,
   .banner {
     display: none;
@@ -1639,10 +1754,10 @@ button.pin {
 .map-page {
   display: grid;
   grid-template-columns: 340px minmax(0, 1fr);
-  height: 100dvh;
+  height: calc(100dvh - var(--bars, 0px) - var(--foot, 0px));
 }
 .shell[data-navigation="top"] .map-page {
-  height: calc(100dvh - 60px);
+  height: calc(100dvh - 60px - var(--bars, 0px) - var(--foot, 0px));
 }
 .map-list {
   overflow-y: auto;
@@ -2529,7 +2644,7 @@ li > .ticks + .actions,
 }
 .designer .preview {
   position: sticky;
-  top: var(--gap);
+  top: calc(var(--gap) + var(--bars, 0px));
   max-width: none;
 }
 .color-box {
@@ -3333,7 +3448,7 @@ fieldset.held {
 }
 .sided > nav {
   position: sticky;
-  top: var(--gap);
+  top: calc(var(--gap) + var(--bars, 0px));
   display: flex;
   flex-direction: column;
   align-self: start;

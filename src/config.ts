@@ -19,6 +19,8 @@ export interface AppConfig {
   driverApp?: string;
   /** What is wrong with a setting that the app can do without. */
   problem?: string;
+  /** The address of a chrome module's description on this host. The app's own layout when absent. */
+  chrome?: string;
   /** Settings this version doesn't know. An older copy opened offline may meet a newer file. */
   unknown?: string[];
 }
@@ -36,6 +38,7 @@ const KEYS = [
   "mapStyleAerial",
   "extensions",
   "driverApp",
+  "chrome",
 ];
 const MAP = {
   mapStyle: "https://tiles.openfreemap.org/styles/positron",
@@ -52,7 +55,9 @@ export function parseConfig(raw: unknown, origin: string): AppConfig {
   for (const key of KEYS)
     if (given[key] !== undefined && typeof given[key] !== "string")
       throw new Error(`config.json: "${key}" must be text`);
-  const { server, clientId, theme, scope, extensions, driverApp } = given as Partial<Record<string, string>>;
+  const { server, clientId, theme, scope, extensions, chrome, driverApp } = given as Partial<
+    Record<string, string>
+  >;
 
   let url: URL;
   try {
@@ -92,6 +97,7 @@ export function parseConfig(raw: unknown, origin: string): AppConfig {
   };
   if (theme) config.theme = own("theme", theme);
   if (extensions) config.extensions = own("extensions", extensions);
+  if (chrome) config.chrome = own("chrome", chrome);
   if (scope) config.scope = scope;
   // Only a link, which is no reason to keep the office out. The host fills in {tenant} from the app's own address,
   // and leaves nothing where that has no company in it.

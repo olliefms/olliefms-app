@@ -4,6 +4,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app.js";
 import { CALLBACK_PATH, createSession, startsSignIn } from "./auth/session.js";
+import { loadChrome } from "./chrome/chrome.js";
+import { asksStandard, keepStandard } from "./chrome/layout.js";
 import { keptBrand } from "./company.js";
 import { HostUnreachable, loadConfig } from "./config.js";
 import { loadExtensions } from "./extensions/extensions.js";
@@ -30,9 +32,20 @@ async function start() {
     if (!storageWorks())
       throw new Error("This browser blocks storage for this site. Allow it, then try again.");
     const config = await loadConfig();
-    const [{ theme, problem: themeProblem }, { extensions, problem: extensionsProblem }] = await Promise.all([
+    // A way back that no module can draw over: the app's address with this after it.
+    const rest = asksStandard(new URL(location.href));
+    if (rest) {
+      keepStandard(true);
+      history.replaceState(null, "", rest);
+    }
+    const [
+      { theme, problem: themeProblem },
+      { extensions, problem: extensionsProblem },
+      { chrome, problem: chromeProblem },
+    ] = await Promise.all([
       loadTheme(config.theme),
       loadExtensions(config.extensions),
+      loadChrome(config.chrome),
     ]);
     applyTheme(theme);
     const session = createSession(config);
@@ -67,7 +80,16 @@ async function start() {
       <StrictMode>
         <App
           kept={kept}
-          install={{ config, theme, themeProblem, extensions, extensionsProblem, session }}
+          install={{
+            config,
+            theme,
+            themeProblem,
+            extensions,
+            extensionsProblem,
+            chrome,
+            chromeProblem,
+            session,
+          }}
           signInProblem={signInProblem}
           signInNow={signInNow && !session.signedIn()}
         />

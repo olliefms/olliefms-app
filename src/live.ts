@@ -100,7 +100,11 @@ export async function readTrips(queries: QueryClient, client: OllieClient, ids: 
       // What needed somebody about a trip that is over goes with it, before the list is next read.
       if (!trip || !isOpen(trip))
         queries.setQueriesData<Item[]>({ queryKey: ["attention", "list"] }, (was) =>
-          was?.filter((item) => item.subject.id !== id || item.kind === "trip_unconfirmed"),
+          was?.filter((item) =>
+            item.kind === "tablet_silent"
+              ? !item.related.some((one) => one.type === "trip" && one.id === id)
+              : item.subject.id !== id || item.kind === "trip_unconfirmed",
+          ),
         );
       queries.setQueryData<OpenTrips>(["trips", "open"], (was) => {
         if (!was) return was;

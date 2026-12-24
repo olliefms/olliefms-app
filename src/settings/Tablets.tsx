@@ -19,6 +19,7 @@ import {
   LOCATION,
   type OwnTabletSettings,
   ownSays,
+  STATUS,
   TABLET_ROWS,
   type TabletPatch,
   type TabletRow,
@@ -27,8 +28,6 @@ import {
   tabletPatch,
   tabletSays,
 } from "./tablets.js";
-
-const STATUS = { active: "", disabled: "Off", revoked: "Retired" };
 
 export function Tablets() {
   const may = useCan();

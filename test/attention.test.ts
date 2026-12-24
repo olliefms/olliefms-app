@@ -1,7 +1,14 @@
 import type { OllieClient } from "@olliefms/sdk";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
-import { type Item, listed, tripSays, tripWords } from "../src/attention/attention.js";
+import {
+  type Item,
+  listed,
+  tabletStill,
+  tabletWords,
+  tripSays,
+  tripWords,
+} from "../src/attention/attention.js";
 import { brought, readTrips } from "../src/live.js";
 import { headline, isListed, type OpenTrips, runsIn, type Trip } from "../src/trips/model.js";
 
@@ -53,11 +60,75 @@ it.each<[Item["kind"], Item["facts"], string, string, string]>([
     "10-hour rest comes first. A split sleeper rest would keep it on time.",
   ],
   ["trip_silent", { minutesSilent: 250 }, "No contact for 4h 10m", "watch", "Next: Memphis."],
+  [
+    "trip_silent",
+    {
+      minutesSilent: 250,
+      tabletSeenAt: h(-5),
+      tabletOnPower: false,
+      tabletBatteryPercent: 4,
+      tabletUnsent: 0,
+    },
+    "No contact for 4h 10m",
+    "watch",
+    "Next: Memphis. Truck tablet seen 5h ago, last not on power, battery 4%.",
+  ],
+  [
+    "trip_silent",
+    { minutesSilent: 250, tabletSeenAt: h(0), tabletOnPower: true },
+    "No position or check call for 4h 10m",
+    "watch",
+    "Next: Memphis. Truck tablet seen just now, last on power.",
+  ],
+  [
+    "trip_silent",
+    { minutesSilent: 250, tabletSeenAt: null, tabletOnPower: null },
+    "No contact for 4h 10m",
+    "watch",
+    "Next: Memphis. Truck tablet not seen since it was paired.",
+  ],
   ["trip_silent", {}, "No recent contact", "watch", "Next: Memphis."],
   ["trip_held", { minutesHeld: 164 }, "At Memphis for 2h 44m", "watch", ""],
   ["trip_unassigned", { missing: ["truck", "driver"] }, "No truck or driver yet for Memphis", "watch", ""],
 ])("says %s %j as a dispatcher would", (kind, facts, ...said) => {
   expect(words(kind, facts)).toEqual(said);
+});
+
+it("says which truck's tablet is quiet, how it last was, and the trip it is on", () => {
+  const quiet = (facts: Item["facts"], related: { type: string; id: string; label: string }[]) => {
+    const {
+      title,
+      facts: said,
+      trip: on,
+    } = tabletWords(
+      { kind: "tablet_silent", subject: { type: "device", id: "d", label: "Cab" }, facts, related } as Item,
+      NOW,
+    );
+    return [title, said.filter(Boolean).join(" "), on?.id];
+  };
+  const truck = { type: "truck", id: "k", label: "101" };
+  const crew = [
+    { type: "trip", id: "t", label: "TR-9" },
+    { type: "driver", id: "a", label: "Al" },
+    { type: "driver", id: "b", label: "Bo" },
+  ];
+  expect(
+    quiet({ tabletSeenAt: h(-5), tabletOnPower: true, tabletBatteryPercent: 80, tabletUnsent: 2 }, [
+      truck,
+      ...crew,
+    ]),
+  ).toEqual([
+    "No contact from truck 101's tablet for 5h",
+    "TR-9, Al and Bo. Cab: last on power, battery 80%, 2 unsent.",
+    "t",
+  ]);
+  expect(quiet({ tabletSeenAt: null, tabletOnPower: null }, [truck])).toEqual([
+    "No contact from truck 101's tablet since it was paired",
+    "Cab.",
+    undefined,
+  ]);
+  // Without the right to read tablets nothing is claimed of how it was.
+  expect(quiet({}, [truck])[0]).toBe("No contact from truck 101's tablet");
 });
 
 it("names the stop as the server does when the trip isn't at hand", () => {
@@ -175,4 +246,21 @@ it("counts for the menu what the list on screen holds, and only while it is on s
   expect(listed(queries)).toBe("trips:1");
   leave();
   expect(listed(queries)).toBe("");
+});
+
+it("drops a quiet tablet's trip once that is over or has another truck, until the server says what holds", async () => {
+  const about = {
+    kind: "tablet_silent",
+    subject: { type: "device", id: "d", label: "Cab" },
+    related: [
+      { type: "truck", id: "k", label: "101" },
+      { type: "trip", id: "t", label: "TR-9" },
+    ],
+    facts: {},
+  } as unknown as Item;
+  const on = (with_: object) => tabletStill(about, { ...trip, truck: { id: "k" }, ...with_ } as Trip);
+  expect(on({})).toBe(true);
+  expect(on({ truck: { id: "other" } })).toBe(false);
+  expect(on({ status: "completed" })).toBe(false);
+  expect(tabletStill(about, undefined)).toBe(true);
 });

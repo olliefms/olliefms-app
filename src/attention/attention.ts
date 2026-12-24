@@ -2,7 +2,7 @@ import type { Result } from "@olliefms/sdk";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useInstall } from "../app.js";
-import { duration, MINUTE, when } from "../time.js";
+import { ago, duration, MINUTE, when } from "../time.js";
 import { UNCONFIRMED } from "../trips/changes.js";
 import { type HoursPlan, headline, isOpen, place, type Tone, type Trip } from "../trips/model.js";
 
@@ -75,7 +75,7 @@ export function useTripItems(): Map<string, Item> {
       new Map(
         [...(data ?? [])]
           // Whether a driver has confirmed a change says nothing of how the trip is going.
-          .filter(({ kind }) => kind !== "trip_unconfirmed")
+          .filter(({ kind, subject }) => kind !== "trip_unconfirmed" && subject.type === "trip")
           .reverse()
           .map((item) => [item.subject.id, item]),
       ),
@@ -90,6 +90,50 @@ const REST = {
   recap: "Recap wait",
   restart: "34-hour restart",
 };
+
+/** How a truck's tablet was when it was last heard from, as far as it said: "last on power, battery 80%". */
+const tabletWas = ({ tabletOnPower, tabletBatteryPercent, tabletUnsent }: Item["facts"]): string =>
+  [
+    tabletOnPower === true && "on power",
+    tabletOnPower === false && "not on power",
+    typeof tabletBatteryPercent === "number" && `battery ${tabletBatteryPercent}%`,
+    !!tabletUnsent && `${tabletUnsent} unsent`,
+  ]
+    .filter(Boolean)
+    .join(", ")
+    .replace(/^./, "last $&");
+
+const related = (item: Item, type: Item["subject"]["type"]) =>
+  item.related.filter((one) => one.type === type);
+
+/**
+ * A truck's tablet that has stopped calling the server. The trip is there only when the truck is at work and has
+ * no other tablet that calls, so nothing is said without it: the truck can be on one all the same.
+ */
+export function tabletWords(item: Item, now = Date.now()) {
+  const [truck] = related(item, "truck");
+  const [trip] = related(item, "trip");
+  const drivers = related(item, "driver").map(({ label }) => label);
+  const { tabletSeenAt: seen } = item.facts;
+  const whose = truck ? `truck ${truck.label}'s tablet` : "a truck's tablet";
+  const was = tabletWas(item.facts);
+  return {
+    trip,
+    title: seen
+      ? `No contact from ${whose} for ${duration((now - Date.parse(seen)) / MINUTE)}`
+      : `No contact from ${whose}${seen === null ? " since it was paired" : ""}`,
+    facts: [
+      trip && `${[trip.label, drivers.join(" and ")].filter(Boolean).join(", ")}.`,
+      // A truck can have two, such as an old one that was never retired.
+      `${item.subject.label}${was && `: ${was}`}.`,
+    ],
+  };
+}
+
+/** Whether what the list says of a quiet tablet's trip still holds. If not, the server is about to say what does. */
+export function tabletStill(item: Item, trip: Trip | undefined): boolean {
+  return !trip || (isOpen(trip) && trip.truck?.id === related(item, "truck")[0]?.id);
+}
 
 /** An item about a trip in a dispatcher's words. The trip, where it was read, names the city. */
 export function tripWords(
@@ -128,14 +172,25 @@ export function tripWords(
           .filter(Boolean)
           .join(" "),
       );
-    case "trip_silent":
+    case "trip_silent": {
+      const { tabletSeenAt: seen, minutesSilent = 0 } = facts;
+      // The tablet can call all along and still give no position.
+      const calls = !!seen && now - Date.parse(seen) < (minutesSilent - 10) * MINUTE;
+      const was = tabletWas(facts);
       return say(
         facts.minutesSilent === undefined
           ? "No recent contact"
-          : `No contact for ${duration(facts.minutesSilent)}`,
+          : `No ${calls ? "position or check call" : "contact"} for ${duration(facts.minutesSilent)}`,
         "watch",
-        `Next: ${where}.`,
+        [
+          `Next: ${where}.`,
+          seen && `Truck tablet seen ${ago(seen, now)}${was && `, ${was}`}.`,
+          seen === null && "Truck tablet not seen since it was paired.",
+        ]
+          .filter(Boolean)
+          .join(" "),
       );
+    }
     case "trip_held":
       return say(`At ${where} for ${duration(facts.minutesHeld ?? 0)}`, "watch");
     case "trip_unassigned":

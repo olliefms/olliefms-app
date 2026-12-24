@@ -257,7 +257,9 @@ test("a truck's tablet is paired by a code, paired again and retired", async ({ 
 test("one truck's tablet gets features of its own, and goes back to the company's", async ({ page }) => {
   const { tag: name, truck } = await equipment();
   await meanwhile("POST", "devices", { truckId: truck.id, name: `Cab ${name}` });
-  await signIn(page, await someone("fleet_manager"), "/settings/tablets");
+  await signIn(page, await someone("fleet_manager"), `/fleet/trucks/${truck.id}`);
+  await expect(page.getByText(`Cab ${name} · Not seen yet`)).toBeVisible();
+  await page.goto("/settings/tablets");
   await expect(page.getByRole("heading", { name: "Company features" })).toBeVisible();
   await press(page, `Edit features for Truck ${truck.unitNumber}`);
   await sheet(page).getByLabel("Defect reports").selectOption({ label: "On" });

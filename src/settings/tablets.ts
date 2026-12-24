@@ -9,6 +9,8 @@ export type TabletPatch = Body<"settings.truckTablets.update">;
 /** A tablet reports about every 5 minutes, so what it said longer ago than this may no longer hold. */
 const OLD = 20 * MINUTE;
 
+export const STATUS = { active: "", disabled: "Off", revoked: "Retired" };
+
 /** How a tablet is doing: "Seen 3 min ago · Battery 62% · On power · App 1.4.0 · 2 unsent". */
 export function healthSays(
   device: Pick<Device, "lastSeenAt" | "health" | "secretRotatedAt">,

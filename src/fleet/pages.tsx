@@ -1,9 +1,10 @@
 import { OllieApiError } from "@olliefms/sdk";
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
-import { NotFound, useTitle } from "../app.js";
+import { NotFound, useMe, useTitle } from "../app.js";
 import { tripSays, useTripItems } from "../attention/attention.js";
 import { leftSays } from "../compliance/model.js";
+import { allowed, isOn } from "../features/model.js";
 import { MapFrame } from "../map/MapFrame.js";
 import { OLD } from "../map/route.js";
 import { useDevices } from "../settings/queries.js";
@@ -332,6 +333,7 @@ function useHome(id: string | null): string | null | undefined {
 
 function AboutUnit({ kind, unit }: { kind: "truck" | "trailer"; unit: Truck | Trailer }) {
   const may = useCan();
+  const me = useMe();
   const today = dayOf(useNow());
   const home = useHome(unit.terminalId);
   const truck = kind === "truck" ? (unit as Truck) : undefined;
@@ -357,7 +359,7 @@ function AboutUnit({ kind, unit }: { kind: "truck" | "trailer"; unit: Truck | Tr
             <Row name="Sleeper">
               {truck.sleeperBerth === null ? "Not set" : truck.sleeperBerth ? "Yes" : "No"}
             </Row>
-            <Row name="Fuel tax">{TAXED[truck.iftaCoverage]}</Row>
+            <Row name="Fuel tax">{isOn(me, "ifta") && TAXED[truck.iftaCoverage]}</Row>
             <Row name="Axles">{truck.axles}</Row>
             <Row name="Registered weight">
               {truck.registeredWeightLbs && `${truck.registeredWeightLbs.toLocaleString("en-US")} lb`}
@@ -367,7 +369,9 @@ function AboutUnit({ kind, unit }: { kind: "truck" | "trailer"; unit: Truck | Tr
       </dl>
       <p className="actions">
         {may("maintenance.list") && <Link to={`/maintenance/${kind}s/${unit.id}`}>Maintenance</Link>}
-        {may("compliance.records.list") && <Link to={`/compliance/${kind}s/${unit.id}`}>Compliance</Link>}
+        {allowed(me, "compliance.records.list") && (
+          <Link to={`/compliance/${kind}s/${unit.id}`}>Compliance</Link>
+        )}
       </p>
     </section>
   );
@@ -393,7 +397,7 @@ const said = (value: boolean | null, yes: string, no: string) => (value === null
 
 /** What is on file about a driver. `own`: read by the driver themselves. */
 export function AboutDriver({ driver, own = false }: { driver: Driver; own?: boolean }) {
-  const may = useCan();
+  const me = useMe();
   const today = dayOf(useNow());
   const home = useHome(driver.terminalId);
   const address = driver.mailingAddress;
@@ -422,7 +426,7 @@ export function AboutDriver({ driver, own = false }: { driver: Driver; own?: boo
             )}
           </Row>
         </dl>
-        {may("compliance.records.list") && (
+        {allowed(me, "compliance.records.list") && (
           <p>
             <Link to={`/compliance/drivers/${driver.id}`}>Compliance</Link>
           </p>

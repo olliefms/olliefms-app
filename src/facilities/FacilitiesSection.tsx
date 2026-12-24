@@ -123,12 +123,14 @@ const REVIEWED = 50;
 function ToReview() {
   const { client } = useInstall().session;
   const office = useTipOffice();
+  const allowed = useCan()("facilityTips.list") && office;
   const now = useNow();
   const { data, error } = useQuery({
     queryKey: ["tips", "review"],
-    enabled: office,
+    enabled: allowed,
     queryFn: ({ signal }) => client.facilityTips.list({ needsReview: "true", limit: REVIEWED }, { signal }),
   });
+  if (!allowed) return null;
   if (error && !data)
     return (
       <p className="problem" role="alert">

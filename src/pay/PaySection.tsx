@@ -4,7 +4,7 @@ import { NotFound, useInstall, useMe, useTitle } from "../app.js";
 import { useTerminals } from "../fleet/queries.js";
 import { money } from "../loads/model.js";
 import { addDays, dayFull, dayOf } from "../time.js";
-import { useCan, useHolds, useNow } from "../trips/queries.js";
+import { useCan, useHolds, useNow, useOn } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Reading } from "../ui/Reading.js";
@@ -304,6 +304,7 @@ function Drivers() {
 function Setup() {
   const may = useCan();
   const holds = useHolds();
+  const on = useOn();
   const schedule = useSchedule();
   const terminals = useTerminals();
   const open = (terminals.data ?? []).filter(({ archived }) => !archived);
@@ -330,7 +331,7 @@ function Setup() {
               <h2>{terminal.name}</h2>
               <p>{terminal.paySchedule ? `${scheduleSays(terminal.paySchedule)}.` : "Company schedule."}</p>
               {terminal.payRates && <RateFacts own={terminal.payRates} />}
-              {may("terminals.update") && (
+              {may("terminals.update") && on("driver_pay") && (
                 <div className="actions">
                   {terminal.payRates && holds("pay:write") && (
                     <Opens

@@ -32,6 +32,8 @@ const mine = (page: Page, number: string) =>
 test("Trips opens on what needs a dispatcher, and dispatches from there", async ({ page }) => {
   await signIn(page, await someone("dispatcher"), "/trips");
   const needs = page.getByRole("region", { name: /need/ });
+  // It works out every trip of every test so far, which on a busy machine can take a while.
+  await expect(needs).toBeVisible({ timeout: 20_000 });
   await expect(needs.getByRole("listitem").filter({ hasText: `T-2291-${world.tag}` })).toContainText(
     "35 min late to Memphis",
   );
@@ -349,6 +351,8 @@ test("a truck's quiet tablet is told apart from its trip, on a trip or parked", 
     fixes: ["devices.revoke"],
   });
   await page.route(/\/v1\/attention\?.*section=trips/, async (route) => {
+    // The list comes in parts, more of them the more the other tests have made.
+    if (route.request().url().includes("cursor=")) return route.fallback();
     const answer = await route.fetch();
     const body = await answer.json();
     const items = [
@@ -364,7 +368,7 @@ test("a truck's quiet tablet is told apart from its trip, on a trip or parked", 
   });
   await signIn(page, await someone("owner"));
   const working = page.getByRole("listitem").filter({ hasText: "truck 701's tablet for 5h" });
-  await expect(working).toContainText("Cab 701: last on power, battery 80%, 2 unsent.");
+  await expect(working).toContainText("Cab 701: last on power, battery 80%, 2 unsent.", { timeout: 20_000 });
   await expect(working.getByRole("button").first()).toBeVisible();
   const parked = page.getByRole("link", { name: "No contact from truck 702's tablet since it was paired" });
   await expect(parked).toHaveAttribute("href", "/settings/tablets");

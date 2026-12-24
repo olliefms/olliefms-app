@@ -33,9 +33,12 @@ test("a late service is booked from the list, done, and counts from then", async
   await dialog.getByRole("button", { name: "Add" }).click();
   await expect(page.getByRole("status").filter({ hasText: "added" })).toBeVisible();
   await expect(need).toContainText("Job open.");
-  await expect(
-    group(page, "The next 5 weeks").getByRole("link", { name: new RegExp(`9-${tag} Oil change`) }),
-  ).toContainText("Scheduled");
+  const planned = group(page, "The next 5 weeks").getByRole("link", {
+    name: new RegExp(`9-${tag} Oil change`),
+  });
+  // The job and what is due are read apart: for a moment both are on the calendar.
+  await expect(planned).toHaveCount(1);
+  await expect(planned).toContainText("Scheduled");
 
   await need.getByRole("button", { name: "Mark done" }).click();
   await dialog.getByLabel("Odometer, miles").fill("412000");

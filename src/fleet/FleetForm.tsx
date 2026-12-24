@@ -3,6 +3,7 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { useNavigate } from "react-router";
 import { useInstall, useOnline, useTitle } from "../app.js";
 import { openedOn } from "../save.js";
+import { useOn } from "../trips/queries.js";
 import {
   type Box,
   begun,
@@ -35,6 +36,7 @@ export function FleetForm({ kind, thing: given }: { kind: Kind; thing?: Thing })
   // As it was when opened: what others change meanwhile must not be written over.
   const [thing] = useState(given);
   const { client } = useInstall().session;
+  const on = useOn();
   const go = useNavigate();
   const online = useOnline();
   const terminals = useTerminals();
@@ -65,7 +67,9 @@ export function FleetForm({ kind, thing: given }: { kind: Kind; thing?: Thing })
     save.mutate(body, { onSuccess: (saved) => go(fleetPath(kind, saved.id)) });
   };
   const set = (name: string, value: string) => setNow((all) => ({ ...all, [name]: value }));
-  const shown = new Set(boxes.map(({ name }) => name));
+  const shown = new Set(
+    boxes.map(({ name }) => name).filter((name) => name !== "iftaCoverage" || on("ifta")),
+  );
   const groups = FORMS[kind]
     .map(({ title, boxes }) => ({ title, boxes: boxes.filter(({ name }) => shown.has(name)) }))
     .filter(({ boxes }) => boxes.length);

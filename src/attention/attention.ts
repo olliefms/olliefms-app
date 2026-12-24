@@ -148,6 +148,9 @@ export function tripWords(
   const say = (title: string, tone: Tone, more = "") => ({ title, tone, more });
   switch (item.kind) {
     case "trip_late":
+      // No hours are entered: this is what even the best case comes to.
+      if (facts.basis === "best_case")
+        return say(`At least ${late} late to ${where}`, "bad", "Even with a fully rested driver.");
       if (facts.opensAt && Date.parse(facts.opensAt) > now) {
         const opens = `Opens ${when(facts.opensAt, stop?.timezone, now)}.`;
         if (facts.basis === "passed") return say(`${late}+ late to ${where}`, "bad", opens);

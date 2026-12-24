@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useInstall, useTitle } from "../app.js";
+import { useInstall, useMe, useTitle } from "../app.js";
 import { useNames } from "../expenses/queries.js";
 import { useCan, useNow } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
@@ -25,6 +25,7 @@ import {
   type TabletRow,
   type TabletSettings,
   tabletBoxes,
+  tabletHas,
   tabletPatch,
   tabletSays,
 } from "./tablets.js";
@@ -151,6 +152,7 @@ function Features(props: {
   trucks: { truckId: string; unitNumber: string; own: OwnTabletSettings }[];
 }) {
   const { settings, own, defaults, trucks } = props;
+  const me = useMe();
   const { client } = useInstall().session;
   const may = useCan();
   // How often off the charger means something only where that is less often.
@@ -170,7 +172,7 @@ function Features(props: {
           </Opens>
         </header>
         <dl className="facts across">
-          {FEATURES.map(([name, label]) => (
+          {FEATURES.filter(([name]) => tabletHas(me, name)).map(([name, label]) => (
             <div key={name}>
               <dt>{label}</dt>
               <dd className={settings[name] ? undefined : "muted"}>{settings[name] ? "On" : "Off"}</dd>
@@ -192,7 +194,7 @@ function Features(props: {
             {trucks.map(({ truckId, unitNumber, own: mine }) => (
               <li key={truckId} className="load acts">
                 <strong>Truck {unitNumber}</strong>
-                <span>{ownSays(mine)}</span>
+                <span>{ownSays(mine, me)}</span>
                 {may("trucks.updateTabletSettings") && (
                   <span className="actions">
                     <Opens
@@ -216,7 +218,7 @@ function Features(props: {
                           title={`Reset Truck ${unitNumber} to company features?`}
                           submit="Reset"
                           dismiss="Cancel"
-                          words={`It loses: ${ownSays(mine)}.`}
+                          words={`It loses: ${ownSays(mine, me)}.`}
                           done={`Truck ${unitNumber} follows the company.`}
                           change={() => client.trucks.updateTabletSettings(truckId, followCompany(mine))}
                           reads={READS}
@@ -280,6 +282,7 @@ function FeaturesForm(props: {
   close: () => void;
 }) {
   const { title, from, above, close } = props;
+  const me = useMe();
   const [before] = useState(() => tabletBoxes(props.own));
   const [now, setNow] = useState(before);
   const save = useSettingsSave(props.save);
@@ -303,7 +306,9 @@ function FeaturesForm(props: {
       }}
     >
       <div className="pair">
-        {TABLET_ROWS.filter(({ name }) => less || name !== "locationOffChargerSeconds").map((row) => (
+        {TABLET_ROWS.filter(
+          ({ name }) => tabletHas(me, name) && (less || name !== "locationOffChargerSeconds"),
+        ).map((row) => (
           <Box
             key={row.name}
             row={row}

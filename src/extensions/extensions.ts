@@ -1,7 +1,8 @@
-import { can, OPERATIONS, type OperationId } from "@olliefms/sdk";
+import { OPERATIONS, type OperationId } from "@olliefms/sdk";
 import type { Me } from "../auth/session.js";
 import type { AppConfig } from "../config.js";
 import { readJson } from "../config.js";
+import { can } from "../features/model.js";
 
 // The list of widgets and screens, version 1, as docs/extensions.md describes it. The list is data: what it
 // names runs only in a frame of its own, sealed off from the app.

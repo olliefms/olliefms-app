@@ -4,7 +4,7 @@ import { useNavigate } from "react-router";
 import { useInstall, useMe } from "../app.js";
 import { money } from "../loads/model.js";
 import { addDays, dayFull, here } from "../time.js";
-import { useCan, useHolds } from "../trips/queries.js";
+import { useCan, useHolds, useOn } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
 import { fileNames, fileScan, NamedDocuments, ScanBox, useNamed } from "../ui/Documents.js";
 import { type Choice, Pick } from "../ui/Pick.js";
@@ -87,6 +87,7 @@ function Waive(props: { value: string; set: (reason: string) => void }) {
 const DECIDES = { all: "Approve in full", part: "Approve in part", none: "Reject" };
 
 function ReviewSheet({ expense: given, close }: { expense: Expense; close: () => void }) {
+  const on = useOn();
   const { client } = useInstall().session;
   // What is decided on is what is shown here, whatever has been changed since.
   const [expense] = useState(given);
@@ -225,7 +226,9 @@ function ReviewSheet({ expense: given, close }: { expense: Expense; close: () =>
           </label>
         </div>
       )}
-      {(decision !== "part" || typed("amount")) && <p>{payWords(change, driver, payNow(expense))}</p>}
+      {on("driver_pay") && (decision !== "part" || typed("amount")) && (
+        <p>{payWords(change, driver, payNow(expense))}</p>
+      )}
       {waives && (
         <>
           <p className="old" role={asks ? "alert" : undefined}>
@@ -305,6 +308,7 @@ export function ExpenseForm(props: { expense?: Expense; start?: Start; close: ()
 }
 
 function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
+  const on = useOn();
   const { start, close } = props;
   const { client } = useInstall().session;
   const [expense] = useState(props.expense);
@@ -384,7 +388,7 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
   // Approved as it is entered, it says first what that does to the driver's pay.
   const driver = typed("driverId") && approve ? (names.get(typed("driverId")) ?? "Driver") : undefined;
   const effect =
-    driver && typed("amount") && now.chargeTo
+    on("driver_pay") && driver && typed("amount") && now.chargeTo
       ? payWords(
           payChange(
             {
@@ -794,6 +798,7 @@ export function ExpenseActions({ expense }: { expense: Expense }) {
   const deletes =
     status === "submitted" &&
     !resubmission &&
+    may("expenses.delete") &&
     (holds("expenses:delete") || (writes && submittedBy === me.id));
   if (status === "voided") return null;
   return (
@@ -840,7 +845,7 @@ export function ExpenseActions({ expense }: { expense: Expense }) {
           Delete
         </Opens>
       )}
-      {review && !deletes && (
+      {may("expenses.void") && !deletes && (
         <Opens sheet={(close) => <VoidSheet expense={expense} close={close} />}>Void</Opens>
       )}
     </div>

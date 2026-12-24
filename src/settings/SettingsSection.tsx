@@ -5,6 +5,7 @@ import { NotFound, useMe } from "../app.js";
 import type { Me } from "../auth/session.js";
 import { ExportPage } from "../export/Export.js";
 import { seesExport } from "../export/model.js";
+import { can } from "../features/model.js";
 import { useTerminals } from "../fleet/queries.js";
 import { useCan } from "../trips/queries.js";
 import { Icon } from "../ui/Icon.js";
@@ -14,6 +15,7 @@ import { importNeedsSignIn, seesImport } from "../v2import/model.js";
 import { RunPage } from "../v2import/RunPage.js";
 import { Company } from "./Company.js";
 import { Email } from "./Email.js";
+import { Features } from "./Features.js";
 import { ModulePage, Modules } from "./Modules.js";
 import { People } from "./People.js";
 import { Person } from "./Person.js";
@@ -57,6 +59,14 @@ const PAGES: Page[] = [
     label: "Truck tablets",
     needs: ["devices.createPairingCode", "devices.list"],
     page: <Tablets />,
+  },
+  {
+    path: "features",
+    label: "Features",
+    needs: ["settings.features.update"],
+    // A server from before the switches says nothing of them.
+    sees: (me) => !!me.features && can(me, "settings.features.update"),
+    page: <Features />,
   },
   { path: "rules", label: "Fleet rules", needs: ["settings.fleet.update"], page: <Rules /> },
   { path: "email", label: "Email", needs: ["email.settings"], page: <Email />, flag: <EmailFlag /> },

@@ -83,7 +83,7 @@ export const PHASE: Record<Phase, string> = {
   planned: "On a trip",
   moving: "In transit",
   delivered: "Delivered",
-  extra: "To invoice",
+  extra: "Not invoiced",
   cancelled: "Canceled",
   invoiced: "Invoiced",
 };

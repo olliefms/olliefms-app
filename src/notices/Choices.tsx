@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
 import { useInstall, useMe, useOnline } from "../app.js";
+import { isOn } from "../features/model.js";
 import { useSave } from "../save.js";
 import { when } from "../time.js";
 import { useCan } from "../trips/queries.js";
@@ -169,6 +170,7 @@ const CHANNELS: Record<Channel, string> = {
 
 function ChoicesForm({ was: first }: { was: Choice[] }) {
   const may = useCan();
+  const me = useMe();
   const hooks = useHooks().data;
   // What arrives meanwhile reads these again. Only what is changed here may count as changed.
   const [was, setWas] = useState(first);
@@ -226,7 +228,7 @@ function ChoicesForm({ was: first }: { was: Choice[] }) {
             {!!hooks?.length && <th scope="col">Webhook</th>}
           </tr>
         </thead>
-        {kindsOf(now).map(([group, kinds]) => (
+        {kindsOf(now, (feature) => isOn(me, feature)).map(([group, kinds]) => (
           <tbody key={group}>
             <tr>
               <th scope="rowgroup" colSpan={hooks?.length ? 4 : 3}>

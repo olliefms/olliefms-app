@@ -1,4 +1,4 @@
-import type { OllieClient, Result } from "@olliefms/sdk";
+import { OllieApiError, type OllieClient, type Result } from "@olliefms/sdk";
 import { useQueries } from "@tanstack/react-query";
 import { useInstall } from "../app.js";
 import { FileButtons } from "../files/FileButtons.js";
@@ -127,7 +127,9 @@ export async function fileScan(client: OllieClient, metadata: Metadata, pages: F
     await client.documents.create({ metadata, pages }, { idempotencyKey: `${key}-scan` });
     return "";
   } catch (e) {
-    if (e instanceof Error && !refused(e))
+    // Too many at once is an answer too: nothing was saved.
+    const busy = e instanceof OllieApiError && e.status === 429;
+    if (e instanceof Error && !busy && !refused(e))
       return " Connection lost during upload. Check whether the document was added before trying again.";
     return ` The document wasn't saved. Add it again. ${plain(e, "")}`;
   }

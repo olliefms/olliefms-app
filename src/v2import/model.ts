@@ -1,5 +1,6 @@
-import { can, type Schema } from "@olliefms/sdk";
+import type { Schema } from "@olliefms/sdk";
 import type { Me } from "../auth/session.js";
+import { can } from "../features/model.js";
 import { dayFull } from "../time.js";
 
 export type State = Schema<"V2ImportState">;

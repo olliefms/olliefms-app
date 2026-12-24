@@ -1,5 +1,6 @@
-import { can, type OperationId, reach } from "@olliefms/sdk";
+import { type OperationId, reach } from "@olliefms/sdk";
 import { LAST_SECTION_KEY, type Me } from "./auth/session.js";
+import { type Asker as Allowed, allowed, can } from "./features/model.js";
 import type { IconName } from "./ui/Icon.js";
 
 export interface Section {
@@ -12,6 +13,8 @@ export interface Section {
   fleet?: boolean;
   /** Only for somebody who drives: it is about them. */
   driver?: true;
+  /** Once its feature is off it stays for whoever may use any of these: part of it is about them. */
+  stays?: OperationId[];
   /** The section shows for someone who may use any of these. Never a role name. */
   needs: OperationId[];
 }
@@ -26,7 +29,13 @@ export const SECTIONS: Section[] = [
   { id: "facilities", label: "Facilities", icon: "pin", needs: ["facilities.list"] },
   { id: "fleet", label: "Fleet", icon: "layers", needs: ["drivers.list", "trucks.list"] },
   { id: "maintenance", label: "Maintenance", icon: "wrench", needs: ["maintenance.list"] },
-  { id: "compliance", label: "Compliance", icon: "shield", needs: ["compliance.records.list"] },
+  {
+    id: "compliance",
+    label: "Compliance",
+    icon: "shield",
+    stays: ["drivers.list", "trucks.list", "trailers.list"],
+    needs: ["compliance.records.list"],
+  },
   { id: "driver-pay", label: "Driver pay", own: "Pay", icon: "wallet", needs: ["settlements.list"] },
   { id: "expenses", label: "Expenses", icon: "receipt", needs: ["expenses.list"] },
   { id: "fuel-tax", label: "Fuel tax", icon: "fuel", needs: ["ifta.returns.get"] },
@@ -41,18 +50,25 @@ export const SECTIONS: Section[] = [
 ];
 
 /** Who is asking, as far as the menu goes. */
-export type Asker = Pick<Me, "scopes" | "scopePrefix"> & Partial<Pick<Me, "driverProfileId">>;
+export type Asker = Allowed & Partial<Pick<Me, "driverProfileId">>;
 
 export const sectionsFor = (me: Asker): Section[] =>
   SECTIONS.filter(
-    ({ needs, fleet, driver }) =>
+    ({ needs, fleet, driver, stays }) =>
       (!driver || me.driverProfileId) &&
-      needs.some((operation) => can(me, operation) && !(fleet && reach(me, operation) === "own")),
+      needs.some(
+        (operation) =>
+          (can(me, operation) || (allowed(me, operation) && stays?.some((one) => can(me, one)))) &&
+          !(fleet && reach(me, operation) === "own"),
+      ),
   ).map((section) =>
     section.own && section.needs.every((operation) => reach(me, operation) === "own")
       ? { ...section, label: section.own }
       : section,
   );
+
+/** The same, with those that are only switched off: their old records still open. */
+export const sectionsWithPast = ({ features, ...me }: Asker): Section[] => sectionsFor(me);
 
 export const keepSection = (section: Section) => localStorage.setItem(LAST_SECTION_KEY, section.id);
 

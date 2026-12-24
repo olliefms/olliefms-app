@@ -1,7 +1,9 @@
-import { can, type OperationId, type Result, reach } from "@olliefms/sdk";
+import { type OperationId, type Result, reach } from "@olliefms/sdk";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router";
 import { useInstall, useMe } from "../app.js";
+import { can, isOn, offAt, offers } from "../features/model.js";
 import { brought, readTrips } from "../live.js";
 import { refused, useSave } from "../save.js";
 import { MINUTE } from "../time.js";
@@ -21,9 +23,19 @@ import {
 const MOST = 2000;
 const OPEN: Status[] = ["planned", "assigned", "dispatched", "in_transit", "delivered"];
 
-export function useCan(): (operation: OperationId) => boolean {
+/**
+ * What this person is offered. `past` is for what a record still holds of a feature that is off: it is
+ * shown, and may be taken back. On the pages of such a feature that goes for everything.
+ */
+export function useCan(past = false): (operation: OperationId) => boolean {
   const me = useMe();
-  return (operation) => can(me, operation);
+  const old = offAt(me, useLocation().pathname) !== undefined || past;
+  return (operation) => offers(me, operation, old);
+}
+/** Whether the company has a feature on, for a word or a field that belongs to it. */
+export function useOn(): (feature: string) => boolean {
+  const me = useMe();
+  return (feature) => isOn(me, feature);
 }
 
 /** The time, moving on every half minute so that "12 min ago" stays true. */

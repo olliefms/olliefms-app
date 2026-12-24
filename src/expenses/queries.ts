@@ -105,8 +105,9 @@ export function useFleetClock() {
 export function useWrites(expense?: Expense): boolean {
   const { driverProfileId } = useMe();
   const may = useCan();
-  if (useHolds()("expenses:write")) return true;
-  return may("expenses.create") && !!driverProfileId && (!expense || expense.driverId === driverProfileId);
+  const all = useHolds()("expenses:write");
+  if (!may("expenses.create")) return false;
+  return all || (!!driverProfileId && (!expense || expense.driverId === driverProfileId));
 }
 
 /** The trip and the load an expense names, as far as this person may read them. */

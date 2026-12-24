@@ -1,5 +1,7 @@
 import { useMemo } from "react";
+import { useMe } from "../app.js";
 import { type Item, useAttention } from "../attention/attention.js";
+import { isOn } from "../features/model.js";
 import { DAY, dayOf, midnight } from "../time.js";
 import { useCan, useNow, useOpenTrips } from "../trips/queries.js";
 import { NothingNext } from "../trips/Today.js";
@@ -32,6 +34,7 @@ function Board({ loads, more, now }: { loads: Load[]; more: boolean; now: number
   const undated = useUndated();
   const trips = useOpenTrips();
   const may = useCan();
+  const bills = isOn(useMe(), "invoicing");
   const byId = useMemo(() => new Map(loads.map((load) => [load.id, load])), [loads]);
   const items = (attention.data ?? []).filter((item) => {
     const load = byId.get(item.subject.id);
@@ -99,7 +102,7 @@ function Board({ loads, more, now }: { loads: Load[]; more: boolean; now: number
           <LoadRows title="In transit" loads={inPhase("moving")} now={now} items={about} />
           <LoadRows title="Awaiting pickup" loads={inPhase("planned")} now={now} items={about} />
           <LoadRows
-            title="Delivered, not invoiced (7 days)"
+            title={bills ? "Delivered, not invoiced (7 days)" : "Delivered (7 days)"}
             loads={inPhase("delivered")}
             now={now}
             items={about}
@@ -111,7 +114,7 @@ function Board({ loads, more, now }: { loads: Load[]; more: boolean; now: number
             note={`Newest ${NEWEST} open loads only.`}
           />
           <LoadRows
-            title="Billing only, not invoiced"
+            title={bills ? "Billing only, not invoiced" : "Billing only"}
             loads={[...inPhase("extra"), ...others.filter((load) => phaseOf(load) === "extra")]}
             now={now}
             items={about}

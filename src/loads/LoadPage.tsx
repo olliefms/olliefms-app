@@ -1,11 +1,12 @@
 import { OllieApiError } from "@olliefms/sdk";
 import { type ReactNode, useMemo } from "react";
 import { Link } from "react-router";
-import { useTitle } from "../app.js";
+import { useMe, useTitle } from "../app.js";
 import { type Item, tripSays, useAttention, useTripItems } from "../attention/attention.js";
 import { BillLoad, unbilled } from "../billing/Actions.js";
 import { CATEGORIES } from "../expenses/model.js";
 import { Widgets } from "../extensions/Frame.js";
+import { allowed, isOn } from "../features/model.js";
 import { History } from "../history/History.js";
 import { MapFrame } from "../map/MapFrame.js";
 import type { Scene } from "../map/provider.js";
@@ -295,7 +296,7 @@ function Freight({ load }: { load: Load }) {
 }
 
 function Money({ load }: { load: Load }) {
-  const may = useCan();
+  const me = useMe();
   if (!load.rateItems || load.rateTotal === undefined) return null;
   const extra = (load.billableExpenses ?? []).filter(({ billed }) => !billed);
   return (
@@ -330,7 +331,7 @@ function Money({ load }: { load: Load }) {
             return (
               <span key={id}>
                 {i > 0 && "; "}
-                {may("expenses.get") ? <Link to={`/expenses/${id}`}>{words}</Link> : words}
+                {allowed(me, "expenses.get") ? <Link to={`/expenses/${id}`}>{words}</Link> : words}
               </span>
             );
           })}
@@ -346,19 +347,22 @@ function Invoice({ load }: { load: Load }) {
   const { invoice } = load;
   const PAID = { issued: "Not paid yet", partial: "Partly paid", paid: "Paid" };
   const may = useCan();
+  const me = useMe();
+  // Also with invoicing off: a load that has one can be cancelled only once it is voided.
+  const opens = allowed(me, "invoices.create") || allowed(me, "payments.list");
   // A load is billed for what was done, or for the fee when its truck wasn't used.
   const earned =
     phase === "delivered" ||
     phase === "extra" ||
     (phase === "cancelled" && load.rateItems?.some((line) => line.type === "tonu"));
-  if (!invoice && !earned) return null;
+  if (!invoice && !(earned && isOn(me, "invoicing"))) return null;
   const added = !!invoice && load.status === "invoiced" && unbilled(load).length > 0;
   return (
     <section className="card">
       <h2>Invoice</h2>
       {invoice ? (
         <p>
-          {may("invoices.create") || may("payments.list") ? (
+          {opens ? (
             <Link to={`/billing/invoices/${invoice.id}`}>{invoice.invoiceNumber}</Link>
           ) : (
             <strong>{invoice.invoiceNumber}</strong>

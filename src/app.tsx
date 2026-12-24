@@ -1,4 +1,4 @@
-import { can, OllieApiError, OllieAuthError } from "@olliefms/sdk";
+import { OllieApiError, OllieAuthError } from "@olliefms/sdk";
 import {
   MutationCache,
   QueryCache,
@@ -8,7 +8,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useState, useSyncExternalStore } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { AccountingSection } from "./accounting/AccountingSection.js";
 import type { Me, Session } from "./auth/session.js";
 import { BillingSection } from "./billing/BillingSection.js";
@@ -23,6 +23,9 @@ import { useDownloadsEnd } from "./export/Export.js";
 import type { Extension } from "./extensions/extensions.js";
 import { ExtensionPage } from "./extensions/Frame.js";
 import { FacilitiesSection } from "./facilities/FacilitiesSection.js";
+import { can } from "./features/model.js";
+import { Switched } from "./features/Switched.js";
+import { forgetOff, noteSwitched } from "./features/switching.js";
 import { FleetSection } from "./fleet/FleetSection.js";
 import { FuelTaxSection } from "./fueltax/FuelTaxSection.js";
 import { bringBack, keepCopy } from "./kept.js";
@@ -40,7 +43,14 @@ import { Notice, SignedOut, Suspended } from "./pages/SignedOut.js";
 import { PaySection } from "./pay/PaySection.js";
 import { tell } from "./problem.js";
 import { refused } from "./save.js";
-import { homeSection, keepSection, SECTIONS, type Section as SectionEntry, sectionsFor } from "./sections.js";
+import {
+  homeSection,
+  keepSection,
+  SECTIONS,
+  type Section as SectionEntry,
+  sectionsFor,
+  sectionsWithPast,
+} from "./sections.js";
 import { SettingsSection } from "./settings/SettingsSection.js";
 import { Shell } from "./shell/Shell.js";
 import { UpdateNotice } from "./shell/UpdateNotice.js";
@@ -110,6 +120,7 @@ function Pages({ signInProblem, signInNow }: { signInProblem?: string; signInNow
   // Once: whoever signs out later in this page stays signed out.
   const [now] = useState(() => ({ due: !!signInNow }));
   const location = useLocation();
+  const queries = useQueryClient();
   const here = location.pathname + location.search + location.hash;
   const me = useQuery({
     queryKey: ["me"],
@@ -117,7 +128,9 @@ function Pages({ signInProblem, signInNow }: { signInProblem?: string; signInNow
     // Kept as an answer, not as an error: an error is forgotten while it is asked again, and the app would open.
     queryFn: async (): Promise<Me | typeof SUSPENDED> => {
       try {
-        return await session.readMe();
+        const now = await session.readMe();
+        forgetOff(queries, now);
+        return now;
       } catch (e) {
         if (isSuspended(e) || (renewalRefused(e) && (await ask(config.server)) === SUSPENDED))
           return SUSPENDED;
@@ -125,10 +138,10 @@ function Pages({ signInProblem, signInNow }: { signInProblem?: string; signInNow
       }
     },
     retry: false, // the SDK has already tried again
-    // Somebody may be switching the account back on in another window.
+    // Somebody may be switching the account back on in another window, or a feature off.
     refetchInterval: ({ state }) => {
       const last = state.data ?? session.lastMe();
-      return last === SUSPENDED || last?.company?.status === "closed" ? MINUTE : false;
+      return last === SUSPENDED || last?.company?.status === "closed" ? MINUTE : 5 * MINUTE;
     },
   });
   const over = signedIn && overBecause(me.error);
@@ -220,6 +233,7 @@ function Pages({ signInProblem, signInNow }: { signInProblem?: string; signInNow
 
 function SignedIn({ me, stale, retry }: { me: Me; stale: boolean; retry: () => void }) {
   const theirs = sectionsFor(me);
+  const readable = sectionsWithPast(me);
   const home = homeSection(me);
   const { session } = useInstall();
   const queries = useQueryClient();
@@ -234,7 +248,10 @@ function SignedIn({ me, stale, retry }: { me: Me; stale: boolean; retry: () => v
     <MeContext value={me} key={zone}>
       <Shell me={me} sections={theirs} stale={stale} retry={retry}>
         <Routes>
-          <Route path="/" element={home ? <Navigate to={`/${home.id}`} replace /> : <NothingYet />} />
+          <Route
+            path="/"
+            element={home ? <Navigate to={`/${home.id}`} replace /> : <NothingYet past={readable} />}
+          />
           {SECTIONS.map((section) => (
             <Route
               key={section.id}
@@ -242,6 +259,8 @@ function SignedIn({ me, stale, retry }: { me: Me; stale: boolean; retry: () => v
               element={
                 theirs.some(({ id }) => id === section.id) ? (
                   <Section section={section} />
+                ) : readable.some(({ id }) => id === section.id) ? (
+                  <Section section={section} past />
                 ) : section.id === "loads" && can(me, "loads.get") && can(me, "trips.list") ? (
                   <LoadsTrip />
                 ) : (
@@ -262,8 +281,18 @@ function SignedIn({ me, stale, retry }: { me: Me; stale: boolean; retry: () => v
   );
 }
 
-function Section({ section }: { section: SectionEntry }) {
-  useEffect(() => keepSection(section), [section]);
+function Section({ section, past }: { section: SectionEntry; past?: boolean }) {
+  useEffect(() => {
+    if (!past) keepSection(section);
+  }, [section, past]);
+  return (
+    <Switched key={section.id} section={section.id}>
+      <SectionPages section={section} />
+    </Switched>
+  );
+}
+
+function SectionPages({ section }: { section: SectionEntry }) {
   if (section.id === "trips") return <TripsSection />;
   if (section.id === "loads") return <LoadsSection />;
   if (section.id === "billing") return <BillingSection />;
@@ -290,9 +319,17 @@ function Plain({ title, children }: { title: string; children: ReactNode }) {
     </>
   );
 }
-const NothingYet = () => (
+const NothingYet = ({ past }: { past: SectionEntry[] }) => (
   <Plain title="Nothing to show yet">
-    Your account has no access yet. Ask your administrator, then sign in again.
+    {past.length
+      ? "Your company has turned off what you use. Past records: "
+      : "Your account has no access yet. Ask your administrator, then sign in again."}
+    {past.map(({ id, label }, i) => (
+      <span key={id}>
+        {i > 0 && ", "}
+        <Link to={`/${id}`}>{label}</Link>
+      </span>
+    ))}
   </Plain>
 );
 const NotYours = () => <Plain title="No access">Ask your administrator for access.</Plain>;
@@ -325,8 +362,10 @@ export function App(props: {
     function told(e: Error) {
       tell(e);
       noteClosed(made, e);
+      noteSwitched(made, e);
     }
     bringBack(made, kept);
+    forgetOff(made, install.session.lastMe());
     return made;
   });
   const { session } = install;

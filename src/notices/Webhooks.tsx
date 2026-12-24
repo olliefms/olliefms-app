@@ -2,7 +2,8 @@ import type { Result } from "@olliefms/sdk";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { NotFound, useInstall, useTitle } from "../app.js";
+import { NotFound, useInstall, useMe, useTitle } from "../app.js";
+import { isOn } from "../features/model.js";
 import { openedOn, refused, useSaveAbout } from "../save.js";
 import { when } from "../time.js";
 import { useCan } from "../trips/queries.js";
@@ -354,6 +355,7 @@ function NewSecret({ hook, close }: { hook: Hook; close: () => void }) {
 }
 
 function HookForm({ hook, close }: { hook?: Hook; close: () => void }) {
+  const me = useMe();
   const { client } = useInstall().session;
   const show = useSheets();
   const [was] = useState(hook);
@@ -367,7 +369,7 @@ function HookForm({ hook, close }: { hook?: Hook; close: () => void }) {
     queryFn: async () => (await client.notifications.settings()).items,
   });
   const mine = offered.data?.filter(({ webhookOffered }) => webhookOffered);
-  const kinds = kindsOf(mine ?? []);
+  const kinds = kindsOf(mine ?? [], (feature) => isOn(me, feature));
   // The server refuses a kind this person no longer gets, and there is no box to untick it by.
   const sent = types.filter((type) => mine?.some((choice) => choice.type === type));
   const save = useSaveAbout(

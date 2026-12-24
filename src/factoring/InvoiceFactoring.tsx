@@ -17,11 +17,13 @@ import { useCameBack, useFactoringSave, useFactors, useInvoiceFactoring, useSche
 /** Who bought an invoice or is to, and how far that is. */
 export function InvoiceFactoring({ invoice, today }: { invoice: Invoice; today: string }) {
   const { client } = useInstall().session;
-  const may = useCan();
+  // With factoring off, a factor can still be taken off an invoice that names one.
+  const may = useCan(!!invoice.factorId);
   const factors = useFactors().data ?? [];
   const query = useInvoiceFactoring(
     invoice.id,
     !!invoice.factorId || (factors.length > 0 && isOwed(invoice)),
+    !!invoice.factorId,
   );
   if (!invoice.factorId) {
     if (!query.data || !factors.length || !isOwed(invoice) || !may("invoices.setFactoring")) return null;

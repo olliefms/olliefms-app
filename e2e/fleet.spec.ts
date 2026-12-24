@@ -8,7 +8,7 @@ import { makeWorld } from "./world.js";
 const card = (page: Page, name: string | RegExp) =>
   page.locator("section.card").filter({ has: page.getByRole("heading", { level: 2, name }) });
 
-test("Trucks & drivers opens on idle drivers and trucks, and puts them together", async ({ page }) => {
+test("Equipment & drivers opens on idle drivers and trucks, and puts them together", async ({ page }) => {
   const { tag, truck, driver } = await equipment();
   await signIn(page, await someone("fleet_manager"), "/fleet");
   // Only the first dozen are shown until somebody asks for the rest.
@@ -63,6 +63,44 @@ test("a driver joins one who is in a truck as a team, and a trailer is dropped s
   await expect(page.getByText(`Truck ${truck.unitNumber} pulls no trailer.`)).toBeVisible();
   await page.goto(`/fleet/trailers/${trailer.id}`);
   await expect(card(page, "Now")).toContainText(`${yard.name}, Dallas, TX`);
+});
+
+test("Today shows every trailer: behind a truck with or without a driver, and unhooked", async ({ page }) => {
+  const { truck, trailer, driver } = await equipment();
+  const today = async () => {
+    await page.goto("/fleet");
+    await expect(card(page, /Unassigned trucks/)).toBeVisible();
+    const more = card(page, /Unassigned trucks/).getByRole("button", { name: /^Show all/ });
+    if (await more.count()) await more.click();
+  };
+  const row = (name: RegExp, text: string) =>
+    card(page, name).getByRole("listitem").filter({ hasText: text });
+  await signIn(page, await someone("fleet_manager"), "/fleet");
+  await expect(card(page, /Unassigned trucks/)).toBeVisible();
+  await meanwhile("PUT", `trucks/${truck.id}/trailers`, { trailerIds: [trailer.id] });
+  await today();
+  await expect(row(/Unassigned trucks/, truck.unitNumber)).toContainText(`Trailer ${trailer.unitNumber}`);
+  await meanwhile("PUT", `trucks/${truck.id}/roster`, { driverIds: [driver.id] });
+  await today();
+  await expect(row(/Assignments/, truck.unitNumber)).toContainText(`Trailer ${trailer.unitNumber}`);
+  await meanwhile("PUT", `trucks/${truck.id}/trailers`, { trailerIds: [] });
+  await today();
+  await meanwhile("PATCH", `trailers/${trailer.id}`, { outOfService: true, outOfServiceReason: "Brakes" });
+  await today();
+  await expect(row(/Out of service/, trailer.unitNumber)).toContainText("Location unknown, since");
+  await meanwhile("PUT", `trucks/${truck.id}/trailers`, { trailerIds: [trailer.id] });
+  await today();
+  await expect(row(/Out of service/, trailer.unitNumber)).toContainText(`on truck ${truck.unitNumber}`);
+  await expect(row(/Assignments/, truck.unitNumber)).toContainText("out of service");
+  await meanwhile("PUT", `trucks/${truck.id}/trailers`, { trailerIds: [] });
+  await meanwhile("PATCH", `trailers/${trailer.id}`, { outOfService: false });
+  await today();
+  // The one dropped last comes first.
+  await expect(row(/Unhooked trailers/, trailer.unitNumber)).toBeVisible();
+  await row(/Unhooked trailers/, trailer.unitNumber)
+    .getByRole("link")
+    .click();
+  await heading(page, `Trailer ${trailer.unitNumber}`);
 });
 
 test("a truck's page says where it is, in words and on a map", async ({ page }) => {

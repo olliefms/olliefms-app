@@ -136,6 +136,47 @@ test("before sign-in, shows the company as the server does, and offline as it wa
   await heading(page, "Summit Freight");
 });
 
+test("before sign-in, offers the driver app where it has an address, and the last chosen first", async ({
+  page,
+  context,
+}) => {
+  // The service worker reads config.json too, so the context answers for it.
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Driver app" })).toHaveCount(0);
+  const driverApp = "http://driver.localhost:4199/";
+  await context.route("**/config.json", (route) => route.fulfill({ json: { server: SERVER, driverApp } }));
+  await context.route(`${driverApp}**`, (route) =>
+    route.fulfill({ contentType: "text/html", body: "<h1>Drivers</h1>" }),
+  );
+  const ways = page.getByRole("group", { name: "Sign in to" }).locator("a, button");
+  await page.reload();
+  await expect(ways).toHaveText(["Office app", "Driver app"]);
+  await ways.last().click();
+  await heading(page, "Drivers");
+  await page.goto("/");
+  await expect(ways).toHaveText(["Driver app", "Office app"]);
+  await page.goto("/?from=mail");
+  await expect(ways).toHaveText(["Driver app", "Office app"]);
+  // A link to one of the office app's own pages is for the office app.
+  await page.goto("/trips/all");
+  await expect(ways).toHaveText(["Office app", "Driver app"]);
+  await ways.first().click();
+  await expect(page.locator('input[name="username"]')).toBeVisible();
+  await page.goto("/");
+  await expect(ways).toHaveText(["Office app", "Driver app"]);
+});
+
+test("an installed app offers no other", async ({ page, context }) => {
+  await context.route("**/config.json", (route) =>
+    route.fulfill({ json: { server: SERVER, driverApp: "https://driver.example.com" } }),
+  );
+  await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Driver app" })).toHaveCount(0);
+});
+
 test("says so where no company has the address", async ({ page }) => {
   await page.route(`${SERVER}/v1/brand`, (route) => route.fulfill({ status: 404, body: "" }));
   await page.goto("/");

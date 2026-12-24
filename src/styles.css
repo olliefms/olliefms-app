@@ -296,14 +296,26 @@ img.brand {
 .outside.unknown > * {
   visibility: hidden;
 }
-.outside main > .button {
+.outside .ways {
+  display: grid;
+  gap: 12px;
+}
+.outside .ways > p {
+  margin: 0;
+  color: var(--text-muted);
+  text-align: center;
+}
+.outside :is(main, .ways) > .button {
+  justify-content: center;
   width: 100%;
   min-height: 44px;
   border-color: var(--edge, transparent);
 }
+.outside :is(main, .ways) > .button.quiet {
+  border-color: var(--control);
+}
 .outside main > .button.quiet {
   margin-top: 12px;
-  border-color: var(--control);
 }
 .outside main > [role="status"] {
   text-align: center;

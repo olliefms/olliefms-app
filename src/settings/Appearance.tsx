@@ -52,6 +52,8 @@ const NAMES: Record<string, string> = {
 const DEFAULT: Pair = { mainColor: "#0e5a47", menuColor: "#0d3b30" };
 /** A color picker says every shade that the pointer passes. */
 const PAUSE_MS = 150;
+/** A theme can be a few megabytes, which take a while on a slow line. */
+const SLOW = { timeoutMs: 300_000 };
 
 type Brand = Result<"brand.get">;
 const pairOf = (brand: Brand): Pair => ({
@@ -208,7 +210,7 @@ function Designer({ brand }: { brand: Brand }) {
       }
       if (theme) {
         const files = await inBase64(theme.file.files);
-        const now = await client.brand.themeSet({ theme: theme.file.theme, files });
+        const now = await client.brand.themeSet({ theme: theme.file.theme, files }, SLOW);
         queries.setQueryData(THEME, now);
         dressIn(now.theme);
         setOpened((one) => (one?.id === theme.id ? undefined : one));

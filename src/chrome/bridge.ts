@@ -24,6 +24,11 @@ export interface Told {
   area: Area;
   phone: boolean;
   app: { name: string };
+  /**
+   * The person's own apps, from the company's sign-in server. Null when they came in another way, or it sends none.
+   * Left out until that is known.
+   */
+  apps?: { name: string; url: string /** A picture as a data: address. */; icon: string | null }[] | null;
   person: { name: string /** Null for somebody who gets no notifications. */; unread: number | null };
   page: PageLine;
   /** The last group is the person's own: notifications, settings, the account and About. */
@@ -37,6 +42,8 @@ export interface Told {
 
 export interface Host {
   chrome: Pick<Chrome, "links">;
+  /** The addresses of the person's own apps, as the server gave them. */
+  apps: () => string[];
   /** The reads it lists that this person may do, and how one is done. */
   extension: ReadHost["extension"];
   call: ReadHost["call"];
@@ -114,6 +121,8 @@ export function answers(host: Host, send: (message: object) => void): (message: 
     else if (type === "press" && typeof id === "string") host.press(id);
     else if (type === "sign-out") host.signOut();
     else if (type === "link" && typeof said.url === "string" && URL.canParse(said.url)) {
+      // Letter for letter: nothing can be added to one, not even on the same site.
+      if (host.apps().includes(said.url)) return host.link(said.url);
       const url = new URL(said.url);
       if (host.chrome.links.includes(url.origin) && !url.username && !url.password) host.link(url.href);
     }

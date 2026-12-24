@@ -118,6 +118,7 @@ describe("what a chrome frame can ask for", () => {
     const sent: Record<string, unknown>[] = [];
     const host = {
       chrome: { links: ["https://books.example.com"] },
+      apps: () => ["https://fuel.example.com/start?from=fleet"],
       extension: { reads: ["trips.get" as const] },
       call: vi.fn(async () => ({ id: "t" })),
       spent: { running: 0, lately: [] },
@@ -177,6 +178,16 @@ describe("what a chrome frame can ask for", () => {
     ])
       await say({ type: "link", url });
     expect(host.link).not.toHaveBeenCalled();
+  });
+  it("opens one of the person's own apps, and nothing else on its site", async () => {
+    const { host, say } = talk();
+    const url = "https://fuel.example.com/start?from=fleet";
+    for (const more of ["#x", "&to=you", " "]) await say({ type: "link", url: url + more });
+    await say({ type: "link", url: "https://fuel.example.com/" });
+    await say({ type: "link", url: url.replace("https", "HTTPS") });
+    expect(host.link).not.toHaveBeenCalled();
+    await say({ type: "link", url });
+    expect(host.link).toHaveBeenCalledExactlyOnceWith(url);
   });
   it("opens no page by a path that could be something else", async () => {
     const { host, say } = talk();

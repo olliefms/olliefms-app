@@ -11,6 +11,13 @@
 	root * {$APP_ROOT:/srv/app}
 	encode gzip
 
+	# {tenant} in a setting below is the company, from the first part of the address the page was asked for.
+	map {host} {tenant} {
+		~^[0-9.]+$ ""
+		~^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\..+\. "${1}"
+		default ""
+	}
+
 	header {
 		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self' {$OLLIEFMS_SERVER}; img-src 'self' data: blob: {$OLLIEFMS_SERVER}; frame-src 'self' {$OLLIEFMS_EXTENSION_HOSTS}; connect-src 'self' {$OLLIEFMS_SERVER} {$OLLIEFMS_IDENTITY_PROVIDER} {$OLLIEFMS_MAP_HOSTS:https://tiles.openfreemap.org https://basemap.nationalmap.gov https://imagery.nationalmap.gov}; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		Referrer-Policy "no-referrer"
@@ -26,7 +33,7 @@
 
 	handle /config.json {
 		header Content-Type "application/json"
-		respond `{"server":"{$OLLIEFMS_SERVER}","clientId":"{$OLLIEFMS_CLIENT_ID}","theme":"{$OLLIEFMS_THEME}","scope":"{$OLLIEFMS_SCOPE}","mapStyle":"{$OLLIEFMS_MAP_STYLE}","mapStyleDark":"{$OLLIEFMS_MAP_STYLE_DARK}","mapStyleAerial":"{$OLLIEFMS_MAP_STYLE_AERIAL}","extensions":"{$OLLIEFMS_EXTENSIONS}","chrome":"{$OLLIEFMS_CHROME}"}`
+		respond `{"server":"{$OLLIEFMS_SERVER}","clientId":"{$OLLIEFMS_CLIENT_ID}","theme":"{$OLLIEFMS_THEME}","scope":"{$OLLIEFMS_SCOPE}","mapStyle":"{$OLLIEFMS_MAP_STYLE}","mapStyleDark":"{$OLLIEFMS_MAP_STYLE_DARK}","mapStyleAerial":"{$OLLIEFMS_MAP_STYLE_AERIAL}","extensions":"{$OLLIEFMS_EXTENSIONS}","chrome":"{$OLLIEFMS_CHROME}","driverApp":"{$OLLIEFMS_DRIVER_APP}"}`
 	}
 
 	# A theme is data. Opened by itself, nothing in one can run.

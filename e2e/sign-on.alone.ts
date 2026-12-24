@@ -75,7 +75,11 @@ test("the company's sign-in server is set up, lets somebody in, and is removed",
   await sheet(page).getByLabel("Issuer address").fill(`${ISSUER}/.well-known/openid-configuration`);
   await expect(sheet(page)).not.toContainText("unlinks 1 user");
   await expect(sheet(page).getByLabel(/^Require for everyone/)).toBeEnabled();
-  await press(page, "Cancel");
+  await sheet(page)
+    .getByLabel(/^App list scope/)
+    .fill("apps");
+  await save(page);
+  await expect(page.locator(".facts")).toContainText("App list scopeapps");
 
   await page.goto(`/settings/people/${id}`);
   await expect(page.getByText(/^Linked by email/)).toBeVisible();

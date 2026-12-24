@@ -249,6 +249,9 @@ Under Single sign-on the same person links the company's own sign-in server (Aut
 Entra, Okta or another OpenID Connect provider) and can require it. The page shows the redirect address to register
 there. It needs server `680918e` or later; see the server's guide,
 [A company's own sign-in server](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/company-sign-in.md).
+App list scope, on the same page, is for a [chrome module](chrome.md) that shows each person the company's other apps:
+the scope that makes the sign-in server send that list. Allow it for OllieFMS at that server first. The field needs
+server `2997011` or later.
 
 The server doesn't email people their sign-in links: whoever adds somebody passes the link on. A link is
 shown once. The company's own mail server needs `MODULES_SECRET_KEY` on the server, and

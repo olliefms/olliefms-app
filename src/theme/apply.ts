@@ -1,6 +1,7 @@
 import { readJson } from "../config.js";
 import { BUILTIN } from "./builtin.js";
-import { COLORS, type Mode, parseTheme, type Theme } from "./theme.js";
+import { type CompanyColors, companyColors } from "./company.js";
+import { type Mode, type Palette, parseTheme, type Theme } from "./theme.js";
 
 /** What a person picked on their account page, for this browser. */
 export type Appearance = "system" | Mode;
@@ -24,9 +25,20 @@ export function modeFor(theme: Theme, wanted: Appearance, systemDark: boolean): 
 
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 
+/** The colors on the page: the theme's, with the company's over them. */
+export type Shown = Palette & { button: string; onButton: string };
+export function colorsIn(theme: Theme, mode: Mode, company: CompanyColors | null): Shown {
+  const own = theme.colors[mode] ?? (BUILTIN.colors[mode] as Palette);
+  return { ...own, button: own.accent, onButton: own.onAccent, ...company?.[mode] };
+}
+
 let shown: Mode = "light";
+let colors: Shown = colorsIn(BUILTIN, "light", null);
+let worn: Theme | undefined;
+let company: CompanyColors | null = null;
 const painted = new Set<() => void>();
 export const shownMode = () => shown;
+export const shownColors = () => colors;
 export function onPaint(listener: () => void): () => void {
   painted.add(listener);
   return () => painted.delete(listener);
@@ -34,17 +46,15 @@ export function onPaint(listener: () => void): () => void {
 
 function paint(theme: Theme) {
   const mode = modeFor(theme, appearance(), systemDark.matches);
-  const palette = theme.colors[mode];
+  worn = theme;
+  colors = colorsIn(theme, mode, company);
   const root = document.documentElement;
-  for (const color of COLORS)
-    root.style.setProperty(
-      `--${color.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`,
-      palette?.[color] ?? "",
-    );
+  for (const [name, color] of Object.entries(colors))
+    root.style.setProperty(`--${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`, color);
   root.style.colorScheme = mode;
   root.toggleAttribute("data-dark", mode === "dark");
   shown = mode;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", palette?.nav ?? "");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", colors.nav);
   for (const listener of painted) listener();
 }
 
@@ -52,6 +62,14 @@ export function setAppearance(theme: Theme, wanted: Appearance) {
   if (wanted === "system") localStorage.removeItem(APPEARANCE_KEY);
   else localStorage.setItem(APPEARANCE_KEY, wanted);
   paint(theme);
+}
+
+/** Puts the company's colors over the theme, or takes them off. `brand` is as the server gives it. */
+export function wearCompany(brand: unknown) {
+  const next = companyColors(brand);
+  if (JSON.stringify(next) === JSON.stringify(company)) return;
+  company = next;
+  if (worn) paint(worn);
 }
 
 /** Puts a theme on the page: colours, corners, spacing, font, icon and install details. */

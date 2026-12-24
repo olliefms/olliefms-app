@@ -4,11 +4,12 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app.js";
 import { CALLBACK_PATH, createSession, startsSignIn } from "./auth/session.js";
+import { keptBrand } from "./company.js";
 import { HostUnreachable, loadConfig } from "./config.js";
 import { loadExtensions } from "./extensions/extensions.js";
 import { readKept } from "./kept.js";
 import { Legal } from "./pages/Legal.js";
-import { applyTheme, loadTheme } from "./theme/apply.js";
+import { applyTheme, loadTheme, wearCompany } from "./theme/apply.js";
 import { BUILTIN } from "./theme/builtin.js";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -60,6 +61,7 @@ async function start() {
         removeEventListener("pageshow", back); // the app opens as it was
       }
     }
+    if (session.signedIn()) wearCompany(session.lastMe()?.brand ?? keptBrand(config.server));
     const kept = session.signedIn() ? await readKept(session.signInId()) : [];
     root.render(
       <StrictMode>

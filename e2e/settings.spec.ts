@@ -330,28 +330,16 @@ test("a fleet setting is the company's own until it goes back to the server's", 
   expect(Object.values(sent[1] as object)).toEqual([null]);
 });
 
-// Its name heads the page before sign-in, which other tests see.
-test.afterEach(async ({ page: _ }, { title }) => {
-  if (title.startsWith("a big logo"))
-    await meanwhile("PATCH", "system/brand", { displayName: null, replyTo: null });
+// Its name heads the page before sign-in, and its colors are on every page, which other tests see.
+const plain = { displayName: null, replyTo: null, mainColor: null };
+test.afterEach(async ({ page: _ }, { title, project }) => {
+  if (project.name === "desktop" && /^the company's (name|look)/.test(title))
+    await meanwhile("PATCH", "system/brand", plain);
 });
 
-test("a big logo is made smaller, and the company's name is saved", async ({ page }, { project }) => {
-  test.skip(project.name === "phone", "The company has one logo, so only one of the two sizes changes it.");
+test("the company's name and reply-to address are saved", async ({ page }, { project }) => {
+  test.skip(project.name === "phone", "The company has one name, so only one of the two sizes changes it.");
   await signIn(page, await someone("owner"), "/settings/company");
-  const picture = await page.evaluate(() => {
-    const canvas = Object.assign(document.createElement("canvas"), { width: 2400, height: 800 });
-    const pen = canvas.getContext("2d");
-    if (pen) pen.fillStyle = "#0a5";
-    pen?.fillRect(0, 0, 2400, 800);
-    return canvas.toDataURL("image/png").split(",")[1] ?? "";
-  });
-  await page
-    .getByLabel("Your logo")
-    .setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from(picture, "base64") });
-  await said(page, "Logo saved.");
-  const logo = page.getByRole("img", { name: /'s logo$/ });
-  await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1024);
   await press(page, "Edit");
   await sheet(page)
     .getByLabel(/^Display name/)
@@ -360,37 +348,139 @@ test("a big logo is made smaller, and the company's name is saved", async ({ pag
   await send(page, "Save");
   await said(page, "Company details saved.");
   await expect(page.getByText("office@example.com")).toBeVisible();
-  // Invoices are PDFs, which can't show a WebP.
-  const webp = await page.evaluate(() => {
-    const canvas = Object.assign(document.createElement("canvas"), { width: 300, height: 100 });
-    canvas.getContext("2d")?.fillRect(0, 0, 300, 100);
-    return canvas.toDataURL("image/webp").split(",")[1] ?? "";
-  });
-  const kept = page.waitForRequest((asked) => asked.method() === "PUT" && asked.url().endsWith("/logo"));
+});
+
+/** A logo, drawn in the browser: a block of each color on nothing. */
+const drawn = async (page: Page, type: "png" | "webp", width: number, height: number, colors: string[]) => {
+  const picture = await page.evaluate(
+    ({ type, width, height, colors }) => {
+      const canvas = Object.assign(document.createElement("canvas"), { width, height });
+      const pen = canvas.getContext("2d");
+      const each = width / (colors.length + 1);
+      for (const [i, color] of colors.entries()) {
+        if (pen) pen.fillStyle = color;
+        // The first is the most.
+        pen?.fillRect(i ? each * (i + 1) : 0, 0, i ? each : each * 2, height);
+      }
+      return canvas.toDataURL(`image/${type}`, 1).split(",")[1] ?? "";
+    },
+    { type, width, height, colors },
+  );
+  return { name: `logo.${type}`, mimeType: `image/${type}`, buffer: Buffer.from(picture, "base64") };
+};
+const color = (page: Page, of: "background-color" | "color") =>
+  page
+    .locator(".menu, .bar")
+    .filter({ visible: true })
+    .first()
+    .evaluate((it, of) => getComputedStyle(it).getPropertyValue(of), of);
+
+test("the company's look: a big logo is made smaller, its colors are offered, and one Save keeps both", async ({
+  page,
+}, { project }) => {
+  test.skip(project.name === "phone", "The company has one logo, so only one of the two sizes changes it.");
+  await signIn(page, await someone("owner"), "/settings/appearance");
+  const before = await color(page, "background-color");
+  const main = page.getByRole("textbox", { name: "Main color", exact: true });
+  const menu = page.getByRole("textbox", { name: "Menu color", exact: true });
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toBeDisabled();
+  await expect(menu).toBeDisabled();
   await page
     .getByLabel("Your logo")
-    .setInputFiles({ name: "logo.webp", mimeType: "image/webp", buffer: Buffer.from(webp, "base64") });
+    .setInputFiles(await drawn(page, "png", 2400, 800, ["#d3202f", "#1d2f66"]));
+  await expect(main).toHaveValue("#d3202f");
+  await expect(menu).toHaveValue("#1d2f66");
+  await expect(page.getByRole("button", { name: "From logo" })).toHaveAttribute("aria-pressed", "true");
+  // Nothing is changed yet, on the page or on the server.
+  expect(await color(page, "background-color")).toBe(before);
+  expect(await meanwhile("GET", "system/brand")).toMatchObject({ logo: null, mainColor: null });
+  // Colors that the server turns down once: the logo is there by then, and isn't sent again.
+  await page.route(`${SERVER}/v1/system/brand`, (route) =>
+    route.request().method() === "PATCH" ? route.abort() : route.fallback(),
+  );
+  const logos: string[] = [];
+  page.on("request", (asked) => asked.method() === "PUT" && logos.push(asked.url()));
+  await save.click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.unroute(`${SERVER}/v1/system/brand`);
+  await expect(main).toHaveValue("#d3202f");
+  await save.click();
+  await said(page, "Appearance saved.");
+  expect(logos).toHaveLength(1);
+  await expect(save).toBeDisabled();
+  const logo = page.getByRole("img", { name: /'s logo$/ });
+  await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1024);
+  // The app itself wears them now, and does from the start when it opens again, with or without a server.
+  await expect.poll(() => color(page, "background-color")).toBe("rgb(29, 47, 102)");
+  await expect(save).toHaveCSS("background-color", "rgb(211, 32, 47)");
+  await page.route(`${SERVER}/**`, (route) => route.abort());
+  await page.reload();
+  await expect.poll(() => color(page, "background-color")).toBe("rgb(29, 47, 102)");
+  await page.unroute(`${SERVER}/**`);
+  await page.reload();
+  // Another main color takes a menu that goes with it, and the logo's colors are one press away.
+  await page.getByRole("button", { name: "Yellow", exact: true }).click();
+  await expect(menu).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Deep" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Use logo colors" }).click();
+  await expect(main).toHaveValue("#d3202f");
+  await expect(save).toBeDisabled();
+  // Invoices are PDFs, which can't show a WebP.
+  const kept = page.waitForRequest((asked) => asked.method() === "PUT" && asked.url().endsWith("/logo"));
+  await page.getByLabel("Your logo").setInputFiles(await drawn(page, "webp", 300, 100, ["#000000"]));
+  await save.click();
   expect((await kept).headers()["content-type"]).toContain("image/png");
+  await said(page, "Appearance saved.");
   await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(300);
   await press(page, "Remove");
   await send(page, "Remove");
   await said(page, "Logo removed.");
-  // Its color: refused when it isn't one, saved, and taken away again.
-  const facts = page.getByRole("region", { name: "Company details" });
-  await press(page, "Edit");
-  const color = sheet(page).getByLabel("Main color", { exact: true });
-  await color.fill("green");
-  expect(await color.evaluate((box: HTMLInputElement) => box.validity.patternMismatch)).toBe(true);
-  await color.fill("0A7B55");
-  await expect(sheet(page).getByLabel("Pick main color")).toHaveValue("#0a7b55");
-  await send(page, "Save");
-  await said(page, "Company details saved.");
-  await expect(facts).toContainText(/#0a7b55/i);
-  await press(page, "Edit");
-  await color.fill("");
-  await send(page, "Save");
-  await expect(facts).toContainText("Not set");
-  expect((await meanwhile("GET", "system/brand")).mainColor).toBeNull();
+  await page.getByRole("button", { name: "Default colors" }).click();
+  await save.click();
+  await expect.poll(() => color(page, "background-color")).toBe(before);
+  expect(await meanwhile("GET", "system/brand")).toMatchObject({
+    mainColor: null,
+    menuColor: null,
+    logo: null,
+  });
+});
+
+test("a color is typed, refused when it isn't one, and taken back by Cancel", async ({ page }) => {
+  await signIn(page, await someone("owner"), "/settings/appearance");
+  const main = page.getByRole("textbox", { name: "Main color", exact: true });
+  await main.fill("green");
+  await page.getByRole("button", { name: "Blue", exact: true }).click();
+  await expect(main).toHaveValue("#1c62d1");
+  await main.fill("green");
+  expect(await main.evaluate((box: HTMLInputElement) => box.validity.patternMismatch)).toBe(true);
+  await main.fill("0A7B55");
+  await expect(page.getByLabel("Pick main color")).toHaveValue("#0a7b55");
+  await page.getByRole("button", { name: "Charcoal" }).click();
+  await expect(main).toHaveValue("#0a7b55");
+  await expect(page.getByRole("textbox", { name: "Menu color", exact: true })).toHaveValue(/^#/);
+  const sample = page.getByRole("img", { name: "Sample screens in these colors" });
+  const light = await sample
+    .locator(".sample")
+    .first()
+    .evaluate((it) => getComputedStyle(it).backgroundColor);
+  await page.getByRole("button", { name: "Dark", exact: true }).click();
+  await expect(sample.locator(".sample").first()).not.toHaveCSS("background-color", light);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(main).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+});
+
+test("with a server from before palettes there is a main color and nothing to preview", async ({ page }) => {
+  const old = { name: "Acme", displayName: "Acme", replyTo: null, mainColor: "#0a7b55", logo: null };
+  await page.route(`${SERVER}/v1/system/brand`, (route) =>
+    route.fulfill({ json: old, headers: { "access-control-allow-origin": "http://localhost:4173" } }),
+  );
+  await signIn(page, await someone("owner"), "/settings/appearance");
+  await expect(page.getByRole("textbox", { name: "Main color", exact: true })).toHaveValue("#0a7b55");
+  await expect(page.getByRole("textbox", { name: "Menu color", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Preview" })).toHaveCount(0);
 });
 
 test("email: what is wrong is said, and a kept password never goes to another server", async ({ page }) => {

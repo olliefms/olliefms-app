@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useNavigate, useParams } from "react-router";
 import { NotFound, useInstall, useMe, useOnline, useTitle } from "../app.js";
-import { onPaint, shownMode } from "../theme/apply.js";
+import { onPaint, shownColors, shownMode } from "../theme/apply.js";
+import { COLORS } from "../theme/theme.js";
 import { here } from "../time.js";
 import { answers, type Context, type Spent } from "./bridge.js";
 import { type Extension, extensionsFor } from "./extensions.js";
@@ -50,6 +51,7 @@ function Frame(props: { extension: Extension; kind?: "trip" | "load"; id?: strin
   const online = useOnline();
   const go = useNavigate();
   const mode = useSyncExternalStore(onPaint, shownMode);
+  const colors = useSyncExternalStore(onPaint, shownColors);
   const frame = useRef<HTMLIFrameElement>(null);
   const port = useRef<MessagePort>(undefined);
   const [state, setState] = useState<"opening" | "open" | "silent">("opening");
@@ -62,13 +64,13 @@ function Frame(props: { extension: Extension; kind?: "trip" | "load"; id?: strin
     record: kind && id ? { kind, id } : null,
     timeZone: here,
     mode,
-    colors: { ...theme.colors[mode] },
+    colors: Object.fromEntries(COLORS.map((name) => [name, colors[name]])),
     radius: theme.radius,
   };
   const latest = useRef(context);
   latest.current = context;
   // biome-ignore lint/correctness/useExhaustiveDependencies: said again when any of these changes
-  useEffect(() => port.current?.postMessage({ type: "context", ...latest.current }), [mode, changed]);
+  useEffect(() => port.current?.postMessage({ type: "context", ...latest.current }), [colors, changed]);
   useEffect(() => () => port.current?.close(), []);
   useEffect(() => {
     if (state !== "opening" || !online) return;

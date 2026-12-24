@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { CSSProperties } from "react";
 import { useInstall } from "./app.js";
 import { SUSPENDED, saysSuspended } from "./export/closed.js";
+import { wearTheme } from "./theme/apply.js";
 import { contrast } from "./theme/theme.js";
 
 /** The company as its sign-in page shows it, which the server tells anyone. */
@@ -33,10 +34,13 @@ export function companyOf(answer: unknown, server: string): Company | null {
 }
 
 /** The brand this server gave last, whoever asked: its colors, until the person signed in is known. */
-export function keptBrand(server: string): unknown {
+export const keptBrand = (server: string): unknown => keptAnswer(server)?.brand;
+/** Its theme, the same way: it is on from the start, whoever is signed in. */
+export const keptTheme = (server: string): unknown => keptAnswer(server)?.theme;
+function keptAnswer(server: string): { brand?: unknown; theme?: unknown } | undefined {
   try {
     const { from, answer } = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    return from === server ? answer?.brand : undefined;
+    return from === server ? answer : undefined;
   } catch {
     return undefined;
   }
@@ -52,17 +56,34 @@ const kept = (server: string): Company | null | undefined => {
 export const NOBODY = "nobody";
 type Missing = typeof NOBODY | typeof SUSPENDED;
 
+const keep = (server: string, answer: unknown) => {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ from: server, answer }));
+  } catch {} // full or blocked: it is asked again next time
+};
+
+/** Another copy of the server can go on showing the old theme for 5 seconds after a change. */
+export const THEME_SHOWN_MS = 6_000;
+let changed: { theme: unknown; until: number } | undefined;
+/** Puts on a theme that was saved, or taken off, in this tab, whatever answers from before it still say. */
+export function wearSaved(theme: unknown, server: string) {
+  changed = { theme, until: performance.now() + THEME_SHOWN_MS };
+  keep(server, { ...keptAnswer(server), theme });
+  wearTheme(theme, server);
+}
+
 export async function ask(server: string): Promise<Company | Missing | null> {
+  const asked = performance.now();
   try {
     const res = await fetch(`${server}/v1/brand`, { signal: AbortSignal.timeout(PATIENCE_MS) });
     if (res.status === 404 && !(await res.text())) return NOBODY;
     if (res.status === 403 && saysSuspended(await res.json())) return SUSPENDED;
     // A server from before it could say asks for a sign-in.
     if (!res.ok) throw new Error(`${res.status}`);
-    const answer = await res.json();
-    try {
-      localStorage.setItem(KEY, JSON.stringify({ from: server, answer }));
-    } catch {} // full or blocked: it is asked again next time
+    const told = await res.json();
+    const answer = changed && asked < changed.until ? { ...told, theme: changed.theme } : told;
+    keep(server, answer);
+    wearTheme(answer?.theme, server);
     return companyOf(answer, server);
   } catch {
     return kept(server) ?? null;
@@ -70,13 +91,14 @@ export async function ask(server: string): Promise<Company | Missing | null> {
 }
 
 /** The company to show before anyone is signed in. Undefined until that is known. */
-export function useCompany(): Company | Missing | null | undefined {
+export function useCompany(refetchInterval: number | false = false): Company | Missing | null | undefined {
   const { server } = useInstall().config;
   return useQuery({
     queryKey: ["company", server],
     queryFn: () => ask(server),
     // Offline it answers with what it was told last, or nobody.
     networkMode: "always",
+    refetchInterval,
     placeholderData: () => kept(server),
   }).data;
 }

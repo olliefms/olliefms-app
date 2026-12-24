@@ -116,6 +116,18 @@ export function useCompany() {
   });
 }
 
+/** The company's own theme, and whether the server takes any. Null on a server from before them. */
+export const THEME = ["settings", "theme"];
+export function useCompanyTheme() {
+  const { client } = useInstall().session;
+  const allowed = useCan()("brand.theme");
+  return useQuery({
+    queryKey: THEME,
+    enabled: allowed,
+    queryFn: () => client.brand.theme().catch(none),
+  });
+}
+
 export function useRules(fresh = false) {
   const { client } = useInstall().session;
   const allowed = useCan()("settings.fleet.get");

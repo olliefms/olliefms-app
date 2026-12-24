@@ -132,7 +132,7 @@ An `icon` is the outline of a 24-by-24 SVG path, except in `apps`. `bar` marks t
 what this person may use is in `menu` and `page`.
 
 It also sends `{ "type": "font", "family": "…", "files": [{ "data", "weight", "style" }] }` with the theme's font,
-`{ "type": "ping" }` every 10 seconds, `{ "type": "slash" }` when "/" was typed, and `{ "type": "shrunk" }` when
+and again when a company's theme with another one is saved, `{ "type": "ping" }` every 10 seconds, `{ "type": "slash" }` when "/" was typed, and `{ "type": "shrunk" }` when
 it has put a grown frame back or would not let it grow.
 
 ### What a module can ask

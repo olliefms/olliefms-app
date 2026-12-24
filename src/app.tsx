@@ -13,6 +13,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -21,7 +22,7 @@ import { AccountingSection } from "./accounting/AccountingSection.js";
 import type { Me, Session } from "./auth/session.js";
 import { BillingSection } from "./billing/BillingSection.js";
 import type { Chrome } from "./chrome/chrome.js";
-import { ask } from "./company.js";
+import { ask, useCompany } from "./company.js";
 import { ComplianceSection } from "./compliance/ComplianceSection.js";
 import type { AppConfig } from "./config.js";
 import { CustomersSection } from "./customers/CustomersSection.js";
@@ -63,16 +64,18 @@ import {
 import { SettingsSection } from "./settings/SettingsSection.js";
 import { Shell } from "./shell/Shell.js";
 import { UpdateNotice } from "./shell/UpdateNotice.js";
-import { wearCompany } from "./theme/apply.js";
+import { onPaint, wearCompany, wornTheme } from "./theme/apply.js";
 import type { Theme } from "./theme/theme.js";
 import { MINUTE, setHere } from "./time.js";
 import { TripsSection } from "./trips/TripsSection.js";
 
 export interface Install {
   config: AppConfig;
+  /** The company's own over the install's, as the page has it on now. */
   theme: Theme;
-  /** Why the install's own theme was not used. */
+  /** Why the install's own theme was not used, and why the company's was not. */
   themeProblem?: string;
+  companyThemeProblem?: string;
   session: Session;
   /** The install's own widgets and screens, and why its list was not used. */
   extensions?: Extension[];
@@ -157,6 +160,8 @@ function Pages({ signInProblem, signInNow }: { signInProblem?: string; signInNow
       return last === SUSPENDED || last?.company?.status === "closed" ? MINUTE : 5 * MINUTE;
     },
   });
+  // The company's theme comes with the answer (`ask`), and can change while the app is open.
+  useCompany(5 * MINUTE);
   const over = signedIn && overBecause(me.error);
   useEffect(() => {
     if (!over) return;
@@ -361,7 +366,12 @@ export function App(props: {
   signInProblem?: string;
   signInNow?: boolean;
 }) {
-  const { install, kept = [], signInProblem, signInNow } = props;
+  const { kept = [], signInProblem, signInNow } = props;
+  const worn = useSyncExternalStore(onPaint, wornTheme);
+  const install = useMemo(
+    () => ({ ...props.install, theme: worn.theme, companyThemeProblem: worn.problem }),
+    [props.install, worn],
+  );
   const [queries] = useState(() => {
     const made = new QueryClient({
       defaultOptions: {
@@ -392,10 +402,10 @@ export function App(props: {
   // What was read as one person must not be there for the next.
   useEffect(
     () =>
-      install.session.onChange(() => {
-        if (!install.session.signedIn()) queries.clear();
+      session.onChange(() => {
+        if (!session.signedIn()) queries.clear();
       }),
-    [install, queries],
+    [session, queries],
   );
   return (
     <InstallContext value={install}>

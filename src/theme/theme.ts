@@ -230,3 +230,54 @@ export function parseTheme(raw: unknown, url: string): Theme {
   if (wrong.length) throw new Error(wrong.join("; "));
   return theme;
 }
+
+/**
+ * A company's own theme over the install's. What it leaves out stays the install's, and so do the colors, which a
+ * company sets apart. With a name or logo of its own, the install's logo goes.
+ */
+export function over(install: Theme, raw: unknown, url: string): Theme {
+  const own = parseTheme(raw, url);
+  const given = raw as Raw;
+  const { name, logo, logoDark, icon } = own.brand;
+  const brand = (given.brand ?? {}) as Raw;
+  const named = brand.name !== undefined || logo || logoDark;
+  const { publisher, version, ...rest } = install;
+  return {
+    ...rest,
+    name: own.name,
+    ...(own.publisher && { publisher: own.publisher }),
+    ...(own.version && { version: own.version }),
+    // The very same where it says nothing of it, by which the built-in one is known.
+    brand:
+      named || icon
+        ? {
+            ...(named
+              ? {
+                  name: brand.name === undefined ? install.brand.name : name,
+                  ...(logo && { logo }),
+                  ...(logoDark && { logoDark }),
+                  ...(install.brand.icon && { icon: install.brand.icon }),
+                  ...(install.brand.manifest && { manifest: install.brand.manifest }),
+                }
+              : install.brand),
+            ...(icon && { icon }),
+          }
+        : install.brand,
+    ...(own.font && { font: own.font }),
+    ...(given.radius !== undefined && { radius: own.radius }),
+    ...(given.density !== undefined && { density: own.density }),
+    ...(given.navigation !== undefined && { navigation: own.navigation }),
+  };
+}
+
+const SERVED = "/brand/theme/";
+/** The same, from what the server tells anyone: its files are paths there. */
+export function companyTheme(install: Theme, raw: unknown, server: string): Theme {
+  const named = (value: unknown): unknown => {
+    if (typeof value === "string") return value.startsWith(SERVED) ? value.slice(SERVED.length) : value;
+    if (Array.isArray(value)) return value.map(named);
+    if (typeof value !== "object" || value === null) return value;
+    return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, named(one)]));
+  };
+  return over(install, named(raw), `${server}${SERVED}theme.json`);
+}

@@ -12,8 +12,9 @@ This version of the Program is under version 1.1 of the exception.
 
 1. **The theme format**, version 1 (`THEME_FORMAT`): the `theme.json` file and
    the files it names, as `docs/themes.md` documents, selected by the `theme`
-   setting of `config.json`. The default values in `src/theme/builtin.ts` and
-   the files under `examples/themes/` are provided for themes to copy.
+   setting of `config.json`, or supplied by the OllieFMS server as the company's
+   theme. The default values in `src/theme/builtin.ts` and the files under
+   `examples/themes/` are provided for themes to copy.
 2. **The widget interface**, version 1: the list of extensions and the messages
    between the app and a frame, as `docs/extensions.md` documents, selected by
    the `extensions` setting. The helper `olliefms.js` in the example is provided

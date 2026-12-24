@@ -424,8 +424,8 @@ An owner finds these under Settings:
   sign-in. The server accepts them only with `IDP_CIMD=on`, and `IDP_CIMD_HOSTS` limits whose:
   [Agents](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/agents.md).
 - **Modules.** Whoever runs the server installs them, with `OLLIE_MODULES` and `MODULES_SECRET_KEY` on the server:
-  [Modules](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/modules.md). An owner then turns
-  them on, sets them up and connects them. The other side sends the browser back to the server first and the server
+  [Modules](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/modules.md). Settings lists Modules
+  once there is one for the company. An owner then turns them on, sets them up and connects them. The other side sends the browser back to the server first and the server
   sends it on to the app, so the app's address has to be in the server's `CORS_ORIGINS`, as in step 1.
 
 Each person can have their own notifications sent to another program, under Notifications, Settings and Webhooks. The

@@ -101,4 +101,25 @@ test("it is required of everyone, and loosened knowingly", async ({ page }) => {
   await save(page);
   await expect(page.getByText("Off", { exact: true })).toBeVisible();
   expect(sent[2]).toMatchObject({ enabled: false, required: false, recheckDays: 1 });
+
+  // This server didn't know of app lists so far, and would refuse the setting.
+  await press(page, "Edit single sign-on");
+  await expect(sheet(page).getByLabel(/^App list scope/)).toHaveCount(0);
+  await press(page, "Cancel");
+  settings = { ...settings, appsScope: null };
+  await page.reload();
+  await press(page, "Edit single sign-on");
+  const scope = sheet(page).getByLabel(/^App list scope/);
+  await scope.fill("two scopes");
+  await save(page);
+  expect(await scope.evaluate((box: HTMLInputElement) => box.validity.patternMismatch)).toBe(true);
+  await scope.fill("apps");
+  await save(page);
+  await expect(page.locator(".facts")).toContainText("App list scopeapps");
+  expect(sent[3]).toMatchObject({ appsScope: "apps" });
+  await press(page, "Edit single sign-on");
+  await scope.fill("");
+  await save(page);
+  await expect(page.locator(".facts")).not.toContainText("App list scope");
+  expect(sent[4]).toMatchObject({ appsScope: null });
 });

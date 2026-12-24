@@ -112,6 +112,12 @@ function Detail({ state }: { state: State }) {
             <dt>Client secret</dt>
             <dd>{own.hasSecret ? "Set" : "None"}</dd>
           </div>
+          {own.appsScope && (
+            <div>
+              <dt>App list scope</dt>
+              <dd>{own.appsScope}</dd>
+            </div>
+          )}
         </dl>
       )}
       <p>
@@ -171,12 +177,16 @@ function Form({ state, close }: { state: State; close: () => void }) {
     issuer: was?.issuer ?? "",
     clientId: was?.clientId ?? "",
     recheckDays: String(was?.recheckDays ?? 7),
+    appsScope: was?.appsScope ?? "",
   });
   const { typed, changed } = boxes;
   // The links and the secret are one provider's and one client's, and mean nothing to another.
   const other = !!was && (!sameIssuer(typed("issuer"), was.issuer) || changed("clientId"));
   const keeps = !!was?.hasSecret && !other && !without;
   const proven = !!was?.provenAt && !other;
+  // A server from before app lists refuses the setting, and leaves it out of its answer.
+  const lists = !was || was.appsScope !== undefined;
+  const appsScope = typed("appsScope") || null;
   const required = wanted && enabled && (proven || !!was?.required) && !other;
   const save = useSettingsSave(async (body: Given, idempotencyKey) => {
     await guard(
@@ -210,6 +220,7 @@ function Form({ state, close }: { state: State; close: () => void }) {
             matchEmail,
             // While it isn't required the box isn't there to be put right.
             recheckDays: required ? Number(typed("recheckDays")) : (was?.recheckDays ?? 7),
+            ...(lists && (was || appsScope) ? { appsScope } : {}),
           },
           {
             onSuccess: ({ settings }) => {
@@ -323,6 +334,24 @@ function Form({ state, close }: { state: State; close: () => void }) {
             value={boxes.now.recheckDays ?? ""}
             onChange={(e) => boxes.set("recheckDays", e.target.value)}
           />
+        </label>
+      )}
+      {lists && (
+        <label className="field">
+          App list scope, optional
+          <input
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            pattern="[\x21\x23-\x5B\x5D-\x7E]*"
+            title="One scope, without spaces"
+            maxLength={100}
+            value={boxes.now.appsScope ?? ""}
+            onChange={(e) => boxes.set("appsScope", e.target.value)}
+          />
+          <span className="muted">
+            For a chrome module that shows each person's apps. Allow the scope at your provider first.
+          </span>
         </label>
       )}
       {required && (!was?.required || Number(typed("recheckDays")) < was.recheckDays) && (

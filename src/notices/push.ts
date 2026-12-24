@@ -171,7 +171,9 @@ function alone<T>(work: () => Promise<T>): Promise<T> {
   const timed = () =>
     Promise.race([
       work(),
-      new Promise<never>((_, reject) => setTimeout(() => reject(refused(undefined)), 45_000)),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new BrowserProblem("It took too long. Try again.")), 60_000),
+      ),
     ]);
   return navigator.locks ? navigator.locks.request("olliefms.push", timed) : timed();
 }

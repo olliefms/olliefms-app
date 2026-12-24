@@ -178,9 +178,14 @@ dd {
   z-index: 2;
   top: 0;
 }
+/* Not green: that something was done is news, not a state, so it wears the company's colors. */
 .banner.fine {
-  background: var(--success-soft);
-  color: var(--success);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+/* A theme's link color needn't show on this one. */
+.banner.fine :focus-visible {
+  outline-color: var(--text);
 }
 .banner.floating {
   position: fixed;
@@ -1331,7 +1336,51 @@ nav.actions {
 }
 /* Under the zoom buttons, where there are any. */
 .map:not(.still) > .aerial.button {
-  top: 78px;
+  top: 96px;
+}
+/* The library's zoom buttons are white with dark icons, whatever is around them. */
+.map .maplibregl-ctrl-top-right .maplibregl-ctrl-group {
+  margin: 8px 8px 0 0;
+  border: 1px solid var(--control);
+  border-radius: calc(var(--radius) * 0.7);
+  background: var(--surface);
+  box-shadow: none;
+  overflow: hidden;
+}
+.map .maplibregl-ctrl-top-right .maplibregl-ctrl-group button {
+  width: 38px;
+  height: 39px;
+  color: var(--text);
+}
+.map .maplibregl-ctrl-top-right .maplibregl-ctrl-group button + button {
+  border-top: 1px solid var(--border);
+}
+.map .maplibregl-ctrl-top-right .maplibregl-ctrl-group button:not(:disabled):hover {
+  background: none;
+}
+@media (hover: hover) {
+  .map .maplibregl-ctrl-top-right .maplibregl-ctrl-group button:not(:disabled):hover {
+    background: var(--sunken);
+  }
+}
+.map .maplibregl-ctrl-top-right .maplibregl-ctrl-group button:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -3px;
+  box-shadow: none;
+}
+.map .maplibregl-ctrl-top-right .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  background: linear-gradient(currentColor, currentColor) center / 11px 2px no-repeat;
+}
+.map .maplibregl-ctrl-top-right .maplibregl-ctrl-group button.maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon {
+  background:
+    linear-gradient(currentColor, currentColor) center / 11px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) center / 2px 11px no-repeat;
+}
+@media (forced-colors: active) {
+  .map .maplibregl-ctrl-top-right .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+    forced-color-adjust: none;
+    color: ButtonText;
+  }
 }
 /* Named from the page down, to win over what every icon button is given there. */
 .page main .map > .aerial.button[aria-pressed="true"],
@@ -1355,6 +1404,14 @@ nav.actions {
   .map > :is(.expand, .aerial).button {
     width: 30px;
     min-height: 30px;
+  }
+  .map:not(.still) > .aerial.button {
+    top: 76px;
+  }
+  .map .maplibregl-ctrl-top-right .maplibregl-ctrl-group button {
+    /* As wide as the button for photos, less the border. */
+    width: calc(max(var(--row), 28px) - 2px);
+    height: 29px;
   }
 }
 .map .canvas {
@@ -1703,6 +1760,8 @@ button.pin {
 }
 .chosen-truck {
   position: absolute;
+  /* Over the map's buttons, where a short screen brings them together. */
+  z-index: 3;
   left: 20px;
   right: 20px;
   bottom: 32px;

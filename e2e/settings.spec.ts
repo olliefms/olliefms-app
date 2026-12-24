@@ -544,6 +544,60 @@ test("colors are saved as previewed, and never over somebody else's", async ({ p
   await expect(main).toHaveValue("#1c62d1");
 });
 
+test("what was done is said in the company's colors, and not on the next page", async ({ page }) => {
+  await ownBrand(page, { mainColor: null, menuColor: null });
+  // The palette is this test's own: others change the company's meanwhile.
+  const { palette } = await meanwhile("GET", "system/brand/palettes?mainColor=%23d3202f");
+  await page.route(
+    (url) => url.pathname === "/v1/me",
+    async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const response = await route.fetch();
+      const me = await response.json();
+      await route.fulfill({ response, json: { ...me, brand: { ...me.brand, palette } } });
+    },
+  );
+  await page.addInitScript(() => localStorage.setItem("olliefms.appearance", "dark"));
+  await signIn(page, await someone("owner"), "/settings/appearance");
+  /** A color of the theme or the company, as the browser writes it. */
+  const token = (name: string) =>
+    page.evaluate((name) => {
+      const probe = document.body.appendChild(document.createElement("i"));
+      probe.style.color = `var(${name})`;
+      const said = getComputedStyle(probe).color;
+      probe.remove();
+      return said;
+    }, name);
+  await page.getByRole("button", { name: "Red", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await said(page, "Appearance saved.");
+  const notice = page.getByRole("status").filter({ hasText: "Appearance saved." });
+  const soft = await token("--accent-soft");
+  expect(palette.dark.accentSoft).toBe(
+    `#${soft
+      .match(/\d+/g)
+      ?.map((part) => Number(part).toString(16).padStart(2, "0"))
+      .join("")}`,
+  );
+  await expect(notice).toHaveCSS("background-color", soft);
+  await expect(notice).toHaveCSS("color", await token("--text"));
+  await page.getByRole("link", { name: "Map", exact: true }).first().click();
+  const zoom = page.getByRole("button", { name: "Zoom out" });
+  await expect(zoom).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  // The library's own buttons are white, in the dark too.
+  const group = page.locator(".maplibregl-ctrl-group");
+  await expect(group).toHaveCSS("background-color", await token("--surface"));
+  await expect(zoom).toHaveCSS("color", await token("--text"));
+  const [zooms, air] = [
+    await group.boundingBox(),
+    await page.getByRole("button", { name: "Aerial photos" }).boundingBox(),
+  ];
+  expect(zooms && air && [air.x - zooms.x, air.width - zooms.width]).toEqual([0, 0]);
+  expect(zooms && air && air.y - zooms.y - zooms.height).toBeGreaterThanOrEqual(6);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test("a preview that can't be read says so, with another try", async ({ page }) => {
   await ownBrand(page, { mainColor: "#d3202f", menuColor: null });
   await page.route(

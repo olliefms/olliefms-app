@@ -114,7 +114,7 @@ function Live({ trip, now }: { trip: Trip; now: number }) {
         {stop && (
           <div className="next-stop">
             {!isAt(stop) && <Toward trip={trip} route={route} now={now} above={about(title, trip)} />}
-            <strong>{under(title, stop, trip)}</strong>
+            {under(title, stop, trip) && <strong>{under(title, stop, trip)}</strong>}
             <p className="muted">{appointment(stop, now)}</p>
             <p>
               <StopNumber stop={stop} />

@@ -46,9 +46,9 @@ const alike = ({ facility }: Stop, trip?: Pick<Trip, "stops">): boolean =>
       other.city === facility?.city &&
       other.state === facility?.state,
   );
-/** What is done at a stop, for where the line above already names the place. */
+/** What is done at a stop, if anything, for where the line above already names the place. */
 export const task = (stop: Stop): string =>
-  KIND[stop.type] ?? VERB[stop.type]?.[stop.actualDeparture ? 1 : 0].replace(/,$| to$/, "") ?? "";
+  VERB[stop.type]?.[stop.actualDeparture ? 1 : 0].replace(/,$| to$/, "") ?? "";
 /** A stop by its town, or by its own name among others of its trip in the same town. */
 export const place = (stop: Stop, trip?: Pick<Trip, "stops">): string =>
   stop.facility && !alike(stop, trip) ? stop.facility.city : (stop.label ?? stop.name);

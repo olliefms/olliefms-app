@@ -1,5 +1,5 @@
 import figtree from "@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2?url";
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useInstall } from "../app.js";
 import type { Me } from "../auth/session.js";
@@ -76,6 +76,14 @@ export function ChromeFrame(props: {
   const isGrown = !!grown;
   useEffect(() => port.current?.postMessage({ type: "context", ...JSON.parse(context) }), [context]);
   useEffect(() => () => port.current?.close(), []);
+  // It can go while somebody is in it, and the keyboard shouldn't go with it.
+  useLayoutEffect(() => {
+    const mine = box.current;
+    return () => {
+      if (document.activeElement === mine)
+        queueMicrotask(() => document.getElementById("main")?.focus({ preventScroll: true }));
+    };
+  }, []);
 
   useEffect(() => {
     if (open) return;

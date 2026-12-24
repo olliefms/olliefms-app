@@ -15,11 +15,11 @@ function choice(key: string, word: string) {
     else localStorage.removeItem(key);
     for (const listener of listeners) listener();
   };
-  return [keep, () => useSyncExternalStore(listen, chosen)] as const;
+  return [keep, () => useSyncExternalStore(listen, chosen), chosen] as const;
 }
 
 /** The app's own layout, although the install has a module. */
-export const [keepStandard, useStandard] = choice("olliefms.layout", "standard");
+export const [keepStandard, useStandard, choseStandard] = choice("olliefms.layout", "standard");
 /** "/" is an ordinary key, for somebody whose keys are pressed by speech or by accident. */
 const [leaveSlash, useSlashLeft] = choice("olliefms.slash", "off");
 export const keepSlash = (on: boolean) => leaveSlash(!on);

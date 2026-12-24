@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { CSSProperties } from "react";
 import { useInstall } from "./app.js";
+import { wearChrome } from "./chrome/used.js";
 import { SUSPENDED, saysSuspended } from "./export/closed.js";
 import { wearTheme } from "./theme/apply.js";
 import { contrast } from "./theme/theme.js";
@@ -37,7 +38,9 @@ export function companyOf(answer: unknown, server: string): Company | null {
 export const keptBrand = (server: string): unknown => keptAnswer(server)?.brand;
 /** Its theme, the same way: it is on from the start, whoever is signed in. */
 export const keptTheme = (server: string): unknown => keptAnswer(server)?.theme;
-function keptAnswer(server: string): { brand?: unknown; theme?: unknown } | undefined {
+/** Where its chrome module is. */
+export const keptChrome = (server: string): unknown => keptAnswer(server)?.chrome;
+function keptAnswer(server: string): { brand?: unknown; theme?: unknown; chrome?: unknown } | undefined {
   try {
     const { from, answer } = JSON.parse(localStorage.getItem(KEY) ?? "{}");
     return from === server ? answer : undefined;
@@ -62,14 +65,23 @@ const keep = (server: string, answer: unknown) => {
   } catch {} // full or blocked: it is asked again next time
 };
 
-/** Another copy of the server can go on showing the old theme for 5 seconds after a change. */
-export const THEME_SHOWN_MS = 6_000;
-let changed: { theme: unknown; until: number } | undefined;
-/** Puts on a theme that was saved, or taken off, in this tab, whatever answers from before it still say. */
+/** Another copy of the server can go on giving the old answer for 5 seconds after a change. */
+export const SHOWN_MS = 6_000;
+const changed: { [part in "theme" | "chrome"]?: { value: unknown; until: number } } = {};
+/** What was saved in this tab, whatever answers from before it still say. */
+function change(part: "theme" | "chrome", value: unknown, server: string) {
+  changed[part] = { value, until: performance.now() + SHOWN_MS };
+  keep(server, { ...keptAnswer(server), [part]: value });
+}
+/** Puts on a theme that was saved, or taken off. */
 export function wearSaved(theme: unknown, server: string) {
-  changed = { theme, until: performance.now() + THEME_SHOWN_MS };
-  keep(server, { ...keptAnswer(server), theme });
+  change("theme", theme, server);
   wearTheme(theme, server);
+}
+/** The same for the chrome module: where it is, or null for off. */
+export function wearSwitched(path: string | null, server: string) {
+  change("chrome", path, server);
+  void wearChrome(path);
 }
 
 export async function ask(server: string): Promise<Company | Missing | null> {
@@ -81,9 +93,11 @@ export async function ask(server: string): Promise<Company | Missing | null> {
     // A server from before it could say asks for a sign-in.
     if (!res.ok) throw new Error(`${res.status}`);
     const told = await res.json();
-    const answer = changed && asked < changed.until ? { ...told, theme: changed.theme } : told;
+    const answer = { ...told };
+    for (const [part, { value, until }] of Object.entries(changed)) if (asked < until) answer[part] = value;
     keep(server, answer);
     wearTheme(answer?.theme, server);
+    void wearChrome(answer?.chrome);
     return companyOf(answer, server);
   } catch {
     return kept(server) ?? null;

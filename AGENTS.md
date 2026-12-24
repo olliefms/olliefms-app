@@ -18,7 +18,8 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
 - `src/chrome/`: a company's own bars and menu, drawn by a module in sealed frames (`docs/chrome.md`). `chrome.ts` checks
   its description, `bridge.ts` answers its frames, `page.ts` reads a page's title, tabs and buttons off the page and
   `Frame.tsx` falls back to the app's own when a frame stops answering. A module may press only what opens a page or a
-  form: `a.button`, and a button `<Opens>` marks with `data-opens`. Never mark one that saves at once.
+  form: `a.button`, and a button `<Opens>` marks with `data-opens`. Never mark one that saves at once. `used.ts` holds
+  the module in use: the server can name another at any time, so take it from `useInstall()`, never from the start.
 - `src/trips/`: the Trips section. `model.ts` turns a trip into words and stretches of time.
   `StopStep.tsx` is a stop's row and what opens under it; `EditStop.tsx` changes the trip's side of a stop
   and the load's side of it apart, as two records. `Site.tsx` is what a driver needs to get into a stop. `Mine.tsx` is Trips for somebody with only their own.

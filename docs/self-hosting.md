@@ -77,7 +77,7 @@ image: write `container` for `docker` in both commands.
 | `OLLIEFMS_EXTENSIONS`        | none                            | The path of a list of extra widgets and screens, such as `/extensions/list.json`: see [widgets and screens](extensions.md)                                        |
 | `OLLIEFMS_DRIVER_APP`        | none                            | The [driver app](https://github.com/olliefms/olliefms-driver)'s address: see [the driver app](#the-driver-app)                                                    |
 | `OLLIEFMS_EXTENSION_HOSTS`   | none                            | Every other host that those are on, separated by spaces, such as `https://widgets.example.com`                                                                    |
-| `OLLIEFMS_CHROME`            | none                            | The path of the description of a module that draws the bars or menu, such as `/extensions/acme/chrome.json`: see [chrome modules](chrome.md)                      |
+| `OLLIEFMS_CHROME`            | none                            | The description of a module that draws the bars or menu, such as `/extensions/acme/chrome.json`. A company's own comes first: see [chrome modules](chrome.md)     |
 | `PORT`                       | `8080`                          | The port inside the container                                                                                                                                     |
 
 `APP_SOURCE_URL` is a build setting. The About screen links to it as the source

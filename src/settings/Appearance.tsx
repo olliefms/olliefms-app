@@ -2,7 +2,7 @@ import type { Body, Result } from "@olliefms/sdk";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ChangeEvent, useEffect, useId, useRef, useState } from "react";
 import { useInstall, useOnline, useTitle } from "../app.js";
-import { THEME_SHOWN_MS, wearSaved } from "../company.js";
+import { SHOWN_MS, wearSaved, wearSwitched } from "../company.js";
 import { openedOn, useSaveAbout } from "../save.js";
 import { installTheme, shownMode } from "../theme/apply.js";
 import { type CompanyColors, colorsIn, companyColors } from "../theme/company.js";
@@ -14,7 +14,7 @@ import { Sure } from "../ui/Sure.js";
 import { smaller } from "./logo.js";
 import { type Pair, readLogo } from "./logoColors.js";
 import { Preview, stripOf } from "./Preview.js";
-import { COMPANY, READS, THEME, useCompany, useCompanyTheme } from "./queries.js";
+import { COMPANY, LAYOUT, READS, THEME, useCompany, useCompanyChrome, useCompanyTheme } from "./queries.js";
 import { dataUrl, facesOf, inBase64, lookOf, readTheme, type ThemeFile } from "./themeFile.js";
 import { type Files, folder, unzip } from "./zip.js";
 
@@ -226,7 +226,7 @@ function Designer({ brand }: { brand: Brand }) {
   /** Puts the theme on this page at once, and asks for it again when every copy of the server has it. */
   function dressIn(raw: unknown) {
     wearSaved(raw, config.server);
-    setTimeout(() => void queries.invalidateQueries({ queryKey: ["company"] }), THEME_SHOWN_MS);
+    setTimeout(() => void queries.invalidateQueries({ queryKey: ["company"] }), SHOWN_MS);
   }
   const open = async (files: Files | Promise<Files>) => {
     setProblem("");
@@ -489,6 +489,7 @@ function Designer({ brand }: { brand: Brand }) {
               }}
             />
           )}
+          <LayoutCard />
         </div>
         {full && !tried && palettes.error && (
           <section className="card preview">
@@ -600,6 +601,53 @@ function ThemeCard(props: {
         App name, menu logo, font and layout.{" "}
         <a href="https://github.com/olliefms/olliefms-app/blob/main/docs/themes.md">Make a theme</a>
       </p>
+    </section>
+  );
+}
+
+/** The menu and bars that a module draws for this company. Whoever runs the server chooses it, being code. */
+function LayoutCard() {
+  const { data: own } = useCompanyChrome();
+  const { chrome, chromeProblem, config, session } = useInstall();
+  const queries = useQueryClient();
+  if (!own) return null;
+  const shown = chrome?.at === new URL(own.path, location.origin).href ? chrome : undefined;
+  const turn = async (on: boolean) => {
+    const { chrome: now } = await session.client.settings.chrome.update({ on });
+    queries.setQueryData(LAYOUT, now);
+    wearSwitched(now?.on ? now.path : null, config.server);
+    setTimeout(() => void queries.invalidateQueries({ queryKey: ["company"] }), SHOWN_MS);
+  };
+  return (
+    <section className="card" aria-labelledby="layout">
+      <h2 id="layout">Custom layout</h2>
+      <p role="status">
+        {own.on ? "On" : "Off"}
+        {own.on && shown && (
+          <span className="muted">
+            , {shown.name} {shown.version} by {shown.publisher}
+          </span>
+        )}
+      </p>
+      {own.on && !shown && chromeProblem && <p className="problem">Couldn't be loaded: {chromeProblem}</p>}
+      <div className="actions">
+        <Opens
+          sheet={(close) => (
+            <Sure
+              title={own.on ? "Turn off the custom layout?" : "Turn on the custom layout?"}
+              submit={own.on ? "Turn off" : "Turn on"}
+              dismiss="Cancel"
+              words={`Everyone gets ${own.on ? (config.chrome ? "the server's usual" : "the standard") : "your company's own"} menu and bars within 5 minutes.`}
+              done={own.on ? "Custom layout turned off." : "Custom layout turned on."}
+              change={() => turn(!own.on)}
+              reads={[]}
+              close={close}
+            />
+          )}
+        >
+          {own.on ? "Turn off" : "Turn on"}
+        </Opens>
+      </div>
     </section>
   );
 }

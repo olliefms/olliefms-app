@@ -45,9 +45,14 @@ docker run -d -p 8080:8080 -e OLLIEFMS_SERVER=https://api.example.com \
   -e OLLIEFMS_CHROME=/extensions/one-line/chrome.json olliefms-app
 ```
 
-An app takes one module. If anything in the description is wrong, the standard layout is used, and the About
-screen says what needs fixing. About also names the module, its publisher and its version. Changes show the next
-time someone opens the app.
+On a server for several companies, each can have its own instead: whoever runs the server
+[names it](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/chrome-modules.md). It takes the place
+of the app's own setting for that company, whose administrators can turn it off and on under Settings, Appearance.
+While it is off, the app's own setting applies, or else the standard layout. An open app follows within five minutes.
+
+An app takes one module at a time. If anything in the description is wrong, the standard layout is used, and the About
+screen says what needs fixing. About also names the module, its publisher and its version. Changes to its files
+show the next time someone opens the app.
 
 ```json
 {

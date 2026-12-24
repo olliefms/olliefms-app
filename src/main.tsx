@@ -4,9 +4,9 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app.js";
 import { CALLBACK_PATH, createSession, startsSignIn } from "./auth/session.js";
-import { loadChrome } from "./chrome/chrome.js";
-import { asksStandard, keepStandard } from "./chrome/layout.js";
-import { keptBrand, keptTheme } from "./company.js";
+import { asksStandard, choseStandard, keepStandard } from "./chrome/layout.js";
+import { startChrome } from "./chrome/used.js";
+import { keptBrand, keptChrome, keptTheme } from "./company.js";
 import { HostUnreachable, loadConfig } from "./config.js";
 import { loadExtensions } from "./extensions/extensions.js";
 import { readKept } from "./kept.js";
@@ -38,14 +38,12 @@ async function start() {
       keepStandard(true);
       history.replaceState(null, "", rest);
     }
-    const [
-      { theme, problem: themeProblem },
-      { extensions, problem: extensionsProblem },
-      { chrome, problem: chromeProblem },
-    ] = await Promise.all([
+    const chrome = startChrome(config.chrome, keptChrome(config.server));
+    const [{ theme, problem: themeProblem }, { extensions, problem: extensionsProblem }] = await Promise.all([
       loadTheme(config.theme),
       loadExtensions(config.extensions),
-      loadChrome(config.chrome),
+      // Nobody who chose the standard layout waits for it.
+      choseStandard() || chrome,
     ]);
     applyTheme(theme);
     wearTheme(keptTheme(config.server), config.server);
@@ -87,8 +85,6 @@ async function start() {
             themeProblem,
             extensions,
             extensionsProblem,
-            chrome,
-            chromeProblem,
             session,
           }}
           signInProblem={signInProblem}

@@ -19,6 +19,8 @@ export interface Section {
   driver?: true;
   /** Once its feature is off it stays for whoever may use any of these: part of it is about them. */
   stays?: OperationId[];
+  /** Its own address only leads on to the first of its pages. */
+  leadsOn?: true;
   /** The section shows for someone who may use any of these. Never a role name. */
   needs: OperationId[];
 }
@@ -82,11 +84,19 @@ export const SECTIONS: Section[] = [
     group: "Finance",
     needs: ["accounting.closeChecklist"],
   },
-  { id: "me", label: "My records", icon: "clip", driver: true, needs: ["drivers.getOwn", "me.permitBook"] },
+  {
+    id: "me",
+    label: "My records",
+    icon: "clip",
+    driver: true,
+    leadsOn: true,
+    needs: ["drivers.getOwn", "me.permitBook"],
+  },
   {
     id: "settings",
     label: "Settings",
     icon: "gear",
+    leadsOn: true,
     needs: ["brand.update", "idp.users.list", "terminals.update", "devices.createPairingCode", "export.get"],
   },
 ];

@@ -66,28 +66,57 @@ svg {
   height: 48px;
   padding: 0 16px;
 }
+/* One path: the same size throughout, and only the page you are on stands out. */
 #title {
   display: flex;
   flex: 0 1 auto;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
   min-width: 60px;
-  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
   white-space: nowrap;
 }
-#title strong {
+/* Room for two steps back and some of the name, so that they never lie over what is beside them. */
+#title:has(button) {
+  min-width: 170px;
+}
+[data-phone] #title {
+  min-width: 80px;
+  font-size: 18px;
+}
+#title :is(button, strong) {
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 18px;
+}
+/* A long name gives up its room before the way back does. */
+#title strong {
+  flex: 0 99999 auto;
+  min-width: 40px;
   font-weight: 700;
 }
-[data-phone] #title strong {
-  font-size: 20px;
-}
 #title button {
+  min-width: 32px;
+  max-width: 200px;
   padding: 4px 0;
-  color: var(--link);
+  color: var(--text-muted);
+}
+#title button:hover {
+  color: var(--text);
   text-decoration: underline;
+}
+#title span {
+  color: var(--text-muted);
+}
+#title .back {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--control-size);
+  height: var(--control-size);
+  margin: 0 -6px 0 -10px;
+  padding: 0;
+  color: var(--text);
 }
 #tabs {
   display: flex;

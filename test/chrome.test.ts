@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { answers, type Host } from "../src/chrome/bridge.js";
 import { parseChrome } from "../src/chrome/chrome.js";
-import { readLine } from "../src/chrome/page.js";
+import { readLine, trailOf } from "../src/chrome/page.js";
 import { searchAll } from "../src/chrome/search.js";
 import { parseConfig } from "../src/config.js";
 
@@ -111,6 +111,41 @@ describe("a page's own line", () => {
   });
   it("is only the title on a form", () => {
     expect(page("<h1>New load</h1><form></form>").line).toMatchObject({ title: "New load", buttons: [] });
+  });
+});
+
+describe("the way to a page", () => {
+  const settings = { id: "settings", label: "Settings" };
+  const users = { label: "Users", path: "/settings/people" };
+  const line = { title: "Ann", path: [users], tabs: [], buttons: [] };
+  it("begins at its section, whatever the page itself links back to", () => {
+    expect(trailOf(line, settings, "/settings/people/7")).toEqual([
+      { label: "Settings", path: "/settings" },
+      users,
+    ]);
+    const trips = { id: "trips", label: "Trips" };
+    const back = [{ label: "Trips", path: "/trips" }];
+    expect(trailOf({ ...line, path: back }, trips, "/trips/7")).toEqual(back);
+    const miles = { label: "Miles by truck", path: "/fuel-tax/miles?quarter=2026-Q4" };
+    const tax = { id: "fuel-tax", label: "Fuel tax" };
+    expect(trailOf({ ...line, path: [miles] }, tax, "/fuel-tax/miles/7")).toEqual([
+      { label: "Fuel tax", path: "/fuel-tax" },
+      miles,
+    ]);
+    expect(trailOf({ ...line, title: "Miles by truck", path: [] }, tax, "/fuel-tax/miles")).toEqual([
+      { label: "Fuel tax", path: "/fuel-tax" },
+    ]);
+  });
+  it("is nothing for a section's own pages, and only the page's own link outside any section", () => {
+    expect(trailOf({ ...line, title: "Settings", path: [] }, settings, "/settings")).toEqual([]);
+    const tabs = [{ id: "0:All", label: "All", current: true }];
+    expect(trailOf({ ...line, title: "Trips", path: [], tabs }, settings, "/settings/all")).toEqual([]);
+    expect(trailOf(line, undefined, "/x/scores")).toEqual([users]);
+  });
+  it("never leads from a page to one beside it", () => {
+    const leads = { ...settings, leadsOn: true as const };
+    expect(trailOf({ ...line, title: "Users", path: [] }, leads, "/settings/people")).toEqual([]);
+    expect(trailOf(line, leads, "/settings/people/7")).toHaveLength(2);
   });
 });
 

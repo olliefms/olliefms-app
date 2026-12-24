@@ -55,7 +55,9 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
             </NavLink>
             <NavLink to="/maintenance/units">{VIEWS.units}</NavLink>
             <NavLink to="/maintenance/work">{VIEWS.work}</NavLink>
-            <NavLink to="/maintenance/inspections">{VIEWS.inspections}</NavLink>
+            {may("maintenance.inspections.list") && (
+              <NavLink to="/maintenance/inspections">{VIEWS.inspections}</NavLink>
+            )}
             <NavLink to="/maintenance/programs">{VIEWS.programs}</NavLink>
           </nav>
           {view === "programs" ? (

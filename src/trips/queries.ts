@@ -1,7 +1,9 @@
-import { can, type OperationId, type Result, reach } from "@olliefms/sdk";
+import { type OperationId, type Result, reach } from "@olliefms/sdk";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router";
 import { useInstall, useMe } from "../app.js";
+import { can, offAt, offers } from "../features/model.js";
 import { brought, readTrips } from "../live.js";
 import { refused, useSave } from "../save.js";
 import { MINUTE } from "../time.js";
@@ -23,7 +25,8 @@ const OPEN: Status[] = ["planned", "assigned", "dispatched", "in_transit", "deli
 
 export function useCan(): (operation: OperationId) => boolean {
   const me = useMe();
-  return (operation) => can(me, operation);
+  const past = offAt(me, useLocation().pathname) !== undefined;
+  return (operation) => offers(me, operation, past);
 }
 
 /** The time, moving on every half minute so that "12 min ago" stays true. */

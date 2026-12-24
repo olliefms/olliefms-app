@@ -372,3 +372,29 @@ test("what a job cost recorded from the job", async ({ page }) => {
   await page.getByRole("link", { name: "View job" }).click();
   await heading(page, "Two drive tires");
 });
+
+test("a receipt the server has no room for is told in the server's words", async ({ page }) => {
+  const detail = "The demo has no room for more files. It starts over tonight.";
+  await page.route("**/v1/documents", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          status: 429,
+          contentType: "application/problem+json",
+          headers: { "access-control-allow-origin": "*" },
+          json: {
+            type: "https://olliefms.org/problems/demo-full",
+            title: "Too Many Requests",
+            status: 429,
+            detail,
+          },
+        })
+      : route.fallback(),
+  );
+  await signIn(page, await someone("owner"), "/expenses");
+  await press(page, "Add expense");
+  await sheet(page).getByLabel("Category").selectOption("parking");
+  await sheet(page).getByLabel("Amount, $").fill("12");
+  await sheet(page).getByLabel("Receipt").setInputFiles(PAPER);
+  await press(page, "Record");
+  await told(page, `The document wasn't saved. Add it again. ${detail}`);
+});

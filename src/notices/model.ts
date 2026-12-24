@@ -1,5 +1,5 @@
 import type { Result } from "@olliefms/sdk";
-import { type Asker, type Section, sectionsFor } from "../sections.js";
+import { type Asker, type Section, sectionsWithPast } from "../sections.js";
 
 export type Notice = Result<"notifications.list">["items"][number];
 export type Choice = Result<"notifications.settings">["items"][number];
@@ -42,7 +42,7 @@ export function pageOf(
   for (const [theirs, ours] of PLACES)
     if (!page && path && theirs.test(path)) page = path.replace(theirs, ours);
   const has = (section: Section) => page?.startsWith(`/${section.id}`);
-  return page && (page.startsWith("/notifications/") || sectionsFor(me).some(has)) ? page : undefined;
+  return page && (page.startsWith("/notifications/") || sectionsWithPast(me).some(has)) ? page : undefined;
 }
 
 const TYPES: [string, Record<string, string>][] = [
@@ -87,6 +87,26 @@ const TYPES: [string, Record<string, string>][] = [
     },
   ],
 ];
+/** The feature a type tells of, by the longest start of its name. What isn't here is never switched off. */
+const TELLS: Record<string, string> = {
+  "maintenance.": "maintenance",
+  "maintenance.inspection_defects": "inspections",
+  "scale_ticket.": "scale_tickets",
+  "invoice.": "invoicing",
+  "receivables.": "receivables",
+  "factoring.": "factoring",
+  "expense.": "expenses",
+  "settlement.": "driver_pay",
+  "escrow.": "driver_pay",
+  "ifta.": "ifta",
+  "facility_tip.": "driver_tips",
+};
+const featureOf = (type: string): string | undefined => {
+  const [start = ""] = Object.keys(TELLS)
+    .filter((one) => type.startsWith(one))
+    .sort((a, b) => b.length - a.length);
+  return TELLS[start];
+};
 const KNOWN = TYPES.flatMap(([, types]) => Object.keys(types));
 const OTHER: Record<string, string> = { "webhook.disabled": "Webhook turned off" };
 
@@ -96,7 +116,11 @@ export interface Kind {
   choice: Choice;
 }
 /** What a person can hear about, in groups. A module's own types come last, in the server's words. */
-export function kindsOf(choices: Choice[]): [group: string, kinds: Kind[]][] {
+export function kindsOf(
+  all: Choice[],
+  on: (feature?: string) => boolean = () => true,
+): [group: string, kinds: Kind[]][] {
+  const choices = all.filter(({ type }) => on(featureOf(type)));
   const by = new Map(choices.map((choice) => [choice.type, choice]));
   const groups = TYPES.map(([group, types]): [string, Kind[]] => [
     group,

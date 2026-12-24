@@ -1,5 +1,6 @@
-import { can, type Result } from "@olliefms/sdk";
+import type { Result } from "@olliefms/sdk";
 import type { Me } from "../auth/session.js";
+import { can } from "../features/model.js";
 import { DAY, dayFull, dayOf, here } from "../time.js";
 
 export type Plan = Result<"export.get">;

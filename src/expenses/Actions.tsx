@@ -794,6 +794,7 @@ export function ExpenseActions({ expense }: { expense: Expense }) {
   const deletes =
     status === "submitted" &&
     !resubmission &&
+    may("expenses.delete") &&
     (holds("expenses:delete") || (writes && submittedBy === me.id));
   if (status === "voided") return null;
   return (
@@ -840,7 +841,7 @@ export function ExpenseActions({ expense }: { expense: Expense }) {
           Delete
         </Opens>
       )}
-      {review && !deletes && (
+      {may("expenses.void") && !deletes && (
         <Opens sheet={(close) => <VoidSheet expense={expense} close={close} />}>Void</Opens>
       )}
     </div>

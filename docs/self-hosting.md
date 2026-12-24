@@ -242,6 +242,21 @@ typed ones are far from the road's, and for the empty miles driven on a trip can
 none in. Settings, Fleet rules can change this, as can `MILES_FILL` on the server: see its guide,
 [Calculated miles](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/computed-miles.md).
 
+### Features
+
+Settings, Features turns off what your company doesn't use, such as fuel tax or driver pay, for somebody with
+`system:admin`. Each feature shows what is unfinished in it, and the app names what else goes with it: invoicing takes
+receivables, factoring and accounting along. Its menu entries, pages, fields, notifications and buttons go for
+everybody within minutes, and its reminders stop. Nothing is deleted: a link to an old record still opens it, to be read, and what
+can be taken back, such as an unpaid invoice, still can. **View past records** on a feature's page shows its lists.
+Turning it on again brings everything back.
+
+Licenses, medical cards, registrations and annual inspections are always watched, so Compliance stays in the menu with
+permits and insurance off. Factoring can't be turned off while a customer is still billed through a factoring company:
+set those customers to direct billing first. The switches need server commit `e409e0b` or later; with an older one
+everything is on. The server's guide has the rules:
+[Feature switches](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/feature-switches.md).
+
 ### Company
 
 Settings, Company sets the display name, reply-to address, logo and main color. The page before sign-in and the server's

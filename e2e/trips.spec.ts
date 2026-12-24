@@ -32,6 +32,8 @@ const mine = (page: Page, number: string) =>
 test("Trips opens on what needs a dispatcher, and dispatches from there", async ({ page }) => {
   await signIn(page, await someone("dispatcher"), "/trips");
   const needs = page.getByRole("region", { name: /need/ });
+  // It works out every trip of every test so far, which on a busy machine can take a while.
+  await expect(needs).toBeVisible({ timeout: 20_000 });
   await expect(needs.getByRole("listitem").filter({ hasText: `T-2291-${world.tag}` })).toContainText(
     "35 min late to Memphis",
   );

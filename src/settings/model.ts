@@ -164,7 +164,7 @@ export interface Rule {
   takes: { from: number; to: number } | Record<string, string> | "days";
 }
 /** The server's fleet settings in plain words. One it has that isn't here is still shown, in its own. */
-export const RULES: { title: string; about?: string; rules: Record<string, Rule> }[] = [
+export const RULES: { title: string; about?: string; feature?: string; rules: Record<string, Rule> }[] = [
   {
     title: "Arrivals and departures",
     about: "Recorded automatically from truck positions.",
@@ -226,6 +226,7 @@ export const RULES: { title: string; about?: string; rules: Record<string, Rule>
   },
   {
     title: "Hours of service",
+    feature: "hours_of_service",
     rules: {
       HOS_CYCLE: {
         label: "Cycle",
@@ -275,6 +276,7 @@ export const RULES: { title: string; about?: string; rules: Record<string, Rule>
   },
   {
     title: "Customer tracking links",
+    feature: "tracking",
     rules: {
       TRACKING_EXPIRE_AFTER_DELIVERY_DAYS: {
         label: "After delivery",
@@ -288,9 +290,9 @@ export const RULES: { title: string; about?: string; rules: Record<string, Rule>
 
 const known = new Set(RULES.flatMap(({ rules }) => Object.keys(rules)));
 /** The settings the server has, in their groups, and last those this version of the app has no words for. */
-export function rulesOf(settings: Setting[]) {
+export function rulesOf(settings: Setting[], on: (feature?: string) => boolean = () => true) {
   const by = new Map<string, Setting>(settings.map((setting) => [setting.name, setting]));
-  const groups = RULES.map(({ title, about, rules }) => ({
+  const groups = RULES.filter(({ feature }) => on(feature)).map(({ title, about, rules }) => ({
     title,
     about,
     rows: Object.entries(rules).flatMap(([name, rule]) => {

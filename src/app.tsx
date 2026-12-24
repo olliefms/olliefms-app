@@ -1,4 +1,4 @@
-import { can, OllieApiError, OllieAuthError } from "@olliefms/sdk";
+import { OllieApiError, OllieAuthError } from "@olliefms/sdk";
 import {
   MutationCache,
   QueryCache,
@@ -23,6 +23,9 @@ import { useDownloadsEnd } from "./export/Export.js";
 import type { Extension } from "./extensions/extensions.js";
 import { ExtensionPage } from "./extensions/Frame.js";
 import { FacilitiesSection } from "./facilities/FacilitiesSection.js";
+import { can } from "./features/model.js";
+import { Switched } from "./features/Switched.js";
+import { noteSwitched } from "./features/switching.js";
 import { FleetSection } from "./fleet/FleetSection.js";
 import { FuelTaxSection } from "./fueltax/FuelTaxSection.js";
 import { bringBack, keepCopy } from "./kept.js";
@@ -40,7 +43,14 @@ import { Notice, SignedOut, Suspended } from "./pages/SignedOut.js";
 import { PaySection } from "./pay/PaySection.js";
 import { tell } from "./problem.js";
 import { refused } from "./save.js";
-import { homeSection, keepSection, SECTIONS, type Section as SectionEntry, sectionsFor } from "./sections.js";
+import {
+  homeSection,
+  keepSection,
+  SECTIONS,
+  type Section as SectionEntry,
+  sectionsFor,
+  sectionsWithPast,
+} from "./sections.js";
 import { SettingsSection } from "./settings/SettingsSection.js";
 import { Shell } from "./shell/Shell.js";
 import { UpdateNotice } from "./shell/UpdateNotice.js";
@@ -220,6 +230,7 @@ function Pages({ signInProblem, signInNow }: { signInProblem?: string; signInNow
 
 function SignedIn({ me, stale, retry }: { me: Me; stale: boolean; retry: () => void }) {
   const theirs = sectionsFor(me);
+  const readable = sectionsWithPast(me);
   const home = homeSection(me);
   const { session } = useInstall();
   const queries = useQueryClient();
@@ -242,6 +253,8 @@ function SignedIn({ me, stale, retry }: { me: Me; stale: boolean; retry: () => v
               element={
                 theirs.some(({ id }) => id === section.id) ? (
                   <Section section={section} />
+                ) : readable.some(({ id }) => id === section.id) ? (
+                  <Section section={section} past />
                 ) : section.id === "loads" && can(me, "loads.get") && can(me, "trips.list") ? (
                   <LoadsTrip />
                 ) : (
@@ -262,8 +275,18 @@ function SignedIn({ me, stale, retry }: { me: Me; stale: boolean; retry: () => v
   );
 }
 
-function Section({ section }: { section: SectionEntry }) {
-  useEffect(() => keepSection(section), [section]);
+function Section({ section, past }: { section: SectionEntry; past?: boolean }) {
+  useEffect(() => {
+    if (!past) keepSection(section);
+  }, [section, past]);
+  return (
+    <Switched>
+      <SectionPages section={section} />
+    </Switched>
+  );
+}
+
+function SectionPages({ section }: { section: SectionEntry }) {
   if (section.id === "trips") return <TripsSection />;
   if (section.id === "loads") return <LoadsSection />;
   if (section.id === "billing") return <BillingSection />;
@@ -325,6 +348,7 @@ export function App(props: {
     function told(e: Error) {
       tell(e);
       noteClosed(made, e);
+      noteSwitched(made, e);
     }
     bringBack(made, kept);
     return made;

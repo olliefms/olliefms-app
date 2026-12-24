@@ -1,8 +1,8 @@
-import { can } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useInstall, useMe, useOnline, useTitle } from "../app.js";
 import type { Session } from "../auth/session.js";
+import { can } from "../features/model.js";
 import { plain } from "../problem.js";
 import { MINUTE } from "../time.js";
 import { Glyph } from "../ui/Glyph.js";

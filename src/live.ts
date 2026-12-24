@@ -1,10 +1,11 @@
-import { can, OllieApiError, type OllieClient } from "@olliefms/sdk";
+import { OllieApiError, type OllieClient } from "@olliefms/sdk";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useInstall } from "./app.js";
 import type { Item } from "./attention/attention.js";
 import type { Me } from "./auth/session.js";
 import { isClosed, isSuspended, noteClosed } from "./export/closed.js";
+import { can } from "./features/model.js";
 import type { HoursPlan, OpenTrips, Trip } from "./trips/model.js";
 import { isListed, isOpen, runsIn } from "./trips/model.js";
 

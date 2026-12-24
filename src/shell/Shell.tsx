@@ -1,4 +1,4 @@
-import { can, reach } from "@olliefms/sdk";
+import { reach } from "@olliefms/sdk";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { useInstall, useOnline } from "../app.js";
@@ -6,6 +6,7 @@ import { useCounts } from "../attention/attention.js";
 import type { Me } from "../auth/session.js";
 import { closesSoon, closingSays } from "../export/model.js";
 import { type Extension, extensionsFor } from "../extensions/extensions.js";
+import { can } from "../features/model.js";
 import { Arrived, Stopped } from "../notices/Banners.js";
 import { useUnread } from "../notices/queries.js";
 import type { Section } from "../sections.js";

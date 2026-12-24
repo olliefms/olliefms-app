@@ -73,7 +73,7 @@ function JobCosts({ job }: { job: Job }) {
             {ids.length === 1 ? "Expense" : `Expense ${i + 1}`}
           </Link>
         ))}
-      {holds("expenses:write") && !job.cancelled && (
+      {holds("expenses:write") && may("expenses.create") && !job.cancelled && (
         <Opens
           sheet={(close) => (
             <ExpenseForm

@@ -1,4 +1,6 @@
 import type { Body, Schema } from "@olliefms/sdk";
+import type { Me } from "../auth/session.js";
+import { isOn } from "../features/model.js";
 import { ago, MINUTE } from "../time.js";
 import type { Device } from "./model.js";
 
@@ -75,6 +77,16 @@ export const TABLET_ROWS: TabletRow[] = [
 
 export const isNumbers = (takes: TabletRow["takes"]): takes is { from: number; to: number } =>
   typeof (takes as { from?: unknown }).from === "number";
+
+/** The company's own feature behind one of a tablet's. With that off, the tablet has none of it either. */
+const OF: Partial<Record<keyof TabletSettings, string>> = {
+  hours: "hours_of_service",
+  defects: "maintenance",
+  inspections: "inspections",
+  scaleTickets: "scale_tickets",
+};
+export const tabletHas = (me: Partial<Pick<Me, "features">>, name: keyof TabletSettings): boolean =>
+  isOn(me, OF[name]);
 
 export const tabletSays = ({ takes }: TabletRow, value: unknown): string =>
   isNumbers(takes) ? String(value) : (takes[String(value)] ?? String(value));

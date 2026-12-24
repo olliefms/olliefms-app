@@ -1,8 +1,8 @@
-import { can } from "@olliefms/sdk";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { useInstall, useMe } from "../app.js";
+import { can } from "../features/model.js";
 import { Glyph } from "../ui/Glyph.js";
 import { arrived, noticePage } from "./model.js";
 import { dropPush, turnOn } from "./push.js";

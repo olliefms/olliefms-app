@@ -43,7 +43,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
               {VIEWS.today}
             </NavLink>
             <NavLink to="/compliance/holders">{VIEWS.holders}</NavLink>
-            <NavLink to="/compliance/all">{VIEWS.all}</NavLink>
+            {may("compliance.records.list") && <NavLink to="/compliance/all">{VIEWS.all}</NavLink>}
           </nav>
           {may("compliance.records.create") && (
             <Link className="button" to="/compliance/new">

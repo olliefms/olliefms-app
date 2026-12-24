@@ -766,7 +766,8 @@ export function DefectActions({ defect }: { defect: Defect }) {
 export function ReportDefect({ unit }: { unit?: Unit }) {
   const online = useOnline();
   const show = useSheets();
-  if (!useHolds()("maintenance:write")) return null;
+  const may = useCan();
+  if (!useHolds()("maintenance:write") || !may("me.reportDefect")) return null;
   return (
     <button
       type="button"

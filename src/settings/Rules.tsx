@@ -1,6 +1,7 @@
 import type { Body } from "@olliefms/sdk";
 import { useState } from "react";
-import { useInstall, useTitle } from "../app.js";
+import { useInstall, useMe, useTitle } from "../app.js";
+import { isOn } from "../features/model.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
@@ -13,12 +14,13 @@ type Group = { title: string; about?: string; rows: Row[] };
 
 export function Rules() {
   const query = useRules();
+  const me = useMe();
   useTitle("Fleet rules");
   return (
     <>
       <h1>Fleet rules</h1>
       <Reading query={query} what="Fleet rules">
-        {rulesOf(query.data ?? []).map((group) => (
+        {rulesOf(query.data ?? [], (feature) => isOn(me, feature)).map((group) => (
           <section key={group.title} className="card">
             <h2>{group.title}</h2>
             {group.about && <p className="muted">{group.about}</p>}

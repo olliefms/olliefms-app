@@ -83,9 +83,12 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
 
 ## Rules
 
-- **Scopes decide, never roles.** Ask the SDK's `can(me, "operation.id")`. Never
+- **Scopes decide, never roles.** Ask `can(me, "operation.id")`. Never
   read a role's name. Show an item only to someone who can act on it. The server
   still decides; the app only leaves out what would be refused.
+- **Ask for features with it.** `can` from `src/features/model.ts` (or `useCan()`) is also false for what the company
+  has switched off, so use it and not the SDK's own. `allowed` asks for the scopes alone, for a link to an old record.
+  `isOn` is for a field or word that belongs to a feature. A new page of a feature goes in `PAGES` there.
 - **A trip never shows money.** Trips are what a truck does, with or without a
   load. Loads are what a customer ordered, and hold the financials.
 - **Every server call goes through `@olliefms/sdk`.** It is in `vendor/` until it

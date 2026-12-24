@@ -243,6 +243,17 @@ export function useModules() {
   });
 }
 
+/** When support looked at how the company is set up, the newest first. None on a server from before it kept that. */
+export function useSupportLooks() {
+  const { client } = useInstall().session;
+  const allowed = useCan()("settings.supportAccess.list");
+  return useQuery({
+    queryKey: ["settings", "support-access"],
+    enabled: allowed,
+    queryFn: async () => (await client.settings.supportAccess.list().catch(none))?.items ?? [],
+  });
+}
+
 export function useModule(name: string) {
   const { client } = useInstall().session;
   return useQuery({

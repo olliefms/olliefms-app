@@ -84,7 +84,11 @@ export function useTold(props: {
     ],
   });
 
-  const section = sections.find(({ id }) => pathname === `/${id}` || pathname.startsWith(`/${id}/`));
+  const places: Pick<Section, "id" | "label" | "leadsOn">[] = [
+    ...sections,
+    { id: "notifications", label: "Notifications", leadsOn: true },
+  ];
+  const section = places.find(({ id }) => pathname === `/${id}` || pathname.startsWith(`/${id}/`));
   return {
     version: 1,
     phone,

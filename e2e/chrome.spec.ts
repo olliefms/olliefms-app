@@ -99,9 +99,30 @@ test("its breadcrumbs lead back from a deeper page, on one line of one size", as
       }),
     );
     expect(new Set(seen).size).toBe(1);
+    // On a narrow screen they keep off what is beside them, and the name stays readable.
+    const size = page.viewportSize();
+    for (const width of [764, 800, 900, 1000]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect
+        .poll(() =>
+          crumbs.evaluate((title) => {
+            const name = title.querySelector("strong") as HTMLElement;
+            const next = [...(title.parentElement?.children ?? [])].find(
+              (one) => one !== title && one.getClientRects().length,
+            );
+            const right = name.getBoundingClientRect().right;
+            return right <= (next?.getBoundingClientRect().left ?? 0) && name.clientWidth >= 60;
+          }),
+        )
+        .toBe(true);
+    }
+    if (size) await page.setViewportSize(size);
   }
   await crumbs.getByRole("button", { name: isMobile ? "Back to Users" : "Users" }).click();
   await expect(page).toHaveURL(/\/settings\/people$/);
+  // Settings itself has no page to go back to.
+  await expect(crumbs.locator("strong")).toHaveText("Users");
+  await expect(crumbs.getByRole("button")).toHaveCount(0);
 });
 
 test("it lists the company's apps, and signs out", async ({ page, context }) => {

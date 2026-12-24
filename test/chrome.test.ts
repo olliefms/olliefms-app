@@ -126,15 +126,26 @@ describe("the way to a page", () => {
     const trips = { id: "trips", label: "Trips" };
     const back = [{ label: "Trips", path: "/trips" }];
     expect(trailOf({ ...line, path: back }, trips, "/trips/7")).toEqual(back);
-    expect(trailOf({ ...line, title: "Users", path: [] }, settings, "/settings/people")).toEqual([
-      { label: "Settings", path: "/settings" },
+    const miles = { label: "Miles by truck", path: "/fuel-tax/miles?quarter=2026-Q4" };
+    const tax = { id: "fuel-tax", label: "Fuel tax" };
+    expect(trailOf({ ...line, path: [miles] }, tax, "/fuel-tax/miles/7")).toEqual([
+      { label: "Fuel tax", path: "/fuel-tax" },
+      miles,
+    ]);
+    expect(trailOf({ ...line, title: "Miles by truck", path: [] }, tax, "/fuel-tax/miles")).toEqual([
+      { label: "Fuel tax", path: "/fuel-tax" },
     ]);
   });
   it("is nothing for a section's own pages, and only the page's own link outside any section", () => {
     expect(trailOf({ ...line, title: "Settings", path: [] }, settings, "/settings")).toEqual([]);
     const tabs = [{ id: "0:All", label: "All", current: true }];
     expect(trailOf({ ...line, title: "Trips", path: [], tabs }, settings, "/settings/all")).toEqual([]);
-    expect(trailOf(line, undefined, "/notifications/webhooks")).toEqual([users]);
+    expect(trailOf(line, undefined, "/x/scores")).toEqual([users]);
+  });
+  it("never leads from a page to one beside it", () => {
+    const leads = { ...settings, leadsOn: true as const };
+    expect(trailOf({ ...line, title: "Users", path: [] }, leads, "/settings/people")).toEqual([]);
+    expect(trailOf(line, leads, "/settings/people/7")).toHaveLength(2);
   });
 });
 

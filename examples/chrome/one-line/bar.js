@@ -300,11 +300,13 @@ olliefms.onContext((next) => {
   makeRoom();
 });
 
-/** On a narrow screen the search box makes way for a button, so that the tabs keep their room. */
+/** On a narrow screen the search box makes way for a button, so that the tabs and the page's name keep their room. */
 function makeRoom() {
   if (dropped || bar.classList.contains("searching")) return;
   bar.classList.toggle("tight", !!context?.phone);
-  if (bar.scrollWidth > bar.clientWidth) bar.classList.add("tight");
+  const name = at("title").querySelector("strong");
+  const cut = name && name.scrollWidth > name.clientWidth && name.clientWidth < 160;
+  if (cut || bar.scrollWidth > bar.clientWidth) bar.classList.add("tight");
 }
 new ResizeObserver(makeRoom).observe(document.documentElement);
 document.fonts.addEventListener("loadingdone", makeRoom);

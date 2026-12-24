@@ -1,6 +1,8 @@
 // What a page says at its top, read from the page as it is drawn, so that no page has to know of the bar
 // that may show it instead. The bar presses the page's own links and buttons, never something in their place.
 
+import type { Section } from "../sections.js";
+
 export interface PageTab {
   id: string;
   label: string;
@@ -83,7 +85,7 @@ export function readLine(
 /** The whole way to a page from its section. The page itself links only to the last step before it. */
 export function trailOf(
   line: PageLine,
-  section: { id: string; label: string } | undefined,
+  section: Pick<Section, "id" | "label" | "leadsOn"> | undefined,
   pathname: string,
 ) {
   if (!section) return line.path;
@@ -94,5 +96,8 @@ export function trailOf(
       ? [start, ...line.path]
       : line.path;
   // A section's own pages are named after it or by their tab, so only what is further in needs the way back.
-  return pathname !== start.path && !line.tabs.length && line.title !== start.label ? [start] : [];
+  // Where the section only leads on to its first page, that would be the way to a page beside this one.
+  return !section.leadsOn && pathname !== start.path && !line.tabs.length && line.title !== start.label
+    ? [start]
+    : [];
 }

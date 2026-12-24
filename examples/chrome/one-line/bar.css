@@ -77,7 +77,12 @@ svg {
   line-height: 24px;
   white-space: nowrap;
 }
+/* Room for two steps back and some of the name, so that they never lie over what is beside them. */
+#title:has(button) {
+  min-width: 170px;
+}
 [data-phone] #title {
+  min-width: 80px;
   font-size: 18px;
 }
 #title :is(button, strong) {

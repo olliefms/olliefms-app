@@ -1,4 +1,5 @@
 import type { Body } from "@olliefms/sdk";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useInstall, useOnline } from "../app.js";
@@ -44,6 +45,11 @@ function CheckCall({ trip, close }: { trip: Trip; close: () => void }) {
   const [driverId, setDriverId] = useState(trip.drivers[0]?.id);
   const given = Object.values(left).some(Boolean);
   const hours = given ? { driverId, hours: hoursOf(left) } : {};
+  const queries = useQueryClient();
+  const saved = () => {
+    if (given) for (const key of ["hours", "plans"]) queries.invalidateQueries({ queryKey: [key] });
+    close();
+  };
   const save = useChange(trip.id, (body: CheckCallBody, idempotencyKey) =>
     client.checkCalls.create(trip.id, body, { idempotencyKey }),
   );
@@ -55,7 +61,7 @@ function CheckCall({ trip, close }: { trip: Trip; close: () => void }) {
       problem={save.error?.message}
       close={close}
       onSubmit={() =>
-        save.mutate({ ...form, ...hours, ...(stop ? { tripStopId: stop.id } : {}) }, { onSuccess: close })
+        save.mutate({ ...form, ...hours, ...(stop ? { tripStopId: stop.id } : {}) }, { onSuccess: saved })
       }
     >
       <label className="field">

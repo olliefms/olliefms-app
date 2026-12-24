@@ -73,6 +73,13 @@ it.each<[Item["kind"], Item["facts"], string, string, string]>([
     "bad",
     "10-hour rest comes first. A split sleeper rest would keep it on time.",
   ],
+  [
+    "trip_hours_short",
+    { minutesLate: 600, rest: "rest", hoursEstimated: true },
+    "Short on hours, about 10h late to Memphis",
+    "bad",
+    "10-hour rest comes first. Hours are estimated.",
+  ],
   ["trip_silent", { minutesSilent: 250 }, "No contact for 4h 10m", "watch", "Next: Memphis."],
   [
     "trip_silent",

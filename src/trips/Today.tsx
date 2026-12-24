@@ -337,13 +337,14 @@ function LaneRow(props: { lane: Lane; from: number; to: number; width: number; n
   const plan = plans[lane.trips.indexOf(trip)]?.data;
   const { title, tone } = tripSays(trip, items.get(trip.id), now, plan);
   const left = leftToDrive(trip.drivers.map(({ id }) => hours.data?.get(id)?.now));
+  const guessed = trip.drivers.some(({ id }) => hours.data?.get(id)?.estimate);
   return (
     <li ref={ref} className="lane">
       <Link to={`/trips/${trip.id}`}>
         <strong>{crew(trip.drivers)}</strong>
         <span className="muted">
           {lane.truck?.unitNumber ?? "No truck"}
-          {left && `, ${left}`}
+          {left && `, ${left}${guessed ? " (estimated)" : ""}`}
         </span>
         <span className={`say tone-${tone}`}>{title}</span>
       </Link>

@@ -116,7 +116,7 @@ function Detail({ kind, thing }: { kind: Kind; thing: Thing }) {
           ) : (
             <>
               <DriverNow driver={thing as Driver} />
-              {!(left && left <= today) && <HoursNow driver={thing as Driver} />}
+              {!thing.archived && !(left && left <= today) && <HoursNow driver={thing as Driver} />}
             </>
           )}
           <Trips kind={kind} id={thing.id} />

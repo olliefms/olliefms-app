@@ -5,6 +5,7 @@ import { when, zonesOf } from "../time.js";
 import { Reading } from "../ui/Reading.js";
 import { Clocks } from "../ui/Recorded.js";
 import { TripActions } from "./Actions.js";
+import { OwnHours } from "./Hours.js";
 import { arrival, currentStop, routeName, STATUS, span, type Trip } from "./model.js";
 import { useNow, useOpenTrips, usePlanQuery } from "./queries.js";
 import { Hours, Progress, TripMap } from "./TripPage.js";
@@ -27,7 +28,14 @@ export function Mine() {
   const [first, ...later] = trips;
   return (
     <Reading query={open} what="Trips">
-      {first ? <Current trip={first} later={later} now={now} /> : <p className="card">No trips assigned.</p>}
+      {first ? (
+        <Current trip={first} later={later} now={now} />
+      ) : (
+        <>
+          <p className="card">No trips assigned.</p>
+          <OwnHours />
+        </>
+      )}
     </Reading>
   );
 }
@@ -60,7 +68,7 @@ function Current({ trip, later, now }: { trip: Trip; later: Trip[]; now: number 
           <Progress trip={trip} plan={plan} now={now} />
         </div>
         <div>
-          <Hours trip={trip} plan={plan} />
+          {done(trip) ? <OwnHours /> : <Hours trip={trip} plan={plan} />}
           <TripMap trip={trip} now={now} />
           {[
             { id: "next", title: "Next", trips: later.filter((one) => !done(one)) },

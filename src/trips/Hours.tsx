@@ -1,6 +1,6 @@
-import type { Body, Result } from "@olliefms/sdk";
-import { useState } from "react";
-import { useInstall, useOnline } from "../app.js";
+import { type Body, type Result, reach } from "@olliefms/sdk";
+import { Fragment, useState } from "react";
+import { useInstall, useMe, useOnline } from "../app.js";
 import { useSaveAbout } from "../save.js";
 import { ago, duration, MINUTE } from "../time.js";
 import { Recorded } from "../ui/Recorded.js";
@@ -8,7 +8,7 @@ import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
 import { beforeRest } from "./model.js";
-import { useCan, useHours, useNow } from "./queries.js";
+import { useHours, useNow } from "./queries.js";
 
 type HoursBody = Body<"hos.hours.create">;
 type Left = Result<"hos.available">["items"][number];
@@ -87,17 +87,16 @@ export function HoursBoxes(props: { typed: Typed; set: (typed: Typed) => void; r
   );
 }
 
-/** One entry of a driver's hours, and what goes by it. */
-function useHoursSave() {
-  const { client } = useInstall().session;
-  return useSaveAbout(["hours", "plans", "attention"], (body: HoursBody, idempotencyKey) =>
-    client.hos.hours.create(body, { idempotencyKey }),
-  );
-}
+/** A change to a driver's hours, and what goes by it. */
+const useHoursSave = <T, R>(change: (input: T, idempotencyKey: string) => Promise<R>) =>
+  useSaveAbout(["hours", "plans", "attention"], change);
 
 function EnterHours({ driver, close }: { driver: { id: string; name: string }; close: () => void }) {
   const [typed, setTyped] = useState(NO_HOURS);
-  const save = useHoursSave();
+  const { client } = useInstall().session;
+  const save = useHoursSave((body: HoursBody, idempotencyKey) =>
+    client.hos.hours.create(body, { idempotencyKey }),
+  );
   return (
     <Sheet
       title={`Hours remaining for ${driver.name}`}
@@ -128,20 +127,38 @@ const WHY: Record<NonNullable<Left["unusable"]>, string> = {
   moved_since: "Hours out of date: a stop was reached since.",
   may_have_rested: "Hours unknown: the truck was parked or not seen for 10 hours or more.",
 };
-const COUNTED: Record<Parked["counted"], string> = {
-  rest: "counted as a 10-hour rest",
-  unconfirmed: "duty status unknown",
-  short: "counted as on duty",
+const minutes = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / MINUTE;
+
+/**
+ * The time parked that a press can settle: one long enough for a 10-hour rest. An answer about a
+ * shorter one could be carried on into a longer rest than the driver had.
+ */
+export const askable = (item: Left | undefined): Parked | undefined => {
+  const parked = item?.estimate?.parked;
+  return parked && parked.counted !== "short" ? parked : undefined;
 };
+
+const asked = ({ from, to, counted }: Parked) => [from, to, counted].join();
 
 /** What a driver has left, what of it is an estimate, and the one question that settles it. */
 export function DriverHours({ driver }: { driver: { id: string; name: string } }) {
+  const { client } = useInstall().session;
   const hours = useHours();
   const now = useNow();
   const online = useOnline();
-  const mayEnter = useCan()("hos.hours.create");
-  const save = useHoursSave();
+  const mayEnter = reach(useMe(), "hos.hours.create") !== "none";
   const item = hours.data?.get(driver.id);
+  const parked = askable(item);
+  const answer = useHoursSave(async (offDuty: boolean, idempotencyKey) => {
+    // The truck may have left since this was read, or somebody else have answered.
+    let there: Parked | undefined;
+    for await (const one of client.hos.availableAll({ limit: 200 }))
+      if (one.driver.id === driver.id) there = askable(one);
+    if (!there || !parked || asked(there) !== asked(parked))
+      throw new Error("This changed meanwhile. Not saved. Check it again.");
+    const body = offDuty ? there.ifOffDuty : there.ifOnDuty;
+    return client.hos.hours.create({ ...body, driverId: driver.id }, { idempotencyKey });
+  });
   if (!item)
     return (
       <p className="muted">
@@ -149,9 +166,11 @@ export function DriverHours({ driver }: { driver: { id: string; name: string } }
       </p>
     );
   const { now: left, estimate, unusable } = item;
-  const parked = estimate?.parked;
-  const answer = (body: Parked["ifOffDuty"]) =>
-    save.mutate({ ...body, driverId: driver.id }, { onSuccess: () => say("Hours saved.") });
+  // The answer goes for every rest that was only estimated, so each is said.
+  const rests = (estimate?.rests ?? []).filter(({ from }) => from !== parked?.from);
+  const press = (offDuty: boolean) => answer.mutate(offDuty, { onSuccess: () => say("Hours saved.") });
+  const counted = (long: number) =>
+    `counted as a ${long >= 34 * 60 ? "34-hour restart" : "10-hour rest"}, not confirmed`;
   return (
     <>
       {left ? (
@@ -171,7 +190,13 @@ export function DriverHours({ driver }: { driver: { id: string; name: string } }
         </p>
       )}
       {left && estimate && <p className="muted">Estimated. Truck seen {ago(estimate.seenAt, now)}.</p>}
-      {parked && (
+      {rests.map(({ from, to }) => (
+        <p key={from}>
+          Parked <Recorded at={from} now={now} /> to <Recorded at={to} now={now} /> (
+          {duration(minutes(from, to))}), {counted(minutes(from, to))}.
+        </p>
+      ))}
+      {parked && estimate && (
         <p>
           Parked {parked.atStop && "at a stop "}
           {parked.to ? (
@@ -183,40 +208,65 @@ export function DriverHours({ driver }: { driver: { id: string; name: string } }
               since <Recorded at={parked.from} now={now} />
             </>
           )}{" "}
-          ({duration((Date.parse(parked.to ?? estimate.seenAt) - Date.parse(parked.from)) / MINUTE)}),{" "}
-          {COUNTED[parked.counted]}.
+          ({duration(minutes(parked.from, parked.to ?? estimate.seenAt))}),{" "}
+          {parked.counted === "rest"
+            ? counted(minutes(parked.from, parked.to ?? estimate.seenAt))
+            : "duty status unknown"}
+          .
         </p>
       )}
       {mayEnter && (
         <div className="actions">
           {parked && (
-            <>
+            // Another question gets buttons of its own: a press meant for the last one doesn't land on them.
+            <Fragment key={asked(parked)}>
               <button
                 type="button"
                 className="button quiet"
-                disabled={!online || save.isPending}
-                onClick={() => answer(parked.ifOffDuty)}
+                disabled={!online || answer.isPending}
+                onClick={() => press(true)}
               >
-                Was off duty
+                {rests.length ? "Off duty each time" : parked.to ? "Was off duty" : "Still off duty"}
+                <span className="hidden">, {driver.name}</span>
               </button>
               <button
                 type="button"
                 className="button quiet"
-                disabled={!online || save.isPending}
-                onClick={() => answer(parked.ifOnDuty)}
+                disabled={!online || answer.isPending}
+                onClick={() => press(false)}
               >
-                Was on duty
+                {rests.length ? "On duty each time" : parked.to ? "Was on duty" : "On duty"}
+                <span className="hidden">, {driver.name}</span>
               </button>
-            </>
+            </Fragment>
           )}
-          <Opens sheet={(close) => <EnterHours driver={driver} close={close} />}>Enter hours</Opens>
+          <Opens about={`for ${driver.name}`} sheet={(close) => <EnterHours driver={driver} close={close} />}>
+            Enter hours
+          </Opens>
         </div>
       )}
-      {save.error && (
+      {answer.error && (
         <p className="problem" role="alert">
-          {save.error.message}
+          {answer.error.message}
         </p>
       )}
     </>
+  );
+}
+
+/** Somebody's own hours, for when no trip shows them. */
+export function OwnHours() {
+  const hours = useHours();
+  const mine = [...(hours.data?.values() ?? [])];
+  if (!mine.length) return null;
+  return (
+    <section className="card">
+      <h2>Hours</h2>
+      {mine.map(({ driver }) => (
+        <div key={driver.id}>
+          <DriverHours driver={driver} />
+        </div>
+      ))}
+    </section>
   );
 }

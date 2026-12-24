@@ -302,9 +302,12 @@ export function Hours({ trip, plan }: { trip: Trip; plan: HoursPlan | undefined 
   const hours = useHours();
   const may = useCan();
   if (!isOpen(trip) || !trip.drivers.length || !may("hos.available")) return null;
-  // The time parked is said above, with a way to settle it.
-  const asked = trip.drivers.some(({ id }) => hours.data?.get(id)?.estimate?.parked?.counted === "rest");
-  const warnings = plan?.warnings.filter(({ code }) => !(asked && code === "rest_estimated"));
+  // Said above already, for the drivers shown there. A plan can also go by somebody on a trip before this one.
+  const said = trip.drivers.filter(({ id }) => hours.data?.get(id)?.estimate?.rests.length);
+  const warnings = plan?.warnings.filter(
+    ({ code, message }) =>
+      !(code === "rest_estimated" && said.some(({ name }) => message.startsWith(`${name}:`))),
+  );
   return (
     <section className="card">
       <h2>Hours</h2>

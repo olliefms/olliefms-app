@@ -115,10 +115,13 @@ export function parseConfig(raw: unknown, origin: string): AppConfig {
 }
 
 /** Reads a JSON file from the app's own host. A host that answers every path with a page is told apart. */
-export async function readJson(url: string, name: string): Promise<unknown> {
+export async function readJson(url: string, name: string, patience?: number): Promise<unknown> {
   let res: Response;
   try {
-    res = await fetch(url, { cache: "no-cache" });
+    res = await fetch(url, {
+      cache: "no-cache",
+      ...(patience && { signal: AbortSignal.timeout(patience) }),
+    });
   } catch {
     throw new HostUnreachable(`${name} could not be reached`);
   }
@@ -126,7 +129,8 @@ export async function readJson(url: string, name: string): Promise<unknown> {
   if (!res.ok) throw new Error(`${name} could not be read (${res.status})`);
   try {
     return await res.json();
-  } catch {
+  } catch (e) {
+    if (e instanceof DOMException) throw new HostUnreachable(`${name} took too long`);
     throw new Error(`${name} is missing or is not valid JSON`);
   }
 }

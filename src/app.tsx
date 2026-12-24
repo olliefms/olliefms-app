@@ -22,6 +22,7 @@ import { AccountingSection } from "./accounting/AccountingSection.js";
 import type { Me, Session } from "./auth/session.js";
 import { BillingSection } from "./billing/BillingSection.js";
 import type { Chrome } from "./chrome/chrome.js";
+import { onChrome, usedChrome } from "./chrome/used.js";
 import { ask, useCompany } from "./company.js";
 import { ComplianceSection } from "./compliance/ComplianceSection.js";
 import type { AppConfig } from "./config.js";
@@ -160,7 +161,7 @@ function Pages({ signInProblem, signInNow }: { signInProblem?: string; signInNow
       return last === SUSPENDED || last?.company?.status === "closed" ? MINUTE : 5 * MINUTE;
     },
   });
-  // The company's theme comes with the answer (`ask`), and can change while the app is open.
+  // The company's theme and its chrome module come with the answer (`ask`), and can change while the app is open.
   useCompany(5 * MINUTE);
   const over = signedIn && overBecause(me.error);
   useEffect(() => {
@@ -368,9 +369,16 @@ export function App(props: {
 }) {
   const { kept = [], signInProblem, signInNow } = props;
   const worn = useSyncExternalStore(onPaint, wornTheme);
+  const used = useSyncExternalStore(onChrome, usedChrome);
   const install = useMemo(
-    () => ({ ...props.install, theme: worn.theme, companyThemeProblem: worn.problem }),
-    [props.install, worn],
+    () => ({
+      ...props.install,
+      theme: worn.theme,
+      companyThemeProblem: worn.problem,
+      chrome: used.chrome,
+      chromeProblem: used.problem,
+    }),
+    [props.install, worn, used],
   );
   const [queries] = useState(() => {
     const made = new QueryClient({

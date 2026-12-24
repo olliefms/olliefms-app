@@ -159,6 +159,9 @@ export function Shell(props: {
   const standard = useStandard();
   const [failed, setFailed] = useState<"connected" | "offline">();
   const fail = useCallback(() => setFailed(navigator.onLine ? "connected" : "offline"), []);
+  // Another module, or another version of it, gets its own chance.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: it is the change that counts
+  useEffect(() => setFailed(undefined), [chrome]);
   useEffect(() => {
     if (online) setFailed((was) => (was === "offline" ? undefined : was));
   }, [online]);
@@ -197,6 +200,8 @@ export function Shell(props: {
       chrome &&
       frame && (
         <ChromeFrame
+          // A frame that goes on to another page would come back to the first one with the Back button.
+          key={`${name} ${chrome.at}`}
           chrome={chrome}
           area={name}
           frame={frame}

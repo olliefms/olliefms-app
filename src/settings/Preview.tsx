@@ -1,8 +1,7 @@
 import type { Result } from "@olliefms/sdk";
 import type { CSSProperties } from "react";
 import { dress } from "../company.js";
-import { colorsIn, type Shown } from "../theme/apply.js";
-import type { CompanyColors, Shades } from "../theme/company.js";
+import { type CompanyColors, colorsIn, type Shades, type Shown } from "../theme/company.js";
 import type { Mode, Theme } from "../theme/theme.js";
 import type { Pair } from "./logoColors.js";
 
@@ -107,35 +106,38 @@ export function Preview(props: {
         aria-label="Sample screens in these colors"
         style={paint(shades[mode])}
       >
-        <figure className="whole">
-          <figcaption>Office</figcaption>
-          <div className="sample office">
-            <div className="side">
-              <b>{brand.name}</b>
-              <span className="current">Trips</span>
-              <span className="under">Loads</span>
-              <span>Map</span>
-              <span>Billing</span>
-            </div>
-            <div className="body">
-              <div className="line">
-                <b>Trips</b>
-                <span className="go">New trip</span>
+        {/* A theme with one mode keeps the office app in it. The other apps have both. */}
+        {theme.colors[mode] && (
+          <figure className="whole">
+            <figcaption>Office</figcaption>
+            <div className="sample office">
+              <div className="side">
+                <b>{brand.name}</b>
+                <span className="current">Trips</span>
+                <span className="under">Loads</span>
+                <span>Map</span>
+                <span>Billing</span>
               </div>
-              <div className="list">
-                {TRIPS.map(([id, way, who, state, tone], i) => (
-                  <div key={id} className={i ? undefined : "here"}>
-                    <span className="link">{id}</span>
-                    <span>
-                      {way} <span className="muted">{who}</span>
-                    </span>
-                    <b style={{ color: `var(--${tone})` }}>{state}</b>
-                  </div>
-                ))}
+              <div className="body">
+                <div className="line">
+                  <b>Trips</b>
+                  <span className="go">New trip</span>
+                </div>
+                <div className="list">
+                  {TRIPS.map(([id, way, who, state, tone], i) => (
+                    <div key={id} className={i ? undefined : "here"}>
+                      <span className="link">{id}</span>
+                      <span>
+                        {way} <span className="muted">{who}</span>
+                      </span>
+                      <b style={{ color: `var(--${tone})` }}>{state}</b>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
-        </figure>
+          </figure>
+        )}
         <figure className="wide">
           <figcaption>Truck tablet</figcaption>
           <div className="sample cab" style={paint(cab)}>

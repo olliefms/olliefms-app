@@ -1,10 +1,10 @@
 import type { Body, Result } from "@olliefms/sdk";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ChangeEvent, useEffect, useRef, useState } from "react";
+import { type ChangeEvent, useEffect, useId, useRef, useState } from "react";
 import { useInstall, useOnline, useTitle } from "../app.js";
 import { useSaveAbout } from "../save.js";
-import { colorsIn } from "../theme/apply.js";
-import { type CompanyColors, companyColors } from "../theme/company.js";
+import { shownMode } from "../theme/apply.js";
+import { type CompanyColors, colorsIn, companyColors } from "../theme/company.js";
 import type { Mode } from "../theme/theme.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
@@ -51,6 +51,10 @@ const DEFAULT: Pair = { mainColor: "#0e5a47", menuColor: "#0d3b30" };
 const PAUSE_MS = 150;
 
 type Brand = Result<"brand.get">;
+const pairOf = (brand: Brand): Pair => ({
+  mainColor: brand.mainColor,
+  menuColor: brand.menuColor ?? null,
+});
 const same = (a: Pair, b: Pair) => a.mainColor === b.mainColor && a.menuColor === b.menuColor;
 
 /** What the server makes of two colors, and the menu colors it suggests with the first. */
@@ -118,18 +122,21 @@ function Designer({ brand }: { brand: Brand }) {
   const queries = useQueryClient();
   const file = useRef<HTMLInputElement>(null);
   const [picked, setPicked] = useState<Picked>();
-  const [draft, setDraft] = useState<Pair>();
-  /** What is half typed in a box goes with a choice made elsewhere. */
-  const [round, setRound] = useState(0);
+  /** The colors chosen, and the saved ones that they were chosen over. */
+  const [draft, setDraft] = useState<{ pair: Pair; over: Pair }>();
+  const [typed, setTyped] = useState<{ main?: string | undefined; menu?: string | undefined }>({});
   const [problem, setProblem] = useState("");
-  const [mode, setMode] = useState<Mode>("light");
+  const [mode, setMode] = useState<Mode>(shownMode);
+  const title = useRef<HTMLHeadingElement>(null);
+  const colorsTitle = useRef<HTMLHeadingElement>(null);
 
   // A server from before palettes keeps a main color, for truck tablets, and nothing else.
   const full = brand.palette !== undefined;
-  const saved: Pair = { mainColor: brand.mainColor, menuColor: brand.menuColor ?? null };
-  const now = draft ?? saved;
+  const saved = pairOf(brand);
+  const now = draft?.pair ?? saved;
   const settled = useSettled(now);
-  const tried = usePalettes(settled.mainColor ? settled : DEFAULT, full).data;
+  const palettes = usePalettes(settled.mainColor ? settled : DEFAULT, full);
+  const tried = palettes.data;
   const kept = useLogoPair(brand.logo);
   const own = picked ? picked.pair : kept;
   const fromLogo = usePalettes(own ?? DEFAULT, full && !!own).data;
@@ -138,28 +145,39 @@ function Designer({ brand }: { brand: Brand }) {
     ...(now.mainColor ? (tried?.schemes ?? []) : []).filter((one) => !own || !same(one, own)),
   ];
 
+  const change = (pair: Pair) => setDraft({ pair, over: draft?.over ?? saved });
+  /** A choice made elsewhere takes away what is half typed in a box. */
   const choose = (pair: Pair) => {
-    setDraft(pair);
-    setRound(round + 1);
+    change(pair);
+    setTyped({});
     setProblem("");
   };
-  const save = useSaveAbout([...READS, "me", "company"], async (sent: { logo?: Blob; colors: Pair }) => {
-    if (sent.logo) {
-      queries.setQueryData(COMPANY, await client.brand.logoSet(sent.logo));
-      // Whatever comes of the colors, the logo needn't be sent again.
-      setPicked(undefined);
-    }
-    const body: Body<"brand.update"> = {};
-    if (sent.colors.mainColor !== saved.mainColor) body.mainColor = sent.colors.mainColor;
-    if (sent.colors.mainColor && sent.colors.menuColor !== saved.menuColor)
-      body.menuColor = sent.colors.menuColor;
-    if (Object.keys(body).length) queries.setQueryData(COMPANY, await client.brand.update(body));
-  });
+  const save = useSaveAbout(
+    [...READS, "me", "company"],
+    async (sent: { logo?: Blob; colors?: { pair: Pair; over: Pair } }) => {
+      if (sent.logo) {
+        queries.setQueryData(COMPANY, await client.brand.logoSet(sent.logo));
+        // Whatever comes of the colors, the logo needn't be sent again.
+        setPicked((one) => (one?.file === sent.logo ? undefined : one));
+      }
+      if (!sent.colors) return;
+      const { pair, over } = sent.colors;
+      const there = pairOf(await client.brand.get());
+      // After a lost answer, the colors found can be the ones that this page sent.
+      if (same(there, pair)) return;
+      if (!same(there, over))
+        throw new Error("Someone else changed the colors. Not saved. Press Cancel to see their colors.");
+      // Both, so that what is saved is what was previewed. Without a main color there is no menu color either.
+      const body: Body<"brand.update"> = { mainColor: pair.mainColor };
+      if (full && pair.mainColor) body.menuColor = pair.menuColor;
+      queries.setQueryData(COMPANY, await client.brand.update(body));
+    },
+  );
   const pick = async (e: ChangeEvent<HTMLInputElement>) => {
     const chosen = e.target.files?.[0];
     // The same file chosen again counts as another try.
     e.target.value = "";
-    if (!chosen) return;
+    if (!chosen || save.isPending) return;
     setProblem("");
     try {
       const small = await smaller(chosen);
@@ -177,10 +195,10 @@ function Designer({ brand }: { brand: Brand }) {
     }
   };
 
-  const clean = !picked && same(now, saved);
+  const clean = !picked && same(now, saved) && typed.main === undefined && typed.menu === undefined;
   const logo = picked?.src ?? (brand.logo ? new URL(brand.logo.url, config.server).href : undefined);
   const wrong = problem || save.error?.message;
-  const standard = colorsIn(theme, "light", null);
+  const standard = colorsIn(theme, shownMode(), null);
   const colors: CompanyColors | null = now.mainColor && tried ? companyColors(tried) : null;
   return (
     <form
@@ -190,10 +208,11 @@ function Designer({ brand }: { brand: Brand }) {
         if (clean) return;
         setProblem("");
         save.mutate(
-          { ...(picked ? { logo: picked.file } : {}), colors: now },
+          { ...(picked ? { logo: picked.file } : {}), ...(draft ? { colors: draft } : {}) },
           {
             onSuccess: () => {
               setDraft(undefined);
+              setTyped({});
               say("Appearance saved.");
             },
           },
@@ -201,7 +220,9 @@ function Designer({ brand }: { brand: Brand }) {
       }}
     >
       <div className="top">
-        <h1>Appearance</h1>
+        <h1 ref={title} tabIndex={-1}>
+          Appearance
+        </h1>
         <div className="actions">
           <button
             type="button"
@@ -210,9 +231,10 @@ function Designer({ brand }: { brand: Brand }) {
             onClick={() => {
               setPicked(undefined);
               setDraft(undefined);
-              setRound(round + 1);
+              setTyped({});
               setProblem("");
               save.reset();
+              title.current?.focus();
             }}
           >
             Cancel
@@ -227,7 +249,8 @@ function Designer({ brand }: { brand: Brand }) {
           {wrong}
         </p>
       )}
-      <div className="designer">
+      {/* What is being saved is what was chosen when Save was pressed. */}
+      <div className="designer" inert={save.isPending}>
         <div>
           <section className="card" aria-labelledby="logo">
             <h2 id="logo">Logo</h2>
@@ -249,16 +272,18 @@ function Designer({ brand }: { brand: Brand }) {
               onChange={pick}
             />
             <div className="actions">
-              <button
-                type="button"
-                className="button quiet"
-                disabled={save.isPending}
-                onClick={() => file.current?.click()}
-              >
+              <button type="button" className="button quiet" onClick={() => file.current?.click()}>
                 {logo ? "Replace" : "Upload logo"}
               </button>
               {full && own && !same(own, now) && (
-                <button type="button" className="button quiet" onClick={() => choose(own)}>
+                <button
+                  type="button"
+                  className="button quiet"
+                  onClick={() => {
+                    choose(own);
+                    colorsTitle.current?.focus();
+                  }}
+                >
                   Use logo colors
                 </button>
               )}
@@ -284,14 +309,17 @@ function Designer({ brand }: { brand: Brand }) {
             <p className="muted">PNG, JPEG or WebP.</p>
           </section>
           <section className="card" aria-labelledby="colors">
-            <h2 id="colors">Colors</h2>
+            <h2 id="colors" ref={colorsTitle} tabIndex={-1}>
+              Colors
+            </h2>
             <ColorBox
-              key={`main ${round}`}
               label="Main color"
+              typed={typed.main}
+              setTyped={(main) => setTyped(main === "" ? { main } : { ...typed, main })}
               color={now.mainColor}
               shown={standard.button}
               none="Default"
-              change={(mainColor) => setDraft({ mainColor, menuColor: mainColor && now.menuColor })}
+              change={(mainColor) => change({ mainColor, menuColor: mainColor && now.menuColor })}
             />
             <div className="dots">
               {COLORS.map(([name, color]) => (
@@ -333,25 +361,36 @@ function Designer({ brand }: { brand: Brand }) {
             )}
             {full && (
               <ColorBox
-                key={`menu ${round}`}
                 label="Menu color"
+                typed={typed.menu}
+                setTyped={(menu) => setTyped({ ...typed, menu })}
                 color={now.menuColor}
                 shown={(colors?.light ?? standard).nav}
                 none="Auto"
                 disabled={!now.mainColor}
-                change={(menuColor) => setDraft({ ...now, menuColor })}
+                change={(menuColor) => change({ ...now, menuColor })}
               />
             )}
             <button
               type="button"
               className="button quiet"
               disabled={!now.mainColor}
-              onClick={() => choose({ mainColor: null, menuColor: null })}
+              onClick={() => {
+                choose({ mainColor: null, menuColor: null });
+                colorsTitle.current?.focus();
+              }}
             >
               Default colors
             </button>
           </section>
         </div>
+        {full && !tried && palettes.error && (
+          <section className="card preview">
+            <Reading query={palettes} what="The preview">
+              {null}
+            </Reading>
+          </section>
+        )}
         {full && tried && (
           <Preview
             brand={brand}
@@ -377,13 +416,25 @@ function ColorBox(props: {
   shown: string;
   none: string;
   disabled?: boolean;
+  /** What is in the box while it isn't a color. */
+  typed: string | undefined;
+  setTyped: (typed: string | undefined) => void;
   change: (color: string | null) => void;
 }) {
-  const { label, color, shown, none, disabled = false, change } = props;
-  const [typed, setTyped] = useState<string>();
+  const { label, color, shown, none, disabled = false, typed, setTyped, change } = props;
+  const wrong = useId();
+  const [left, setLeft] = useState(false);
+  const bad = left && !!typed?.trim() && !isColor(typed.trim());
   return (
     <div className="field color-box">
-      <span aria-hidden="true">{label}</span>
+      {/* In the label's place: a line of its own would move what is about to be pressed. */}
+      {bad ? (
+        <span className="wrong" id={wrong}>
+          Not a color
+        </span>
+      ) : (
+        <span aria-hidden="true">{label}</span>
+      )}
       <span className="color">
         <input
           type="color"
@@ -403,14 +454,20 @@ function ColorBox(props: {
           placeholder={none}
           autoComplete="off"
           spellCheck={false}
+          aria-invalid={bad || undefined}
+          aria-describedby={bad ? wrong : undefined}
           value={typed ?? color ?? ""}
           onChange={(e) => {
             const value = e.target.value;
+            setLeft(false);
             setTyped(value);
             if (!value.trim()) change(null);
             else if (isColor(value.trim())) change(colorOf(value.trim()));
           }}
-          onBlur={() => typed !== undefined && isColor(typed.trim()) && setTyped(undefined)}
+          onBlur={() => {
+            setLeft(true);
+            if (typed !== undefined && (!typed.trim() || isColor(typed.trim()))) setTyped(undefined);
+          }}
         />
       </span>
     </div>

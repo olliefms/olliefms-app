@@ -258,6 +258,12 @@ test.describe("with a theme", () => {
 
   test("wears its name, logo, colours and menu, and keeps the notices", async ({ page }) => {
     await install(page);
+    // Another test may give the one company colors, which go over the theme's.
+    await page.route(`${SERVER}/v1/me`, async (route) => {
+      const answer = await route.fetch();
+      const me = await answer.json();
+      await route.fulfill({ response: answer, json: { ...me, brand: { ...me.brand, palette: null } } });
+    });
     await signIn(page, await someone());
     await expect(page).toHaveTitle("Trips · Tallgrass Freight");
     await expect(page.locator(".shell")).toHaveAttribute("data-navigation", "top");

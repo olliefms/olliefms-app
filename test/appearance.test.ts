@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { distance, logoColors, pairOf } from "../src/settings/logoColors.js";
 import { BUILTIN } from "../src/theme/builtin.js";
-import { companyColors } from "../src/theme/company.js";
+import { colorsIn, companyColors } from "../src/theme/company.js";
+import { contrast, type Palette } from "../src/theme/theme.js";
 
 const own = (color: string) => ({
   ...Object.fromEntries(
@@ -35,6 +36,37 @@ describe("a company's colors", () => {
       expect(companyColors({ palette })).toBeNull();
     expect(companyColors(undefined)).toBeNull();
     expect(companyColors(null)).toBeNull();
+  });
+});
+
+describe("the colors on the page", () => {
+  const dark = BUILTIN.colors.dark as Palette;
+  const colors = companyColors({
+    palette: { light: own("#112233"), dark: { ...own("#dddddd"), surface: "#2a2a2a", text: "#ffffff" } },
+  });
+
+  it("are the theme's without a company's, with its accent on buttons", () => {
+    expect(colorsIn(BUILTIN, "dark", null)).toEqual({
+      ...dark,
+      button: dark.accent,
+      onButton: dark.onAccent,
+    });
+  });
+
+  it("are the company's over them, but for red, amber and green that can be read there", () => {
+    const theme = { ...BUILTIN, colors: { dark: { ...dark, danger: "#ffb3a7", dangerSoft: "#402020" } } };
+    const all = colorsIn(theme, "dark", colors);
+    expect(all).toMatchObject({ nav: "#dddddd", button: "#dddddd", onButton: "#000000" });
+    expect(all).toMatchObject({ danger: "#ffb3a7", dangerSoft: "#402020" });
+  });
+
+  it("take the built-in red where the theme's was made for a darker page", () => {
+    const theme = { ...BUILTIN, colors: { dark: { ...dark, surface: "#000000", danger: "#dc4437" } } };
+    expect(contrast("#dc4437", "#000000")).toBeGreaterThan(4.5);
+    const all = colorsIn(theme, "dark", colors);
+    expect(all).toMatchObject({ danger: dark.danger, dangerSoft: dark.dangerSoft });
+    expect(contrast(all.danger, all.surface)).toBeGreaterThan(4.5);
+    expect(colorsIn(theme, "dark", null).danger).toBe("#dc4437");
   });
 });
 

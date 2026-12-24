@@ -1,7 +1,7 @@
 import { readJson } from "../config.js";
 import { BUILTIN } from "./builtin.js";
-import { type CompanyColors, companyColors } from "./company.js";
-import { type Mode, type Palette, parseTheme, type Theme } from "./theme.js";
+import { type CompanyColors, colorsIn, companyColors, type Shown } from "./company.js";
+import { type Mode, parseTheme, type Theme } from "./theme.js";
 
 /** What a person picked on their account page, for this browser. */
 export type Appearance = "system" | Mode;
@@ -24,13 +24,6 @@ export function modeFor(theme: Theme, wanted: Appearance, systemDark: boolean): 
 }
 
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
-
-/** The colors on the page: the theme's, with the company's over them. */
-export type Shown = Palette & { button: string; onButton: string };
-export function colorsIn(theme: Theme, mode: Mode, company: CompanyColors | null): Shown {
-  const own = theme.colors[mode] ?? (BUILTIN.colors[mode] as Palette);
-  return { ...own, button: own.accent, onButton: own.onAccent, ...company?.[mode] };
-}
 
 let shown: Mode = "light";
 let colors: Shown = colorsIn(BUILTIN, "light", null);

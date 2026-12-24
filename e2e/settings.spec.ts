@@ -333,8 +333,9 @@ test("a fleet setting is the company's own until it goes back to the server's", 
 // Its name heads the page before sign-in, and its colors are on every page, which other tests see.
 const plain = { displayName: null, replyTo: null, mainColor: null };
 test.afterEach(async ({ page: _ }, { title, project }) => {
-  if (project.name === "desktop" && /^the company's (name|look)/.test(title))
-    await meanwhile("PATCH", "system/brand", plain);
+  if (project.name !== "desktop" || !/^the company's (name|look)/.test(title)) return;
+  await meanwhile("PATCH", "system/brand", plain);
+  if ((await meanwhile("GET", "system/brand")).logo) await meanwhile("DELETE", "system/brand/logo");
 });
 
 test("the company's name and reply-to address are saved", async ({ page }, { project }) => {
@@ -446,7 +447,26 @@ test("the company's look: a big logo is made smaller, its colors are offered, an
   });
 });
 
+/** The company's colors as this page alone sees and changes them, where another test may change the real ones. */
+async function ownBrand(page: Page, colors: { mainColor: string | null; menuColor: string | null }) {
+  const headers = { "access-control-allow-origin": "http://localhost:4173" };
+  const at = { colors, wait: 0, sent: [] as object[] };
+  const brand = async () => ({ ...(await meanwhile("GET", "system/brand")), logo: null, ...at.colors });
+  await page.route(`${SERVER}/v1/system/brand`, async (route) => {
+    const method = route.request().method();
+    if (method === "PATCH") {
+      const body = route.request().postDataJSON();
+      at.sent.push(body);
+      await new Promise((done) => setTimeout(done, at.wait));
+      at.colors = { ...at.colors, ...body };
+    } else if (method !== "GET") return route.fallback();
+    await route.fulfill({ json: await brand(), headers });
+  });
+  return at;
+}
+
 test("a color is typed, refused when it isn't one, and taken back by Cancel", async ({ page }) => {
+  await ownBrand(page, { mainColor: null, menuColor: null });
   await signIn(page, await someone("owner"), "/settings/appearance");
   const main = page.getByRole("textbox", { name: "Main color", exact: true });
   await main.fill("green");
@@ -454,6 +474,8 @@ test("a color is typed, refused when it isn't one, and taken back by Cancel", as
   await expect(main).toHaveValue("#1c62d1");
   await main.fill("green");
   expect(await main.evaluate((box: HTMLInputElement) => box.validity.patternMismatch)).toBe(true);
+  await main.blur();
+  await expect(main).toHaveAccessibleDescription(/Not a color/);
   await main.fill("0A7B55");
   await expect(page.getByLabel("Pick main color")).toHaveValue("#0a7b55");
   await page.getByRole("button", { name: "Charcoal" }).click();
@@ -467,9 +489,68 @@ test("a color is typed, refused when it isn't one, and taken back by Cancel", as
   await page.getByRole("button", { name: "Dark", exact: true }).click();
   await expect(sample.locator(".sample").first()).not.toHaveCSS("background-color", light);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // Nothing in the samples is cut off, at any width.
+  const cut = () =>
+    sample.evaluate((it) =>
+      [...it.querySelectorAll(".sample, .sample :not(.side > *)")]
+        .filter((part) => part.scrollWidth > part.clientWidth + 1 && part.clientWidth)
+        .map((part) => part.className || part.textContent),
+    );
+  const size = page.viewportSize() ?? { width: 1280, height: 800 };
+  for (const width of size.width < 700 ? [320, 390] : [780, 1001, 1100, 1210, 1440]) {
+    await page.setViewportSize({ ...size, width });
+    await expect.poll(cut, `at ${width}`).toEqual([]);
+  }
+  await page.setViewportSize(size);
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(main).toHaveValue("");
+  await expect(page.getByRole("heading", { name: "Appearance" })).toBeFocused();
   await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  // Half a color can be taken back too, and goes when the main color does.
+  await page.getByRole("button", { name: "Blue", exact: true }).click();
+  const menu = page.getByRole("textbox", { name: "Menu color", exact: true });
+  await menu.fill("#22");
+  await main.fill("");
+  await expect(menu).toHaveValue("");
+  await main.fill("#22");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(main).toHaveValue("");
+});
+
+test("colors are saved as previewed, and never over somebody else's", async ({ page }) => {
+  const at = await ownBrand(page, { mainColor: "#d3202f", menuColor: null });
+  await signIn(page, await someone("owner"), "/settings/appearance");
+  const main = page.getByRole("textbox", { name: "Main color", exact: true });
+  await expect(main).toHaveValue("#d3202f");
+  await page.getByRole("button", { name: "Blue", exact: true }).click();
+  at.colors = { mainColor: "#d3202f", menuColor: "#1d2f66" };
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await save.click();
+  await expect(page.getByRole("alert")).toContainText("Someone else changed the colors");
+  expect(at.sent).toEqual([]);
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("textbox", { name: "Menu color", exact: true })).toHaveValue("#1d2f66");
+  // What is on its way can't be changed under it.
+  at.wait = 1500;
+  await page.getByRole("button", { name: "Blue", exact: true }).click();
+  await save.click();
+  await expect(page.locator(".designer")).toHaveAttribute("inert", "");
+  await said(page, "Appearance saved.");
+  expect(at.sent).toEqual([{ mainColor: "#1c62d1", menuColor: null }]);
+  await expect(main).toHaveValue("#1c62d1");
+});
+
+test("a preview that can't be read says so, with another try", async ({ page }) => {
+  await ownBrand(page, { mainColor: "#d3202f", menuColor: null });
+  await page.route(
+    (url) => url.pathname.endsWith("/palettes"),
+    (route) => route.abort(),
+  );
+  await signIn(page, await someone("owner"), "/settings/appearance");
+  await expect(page.getByRole("alert")).toContainText("The preview can't be shown", { timeout: 20_000 });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { name: "Preview" })).toBeVisible();
 });
 
 test("with a server from before palettes there is a main color and nothing to preview", async ({ page }) => {

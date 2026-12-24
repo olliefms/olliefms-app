@@ -37,7 +37,6 @@ it.each([
   [{ driverApp: "http://driver.example.com" }, '"driverApp" must start with https://'],
   [{ driverApp: "javascript:alert(1)" }, '"driverApp" must start with https://'],
   [{ driverApp: "https://{tenant}.driver.example.com" }, "has to fill in https://{tenant}"],
-  [{ driverApp: `${origin}/driver` }, "own address"],
   [{ mapStyle: "http://maps.example.com/style.json" }, '"mapStyle" must start with https://'],
 ])("refuses %j", (raw, reason) => {
   expect(() => parse(raw)).toThrow(reason);
@@ -48,6 +47,7 @@ it("knows the driver app's address, unless this address has no company in it", (
     "https://acme.driver.example.com/",
   );
   expect(parse({ driverApp: "" })).not.toHaveProperty("driverApp");
+  expect(parse({ driverApp: origin })).not.toHaveProperty("driverApp");
   expect(parse({ driverApp: "https://.driver.example.com" })).not.toHaveProperty("driverApp");
 });
 

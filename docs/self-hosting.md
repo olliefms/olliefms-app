@@ -123,7 +123,9 @@ When one office app serves [several tenants](https://github.com/olliefms/olliefm
 write `{tenant}` for the first part of the address the page was opened at. With
 `https://{tenant}.driver.example.com`, the page at `acme.example.com` leads to `acme.driver.example.com`. Your
 reverse proxy has to pass on the `Host` header as the browser sent it, and a cache in between must keep each host's
-answers apart. At an IP address or a short name such as `localhost` there is no choice. Without the Caddyfile, your
+answers apart. `{tenant}` has to be the whole first part of the host name, not `https://driver-{tenant}.example.com`,
+and any address of three parts or more counts as a company's, so send only your companies' addresses to the app. At
+an IP address or a short name such as `localhost` there is no choice. Without the Caddyfile, your
 web server has to fill in `{tenant}` itself.
 
 ### On the server's own address

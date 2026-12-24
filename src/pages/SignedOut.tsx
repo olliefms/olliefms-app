@@ -86,7 +86,7 @@ export function SignedOut(props: {
   const driverApp = installed() ? undefined : config.driverApp;
   // The app chosen here last comes first, except for a link to one of this app's own pages.
   const [driverFirst] = useState(
-    () => props.returnTo === "/" && !props.ended && !!localStorage.getItem(DRIVER_KEY),
+    () => /^\/([?#]|$)/.test(props.returnTo) && !props.ended && !!localStorage.getItem(DRIVER_KEY),
   );
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();

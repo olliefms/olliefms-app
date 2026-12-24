@@ -156,6 +156,8 @@ test("before sign-in, offers the driver app where it has an address, and the las
   await heading(page, "Drivers");
   await page.goto("/");
   await expect(ways).toHaveText(["Driver app", "Office app"]);
+  await page.goto("/?from=mail");
+  await expect(ways).toHaveText(["Driver app", "Office app"]);
   // A link to one of the office app's own pages is for the office app.
   await page.goto("/trips/all");
   await expect(ways).toHaveText(["Office app", "Driver app"]);

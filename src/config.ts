@@ -98,8 +98,7 @@ export function parseConfig(raw: unknown, origin: string): AppConfig {
     const at = URL.canParse(driverApp) ? new URL(driverApp) : undefined;
     if (!at || (at.protocol !== "https:" && !(at.protocol === "http:" && LOCAL.test(at.hostname))))
       throw new Error(`config.json: "driverApp" must start with https:// (http:// works for localhost only)`);
-    if (at.origin === origin) throw new Error(`config.json: "driverApp" is this app's own address`);
-    config.driverApp = at.href;
+    if (at.origin !== origin) config.driverApp = at.href;
   }
   const unknown = Object.keys(given).filter((key) => !KEYS.includes(key));
   if (unknown.length) config.unknown = unknown;

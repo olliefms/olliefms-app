@@ -10,8 +10,10 @@ import {
   crew,
   currentStop,
   headline,
+  isAt,
   isOpen,
   needsSomeone,
+  place,
   stopTitle,
   type Tone,
   type Trip,
@@ -87,6 +89,10 @@ function Mine() {
   );
 }
 
+/** Whether a headline already names this very stop, and not only its town. */
+const names = (title: string, stop: { label: string | null; name: string }) =>
+  title.includes(stop.label ?? stop.name);
+
 function Live({ trip, now }: { trip: Trip; now: number }) {
   const { scene, fit, notes, route, latest } = useTripScene(trip, now);
   const stop = currentStop(trip);
@@ -102,8 +108,8 @@ function Live({ trip, now }: { trip: Trip; now: number }) {
         </p>
         {stop && (
           <div className="next-stop">
-            <Toward trip={trip} route={route} now={now} />
-            <strong>{stopTitle(stop)}</strong>
+            {!isAt(stop) && <Toward trip={trip} route={route} now={now} above={title} />}
+            {!names(title, stop) && <strong>{stopTitle(stop)}</strong>}
             <p className="muted">{appointment(stop, now)}</p>
             <p>
               <StopNumber stop={stop} />
@@ -214,7 +220,7 @@ function Trucks() {
     const named = (trip: Trip | undefined, where: ReadonlyMap<string, Point>) =>
       (trip?.stops ?? []).flatMap((stop) => {
         const point = where.get(stop.id);
-        return point ? [{ ...point, name: stop.facility?.city ?? stop.name }] : [];
+        return point ? [{ ...point, name: place(stop, trip) }] : [];
       });
     const start = startOf(route);
     const from = chosen?.trip?.origin?.facility;
@@ -330,7 +336,7 @@ function Unseen({ trip, close }: { trip: Trip | undefined; close: () => void }) 
   return (
     <section className="card chosen-truck" aria-label="Truck without a position">
       <h2>{trip?.truck ? `${trip.truck.unitNumber}: no position reported` : "No position reported"}</h2>
-      <button type="button" className="button close" onClick={close}>
+      <button type="button" className="button quiet close" onClick={close}>
         <Glyph>Show all trucks</Glyph>
       </button>
       {trip && <Link to={`/trips/${trip.id}`}>Open trip {trip.tripNumber}</Link>}
@@ -349,6 +355,9 @@ function Chosen(props: {
   const { row, route, later, now, notes, close } = props;
   const { trip, position } = row;
   const stop = trip && currentStop(trip);
+  const here = isAt(stop);
+  const planned = stop && appointment(stop, now);
+  const about = stop && [!names(row.title, stop) && stopTitle(stop), planned];
   return (
     <section
       className="card chosen-truck"
@@ -357,27 +366,24 @@ function Chosen(props: {
     >
       <h2>
         {row.truck.unitNumber}
-        {row.title && `: ${row.title}`}
+        {trip && `, ${crew(trip.drivers)}`}
       </h2>
-      <button type="button" className="button close" onClick={close}>
+      <button type="button" className="button quiet close" onClick={close}>
         <Glyph>Show all trucks</Glyph>
       </button>
-      {trip && <Toward trip={trip} route={route} now={now} />}
-      {stop && (
-        <p>
-          {stopTitle(stop)}. {appointment(stop, now)}
-        </p>
-      )}
+      {row.title && <p className={`say tone-${row.tone}`}>{row.title}</p>}
+      {trip && !here && <Toward trip={trip} route={route} now={now} above={row.title} />}
+      {about?.some(Boolean) && <p>{about.filter(Boolean).join(" · ")}</p>}
       <p className="muted">
-        {row.near && `Near ${row.near}. `}Seen {ago(position.recordedAt, now)}
+        {row.near && !here && `Near ${row.near}. `}Seen {ago(position.recordedAt, now)}
         {position.speedMph !== null &&
           `, ${position.speedMph < 3 ? "standing" : `at ${Math.round(position.speedMph)} mph`}`}
         {notes.map((note) => ` · ${note}`)}
       </p>
       {trip && (
-        <>
+        <div className="next-steps">
           <TripActions trip={trip} />
-          <p>
+          <span>
             <Link to={`/trips/${trip.id}`}>Open trip {trip.tripNumber}</Link>
             {later.map(({ id, tripNumber }, i) => (
               <Fragment key={id}>
@@ -385,8 +391,8 @@ function Chosen(props: {
                 <Link to={`/trips/${id}`}>{tripNumber}</Link>
               </Fragment>
             ))}
-          </p>
-        </>
+          </span>
+        </div>
       )}
     </section>
   );

@@ -11,7 +11,7 @@ import { dayOf } from "../time.js";
 import { useCan, useOn } from "../trips/queries.js";
 import { Glyph } from "../ui/Glyph.js";
 import { say } from "../ui/Said.js";
-import { ReadingSheet, Sheet } from "../ui/Sheet.js";
+import { ReadingSheet, Refusal, Sheet } from "../ui/Sheet.js";
 import { useSheets } from "../ui/Sheets.js";
 import { cents, type Invoice, isOwed, LOWERINGS, type Lowering, REASONS, type Reason } from "./model.js";
 import { useBillingSave, useInvoice } from "./queries.js";
@@ -659,18 +659,24 @@ export function InvoiceActions({ invoice }: { invoice: Invoice }) {
       {invoice.status !== "void" &&
         may("invoices.update") &&
         button("Correct", (close) => <Correct invoice={invoice} close={close} />)}
-      {invoice.status === "issued" &&
+      {invoice.status !== "void" &&
         may("invoices.void") &&
-        button("Void", (close) => (
-          <Void
-            what={invoice.invoiceNumber}
-            more="The number is kept. Its loads can be invoiced again."
-            change={(reason, idempotencyKey) =>
-              client.invoices.void(invoice.id, { reason }, { idempotencyKey })
-            }
-            close={close}
-          />
-        ))}
+        button("Void", (close) =>
+          invoice.status === "issued" ? (
+            <Void
+              what={invoice.invoiceNumber}
+              more="The number is kept. Its loads can be invoiced again."
+              change={(reason, idempotencyKey) =>
+                client.invoices.void(invoice.id, { reason }, { idempotencyKey })
+              }
+              close={close}
+            />
+          ) : (
+            <Refusal title={`${invoice.invoiceNumber} can't be voided yet`} close={close}>
+              <p>It has payments or reductions on it. Reverse them first.</p>
+            </Refusal>
+          ),
+        )}
     </div>
   );
 }

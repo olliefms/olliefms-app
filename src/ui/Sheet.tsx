@@ -43,6 +43,22 @@ function Waiting({ query, what, close }: Omit<Parameters<typeof ReadingSheet>[0]
   );
 }
 
+/** Why something can't be done now, and what to do instead, where its button would otherwise just be gone. */
+export function Refusal(props: { title: string; close: () => void; children: ReactNode }) {
+  const { dialog, title } = useDialog();
+  return (
+    <dialog ref={dialog} className="sheet" aria-labelledby={title} onClose={props.close}>
+      <h2 id={title}>{props.title}</h2>
+      {props.children}
+      <div className="actions">
+        <button type="button" className="button quiet" onClick={props.close}>
+          Close
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
 /** A form over the page. Escape and Cancel close it, and the browser keeps the keyboard inside. */
 export function Sheet(props: {
   title: string;

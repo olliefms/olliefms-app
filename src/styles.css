@@ -2011,20 +2011,37 @@ button.pin {
   bottom: 32px;
   margin: 0;
 }
-.chosen-truck > h2 {
-  padding-right: 48px;
+/* The button beside the first two lines, whether it is an icon or, on a touchscreen, words. */
+.chosen-truck {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+}
+.chosen-truck > * {
+  grid-column: 1 / -1;
+}
+.chosen-truck > :is(h2, .close + *) {
+  grid-column: 1;
 }
 .chosen-truck > .close {
-  float: right;
+  grid-area: 1 / 2 / span 2;
+  align-self: start;
 }
-.chosen-truck > .toward {
-  margin-bottom: 8px;
+.chosen-truck > :is(h2, p) {
+  margin: 0 0 2px;
 }
-.chosen-truck p {
-  margin: 0 0 8px;
+.next-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 8px;
 }
-.chosen-truck .actions {
-  margin-bottom: 8px;
+.next-steps > .actions {
+  margin: 0;
+}
+.next-steps > .actions:empty {
+  display: none;
 }
 @media (max-width: 1100px) {
   .today,
@@ -2066,7 +2083,8 @@ button.pin {
     height: 46dvh;
   }
   .chosen-truck {
-    position: static;
+    position: relative;
+    inset: auto;
     border-radius: 0;
   }
   .map-list {
@@ -3150,11 +3168,21 @@ fieldset.held {
   > :is(h2:not(.hidden), .split):first-child + p.muted:last-child,
   > :is(h2:not(.hidden), .split):first-child + p.muted + ul:empty:last-child
 ),
+/* The same with one thing to do about it. */
+.card:has(> h2:not(.hidden):first-child + p.muted + .actions:last-child),
+.card > div:has(> p.muted:first-child + .actions:last-child),
 .pair > div:has(> h3:first-child + p.muted:last-child) {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 12px;
+}
+.card:has(> h2:not(.hidden):first-child + p.muted + .actions:last-child) > *,
+.card > div:has(> p.muted:first-child + .actions:last-child) > * {
+  margin: 0;
+}
+.card > div:has(> p.muted:first-child + .actions:last-child) + p {
+  margin-top: 10px;
 }
 .card > ul:empty {
   display: none;
@@ -3625,7 +3653,10 @@ fieldset.held {
     right: var(--gap);
     margin: 0;
   }
-  .card:not(.form *):has(> .actions:not(.pager):last-child > .button > .glyph) > :is(h2, .split):first-child {
+  .card:not(.form *, :has(> h2:first-child + p.muted + .actions)):has(
+      > .actions:not(.pager):last-child > .button > .glyph
+    )
+    > :is(h2, .split):first-child {
     padding-right: 116px;
   }
   .card > p:has(+ .actions:not(.pager):last-child > .button > .glyph) {

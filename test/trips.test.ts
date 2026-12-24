@@ -16,10 +16,13 @@ import {
   likelyBefore,
   needsSomeone,
   type OpenTrips,
+  place,
   routeName,
   type Segment,
   type Stop,
   segments,
+  standing,
+  stopTitle,
   type Trip,
 } from "../src/trips/model.js";
 
@@ -124,6 +127,36 @@ describe("a trip's headline", () => {
         ]),
       ),
     ).toBe("Dallas to Austin");
+  });
+});
+
+describe("a trip within one town", () => {
+  const at = (type: Stop["type"], name: string, more: Partial<Stop> = {}) =>
+    stop(type, "Suwanee", {
+      name,
+      facility: { id: name, name, city: "Suwanee", state: "GA" } as never,
+      ...more,
+    });
+  const [start, fuel, shop] = [at("terminal", "Start"), at("fuel", "Kroger"), at("waypoint", "Publix")];
+  const back = at("terminal", "Start", { label: "Back at Start" });
+  it("tells its places apart by their own names", () => {
+    const round = trip("in_transit", [start, shop, back]);
+    expect(place(shop, round)).toBe("Publix");
+    expect(standing(shop, round)).toBe("At Publix");
+    expect(standing(shop, trip("in_transit", [shop, stop("delivery", "Waco")]))).toBe("In Suwanee");
+    expect(place(shop, trip("in_transit", [at("fuel", "Kroger", { skipped: true }), shop]))).toBe("Suwanee");
+  });
+  it("is named as a round trip", () => {
+    expect(routeName(trip("planned", [start, shop, back]))).toBe("Start to Publix and back");
+    expect(routeName(trip("planned", [start, fuel, shop, back]))).toBe("Start, round trip");
+  });
+  it("calls a stop where nothing is done by its name alone", () => {
+    expect([start, back, shop, fuel].map(stopTitle)).toEqual([
+      "Start",
+      "Back at Start",
+      "Publix",
+      "Fuel, Kroger",
+    ]);
   });
 });
 

@@ -355,3 +355,49 @@ test("people see no loads or money that they may not", async ({ page, browser })
   await heading(other, "Your trips");
   await other.context().close();
 });
+
+const withStops = async (number: string) => {
+  const facilityId = (await meanwhile("GET", `facilities?q=${world.tag}&limit=1`)).items[0].id;
+  return newLoad(number, { stops: ["pickup", "delivery"].map((type) => ({ type, facilityId })) });
+};
+const carrying = (...loads: { stops: { id: string }[] }[]) =>
+  meanwhile("POST", "trips", {
+    stops: loads.flatMap(({ stops }) => stops.map(({ id }) => ({ loadStopId: id }))),
+  });
+
+test("a load is canceled together with the trip that carries only it", async ({ page }) => {
+  const load = await withStops("GONE");
+  const trip = await carrying(load);
+  await signIn(page, await someone("dispatcher"), `/loads/${load.id}`);
+  await page.getByRole("button", { name: "Cancel load" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(`${trip.tripNumber} carries only this load and is canceled too.`);
+  await dialog.getByRole("button", { name: "Cancel load and trip" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Restore" })).toBeVisible({ timeout: 15_000 });
+  expect((await meanwhile("GET", `trips/${trip.id}`)).status).toBe("cancelled");
+  expect((await meanwhile("GET", `loads/${load.id}`)).status).toBe("cancelled");
+});
+
+test("a load that can't be canceled yet says which trip has it, and what to do", async ({ page }) => {
+  const [one, other] = [await withStops("ONE"), await withStops("TWO")];
+  const trip = await carrying(one, other);
+  await signIn(page, await someone("dispatcher"), `/loads/${one.id}`);
+  await page.getByRole("button", { name: "Cancel load" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading")).toHaveText(`${one.loadNumber} can't be canceled yet`);
+  await expect(dialog).toContainText(`${trip.tripNumber} also carries other loads.`);
+  await dialog.getByRole("link", { name: "remove this load's stops from it" }).click();
+  await expect(page).toHaveURL(new RegExp(`/trips/${trip.id}/edit$`));
+
+  await page.goto(`/loads/${world.loads.late}`);
+  await page.getByRole("button", { name: "Cancel load" }).click();
+  await expect(dialog).toContainText("has already reached its stop.");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.goto(`/trips/${world.trips.late}`);
+  await page.getByRole("button", { name: "Cancel trip" }).click();
+  await expect(dialog).toContainText("The truck has already left");
+  expect((await meanwhile("GET", `trips/${world.trips.late}`)).status).toBe("in_transit");
+});

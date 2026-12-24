@@ -337,7 +337,7 @@ const TYPES = {
   own: ["receipt", "fuel_receipt", "scale_ticket", "parking_receipt", "toll_receipt", "other"],
 } as const;
 
-function AddPaper({ stop, close }: { stop: Stop; close: () => void }) {
+function AddPaper({ trip, stop, close }: { trip: Trip; stop: Stop; close: () => void }) {
   const { client } = useInstall().session;
   const types = TYPES[stop.type === "pickup" || stop.type === "delivery" ? stop.type : "own"];
   const [type, setType] = useState<string>(types[0]);
@@ -363,7 +363,7 @@ function AddPaper({ stop, close }: { stop: Stop; close: () => void }) {
   );
   return (
     <Sheet
-      title={`Add document, ${place(stop)}`}
+      title={`Add document, ${place(stop, trip)}`}
       submit="Add"
       busy={save.isPending}
       problem={save.error?.message}
@@ -395,7 +395,7 @@ function AddPaper({ stop, close }: { stop: Stop; close: () => void }) {
 function StopActions({ trip, stop, now }: { trip: Trip; stop: Stop; now: number }) {
   const may = useCan();
   const office = useHolds()("stops:write");
-  const at = place(stop);
+  const at = place(stop, trip);
   const { record, times, notes, booking, booked } = changesAt(trip, stop, office);
   const mayUpdate = may("trips.updateStop");
   return (
@@ -419,7 +419,7 @@ function StopActions({ trip, stop, now }: { trip: Trip; stop: Stop; now: number 
         </Opens>
       )}
       {may("documents.create") && trip.status !== "cancelled" && !stop.skipped && (
-        <Opens about={at} sheet={(close) => <AddPaper stop={stop} close={close} />}>
+        <Opens about={at} sheet={(close) => <AddPaper trip={trip} stop={stop} close={close} />}>
           Add document
         </Opens>
       )}
@@ -433,7 +433,7 @@ function StopActions({ trip, stop, now }: { trip: Trip; stop: Stop; now: number 
 function Skip({ trip, stop }: { trip: Trip; stop: Stop }) {
   const { client } = useInstall().session;
   if (!useHolds()("stops:write") || !maySkip(trip, stop)) return null;
-  const at = place(stop);
+  const at = place(stop, trip);
   const { skipped } = stop;
   const others = trip.stops?.filter((s) => s.id !== stop.id && !s.skipped) ?? [];
   // A trip ends with its last stop, unless that is only a point on the way.

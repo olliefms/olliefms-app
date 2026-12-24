@@ -10,7 +10,7 @@ import { useBoxes } from "../ui/boxes.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
-import { Sheet } from "../ui/Sheet.js";
+import { Refusal, Sheet } from "../ui/Sheet.js";
 import { Opens, useSheets } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
 import { Void } from "./Actions.js";
@@ -84,22 +84,28 @@ function Detail({ payment }: { payment: Payment }) {
           {payment.unapplied > 0 && may("payments.refund") && (
             <Opens sheet={(close) => <PayBack payment={payment} close={close} />}>Refund</Opens>
           )}
-          {!payment.voided && !refunds.length && may("payments.void") && (
+          {!payment.voided && may("payments.void") && (
             <button
               type="button"
               className="button quiet"
               disabled={!online}
               onClick={() =>
-                show((close) => (
-                  <Void
-                    what={`the payment of ${money(payment.amount)}`}
-                    more="Its invoices become owed again."
-                    change={(reason, idempotencyKey) =>
-                      client.payments.void(payment.id, { reason }, { idempotencyKey })
-                    }
-                    close={close}
-                  />
-                ))
+                show((close) =>
+                  refunds.length ? (
+                    <Refusal title="This payment can't be voided yet" close={close}>
+                      <p>Part of it was refunded. Undo the refund first.</p>
+                    </Refusal>
+                  ) : (
+                    <Void
+                      what={`the payment of ${money(payment.amount)}`}
+                      more="Its invoices become owed again."
+                      change={(reason, idempotencyKey) =>
+                        client.payments.void(payment.id, { reason }, { idempotencyKey })
+                      }
+                      close={close}
+                    />
+                  ),
+                )
               }
             >
               <Glyph>Void</Glyph>

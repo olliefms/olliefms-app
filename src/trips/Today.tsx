@@ -35,6 +35,7 @@ import {
   runsIn,
   segments,
   span,
+  standing,
   type Tone,
   type Trip,
 } from "./model.js";
@@ -378,7 +379,7 @@ function Bars(props: {
     .filter(({ due }) => due >= from && due <= to)
     .sort((a, b) => a.due - b.due)
     .reduce<{ due: number; says: string[] }[]>((lines, { stop, due }) => {
-      const says = `${place(stop)}, ${appointment(stop, now)}`;
+      const says = `${place(stop, trip)}, ${appointment(stop, now)}`;
       const last = lines.at(-1);
       if (last && pixels(due - last.due) < 6) last.says.push(says);
       else lines.push({ due, says: [says] });
@@ -437,8 +438,8 @@ export function NothingNext({ trips }: { trips: Trip[] }) {
         const end = span(trip, now)?.to;
         if (!last || !end || trip.status === "planned") return [];
         const free = isAt(last)
-          ? `In ${place(last)} now`
-          : `${place(last)}, ${when(end, last.timezone, now)}`;
+          ? `${standing(last, trip)} now`
+          : `${place(last, trip)}, ${when(end, last.timezone, now)}`;
         return [{ truck, free, route: routeName(trip), order: end }];
       })
       .sort((a, b) => a.order - b.order);

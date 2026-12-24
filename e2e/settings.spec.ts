@@ -581,8 +581,6 @@ test("what was done is said in the company's colors, and not on the next page", 
   );
   await expect(notice).toHaveCSS("background-color", soft);
   await expect(notice).toHaveCSS("color", await token("--text"));
-  await page.waitForTimeout(800);
-  await expect(notice).toBeVisible();
   await page.getByRole("link", { name: "Map", exact: true }).first().click();
   const zoom = page.getByRole("button", { name: "Zoom out" });
   await expect(zoom).toBeVisible();

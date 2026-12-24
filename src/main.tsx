@@ -3,7 +3,7 @@ import "./styles.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app.js";
-import { CALLBACK_PATH, createSession } from "./auth/session.js";
+import { CALLBACK_PATH, createSession, startsSignIn } from "./auth/session.js";
 import { HostUnreachable, loadConfig } from "./config.js";
 import { loadExtensions } from "./extensions/extensions.js";
 import { readKept } from "./kept.js";
@@ -47,6 +47,19 @@ async function start() {
       }
       history.replaceState(null, "", next);
     }
+    // Gone from the address before anything starts, so going back or a reload doesn't start it again.
+    const signInNow = startsSignIn(location.pathname);
+    if (signInNow) history.replaceState(null, "", "/");
+    if (signInNow && session.signedIn()) {
+      // What is kept here may be from before the new password, or somebody else's. It stays until the new one works.
+      const back = (e: PageTransitionEvent) => e.persisted && location.reload();
+      addEventListener("pageshow", back);
+      try {
+        return await session.signIn("/");
+      } catch {
+        removeEventListener("pageshow", back); // the app opens as it was
+      }
+    }
     const kept = session.signedIn() ? await readKept(session.signInId()) : [];
     root.render(
       <StrictMode>
@@ -54,6 +67,7 @@ async function start() {
           kept={kept}
           install={{ config, theme, themeProblem, extensions, extensionsProblem, session }}
           signInProblem={signInProblem}
+          signInNow={signInNow && !session.signedIn()}
         />
       </StrictMode>,
     );

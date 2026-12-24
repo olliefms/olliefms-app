@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useInstall, useTitle } from "../app.js";
 import { dress, NOBODY, useCompany } from "../company.js";
@@ -67,7 +67,13 @@ export function Suspended({ children }: { children?: ReactNode }) {
   );
 }
 
-export function SignedOut(props: { returnTo: string; ended: boolean; problem: string | undefined }) {
+export function SignedOut(props: {
+  returnTo: string;
+  ended: boolean;
+  problem: string | undefined;
+  /** A sign-in to start without a press, once. */
+  now?: { due: boolean };
+}) {
   const { session } = useInstall();
   const told = useCompany();
   useTitle("Sign in");
@@ -76,14 +82,12 @@ export function SignedOut(props: { returnTo: string; ended: boolean; problem: st
   // Where a sign-in ended by itself, that person's notifications go on.
   const [shows, setShows] = useState(() => !!localStorage.getItem(PUSH_KEY));
   useEffect(() => void sweepPush(), []);
-  const problem = failed ?? props.problem;
-  if (told === SUSPENDED) return <Suspended />;
-  if (told === NOBODY)
-    return (
-      <Outside title="There is no company at this address.">
-        <p>Check the spelling.</p>
-      </Outside>
-    );
+  // The Back button can bring this page back as it was left.
+  useEffect(() => {
+    const back = (e: PageTransitionEvent) => e.persisted && setBusy(false);
+    addEventListener("pageshow", back);
+    return () => removeEventListener("pageshow", back);
+  }, []);
   const signIn = async () => {
     setBusy(true);
     setFailed(undefined);
@@ -94,6 +98,22 @@ export function SignedOut(props: { returnTo: string; ended: boolean; problem: st
       setBusy(false);
     }
   };
+  const start = useRef(signIn);
+  const { now } = props;
+  useEffect(() => {
+    // The company comes first: there may be none to sign in to.
+    if (!now?.due || told === undefined) return;
+    now.due = false;
+    if (told !== SUSPENDED && told !== NOBODY) void start.current();
+  }, [now, told]);
+  const problem = failed ?? props.problem;
+  if (told === SUSPENDED) return <Suspended />;
+  if (told === NOBODY)
+    return (
+      <Outside title="There is no company at this address.">
+        <p>Check the spelling.</p>
+      </Outside>
+    );
   return (
     <Outside>
       {props.ended && !problem && <p role="status">You were signed out.</p>}

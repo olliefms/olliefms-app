@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { heading, leftBehind, signedOut, signIn, someone } from "./people.js";
+import { heading, leftBehind, PASSWORD, signedOut, signIn, someone } from "./people.js";
 import { SERVER } from "./setup.js";
 
 // The app keeps refreshing: a stand-in still answering when a test ends would fail it.
@@ -42,6 +42,74 @@ test("signs in, comes back to the page asked for, reopens there, and signs out",
   // The server's own session ended too: signing in asks for the password again.
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.locator('input[name="password"]')).toBeVisible();
+});
+
+test("a link to /sign-in starts the sign-in once, and going back or a refusal doesn't start it again", async ({
+  page,
+}) => {
+  const who = await someone();
+  const button = page.getByRole("button", { name: "Sign in" });
+  await page.goto("/about");
+  await page.goto("/sign-in");
+  await page.waitForURL(`${SERVER}/**`);
+  await expect(page.locator('input[name="username"]')).toBeVisible();
+  await page.goBack();
+  await expect(button).toBeEnabled();
+  expect(page.url()).toBe("http://localhost:4173/");
+  await page.reload();
+  await expect(button).toBeEnabled();
+
+  // Refused, as when somebody cancels.
+  await page.goto("/callback?error=access_denied&state=x");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(button).toBeEnabled();
+
+  await page.goto("/sign-in");
+  await page.waitForURL(`${SERVER}/**`);
+  await page.locator('input[name="username"]').fill(who);
+  await page.locator('input[name="password"]').fill(PASSWORD);
+  await page.locator('input[name="password"]').press("Enter");
+  await heading(page, "Trips");
+});
+
+test("a link to /sign-in signs in anew where an earlier sign-in is kept, which stays until then", async ({
+  page,
+  context,
+}) => {
+  await signIn(page, await someone());
+  await heading(page, "Trips");
+  const id = () =>
+    page.evaluate(
+      () => Object.entries(localStorage).find(([key]) => key.startsWith("olliefms.sign-in-id"))?.[1],
+    );
+  const first = await id();
+  // The server no longer knows this browser, as after a new password.
+  await context.clearCookies();
+  await page.goto("/sign-in/");
+  await page.waitForURL(`${SERVER}/**`);
+  await page.goBack();
+  await heading(page, "Trips");
+  expect(await id()).toBe(first);
+  await page.goto("/sign-in");
+  await page.waitForURL(`${SERVER}/**`);
+  await page.locator('input[name="username"]').fill(await someone("driver"));
+  await page.locator('input[name="password"]').fill(PASSWORD);
+  await page.locator('input[name="password"]').press("Enter");
+  await heading(page, "Your trips");
+  expect(await id()).not.toBe(first);
+  await page.route(`${SERVER}/.well-known/**`, (route) => route.abort());
+  await page.goto("/sign-in");
+  await heading(page, "Your trips");
+});
+
+test("a link to /sign-in says so where the server can't be reached or knows no company", async ({ page }) => {
+  await page.route(`${SERVER}/**`, (route) => route.abort());
+  await page.goto("/sign-in");
+  await expect(page.getByRole("alert")).toContainText("The sign-in page could not be opened.");
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
+  await page.route(`${SERVER}/v1/brand`, (route) => route.fulfill({ status: 404, body: "" }));
+  await page.goto("/sign-in");
+  await heading(page, "There is no company at this address.");
 });
 
 test("before sign-in, shows the company as the server does, and offline as it was", async ({ page }) => {

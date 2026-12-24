@@ -227,6 +227,11 @@ shown once. The company's own mail server needs `MODULES_SECRET_KEY` on the serv
 whoever runs the server can turn that choice off: see its guide,
 [Email and branding](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/email-and-branding.md).
 
+After somebody sets a password from such a link, the server's page has a **Sign in** button when `OFFICE_APP_URL` is
+set on the server. Set it to this app's address with `/sign-in` at the end, such as
+`https://fleet.example.com/sign-in`, which starts the sign-in without a second press. The app starts it once: if it is
+canceled or fails, the app opens as it would have without the link.
+
 ## Miles
 
 Trips and loads show miles as **calculated** where the server fills them in, which it does once you name a routing

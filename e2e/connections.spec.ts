@@ -355,9 +355,12 @@ test("a company with no modules has none in its menu", async ({ page }) => {
     await route.fulfill({ response: answer, json: { items: [] } });
   });
   await signIn(page, await someone("owner"), "/settings");
+  // Reloading sooner would break off the sign-in.
+  await expect(page.getByRole("link", { name: "Integrations" })).toBeVisible();
   const read = page.waitForResponse("**/v1/modules");
   await page.reload();
   await read;
   await expect(page.getByRole("link", { name: "Integrations" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Modules" })).toHaveCount(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });

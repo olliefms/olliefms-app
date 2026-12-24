@@ -46,6 +46,9 @@ const alike = ({ facility }: Stop, trip?: Pick<Trip, "stops">): boolean =>
       other.city === facility?.city &&
       other.state === facility?.state,
   );
+/** What is done at a stop, for where the line above already names the place. */
+export const task = (stop: Stop): string =>
+  KIND[stop.type] ?? VERB[stop.type]?.[stop.actualDeparture ? 1 : 0].replace(/,$| to$/, "") ?? "";
 /** A stop by its town, or by its own name among others of its trip in the same town. */
 export const place = (stop: Stop, trip?: Pick<Trip, "stops">): string =>
   stop.facility && !alike(stop, trip) ? stop.facility.city : (stop.label ?? stop.name);
@@ -285,7 +288,11 @@ export function routeName(trip: Trip): string {
   if (!first || !last) return "no stops yet";
   if (stops.length === 1) return first.label ?? stopTitle(first);
   // Back where it began: what lies between says more than the same place twice.
-  const between = stops.slice(1, -1).filter((stop) => stop.facility?.id !== first.facility?.id);
+  const all = stops.slice(1, -1).filter((stop) => stop.facility?.id !== first.facility?.id);
+  // It didn't go out to buy fuel, unless there is nothing else.
+  const unfueled = all.filter(({ type }) => type !== "fuel");
+  const worked = unfueled.filter(({ type }) => type !== "waypoint");
+  const between = [worked, unfueled, all].find((some) => some.length) ?? [];
   if (first.facility && first.facility.id === last.facility?.id && between.length) {
     const [only, ...more] = between;
     const from = place(first, trip);

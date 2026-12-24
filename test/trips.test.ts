@@ -148,7 +148,9 @@ describe("a trip within one town", () => {
   });
   it("is named as a round trip", () => {
     expect(routeName(trip("planned", [start, shop, back]))).toBe("Start to Publix and back");
-    expect(routeName(trip("planned", [start, fuel, shop, back]))).toBe("Start, round trip");
+    expect(routeName(trip("planned", [start, fuel, shop, back]))).toBe("Start to Publix and back");
+    const far = [stop("delivery", "Waco"), stop("delivery", "Austin")];
+    expect(routeName(trip("planned", [start, ...far, back]))).toBe("Suwanee, round trip");
   });
   it("calls a stop where nothing is done by its name alone", () => {
     expect([start, back, shop, fuel].map(stopTitle)).toEqual([

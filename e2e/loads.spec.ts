@@ -379,6 +379,31 @@ test("a load is canceled together with the trip that carries only it", async ({ 
   expect((await meanwhile("GET", `loads/${load.id}`)).status).toBe("cancelled");
 });
 
+test("a trip canceled without its load is told, and the load can follow", async ({ page }) => {
+  const load = await withStops("HALF");
+  const trip = await carrying(load);
+  await signIn(page, await someone("dispatcher"), `/loads/${load.id}`);
+  await page.route("**/v1/loads/*/cancellation", (route) =>
+    route.fulfill({
+      status: 409,
+      headers: { "access-control-allow-origin": "*" },
+      json: { title: "Conflict", status: 409, detail: "The load was just invoiced." },
+    }),
+  );
+  await page.getByRole("button", { name: "Cancel load" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Cancel load and trip" }).click();
+  await expect(dialog.getByRole("status")).toHaveText(
+    `${trip.tripNumber} is canceled, but ${load.loadNumber} is not.`,
+    { timeout: 15_000 },
+  );
+  await expect(dialog.getByRole("alert")).toHaveText("The load was just invoiced.");
+  await page.unroute("**/v1/loads/*/cancellation");
+  await dialog.getByRole("button", { name: "Cancel load", exact: true }).click();
+  await expect(page.getByText(`${load.loadNumber} and ${trip.tripNumber} canceled.`)).toBeVisible();
+  expect((await meanwhile("GET", `loads/${load.id}`)).status).toBe("cancelled");
+});
+
 test("a load that can't be canceled yet says which trip has it, and what to do", async ({ page }) => {
   const [one, other] = [await withStops("ONE"), await withStops("TWO")];
   const trip = await carrying(one, other);
@@ -392,7 +417,7 @@ test("a load that can't be canceled yet says which trip has it, and what to do",
 
   await page.goto(`/loads/${world.loads.late}`);
   await page.getByRole("button", { name: "Cancel load" }).click();
-  await expect(dialog).toContainText("has already reached its stop.");
+  await expect(dialog).toContainText("has already left with it.");
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toHaveCount(0);
 

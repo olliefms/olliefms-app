@@ -313,7 +313,7 @@ describe("a trip whose load is canceled", () => {
   });
   it("stays once it has left a stop, and keeps a load it has reached", () => {
     expect(becomes({ load: null, ...been }, of("mine"))).toBe("under way");
-    expect(becomes(of("mine", been), of("mine"))).toBe("reached");
-    expect(becomes(of("mine", { actualArrival: h(-1) }), of("other"))).toBe("reached");
+    expect(becomes(of("mine", been), of("mine"))).toBe("picked up");
+    expect(becomes(of("mine", { actualArrival: h(-1) }), of("other"))).toBe("at its stop");
   });
 });

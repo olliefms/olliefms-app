@@ -105,12 +105,13 @@ export const tripsOf = (load: Load) => [
 export function tripWith(
   load: Pick<Load, "id">,
   trip: Trip,
-): "goes" | "carries more" | "under way" | "reached" {
+): "goes" | "carries more" | "under way" | "at its stop" | "picked up" {
   const stops = (trip.stops ?? []).filter((stop) => !stop.skipped);
   const left = stops.some((stop) => stop.actualDeparture);
   const more = trip.stops?.some((stop) => stop.load && stop.load.id !== load.id);
   if (!left && !more) return "goes";
-  if (stops.some((stop) => stop.load?.id === load.id && stop.actualArrival)) return "reached";
+  const reached = stops.filter((stop) => stop.load?.id === load.id && stop.actualArrival);
+  if (reached.length) return reached.some((stop) => stop.actualDeparture) ? "picked up" : "at its stop";
   return left ? "under way" : "carries more";
 }
 

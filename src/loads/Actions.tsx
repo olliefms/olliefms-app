@@ -262,32 +262,42 @@ function Cancel({ load, close }: { load: Load; close: () => void }) {
     })),
   });
   const [form, setForm] = useState<Body<"loads.cancel">>({ reason: "customer_cancelled" });
+  // Trips canceled here so far: when the next request fails, they are canceled all the same.
+  const [gone, setGone] = useState<string[]>([]);
   const save = useSaveAbout(
     ["loads", "routes", "attention", "customers", "trips", "plans", "documents"],
     async (body: Body<"loads.cancel">, idempotencyKey) => {
       const { stops } = await client.loads.get(id);
       const carrying = tripsOf({ ...load, stops });
       const known = new Set(on.map((trip) => trip.id));
-      for (const { id: trip } of carrying)
-        if (!known.has(trip) || tripWith(load, await client.trips.get(trip)) !== "goes")
-          throw new Error("Its trip has changed. Nothing was canceled. Check it here and try again.");
-      const gone: string[] = [];
-      try {
-        for (const trip of carrying) {
-          await client.trips.cancel(trip.id, body, { idempotencyKey: `${idempotencyKey}-${trip.id}` });
-          gone.push(trip.tripNumber);
-        }
-        return { load: await client.loads.cancel(id, body, { idempotencyKey }), gone };
-      } catch (e) {
-        // The same error, so that a refused request isn't sent again under its old key.
-        if (gone.length && e instanceof Error)
-          e.message = `${gone.join(" and ")} canceled, but not ${number}. ${e.message}`;
-        throw e;
+      for (const { id: tripId } of carrying) {
+        const trip = known.has(tripId) && (await client.trips.get(tripId));
+        if (
+          !trip ||
+          tripWith(load, trip) !== "goes" ||
+          (body.reason === "tonu" && trip.status !== "dispatched")
+        )
+          throw new Error("Its trip has changed. Check it here and try again.");
       }
+      const all = [...gone];
+      for (const trip of carrying) {
+        await client.trips.cancel(trip.id, body, { idempotencyKey: `${idempotencyKey}-${trip.id}` });
+        all.push(trip.tripNumber);
+        setGone([...all]);
+      }
+      await client.loads.cancel(id, body, { idempotencyKey });
+      return all;
     },
   );
   const read = trips.map((query) => query.data);
   const failed = trips.find((query) => query.error && !query.data)?.error;
+  const half = gone.length > 0 && !save.isPending && !save.isSuccess && (
+    <p role="status">
+      <strong>
+        {gone.join(" and ")} {gone.length > 1 ? "are" : "is"} canceled, but {number} is not.
+      </strong>
+    </p>
+  );
   if (on.length && !save.isPending) {
     const stay = on.flatMap((trip, i) => {
       const whole = read[i];
@@ -295,10 +305,18 @@ function Cancel({ load, close }: { load: Load; close: () => void }) {
         return [<p key={trip.id}>{trip.tripNumber} carries it and has to be canceled first.</p>];
       const what = whole && tripWith(load, whole);
       if (!whole || what === "goes") return [];
-      if (what === "reached")
+      if (what === "picked up")
         return [
           <p key={trip.id}>
-            <Link to={`/trips/${trip.id}`}>{trip.tripNumber}</Link> has already reached its stop.
+            <Link to={`/trips/${trip.id}`}>{trip.tripNumber}</Link> has already left with it. If it hasn't,
+            clear that stop's times first.
+          </p>,
+        ];
+      if (what === "at its stop")
+        return [
+          <p key={trip.id}>
+            <Link to={`/trips/${trip.id}`}>{trip.tripNumber}</Link> is at its stop. First clear the arrival
+            there, then remove this load's stops from the trip.
           </p>,
         ];
       return [
@@ -318,12 +336,14 @@ function Cancel({ load, close }: { load: Load; close: () => void }) {
     if (stay.length)
       return (
         <Refusal title={`${number} can't be canceled yet`} close={close}>
+          {half}
           {stay}
         </Refusal>
       );
   }
   // A fee for a truck not used is for one that was sent.
   const sent = read.every((trip) => trip?.status === "dispatched");
+  const reason = form.reason === "tonu" && !sent ? "customer_cancelled" : form.reason;
   const with_ = on.map((trip) => trip.tripNumber).join(" and ");
   return (
     <Sheet
@@ -335,14 +355,18 @@ function Cancel({ load, close }: { load: Load; close: () => void }) {
       problem={save.error?.message ?? failed?.message}
       close={close}
       onSubmit={() =>
-        save.mutate(form, {
-          onSuccess: ({ gone }) => {
-            if (gone.length) say(`${[number, ...gone].join(" and ")} canceled.`);
-            close();
+        save.mutate(
+          { ...form, reason },
+          {
+            onSuccess: (all) => {
+              if (all.length) say(`${[number, ...all].join(" and ")} canceled.`);
+              close();
+            },
           },
-        })
+        )
       }
     >
+      {half}
       {on.length > 0 && (
         <p>
           {with_} {on.length > 1 ? "carry" : "carries"} only this load and{" "}
@@ -352,7 +376,7 @@ function Cancel({ load, close }: { load: Load; close: () => void }) {
       <label className="field">
         Reason
         <select
-          value={form.reason}
+          value={reason}
           onChange={(e) => setForm({ ...form, reason: e.target.value as typeof form.reason })}
         >
           {CANCELLED.filter(([value]) => value !== "tonu" || sent).map(([value, label]) => (
@@ -367,7 +391,7 @@ function Cancel({ load, close }: { load: Load; close: () => void }) {
         <textarea
           rows={3}
           maxLength={2000}
-          required={form.reason === "other"}
+          required={reason === "other"}
           value={form.note ?? ""}
           onChange={(e) => setForm({ ...form, note: e.target.value || null })}
         />

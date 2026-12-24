@@ -11,7 +11,7 @@ import { say } from "../ui/Said.js";
 import { Refusal, Sheet, Zoned } from "../ui/Sheet.js";
 import { useSheets } from "../ui/Sheets.js";
 import { HoursBoxes, hoursOf, NO_HOURS } from "./Hours.js";
-import { currentStop, place, type Stop, type Trip } from "./model.js";
+import { currentStop, isAt, place, type Stop, type Trip } from "./model.js";
 import { useCan, useChange, useDrivers, useTrip, useTripSave } from "./queries.js";
 
 type CheckCallBody = Body<"checkCalls.create">;
@@ -371,7 +371,12 @@ export function TripActions({ trip, full = false }: { trip: Trip; full?: boolean
             const left = trip.stops?.findLast((stop) => stop.actualDeparture);
             return left ? (
               <Refusal title={`${trip.tripNumber} can't be canceled`} close={close}>
-                <p>The truck has already left {place(left, trip)}. Skip the stops it won't make instead.</p>
+                <p>
+                  The truck has already left {place(left, trip)}.{" "}
+                  {isAt(currentStop(trip))
+                    ? "Clear its arrival at the present stop, then skip the stops it won't make."
+                    : "Skip the stops it won't make instead."}
+                </p>
               </Refusal>
             ) : (
               <Cancel trip={trip} close={close} />

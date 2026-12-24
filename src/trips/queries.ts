@@ -202,6 +202,7 @@ export function useHours() {
   return useQuery({
     queryKey: ["hours"],
     enabled: allowed,
+    refetchOnReconnect: true,
     refetchInterval: 5 * MINUTE,
     queryFn: async ({ signal }) => {
       const hours = new Map<string, Awaited<ReturnType<typeof client.hos.available>>["items"][number]>();

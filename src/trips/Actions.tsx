@@ -1,4 +1,5 @@
 import type { Body } from "@olliefms/sdk";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useInstall, useOnline } from "../app.js";
@@ -9,6 +10,7 @@ import { dial } from "../ui/phone.js";
 import { say } from "../ui/Said.js";
 import { Sheet, Zoned } from "../ui/Sheet.js";
 import { useSheets } from "../ui/Sheets.js";
+import { HoursBoxes, hoursOf, NO_HOURS } from "./Hours.js";
 import { currentStop, place, type Stop, type Trip } from "./model.js";
 import { useCan, useChange, useDrivers, useTrip, useTripSave } from "./queries.js";
 
@@ -31,24 +33,6 @@ const REASONS: [NonNullable<CheckCallBody["delayReason"]>, string][] = [
   ["other", "Other"],
 ];
 
-type DutyStatus = NonNullable<CheckCallBody["hours"]>["status"];
-const DUTY: [DutyStatus, string][] = [
-  ["on_duty", "On duty"],
-  ["driving", "Driving"],
-  ["off_duty", "Off duty"],
-  ["sleeper", "Sleeper berth"],
-];
-const LEFT: ["drive" | "window" | "cycle", string, string][] = [
-  ["drive", "Driving", "11:00"],
-  ["window", "Window", "14:00"],
-  ["cycle", "Week", "70:00"],
-];
-/** "4:30" or "4", in minutes. */
-const minutesOf = (typed: string) => {
-  const [hours = 0, minutes = 0] = typed.split(":").map(Number);
-  return hours * 60 + minutes;
-};
-
 function CheckCall({ trip, close }: { trip: Trip; close: () => void }) {
   const { client } = useInstall().session;
   // The stop it was opened about, whatever others record meanwhile.
@@ -57,20 +41,15 @@ function CheckCall({ trip, close }: { trip: Trip; close: () => void }) {
   const [form, setForm] = useState<CheckCallBody>({ status: stop?.actualArrival ? "at_stop" : "en_route" });
   const set = (change: Partial<CheckCallBody>) => setForm((was) => ({ ...was, ...change }));
   const mayHours = useCan()("hos.hours.create") && trip.drivers.length > 0;
-  const [left, setLeft] = useState({ status: "" as DutyStatus | "", drive: "", window: "", cycle: "" });
+  const [left, setLeft] = useState(NO_HOURS);
   const [driverId, setDriverId] = useState(trip.drivers[0]?.id);
   const given = Object.values(left).some(Boolean);
-  const hours = given
-    ? {
-        driverId,
-        hours: {
-          status: left.status as DutyStatus,
-          driveMinutes: minutesOf(left.drive),
-          windowMinutes: minutesOf(left.window),
-          cycleMinutes: minutesOf(left.cycle),
-        },
-      }
-    : {};
+  const hours = given ? { driverId, hours: hoursOf(left) } : {};
+  const queries = useQueryClient();
+  const saved = () => {
+    if (given) for (const key of ["hours", "plans"]) queries.invalidateQueries({ queryKey: [key] });
+    close();
+  };
   const save = useChange(trip.id, (body: CheckCallBody, idempotencyKey) =>
     client.checkCalls.create(trip.id, body, { idempotencyKey }),
   );
@@ -82,7 +61,7 @@ function CheckCall({ trip, close }: { trip: Trip; close: () => void }) {
       problem={save.error?.message}
       close={close}
       onSubmit={() =>
-        save.mutate({ ...form, ...hours, ...(stop ? { tripStopId: stop.id } : {}) }, { onSuccess: close })
+        save.mutate({ ...form, ...hours, ...(stop ? { tripStopId: stop.id } : {}) }, { onSuccess: saved })
       }
     >
       <label className="field">
@@ -160,43 +139,7 @@ function CheckCall({ trip, close }: { trip: Trip; close: () => void }) {
               </select>
             </label>
           )}
-          <label className="field">
-            Duty status
-            <select
-              value={left.status}
-              required={given}
-              onInvalid={(e) => e.currentTarget.closest("details")?.setAttribute("open", "")}
-              onChange={(e) => setLeft({ ...left, status: e.target.value as DutyStatus })}
-            >
-              <option value="">Not set</option>
-              {DUTY.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="three">
-            {LEFT.map(([key, label, most]) => (
-              <label key={key} className="field">
-                {label}
-                <input
-                  placeholder={most}
-                  pattern="\d{1,2}(:[0-5]\d)?"
-                  title="Hours and minutes, such as 4:30"
-                  required={given}
-                  onInvalid={(e) => e.currentTarget.closest("details")?.setAttribute("open", "")}
-                  value={left[key]}
-                  onChange={(e) => {
-                    const typed = e.target.value.trim();
-                    const over = minutesOf(typed) > minutesOf(most);
-                    e.target.setCustomValidity(over ? `At most ${most}` : "");
-                    setLeft({ ...left, [key]: typed });
-                  }}
-                />
-              </label>
-            ))}
-          </div>
+          <HoursBoxes typed={left} set={setLeft} required={given} />
         </details>
       )}
     </Sheet>

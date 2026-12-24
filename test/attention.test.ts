@@ -54,6 +54,13 @@ it.each<[Item["kind"], Item["facts"], string, string, string]>([
   ],
   [
     "trip_late",
+    { basis: "plan", minutesLate: 70, hoursEstimated: true },
+    "Projected 1h 10m late to Memphis",
+    "bad",
+    "Based on estimated hours.",
+  ],
+  [
+    "trip_late",
     { basis: "eta", opensAt: h(20) },
     "Memphis is closed at the ETA",
     "bad",
@@ -65,6 +72,13 @@ it.each<[Item["kind"], Item["facts"], string, string, string]>([
     "Short on hours, about 10h late to Memphis",
     "bad",
     "10-hour rest comes first. A split sleeper rest would keep it on time.",
+  ],
+  [
+    "trip_hours_short",
+    { minutesLate: 600, rest: "rest", hoursEstimated: true },
+    "Short on hours, about 10h late to Memphis",
+    "bad",
+    "10-hour rest comes first. Hours are estimated.",
   ],
   ["trip_silent", { minutesSilent: 250 }, "No contact for 4h 10m", "watch", "Next: Memphis."],
   [

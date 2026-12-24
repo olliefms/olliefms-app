@@ -162,7 +162,11 @@ export function tripWords(
       }
       if (facts.basis === "passed") return say(`${late}+ late to ${where}`, "bad");
       if (facts.basis === "plan")
-        return say(`Projected ${late} late to ${where}`, "bad", "Based on driving time.");
+        return say(
+          `Projected ${late} late to ${where}`,
+          "bad",
+          facts.hoursEstimated ? "Based on estimated hours." : "Based on driving time.",
+        );
       return say(`${late} late to ${where}`, "bad");
     case "trip_hours_short":
       return say(
@@ -170,6 +174,7 @@ export function tripWords(
         "bad",
         [
           facts.rest && `${REST[facts.rest]} comes first.`,
+          facts.hoursEstimated && "Hours are estimated.",
           facts.splitHelps && "A split sleeper rest would keep it on time.",
         ]
           .filter(Boolean)

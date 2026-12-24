@@ -9,9 +9,10 @@ import { MapFrame } from "../map/MapFrame.js";
 import { OLD } from "../map/route.js";
 import { useDevices } from "../settings/queries.js";
 import { healthSays, STATUS as TABLET_STATUS } from "../settings/tablets.js";
-import { ago, dayFull, dayOf, duration, when } from "../time.js";
-import { beforeRest, routeName, running } from "../trips/model.js";
-import { useCan, useHours, useNow, useOpenTrips, usePositions, useTrucks } from "../trips/queries.js";
+import { ago, dayFull, dayOf, when } from "../time.js";
+import { DriverHours } from "../trips/Hours.js";
+import { routeName, running } from "../trips/model.js";
+import { useCan, useNow, useOpenTrips, usePositions, useTrucks } from "../trips/queries.js";
 import { TripMap } from "../trips/TripPage.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Icon } from "../ui/Icon.js";
@@ -113,7 +114,10 @@ function Detail({ kind, thing }: { kind: Kind; thing: Thing }) {
           ) : kind === "trailer" ? (
             <TrailerNow trailer={thing as Trailer} />
           ) : (
-            <DriverNow driver={thing as Driver} />
+            <>
+              <DriverNow driver={thing as Driver} />
+              {!thing.archived && !(left && left <= today) && <HoursNow driver={thing as Driver} />}
+            </>
           )}
           <Trips kind={kind} id={thing.id} />
         </div>
@@ -264,7 +268,6 @@ function DriverNow({ driver }: { driver: Driver }) {
   const pays = useCan()("payAdjustments.list");
   const trucks = useTrucks(!!driver.truckId);
   const truck = trucks.data?.find(({ id }) => id === driver.truckId);
-  const hours = useHours().data?.get(driver.id)?.now;
   return (
     <section className="card">
       <h2>Now</h2>
@@ -276,14 +279,24 @@ function DriverNow({ driver }: { driver: Driver }) {
             "None"
           )}
         </Row>
-        <Row name="Drive time left">{hours && duration(beforeRest(hours))}</Row>
-        <Row name="Cycle left">{hours && duration(hours.cycleMinutes)}</Row>
         <Row name="Phone">{driver.phone && <a href={dial(driver.phone)}>{driver.phone}</a>}</Row>
         <Row name="Email">
           {driver.email && <a href={`mailto:${encodeURIComponent(driver.email)}`}>{driver.email}</a>}
         </Row>
         <Row name="Pay">{pays && <Link to={`/driver-pay/drivers/${driver.id}`}>View pay</Link>}</Row>
       </dl>
+    </section>
+  );
+}
+
+function HoursNow({ driver }: { driver: Driver }) {
+  if (!useCan()("hos.available")) return null;
+  return (
+    <section className="card">
+      <h2>Hours</h2>
+      <div>
+        <DriverHours driver={driver} />
+      </div>
     </section>
   );
 }

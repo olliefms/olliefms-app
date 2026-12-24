@@ -36,9 +36,9 @@ import { Sure } from "../ui/Sure.js";
 import { TripActions } from "./Actions.js";
 import { Confirmations, ToConfirmCards } from "./Changes.js";
 import { CallList, useCheckCalls } from "./CheckCalls.js";
+import { DriverHours } from "./Hours.js";
 import { TripMiles, TripMilesOf } from "./Miles.js";
 import {
-  beforeRest,
   crew,
   currentStop,
   emptyLegs,
@@ -302,33 +302,21 @@ export function Hours({ trip, plan }: { trip: Trip; plan: HoursPlan | undefined 
   const hours = useHours();
   const may = useCan();
   if (!isOpen(trip) || !trip.drivers.length || !may("hos.available")) return null;
+  // Said above already, for the drivers shown there. A plan can also go by somebody on a trip before this one.
+  const said = trip.drivers.filter(({ id }) => hours.data?.get(id)?.estimate?.rests.length);
+  const warnings = plan?.warnings.filter(
+    ({ code, message }) =>
+      !(code === "rest_estimated" && said.some(({ name }) => message.startsWith(`${name}:`))),
+  );
   return (
     <section className="card">
       <h2>Hours</h2>
-      {trip.drivers.map((driver) => {
-        const left = hours.data?.get(driver.id)?.now;
-        return (
-          <div key={driver.id}>
-            {trip.drivers.length > 1 && <h3>{driver.name}</h3>}
-            {left ? (
-              <dl className="facts">
-                <dt>Drive time left</dt>
-                <dd>{duration(beforeRest(left))}</dd>
-                <dt>Until break</dt>
-                <dd>{duration(left.breakMinutes)}</dd>
-                <dt>Shift window left</dt>
-                <dd>{left.windowMinutes > 0 ? `${duration(left.windowMinutes)}` : "None"}</dd>
-                <dt>Cycle left</dt>
-                <dd>{duration(left.cycleMinutes)}</dd>
-              </dl>
-            ) : (
-              <p className="muted">
-                {hours.data ? "No hours entered." : hours.error ? "Hours unavailable." : "Loading hours…"}
-              </p>
-            )}
-          </div>
-        );
-      })}
+      {trip.drivers.map((driver) => (
+        <div key={driver.id}>
+          {trip.drivers.length > 1 && <h3>{driver.name}</h3>}
+          <DriverHours driver={driver} />
+        </div>
+      ))}
       {plan?.splitSuggestion?.verdict === "on_time" && (
         <p>
           <strong>A split sleeper rest would keep it on time:</strong>{" "}
@@ -345,7 +333,7 @@ export function Hours({ trip, plan }: { trip: Trip; plan: HoursPlan | undefined 
           )}
         </p>
       )}
-      {plan?.warnings.map((warning) => (
+      {warnings?.map((warning) => (
         <p key={warning.code + warning.message} className="muted">
           {warning.message}
         </p>

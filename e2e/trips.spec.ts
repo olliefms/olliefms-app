@@ -302,6 +302,123 @@ test("a check call can carry the driver's hours, which the page then goes by", a
   await expect(page.locator("dl").first()).toContainText(/3h 1[45]m/, { timeout: 15_000 });
 });
 
+test("hours carry on while the truck is parked, and can be corrected", async ({ page }) => {
+  const tag = crypto.randomUUID().slice(0, 6);
+  const driver = await meanwhile("POST", "drivers", { name: `Parked ${tag}` });
+  const truck = await meanwhile("POST", "trucks", { unitNumber: `P-${tag}` });
+  await meanwhile("PUT", `trucks/${truck.id}/roster`, { driverIds: [driver.id], effectiveAt: at(-12) });
+  await meanwhile("POST", "hos/hours", {
+    driverId: driver.id,
+    asOf: at(-11.5),
+    status: "driving",
+    driveMinutes: 60,
+    windowMinutes: 120,
+    cycleMinutes: 1800,
+  });
+  await world.parked(truck.id, 11);
+  await signIn(page, await someone("dispatcher"), `/fleet/drivers/${driver.id}`);
+  const card = page
+    .locator(".card")
+    .filter({ has: page.getByRole("heading", { name: "Hours", exact: true }) });
+  await expect(card).toContainText("Drive time left11h");
+  await expect(card).toContainText(/Estimated\. Truck seen/);
+  await expect(card).toContainText(/Parked .* to .*, counted as a 10-hour rest\./);
+  await expect(card.getByRole("button", { name: /duty/ })).toHaveCount(0);
+  // Hours that are typed start empty, whatever was entered before.
+  await card.getByRole("button", { name: "Enter hours" }).click();
+  const form = page.getByRole("dialog");
+  await expect(form.getByLabel("Duty status")).toHaveValue("");
+  await form.getByLabel("Duty status").selectOption("On duty");
+  await form.getByLabel("Driving", { exact: true }).fill("4:20");
+  await form.getByLabel("Window").fill("9");
+  await form.getByLabel("Week", { exact: true }).fill("40");
+  await form.getByRole("button", { name: "Save hours" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(card).toContainText(/Drive time left4h (20|19)m/);
+  await expect(card).not.toContainText("counted as a 10-hour rest");
+});
+
+test("an entered rest that the truck was driven through is said, and can be put right", async ({ page }) => {
+  // Such an entry needs positions that came in late, so here the server's answer is put in place.
+  const sent: object[] = [];
+  await page.route(
+    (url) => url.pathname === "/v1/hos/available",
+    async (route) => {
+      const answer = await route.fetch();
+      const all = await answer.json();
+      for (const item of all.items)
+        Object.assign(item, {
+          entered: { ...item.entered, asOf: at(-2), restingSince: at(-30) },
+          restBroken: true,
+          estimate: { seenAt: at(0), rests: [{ from: at(-70), to: at(-35) }], parked: null },
+        });
+      await route.fulfill({ response: answer, json: all });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === "/v1/hos/hours",
+    (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({
+        status: 409,
+        headers: { "access-control-allow-origin": "http://localhost:4173" },
+        contentType: "application/problem+json",
+        json: { type: "about:blank", title: "Conflict", status: 409, detail: "Not now." },
+      });
+    },
+  );
+  const trip = await meanwhile("GET", `trips/${world.trips.loading}`);
+  await signIn(page, await someone("dispatcher"), `/trips/${trip.id}`);
+  const card = page
+    .locator(".card")
+    .filter({ has: page.getByRole("heading", { name: "Hours", exact: true }) });
+  await expect(card).toContainText(/Entered as resting since .*, but the truck was driven after that\./);
+  await expect(card).toContainText(/\(35h\), counted as a 34-hour restart\./);
+  await card.getByRole("button", { name: "Enter hours" }).click();
+  const form = page.getByRole("dialog");
+  await expect(form.getByLabel("Resting since")).toHaveCount(0);
+  await form.getByLabel("Duty status").selectOption("Off duty");
+  await form.getByLabel("Driving", { exact: true }).fill("4:20");
+  await form.getByLabel("Window").fill("9");
+  await form.getByLabel("Week", { exact: true }).fill("40");
+  // Never carried over from the entry before.
+  await expect(form.getByLabel("Resting since")).toHaveValue("");
+  await form.getByLabel("Resting since").fill("2026-01-05T20:30");
+  await form.getByRole("button", { name: "Save hours" }).click();
+  await expect(form.getByRole("alert")).toContainText("Not now.");
+  expect(sent).toEqual([
+    {
+      driverId: trip.drivers[0].id,
+      status: "off_duty",
+      driveMinutes: 260,
+      windowMinutes: 540,
+      cycleMinutes: 2400,
+      restingSince: new Date("2026-01-05T20:30").toISOString(),
+    },
+  ]);
+});
+
+test("a driver between trips sees their own hours", async ({ page }) => {
+  const driver = await meanwhile("POST", "drivers", { name: "Between Trips" });
+  await meanwhile("POST", "hos/hours", {
+    driverId: driver.id,
+    status: "on_duty",
+    driveMinutes: 260,
+    windowMinutes: 540,
+    cycleMinutes: 2400,
+  });
+  const username = await someone("driver", (principalId) =>
+    meanwhile("PATCH", `drivers/${driver.id}`, { principalId }),
+  );
+  await signIn(page, username, "/trips");
+  await expect(page.getByText("No trips assigned.")).toBeVisible();
+  const card = page
+    .locator(".card")
+    .filter({ has: page.getByRole("heading", { name: "Hours", exact: true }) });
+  await expect(card).toContainText(/Drive time left4h (20|19)m/);
+});
+
 test("the menu counts what waits, and the page lists as many", async ({ page }) => {
   await signIn(page, await someone("dispatcher"), "/trips");
   const count = page.getByRole("link", { name: /^Trips \d+\+? to look at$/ }).filter({ visible: true });

@@ -1,0 +1,299 @@
+{
+  "run": {
+    "id": "01a2a562-ac73-771d-b484-2000dbeef74a",
+    "kind": "trial",
+    "status": "succeeded",
+    "options": {
+      "payFrom": null,
+      "replace": false,
+      "termsDays": null,
+      "customerMap": [],
+      "discardChanges": false
+    },
+    "trialId": null,
+    "createdAt": "2026-12-24T00:10:37.038Z",
+    "startedAt": "2026-12-24T00:10:37.054Z",
+    "finishedAt": "2026-12-24T00:10:37.467Z",
+    "by": {
+      "id": "01a2a562-9959-73c2-9aa5-d77e9b7dce89",
+      "name": "owner"
+    },
+    "failure": null,
+    "summary": {
+      "counts": {
+        "load": 8,
+        "trip": 5,
+        "truck": 2,
+        "driver": 2,
+        "expense": 3,
+        "invoice": 2,
+        "payment": 1,
+        "trailer": 2,
+        "customer": 4,
+        "document": 6,
+        "facility": 5,
+        "terminal": 2,
+        "load_stop": 14,
+        "trip_stop": 9,
+        "settlement": 4,
+        "truck_seat": 1,
+        "invoice_line": 3,
+        "document_link": 5,
+        "document_page": 6,
+        "trailer_hitch": 1,
+        "load_rate_item": 9,
+        "settlement_line": 5,
+        "maintenance_record": 1,
+        "payment_application": 1,
+        "load_booked_rate_item": 2
+      },
+      "issues": [
+        {
+          "code": "address",
+          "count": 2,
+          "severity": "check"
+        },
+        {
+          "code": "trailer_type",
+          "count": 1,
+          "severity": "check"
+        },
+        {
+          "code": "similar_customers",
+          "count": 1,
+          "severity": "check"
+        },
+        {
+          "code": "duplicate_number",
+          "count": 1,
+          "severity": "changed"
+        },
+        {
+          "code": "shown_document",
+          "count": 1,
+          "severity": "changed"
+        },
+        {
+          "code": "private_document",
+          "count": 3,
+          "severity": "changed"
+        },
+        {
+          "code": "text_file",
+          "count": 1,
+          "severity": "changed"
+        },
+        {
+          "code": "facility_document",
+          "count": 1,
+          "severity": "changed"
+        }
+      ],
+      "totals": [
+        {
+          "v2": 2610.75,
+          "v3": 2610.75,
+          "label": "Invoiced to customers"
+        },
+        {
+          "v2": 900,
+          "v3": 900,
+          "label": "Still owed by customers"
+        },
+        {
+          "v2": 6185.85,
+          "v3": 6185.85,
+          "label": "Revenue on all loads"
+        },
+        {
+          "v2": 743.15,
+          "v3": 743.15,
+          "label": "Driver pay already settled"
+        },
+        {
+          "v2": 385.54,
+          "v3": 385.54,
+          "label": "Approved expenses"
+        }
+      ],
+      "replaced": 0,
+      "unbilled": {
+        "count": 2,
+        "amount": 1575.1
+      },
+      "unsettled": {
+        "count": 3,
+        "amount": 54447.74
+      },
+      "payDifferences": 0,
+      "peopleWithoutAccount": 4
+    }
+  },
+  "report": {
+    "text": "TRIAL RUN: nothing was saved. This is what an import would do.\n\nRecords\n               in v2  in v3\n  terminals    2      2\n  facilities   4      4\n  fleet users  2      see People\n  drivers      2      2\n  trucks       2      2\n  trailers     2      2\n  loads        8      8\n  trips        5      5\n  maintenance  1      1\n  expenses     2      2\n  blobs        6      6\n  Also made from them: 4 customers, 2 invoices, 1 payments, 4 driver statements\n\nMoney, added up in v2 and again from what v3 holds\n                              v2       v3\n  Invoiced to customers       2610.75  2610.75\n  Still owed by customers     900.00   900.00\n  Revenue on all loads        6185.85  6185.85\n  Driver pay already settled  743.15   743.15\n  Approved expenses           385.54   385.54\n\nDriver pay v2 never marked as paid: 3 items, 54447.74\n  An import needs payFrom, to know which of these v3 still owes: a date, all, or none.\n    2026-09-02  Rosa Diaz  trip T-2026-0003  348.06\n    2026-09-02  Rosa Diaz  lumper expense, Dock crew, 2026-09-02  75.10\n    2026-12-22  Sam Okafor  trip T-2026-0005 (tonu)  54024.58\n\nNever marked as billed in v2: 2 loads, 1575.10\n  v3 will ask for them to be invoiced. Mark in v2 those that were billed, and export again.\n    load 1003  Lake Foods  1175.10\n    load G-1  Acme Brokerage, Inc.  400.00\n\nLook at these\n  address: 2\n    Mile High Foods: its address could not be split into parts; the town and state are the ones at its coordinates [333b754b-e30b-4718-ad08-73d68e165979]\n    Old Barn: its address could not be read; the town and state say Unknown [cfa33c40-e77e-4f80-98e8-109ef9df8bb4]\n  trailer type: 1\n    trailer 5301: its type Curtain thing is recorded as other [48c891c7-9113-4f54-9e20-b8b6dcd34ff2]\n  similar customers: 1\n    Acme Brokerage, Inc.: may be one customer: Acme Brokerage, Inc.; ACME Brokerage Inc\n\nImported, but not as v2 had them\n  duplicate number: 1\n    statement WK36: is WK36 (Sam Okafor): v2 used one reference for several drivers\n  shown document: 1\n    POD 1001.pdf: was private in v2; as a POD the trip's driver can open it in v3 [a21015ac-938a-4aed-91d4-e7c004a7e9b6]\n  private document: 3\n    memo about driver.pdf: was private in v2 and v3 would show a document of type other to the driver or the truck's tablet; it is typed invoice backup, which they cannot open [c38ac438-8b6a-476b-b19c-55c279acf9c0]\n    notes.txt: was private in v2 and v3 would show a document of type other to the driver or the truck's tablet; it is typed invoice backup, which they cannot open [a014283e-a9d6-4b5d-9094-27640a848198]\n    truck photo.png: was private in v2 and v3 would show a document of type other to the driver or the truck's tablet; it is typed invoice backup, which they cannot open [9d80885c-d96c-46ee-9b02-d81e4bf5e9de]\n  text file: 1\n    notes.txt: was a text file; it is now a PDF, with the original attached inside it [a014283e-a9d6-4b5d-9094-27640a848198]\n  facility document: 1\n    dock map.pdf: documents cannot be linked to a facility in v3; the facility's name is a tag on it [f1405cca-1531-4b8a-ac56-c2d023fe5422]\n\nCustomers, and how many loads each has. To join some, list them in a customerMap\n  ACME Brokerage Inc: 1\n  Acme Brokerage, Inc.: 2\n  Lake Foods: 4\n  Mile High: 1\n\nNever moved\n  Passwords, PINs, passkeys, API keys and connected apps: everyone gets a new v3 account.\n  v2's AI summaries, its search index, average dwell times and miles per leg. The summaries stay with the original records.\n  v2's activity history as v3 events. It is kept, and comes with the company's own export.\n\nPeople without a v3 account: 4\n  Add an account for each, with this role:\n    Olive Owner <olive@prairie.example>: owner\n    Dan O'Dispatch <dan@prairie.example>: dispatcher\n    Rosa Diaz <rosa@prairie.example>: driver\n    Sam Okafor <sam@prairie.example>: driver\n  Then link each driver's record to their account, so they see their own trips.",
+    "issues": [
+      {
+        "code": "address",
+        "v2Id": "333b754b-e30b-4718-ad08-73d68e165979",
+        "what": "its address could not be split into parts; the town and state are the ones at its coordinates",
+        "record": "Mile High Foods",
+        "severity": "check"
+      },
+      {
+        "code": "address",
+        "v2Id": "cfa33c40-e77e-4f80-98e8-109ef9df8bb4",
+        "what": "its address could not be read; the town and state say Unknown",
+        "record": "Old Barn",
+        "severity": "check"
+      },
+      {
+        "code": "trailer_type",
+        "v2Id": "48c891c7-9113-4f54-9e20-b8b6dcd34ff2",
+        "what": "its type Curtain thing is recorded as other",
+        "record": "trailer 5301",
+        "severity": "check"
+      },
+      {
+        "code": "similar_customers",
+        "v2Id": null,
+        "what": "may be one customer: Acme Brokerage, Inc.; ACME Brokerage Inc",
+        "record": "Acme Brokerage, Inc.",
+        "severity": "check"
+      },
+      {
+        "code": "duplicate_number",
+        "v2Id": null,
+        "what": "is WK36 (Sam Okafor): v2 used one reference for several drivers",
+        "record": "statement WK36",
+        "severity": "changed"
+      },
+      {
+        "code": "shown_document",
+        "v2Id": "a21015ac-938a-4aed-91d4-e7c004a7e9b6",
+        "what": "was private in v2; as a POD the trip's driver can open it in v3",
+        "record": "POD 1001.pdf",
+        "severity": "changed"
+      },
+      {
+        "code": "private_document",
+        "v2Id": "c38ac438-8b6a-476b-b19c-55c279acf9c0",
+        "what": "was private in v2 and v3 would show a document of type other to the driver or the truck's tablet; it is typed invoice backup, which they cannot open",
+        "record": "memo about driver.pdf",
+        "severity": "changed"
+      },
+      {
+        "code": "private_document",
+        "v2Id": "a014283e-a9d6-4b5d-9094-27640a848198",
+        "what": "was private in v2 and v3 would show a document of type other to the driver or the truck's tablet; it is typed invoice backup, which they cannot open",
+        "record": "notes.txt",
+        "severity": "changed"
+      },
+      {
+        "code": "text_file",
+        "v2Id": "a014283e-a9d6-4b5d-9094-27640a848198",
+        "what": "was a text file; it is now a PDF, with the original attached inside it",
+        "record": "notes.txt",
+        "severity": "changed"
+      },
+      {
+        "code": "private_document",
+        "v2Id": "9d80885c-d96c-46ee-9b02-d81e4bf5e9de",
+        "what": "was private in v2 and v3 would show a document of type other to the driver or the truck's tablet; it is typed invoice backup, which they cannot open",
+        "record": "truck photo.png",
+        "severity": "changed"
+      },
+      {
+        "code": "facility_document",
+        "v2Id": "f1405cca-1531-4b8a-ac56-c2d023fe5422",
+        "what": "documents cannot be linked to a facility in v3; the facility's name is a tag on it",
+        "record": "dock map.pdf",
+        "severity": "changed"
+      }
+    ],
+    "people": [
+      {
+        "kind": "fleet_user",
+        "name": "Olive Owner",
+        "role": "owner",
+        "email": "olive@prairie.example",
+        "matched": false,
+        "extraScopes": []
+      },
+      {
+        "kind": "fleet_user",
+        "name": "Dan O'Dispatch",
+        "role": "dispatcher",
+        "email": "dan@prairie.example",
+        "matched": false,
+        "extraScopes": ["loads:invoice"]
+      },
+      {
+        "kind": "driver",
+        "name": "Rosa Diaz",
+        "role": "driver",
+        "email": "rosa@prairie.example",
+        "matched": false,
+        "extraScopes": []
+      },
+      {
+        "kind": "driver",
+        "name": "Sam Okafor",
+        "role": "driver",
+        "email": "sam@prairie.example",
+        "matched": false,
+        "extraScopes": []
+      }
+    ],
+    "unbilled": [
+      {
+        "label": "load 1003",
+        "amount": 1175.1,
+        "customer": "Lake Foods"
+      },
+      {
+        "label": "load G-1",
+        "amount": 400,
+        "customer": "Acme Brokerage, Inc."
+      }
+    ],
+    "customers": [
+      {
+        "name": "ACME Brokerage Inc",
+        "loads": 1
+      },
+      {
+        "name": "Acme Brokerage, Inc.",
+        "loads": 2
+      },
+      {
+        "name": "Lake Foods",
+        "loads": 4
+      },
+      {
+        "name": "Mile High",
+        "loads": 1
+      }
+    ],
+    "unsettled": [
+      {
+        "on": "2026-09-02",
+        "label": "trip T-2026-0003",
+        "amount": 348.06,
+        "driver": "Rosa Diaz"
+      },
+      {
+        "on": "2026-12-22",
+        "label": "trip T-2026-0005 (tonu)",
+        "amount": 54024.58,
+        "driver": "Sam Okafor"
+      },
+      {
+        "on": "2026-09-02",
+        "label": "lumper expense, Dock crew, 2026-09-02",
+        "amount": 75.1,
+        "driver": "Rosa Diaz"
+      }
+    ],
+    "payDifferences": []
+  }
+}

@@ -9,13 +9,16 @@ import { useTerminals } from "../fleet/queries.js";
 import { useCan } from "../trips/queries.js";
 import { Icon } from "../ui/Icon.js";
 import { SideMenu } from "../ui/SideMenu.js";
+import { ImportPage } from "../v2import/ImportPage.js";
+import { importNeedsSignIn, seesImport } from "../v2import/model.js";
+import { RunPage } from "../v2import/RunPage.js";
 import { Company } from "./Company.js";
 import { Email } from "./Email.js";
 import { ModulePage, Modules } from "./Modules.js";
 import { People } from "./People.js";
 import { Person } from "./Person.js";
 import { ProgramPage, Programs } from "./Programs.js";
-import { useEmail, useModules } from "./queries.js";
+import { useEmail, useModules, useOffered } from "./queries.js";
 import { Rules } from "./Rules.js";
 import { Tablets } from "./Tablets.js";
 import { Terminals } from "./Terminals.js";
@@ -25,7 +28,7 @@ interface Page {
   label: string;
   needs: OperationId[];
   /** Who sees it, where that isn't only who may use all of those. */
-  sees?: (me: Me) => boolean;
+  sees?: (me: Me, offered?: readonly string[]) => boolean;
   page: ReactNode;
   /** One record of the page's list, at an address under it. */
   one?: { path: string; page: ReactNode };
@@ -80,6 +83,14 @@ const PAGES: Page[] = [
     page: <ExportPage />,
     flag: <ClosingFlag />,
   },
+  {
+    path: "import",
+    label: "Import from v2",
+    needs: ["v2Import.get"],
+    sees: (me, offered) => seesImport(me) || importNeedsSignIn(me, offered),
+    page: <ImportPage />,
+    one: { path: ":id", page: <RunPage /> },
+  },
 ];
 
 const Flag = ({ children }: { children: string }) => (
@@ -112,7 +123,8 @@ function ModulesFlag() {
 export function SettingsSection() {
   const may = useCan();
   const me = useMe();
-  const pages = PAGES.filter(({ needs, sees }) => (sees ? sees(me) : needs.every(may)));
+  const offered = useOffered(may("brand.update") && !seesImport(me));
+  const pages = PAGES.filter(({ needs, sees }) => (sees ? sees(me, offered) : needs.every(may)));
   return (
     <SideMenu
       label="Settings"

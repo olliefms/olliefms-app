@@ -3,14 +3,14 @@ import { say } from "./Said.js";
 import { Sheet } from "./Sheet.js";
 
 /** Asks before something that needs no more than a yes. */
-export function Sure(props: {
+export function Sure<T>(props: {
   title: string;
   submit: string;
   dismiss: string;
   words: string;
   done: string;
-  change: (idempotencyKey: string) => Promise<unknown>;
-  after?: () => void;
+  change: (idempotencyKey: string) => Promise<T>;
+  after?: (result: T) => void;
   /** What to read again after it, by the names of the pages' reads. */
   reads: string[];
   close: () => void;
@@ -26,10 +26,10 @@ export function Sure(props: {
       close={props.close}
       onSubmit={() =>
         save.mutate(null, {
-          onSuccess: () => {
+          onSuccess: (result) => {
             say(props.done);
             props.close();
-            props.after?.();
+            props.after?.(result);
           },
         })
       }

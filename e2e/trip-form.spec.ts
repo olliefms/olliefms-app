@@ -271,7 +271,7 @@ test("suggested miles are offered only where somebody should look, and entered w
     suggestedMiles: { ...suggested, issues: ["no_previous_trip"], review: "incomplete" },
   });
   await signIn(page, await someone("dispatcher"), `/trips/${trip.id}`);
-  await expect(page.getByText(/previous trip not set/)).toBeVisible();
+  await expect(page.getByText(/set the previous trip/)).toBeVisible();
   await page.unrouteAll({ behavior: "wait" });
   await answerWith(page, `trips/${trip.id}`, {
     suggestedMiles: { ...suggested, issues: [], review: "differs" },

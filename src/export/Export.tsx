@@ -33,11 +33,15 @@ export function ExportPage() {
 
 /** Everything there is to download, for whoever may. */
 export function Export() {
-  return can(useMe(), "export.get") ? <Archives /> : <SignInAgain />;
+  return can(useMe(), "export.get") ? (
+    <Archives />
+  ) : (
+    <SignInAgain label="Export data" words="Owners can export. If that's you, sign in again to get access." />
+  );
 }
 
 /** The access came with a newer server, and a sign-in keeps what it began with. */
-function SignInAgain() {
+export function SignInAgain({ label, words }: { label: string; words: string }) {
   const { session } = useInstall();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -52,8 +56,8 @@ function SignInAgain() {
     }
   };
   return (
-    <section className="card" aria-label="Export data">
-      <p>Owners can export. If that's you, sign in again to get access.</p>
+    <section className="card" aria-label={label}>
+      <p>{words}</p>
       {problem && (
         <p className="problem" role="alert">
           {problem}

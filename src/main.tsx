@@ -6,12 +6,12 @@ import { App } from "./app.js";
 import { CALLBACK_PATH, createSession, startsSignIn } from "./auth/session.js";
 import { loadChrome } from "./chrome/chrome.js";
 import { asksStandard, keepStandard } from "./chrome/layout.js";
-import { keptBrand } from "./company.js";
+import { keptBrand, keptTheme } from "./company.js";
 import { HostUnreachable, loadConfig } from "./config.js";
 import { loadExtensions } from "./extensions/extensions.js";
 import { readKept } from "./kept.js";
 import { Legal } from "./pages/Legal.js";
-import { applyTheme, loadTheme, wearCompany } from "./theme/apply.js";
+import { applyTheme, loadTheme, wearCompany, wearTheme } from "./theme/apply.js";
 import { BUILTIN } from "./theme/builtin.js";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -48,6 +48,7 @@ async function start() {
       loadChrome(config.chrome),
     ]);
     applyTheme(theme);
+    wearTheme(keptTheme(config.server), config.server);
     const session = createSession(config);
 
     // The code in the address works once, so it is used before anything can render twice.

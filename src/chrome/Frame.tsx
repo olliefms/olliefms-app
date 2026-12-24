@@ -59,6 +59,7 @@ export function ChromeFrame(props: {
   const go = useNavigate();
   const box = useRef<HTMLIFrameElement>(null);
   const port = useRef<MessagePort>(undefined);
+  const [connected, setConnected] = useState<MessagePort>();
   const [open, setOpen] = useState(false);
   /** Where on the screen it begins, while it reaches over the page. */
   const [grown, setGrown] = useState<{ x: number; y: number }>();
@@ -152,6 +153,7 @@ export function ChromeFrame(props: {
     const answer = answers(
       {
         chrome,
+        apps: () => (latest.current.told.apps ?? []).map(({ url }) => url),
         extension: { reads: chrome.reads.filter((read) => mayRead(me, read)) },
         call: (operation, input) => session.client.transport.call(operation, input as never),
         spent: reads,
@@ -188,11 +190,21 @@ export function ChromeFrame(props: {
     port1.onmessage = ({ data }) => void answer(data);
     // A sealed page has no address of its own to name here. It is the only one to get the port.
     page.postMessage({ type: "olliefms", ...latest.current.told, area }, "*", [port2]);
+    setConnected(port1);
+  };
+
+  // A company's own theme can bring another font while the app is open.
+  useEffect(() => {
+    if (!connected) return;
+    let current = true;
     fontOf(theme).then(
-      (font) => port1.postMessage(font),
+      (font) => current && connected.postMessage(font),
       () => {}, // it has another to fall back on
     );
-  };
+    return () => {
+      current = false;
+    };
+  }, [connected, theme]);
 
   const { phone } = told;
   const style = {

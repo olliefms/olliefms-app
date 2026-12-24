@@ -2854,6 +2854,8 @@ li > .ticks + .actions,
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 10px 12px;
+  /* Not the theme's, which only the office app takes. */
+  font-family: "Figtree Variable", system-ui, sans-serif;
   font-size: 13px;
   line-height: 1.35;
 }
@@ -3000,6 +3002,43 @@ li > .ticks + .actions,
   padding: 3px;
   border-radius: 6px;
   background: #fff;
+}
+/* In the app's own font whatever a theme brings: they have to be readable. */
+.legal {
+  font-family: "Figtree Variable", system-ui, sans-serif;
+}
+.designer .check {
+  margin-bottom: var(--after);
+}
+/* The office app alone takes a theme's corners, spacing and place for the menu. */
+.sample.themed {
+  border-radius: calc(var(--radius) * 0.7);
+}
+.themed .side > * {
+  border-radius: calc(var(--radius) * 0.5);
+}
+.themed .go {
+  border-radius: calc(var(--radius) * 0.57);
+}
+.themed .list {
+  border-radius: calc(var(--radius) * 0.64);
+}
+.themed .side > img {
+  max-width: 100%;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+.themed[data-density="compact"] .list > div {
+  padding-block: 2px;
+}
+.themed[data-navigation="top"] {
+  flex-direction: column;
+}
+.themed[data-navigation="top"] .side {
+  flex-direction: row;
+  align-items: center;
+  width: auto;
 }
 @container (max-width: 820px) {
   .designer {

@@ -3,7 +3,9 @@ import type { CSSProperties } from "react";
 import { dress } from "../company.js";
 import { type CompanyColors, colorsIn, type Shades, type Shown } from "../theme/company.js";
 import type { Mode, Theme } from "../theme/theme.js";
+import { logoOn } from "../ui/Brand.js";
 import type { Pair } from "./logoColors.js";
+import { PREVIEW_FONT } from "./themeFile.js";
 
 type Tablet = Result<"brand.palettes">["palette"]["tablet"];
 
@@ -50,6 +52,8 @@ export function Preview(props: {
   brand: { name: string };
   logo: string | undefined;
   theme: Theme;
+  /** Its font is there under the preview's name for it. */
+  ownFont: boolean;
   chosen: Pair;
   /** Null: the default colors. */
   colors: CompanyColors | null;
@@ -57,11 +61,17 @@ export function Preview(props: {
   mode: Mode;
   setMode: (mode: Mode) => void;
 }) {
-  const { brand, logo, theme, chosen, colors, tablet, mode, setMode } = props;
+  const { brand, logo, theme, ownFont, chosen, colors, tablet, mode, setMode } = props;
   const shades = { light: colorsIn(theme, "light", colors), dark: colorsIn(theme, "dark", colors) };
   const cab = tablet[mode];
   const { mainColor, menuColor } = chosen;
   const mark = logo ? <img src={logo} alt="" /> : <b>{brand.name}</b>;
+  const inMenu = logoOn(theme.brand, shades[mode].nav);
+  const family = ownFont ? PREVIEW_FONT : theme.font?.family;
+  const look = {
+    "--radius": `${theme.radius}px`,
+    ...(family && { fontFamily: `"${family}", system-ui, sans-serif` }),
+  } as CSSProperties;
   return (
     <section className="card preview" aria-labelledby="preview">
       <div className="top">
@@ -110,9 +120,14 @@ export function Preview(props: {
         {theme.colors[mode] && (
           <figure className="whole">
             <figcaption>Office</figcaption>
-            <div className="sample office">
+            <div
+              className="sample office themed"
+              style={look}
+              data-navigation={theme.navigation}
+              data-density={theme.density}
+            >
               <div className="side">
-                <b>{brand.name}</b>
+                {inMenu ? <img src={inMenu} alt="" /> : <b>{theme.brand.name}</b>}
                 <span className="current">Trips</span>
                 <span className="under">Loads</span>
                 <span>Map</span>

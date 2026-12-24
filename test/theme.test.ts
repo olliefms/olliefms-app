@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BUILTIN } from "../src/theme/builtin.js";
-import { contrast, parseTheme } from "../src/theme/theme.js";
+import { companyTheme, contrast, parseTheme } from "../src/theme/theme.js";
 
 const url = "https://fleet.example.com/themes/acme/theme.json";
 const parse = (more: object = {}) => parseTheme({ format: 1, name: "Acme", ...more }, url);
@@ -66,5 +66,47 @@ describe("a theme", () => {
 
   it("says everything that is wrong at once", () => {
     expect(() => parse({ radius: -1, density: "airy" })).toThrow(/density.*radius/);
+  });
+});
+
+describe("a company's own theme", () => {
+  const server = "https://api.example.com/fleet";
+  const png = `/brand/theme/${"0a".repeat(32)}.png`;
+  const install = parse({
+    brand: { name: "Host", logo: "logo.svg", icon: "icon.png" },
+    radius: 3,
+    density: "compact",
+  });
+  const own = (more: object = {}) => companyTheme(install, { format: 1, name: "Own", ...more }, server);
+
+  it("leaves the install's as it was where it says nothing", () => {
+    const { name, publisher, ...rest } = install;
+    expect(own()).toEqual({ ...rest, name: "Own" });
+    expect(own().brand).toBe(install.brand);
+  });
+
+  it("goes over it, with its files on the server", () => {
+    const theme = own({ brand: { logo: png }, radius: 20, navigation: "top" });
+    expect(theme.brand).toEqual({ name: "Host", logo: server + png, icon: install.brand.icon });
+    expect(theme).toMatchObject({
+      radius: 20,
+      density: "compact",
+      navigation: "top",
+      colors: install.colors,
+    });
+  });
+
+  it("never shows its name beside the install's logo", () => {
+    expect(own({ brand: { name: "Acme" } }).brand).toEqual({ name: "Acme", icon: install.brand.icon });
+    expect(own({ brand: { icon: png } }).brand).toEqual({ ...install.brand, icon: server + png });
+  });
+
+  it.each([
+    [{ brand: { logo: "https://elsewhere.example/a.png" } }, "own folder"],
+    [{ brand: { logo: "/brand/theme/../logo/a.png" } }, "own folder"],
+    [{ font: { family: "A", files: [{ src: "/v1/me.woff2" }] } }, "own folder"],
+    [{ nope: 1 }, "unknown entry"],
+  ])("is refused for %j", (more, reason) => {
+    expect(() => own(more)).toThrow(reason);
   });
 });

@@ -5,7 +5,7 @@ import { Legal } from "./Legal.js";
 
 /** Open to everyone, signed in or not. `alone` where it has no menu round it though somebody is signed in. */
 export function About({ alone = false }: { alone?: boolean }) {
-  const { config, theme, themeProblem, session, ...install } = useInstall();
+  const { config, theme, themeProblem, companyThemeProblem, session, ...install } = useInstall();
   const { extensions = [], extensionsProblem, chrome, chromeProblem } = install;
   useTitle("About");
   const server = useQuery({
@@ -62,6 +62,9 @@ export function About({ alone = false }: { alone?: boolean }) {
         )}
         {extensionsProblem && (
           <p className="problem">The extensions couldn't be loaded, so none are used: {extensionsProblem}</p>
+        )}
+        {companyThemeProblem && (
+          <p className="problem">The company's theme couldn't be used: {companyThemeProblem}</p>
         )}
         {chromeProblem && (
           <p className="problem">

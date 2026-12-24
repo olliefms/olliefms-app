@@ -19,7 +19,8 @@ On your own server, you answer for the module you install. The seal limits what 
 
 - **It can't change a record or see a sign-in.** It can press only the page buttons that open a page or a form,
   and only right after the person clicks or types.
-- **It sees what it shows:** page titles, the menu, the person's name, search results, and the reads you list.
+- **It sees what it shows:** page titles, the menu, the person's name, search results, their own list of apps with
+  its addresses, and the reads you list.
 - **It could still send that out.** The browser refuses it ordinary requests to other sites, but not WebRTC
   connections, and it can put data in a link to a site in `links` that somebody clicks. Read the code for
   `RTCPeerConnection`, and for what it adds to links.
@@ -121,16 +122,17 @@ Everything after that goes over the port. Check that `event.source` is `parent`.
 | `area`, `phone`                        | Which area this is, and whether the screen is a phone's                                                                                                                    |
 | `app`                                  | `{ "name": "…" }`, from the theme                                                                                                                                          |
 | `person`                               | `{ "name": "…", "unread": 3 }`. `unread` is `null` for somebody who gets no notifications                                                                                  |
+| `apps`                                 | The person's own apps, `null`, or left out: see [below](#a-list-of-your-other-apps)                                                                                        |
 | `page`                                 | `title`; `path`, the way back, each a `label` and `path`; `tabs`, each an `id`, `label` and `current`; `buttons`, each an `id`, `label`, `icon`, `main` and `disabled`     |
 | `menu`                                 | Groups with a `name` or `null` and `links`, each a `path`, `label`, `icon`, `count`, `current` and `bar`. The last group is notifications, settings, the account and About |
 | `settings`                             | The description's own                                                                                                                                                      |
 | `timeZone`, `mode`, `colors`, `radius` | As for a [widget](extensions.md#what-the-app-says)                                                                                                                         |
 
-An `icon` is the outline of a 24-by-24 SVG path. `bar` marks the links the app's own phone bar would show. Only
+An `icon` is the outline of a 24-by-24 SVG path, except in `apps`. `bar` marks the links the app's own phone bar would show. Only
 what this person may use is in `menu` and `page`.
 
 It also sends `{ "type": "font", "family": "…", "files": [{ "data", "weight", "style" }] }` with the theme's font,
-`{ "type": "ping" }` every 10 seconds, `{ "type": "slash" }` when "/" was typed, and `{ "type": "shrunk" }` when
+and again when a company's theme with another one is saved, `{ "type": "ping" }` every 10 seconds, `{ "type": "slash" }` when "/" was typed, and `{ "type": "shrunk" }` when
 it has put a grown frame back or would not let it grow.
 
 ### What a module can ask
@@ -143,7 +145,7 @@ Say something within 5 seconds of the first message, such as `{ "type": "ready" 
 | `{ "type": "open", "path": "/trips" }`          | Goes to a page of the app                                                                                           |
 | `{ "type": "tab", "id": "…" }`                  | Opens one of `page.tabs`                                                                                            |
 | `{ "type": "press", "id": "…" }`                | Presses one of `page.buttons`                                                                                       |
-| `{ "type": "link", "url": "https://…" }`        | Opens a page of a site in `links`, in a new tab                                                                     |
+| `{ "type": "link", "url": "https://…" }`        | Opens one of `apps`, by its exact `url`, or a page of a site in `links`, in a new tab                               |
 | `{ "type": "sign-out" }`                        | Signs the person out                                                                                                |
 | `{ "type": "grow", "open": true }`              | Lets the frame reach over the whole page, for something that drops down. `false` puts it back                       |
 | `{ "type": "search", "id": 1, "q": "houston" }` | Searches everything the person may see: trips, loads, customers, facilities, drivers, trucks, trailers and invoices |
@@ -165,6 +167,20 @@ every icon button a label, and keep everything reachable by keyboard.
 
 ### A list of your other apps
 
-The example shows the apps in `settings.apps`: a `name` and a `url`, whose site must be in `links`, an `icon` if you
-like, the name of an image beside the page, and a `section`, such as `billing`, to show it only to people who have
-that section. This tidies the list. It keeps nobody out: each app needs its own sign-in.
+A selector can show each person their own apps, or everyone the same ones. The example uses the first when there is
+one, and the second otherwise.
+
+- **Each person's own:** if your company's sign-in server sends a list
+  ([how](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/company-sign-in.md#a-list-of-the-persons-apps)),
+  `apps` holds it, in its order: a `name`, a `url`, and an `icon`, a `data:` address of a picture or `null`. These
+  needn't be in `links`. A new app shows the next time they sign in through the company. Put no secrets in an address.
+  - `[]`: they have no apps.
+  - `null`: there is no list. They came in with a password or passkey, your sign-in server sends none, or it is more
+    than 30 days since this browser last saw the OllieFMS sign-in page.
+  - Left out: not known yet, or it couldn't be read. Show nothing, so that nobody sees the wrong apps for a moment.
+- **The same for everyone:** `settings.apps` in the description. In the example each has a `name` and a `url`, whose
+  site must be in `links`, an `icon` if you like, the name of an image beside the page, and a `section`, such as
+  `billing`, to show it only to people who have that section. Leave `settings.apps` out to show no selector to people
+  without a list of their own.
+
+This tidies the list. It keeps nobody out: each app needs its own sign-in.

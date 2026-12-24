@@ -19,7 +19,7 @@ export function Outside(props: { title?: string; wide?: boolean; children?: Reac
   const company = typeof told === "string" ? null : told;
   const [drawn, setDrawn] = useState<string>();
   const name = company?.name ?? theme.brand.name;
-  const icon = theme.brand.icon ?? (theme === BUILTIN ? "/icon.svg" : undefined);
+  const icon = theme.brand.icon ?? (theme.brand === BUILTIN.brand ? "/icon.svg" : undefined);
   const ours = theme.brand.logo || theme.brand.logoDark;
   const Name = title ? "p" : "h1";
   return (

@@ -58,10 +58,15 @@ jobs:
             --build-arg APP_SOURCE_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA" .
           docker run -d --name app -p 4173:8080 --read-only --cap-drop ALL \
             -v "$PWD/examples/extensions/detention:/srv/app/extensions/detention:ro" \
+            -e 'OLLIEFMS_DRIVER_APP=https://{tenant}.driver.example.com' \
             -v "$PWD/examples/chrome/one-line:/srv/app/extensions/one-line:ro" \
             -e OLLIEFMS_SERVER=http://localhost:3000 olliefms-app:ci
           for _ in $(seq 20); do curl -sf localhost:4173/config.json && exit 0; sleep 1; done
           docker logs app; exit 1
+      - name: Each company is led to its own driver app
+        run: |
+          curl -s -H 'Host: acme.example.com' localhost:4173/config.json | grep -F '"driverApp":"https://acme.driver.example.com"'
+          curl -s localhost:4173/config.json | grep -F '"driverApp":"https://.driver.example.com"'
       - name: Each kind of file has its own headers
         run: |
           curl -sI localhost:4173/extensions/detention/index.html | grep -i '^content-security-policy:.*sandbox allow-scripts'

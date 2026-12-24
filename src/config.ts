@@ -15,6 +15,10 @@ export interface AppConfig {
   mapStyleAerial?: string;
   /** The address of the list of widgets and screens on this host. None when absent. */
   extensions?: string;
+  /** The driver app's address, offered beside this app before sign-in. No choice when absent. */
+  driverApp?: string;
+  /** What is wrong with a setting that the app can do without. */
+  problem?: string;
   /** The address of a chrome module's description on this host. The app's own layout when absent. */
   chrome?: string;
   /** Settings this version doesn't know. An older copy opened offline may meet a newer file. */
@@ -33,6 +37,7 @@ const KEYS = [
   "mapStyleDark",
   "mapStyleAerial",
   "extensions",
+  "driverApp",
   "chrome",
 ];
 const MAP = {
@@ -50,7 +55,9 @@ export function parseConfig(raw: unknown, origin: string): AppConfig {
   for (const key of KEYS)
     if (given[key] !== undefined && typeof given[key] !== "string")
       throw new Error(`config.json: "${key}" must be text`);
-  const { server, clientId, theme, scope, extensions, chrome } = given as Partial<Record<string, string>>;
+  const { server, clientId, theme, scope, extensions, chrome, driverApp } = given as Partial<
+    Record<string, string>
+  >;
 
   let url: URL;
   try {
@@ -92,6 +99,16 @@ export function parseConfig(raw: unknown, origin: string): AppConfig {
   if (extensions) config.extensions = own("extensions", extensions);
   if (chrome) config.chrome = own("chrome", chrome);
   if (scope) config.scope = scope;
+  // Only a link, which is no reason to keep the office out. The host fills in {tenant} from the app's own address,
+  // and leaves nothing where that has no company in it.
+  if (driverApp && !/^https?:\/\/\./.test(driverApp)) {
+    const at = URL.canParse(driverApp) ? new URL(driverApp) : undefined;
+    if (/[{}]/.test(driverApp))
+      config.problem = `config.json: the web server has to fill in ${driverApp}, as the Caddyfile does`;
+    else if (!at || (at.protocol !== "https:" && !(at.protocol === "http:" && LOCAL.test(at.hostname))))
+      config.problem = `config.json: "driverApp" must start with https:// (http:// works for localhost only)`;
+    else if (at.origin !== origin) config.driverApp = at.href;
+  }
   const unknown = Object.keys(given).filter((key) => !KEYS.includes(key));
   if (unknown.length) config.unknown = unknown;
   return config;

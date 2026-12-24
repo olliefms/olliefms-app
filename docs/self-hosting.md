@@ -227,6 +227,11 @@ shown once. The company's own mail server needs `MODULES_SECRET_KEY` on the serv
 whoever runs the server can turn that choice off: see its guide,
 [Email and branding](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/email-and-branding.md).
 
+After somebody sets a password from such a link, the server's page has a **Sign in** button when `OFFICE_APP_URL` is
+set on the server. Set it to this app's address with `/sign-in` at the end, such as
+`https://fleet.example.com/sign-in`, which starts the sign-in without a second press. The app starts it once: if it is
+canceled or fails, the app opens as it would have without the link.
+
 ## Miles
 
 Trips and loads show miles as **calculated** where the server fills them in, which it does once you name a routing
@@ -258,6 +263,28 @@ server got the export has to sign in again, and the page offers that. If you set
 server's audit log, and the last 20 are on the page. A reverse proxy in front of the server must allow responses of up
 to an hour. The export needs server commit `f07a1b4` or later. See the server's guide,
 [Taking the company's records out](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/company-export.md).
+
+### Bringing records in from OllieFMS v2
+
+An owner moves a company from v2 under Settings, Import from v2, in three steps:
+
+1. **Send the export.** Create a key there, and run the server's `olliefms-v2-export` where v2's data is, with the
+   command the page shows. The key only allows importing. It can replace the company's records, so keep it private.
+   With an outside identity provider, make the account there, with `olliefms:company:import` only.
+2. **Start a trial run.** It saves nothing, takes a minute or two and gives a report: money added up in v2 and here,
+   driver pay v2 never marked as paid, loads never billed, and what needs a look. Fix what you can in v2 and send it
+   again, or change the choices and start another one.
+3. **Import** from the trial run's page. It uses the same export and the same choices, which the page lists,
+   and it saves everything or nothing. If the run was set to discard changes, changes made here after it are lost too.
+   It can't be undone: it can only be replaced by another import, and only until new records are added.
+
+Afterwards the page lists what is left to do. Delete the export and the key there too. The company must have no records
+of its own yet, and its books must not be open.
+
+The page is for people with the `company:import` scope, which the owner role has. Somebody who was signed in before the
+server got the import has to sign in again, and the page offers that. If you set `OLLIEFMS_SCOPE`, add
+`olliefms:company:import` to it. It needs server commit `ccc77dc` or later. The export and each choice are explained in the
+server's guide, [Moving from OllieFMS v2](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/v2-migration.md).
 
 ### When a company's account is closed
 

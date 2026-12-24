@@ -103,10 +103,12 @@ export const ONLY_HERE =
 const overBecause = (e: unknown) =>
   (e instanceof OllieAuthError && e.signedOut) || (e instanceof OllieApiError && e.status === 401);
 
-function Pages({ signInProblem }: { signInProblem?: string }) {
+function Pages({ signInProblem, signInNow }: { signInProblem?: string; signInNow?: boolean }) {
   const { session, config } = useInstall();
   const signedIn = useSyncExternalStore(session.onChange, session.signedIn);
   const [ended, setEnded] = useState(false);
+  // Once: whoever signs out later in this page stays signed out.
+  const [now] = useState(() => ({ due: !!signInNow }));
   const location = useLocation();
   const here = location.pathname + location.search + location.hash;
   const me = useQuery({
@@ -142,7 +144,7 @@ function Pages({ signInProblem }: { signInProblem?: string }) {
         <Route path="/about" element={<About />} />
         <Route
           path="*"
-          element={<SignedOut returnTo={here} ended={ended || over} problem={signInProblem} />}
+          element={<SignedOut returnTo={here} ended={ended || over} problem={signInProblem} now={now} />}
         />
       </Routes>
     );
@@ -301,8 +303,9 @@ export function App(props: {
   /** What to show until the server answers, from when it last did. */
   kept?: Parameters<typeof bringBack>[1];
   signInProblem?: string;
+  signInNow?: boolean;
 }) {
-  const { install, kept = [], signInProblem } = props;
+  const { install, kept = [], signInProblem, signInNow } = props;
   const [queries] = useState(() => {
     const made = new QueryClient({
       defaultOptions: {
@@ -340,7 +343,7 @@ export function App(props: {
     <InstallContext value={install}>
       <QueryClientProvider client={queries}>
         <BrowserRouter>
-          <Pages signInProblem={signInProblem} />
+          <Pages signInProblem={signInProblem} signInNow={signInNow} />
         </BrowserRouter>
         <UpdateNotice />
       </QueryClientProvider>

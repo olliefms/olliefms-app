@@ -84,7 +84,8 @@ export const milesHint = (miles: number | null | undefined, source: Source): str
   source === "calculated" && typeof miles === "number" ? `Calculated: ${count(miles)}` : undefined;
 
 const WHY = {
-  no_previous_trip: "Empty miles not calculated: previous trip not set.",
+  no_previous_trip:
+    "Empty miles not calculated: set the previous trip, or check that the truck sends its position.",
   no_coordinates: "Miles not calculated: a stop has no map location.",
   no_route: "Miles not calculated: no route between two stops.",
   no_delivery: "Miles not calculated: load has no delivery.",

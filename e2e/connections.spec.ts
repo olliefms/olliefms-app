@@ -115,12 +115,15 @@ test("an agent that signs in by its web address is shut out, let in and removed"
   await press(page, "Turn off");
   await send(page, "Turn off");
   await said(page, "is off");
+  // The page has read it again.
+  await expect(page.getByRole("button", { name: "Turn on", exact: true })).toBeVisible();
   await press(page, "Remove");
   await expect(sheet(page)).toContainText("This unblocks it");
   await send(page, "Cancel");
   await press(page, "Turn on");
   await send(page, "Turn on");
   await said(page, "is on");
+  await expect(page.getByRole("button", { name: "Turn off", exact: true })).toBeVisible();
   await press(page, "Remove");
   await expect(sheet(page)).toContainText("To block it, turn it off instead.");
   await send(page, "Remove");

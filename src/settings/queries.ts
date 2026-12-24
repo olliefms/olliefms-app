@@ -1,10 +1,21 @@
-import { OllieApiError, type Result } from "@olliefms/sdk";
+import { discoverServer, OllieApiError, type Result } from "@olliefms/sdk";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useInstall } from "../app.js";
 import { useSaveAbout } from "../save.js";
 import { MINUTE } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import type { Account, Device, Principal, Program } from "./model.js";
+
+/** Every scope the server knows of, which can be more than an older sign-in could ask for. */
+export function useOffered(enabled: boolean) {
+  const { config } = useInstall();
+  return useQuery({
+    queryKey: ["settings", "offered"],
+    enabled,
+    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: async () => (await discoverServer(config.server)).scopes ?? [],
+  }).data;
+}
 
 /** With an outside identity provider the server keeps no accounts, and has no such page. */
 const none = (e: unknown): null => {

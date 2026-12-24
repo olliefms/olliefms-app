@@ -17,6 +17,7 @@ import {
   areasOf,
   capital,
   covers,
+  privileges,
   type Role,
   roleName,
   sameList,
@@ -310,6 +311,10 @@ function ExtraForm({ account, close }: { account: Account; close: () => void }) 
     ),
     me.scopePrefix,
   );
+  const strong = privileges(
+    extra.filter((scope) => !was.includes(scope)),
+    me.scopePrefix,
+  );
   const save = useSettingsSave(async (scopes: string[], idempotencyKey) => {
     await guard(
       idempotencyKey,
@@ -317,7 +322,7 @@ function ExtraForm({ account, close }: { account: Account; close: () => void }) 
     );
     return client.idp.users.setScopes(
       account.id,
-      { scopes, ...(scopes.includes(people) ? { allowPrivileged: true } : {}) },
+      { scopes, ...(privileges(scopes, me.scopePrefix).length ? { allowPrivileged: true } : {}) },
       { idempotencyKey },
     );
   });
@@ -371,6 +376,11 @@ function ExtraForm({ account, close }: { account: Account; close: () => void }) 
           )}
         </fieldset>
       ))}
+      {strong.length > 0 && (
+        <p className="old" role="status">
+          Warning: {account.displayName} will be able to {strong.join(", and ")}.
+        </p>
+      )}
     </Sheet>
   );
 }

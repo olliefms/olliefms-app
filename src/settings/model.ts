@@ -75,6 +75,7 @@ const AREAS: [name: string, label: string, more?: Record<string, string>][] = [
   ["events", "Audit history"],
   ["users", "Users and access"],
   ["system", "Company settings", { admin: "edit" }],
+  ["company", "All company records", { export: "export", import: "import from OllieFMS v2" }],
 ];
 const VERBS: Record<string, string> = { read: "view", write: "edit", delete: "delete" };
 /** Everybody who signs in has these, for themselves. */
@@ -136,6 +137,16 @@ export function ticked(extra: string[], area: Area, { scope, own }: Access, on: 
   return extra.filter((other) => !gone.includes(other));
 }
 
+/** What the server gives only when told that it is meant, and why somebody should think twice. */
+const PRIVILEGED: Record<string, string> = {
+  "system:admin": "change the company's settings and who is an owner",
+  "users:write": "change users' access",
+  "company:export": "download everything, including pay and license details",
+  "company:import": "replace the company's records",
+};
+/** What somebody or something with these scopes could do that the server wants a plain yes for. */
+export const privileges = (scopes: readonly string[], prefix: string): string[] =>
+  Object.entries(PRIVILEGED).flatMap(([scope, does]) => (scopes.includes(prefix + scope) ? [does] : []));
 /** Whether somebody holds all of these. A scope for every record covers the one for the person's own. */
 export const covers = (mine: readonly string[], theirs: readonly string[]): boolean =>
   theirs.every((scope) => mine.includes(scope) || mine.includes(scope.replace(/:self$/, "")));

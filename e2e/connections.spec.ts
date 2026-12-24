@@ -276,6 +276,67 @@ test("a webhook is added, tested, changed and turned off by an owner", async ({ 
   }
 });
 
+test("an owner makes the account that brings a company's v2 records in", async ({ page }) => {
+  const name = `Move from v2 ${tag()}`;
+  await signIn(page, await someone("owner"), "/settings/programs");
+  await press(page, "Add integration");
+  await sheet(page).getByLabel("Name").fill(name);
+  const all = sheet(page).getByRole("group", { name: "All company records", exact: true });
+  await all.getByRole("checkbox", { name: "Export" }).check();
+  await expect(sheet(page).getByRole("status")).toHaveText(
+    "Warning: it can download everything, including pay and license details.",
+  );
+  await all.getByRole("checkbox", { name: "Export" }).uncheck();
+  await all.getByRole("checkbox", { name: "Import from OllieFMS v2" }).check();
+  await expect(sheet(page).getByRole("status")).toHaveText("Warning: it can replace the company's records.");
+  await send(page, "Add");
+
+  const given = async (label: string) => sheet(page).getByLabel(label, { exact: true }).inputValue();
+  await expect(sheet(page).getByLabel("Token URL", { exact: true })).toBeVisible();
+  const answer = await fetch(await given("Token URL"), {
+    method: "POST",
+    headers: { authorization: `Basic ${btoa(`${await given("Client ID")}:${await given("Secret")}`)}` },
+    body: new URLSearchParams({ grant_type: "client_credentials", resource: await given("Resource") }),
+  });
+  const { access_token: token } = await answer.json();
+  const seen = (path: string) =>
+    fetch(`${SERVER}/v1/${path}`, { headers: { authorization: `Bearer ${token}` } }).then((r) => r.status);
+  expect(await seen("imports/v2")).toBe(200);
+  expect(await seen("export")).toBe(403);
+  await send(page, "Done");
+  await row(page, name).getByRole("link").click();
+  await expect(page.getByText("All company records")).toBeVisible();
+});
+
+test("somebody who isn't an owner may be let export, keeps it when other access changes, and loses it", async ({
+  page,
+}) => {
+  const theirs = await someone("billing");
+  const account = async () => (await meanwhile("GET", `idp/users?username=${theirs}`)).items[0];
+  const { id } = await account();
+  await signIn(page, await someone("owner"), `/settings/people/${id}`);
+  const all = sheet(page).getByRole("group", { name: "All company records", exact: true });
+  const saved = async (scopes: string[]) => {
+    await send(page, "Save");
+    await expect(sheet(page)).toHaveCount(0);
+    expect((await account()).extraScopes.sort()).toEqual(scopes);
+  };
+  await press(page, "Edit extra access");
+  await all.getByRole("checkbox", { name: "Export" }).check();
+  await expect(sheet(page).getByRole("status")).toContainText("will be able to download everything");
+  await saved(["olliefms:company:export"]);
+  await press(page, "Edit extra access");
+  await sheet(page)
+    .getByRole("group", { name: "Terminals", exact: true })
+    .getByRole("checkbox", { name: "Edit" })
+    .check();
+  await expect.poll(async () => all.getByRole("checkbox", { name: "Export" }).isChecked()).toBe(true);
+  await saved(["olliefms:company:export", "olliefms:terminals:write"]);
+  await press(page, "Edit extra access");
+  await all.getByRole("checkbox", { name: "Export" }).uncheck();
+  await saved(["olliefms:terminals:write"]);
+});
+
 test("somebody who isn't an owner has no programs or modules to look at", async ({ page }) => {
   await signIn(page, await someone("fleet_manager"), "/settings");
   await heading(page, "Users");

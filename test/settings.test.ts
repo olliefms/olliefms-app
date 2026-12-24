@@ -5,6 +5,7 @@ import {
   areasOf,
   covers,
   kindSays,
+  privileges,
   programIn,
   rulesOf,
   type Setting,
@@ -45,6 +46,19 @@ describe("access in plain words", () => {
     expect(ticked([], area, area.can[1], true).sort()).toEqual([see, change]);
     expect(ticked([see ?? "", change ?? "", "other"], area, area.can[0], false)).toEqual(["other"]);
     expect(ticked([see ?? "", change ?? ""], area, area.can[1], false)).toEqual([see]);
+  });
+  it("names the two that move all of a company's records, and warns about them", () => {
+    const both = scopes("company:import", "company:export");
+    const [area] = areasOf(both, PREFIX);
+    expect(area && [area.label, areaSays(area)]).toEqual([
+      "All company records",
+      "Import from OllieFMS v2, export",
+    ]);
+    expect(
+      privileges([...both, ...scopes("trips:write", "system:admin", "users:write")], PREFIX),
+    ).toHaveLength(4);
+    expect(privileges(scopes("company:import"), PREFIX)).toEqual(["replace the company's records"]);
+    expect(privileges(scopes("trips:write", "users:read"), PREFIX)).toEqual([]);
   });
   it("covers a scope for one's own records with the one for all", () => {
     expect(covers(scopes("trips:read"), scopes("trips:read:self", "trips:read"))).toBe(true);

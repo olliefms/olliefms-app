@@ -46,7 +46,7 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
 - `src/accounting/`: the books: bills and vendors, bank statements, reports, the journal and closing a month. The
   server posts and matches; the app never adds up a balance. Everything read is kept under `["accounting", …]`.
 - `src/settings/`: the company, people and their access, terminals, truck tablets, the fleet's settings, email,
-  the programs that may connect, and the server's modules.
+  the programs that may connect, the server's modules, and when support looked at the setup.
   `model.ts` has the words for scopes and fleet settings; one it doesn't know is shown in the server's own. It names
   roles, because an administrator gives them; it still decides nothing by them. `src/ui/Once.tsx` shows what the server
   tells once.

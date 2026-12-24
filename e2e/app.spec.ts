@@ -149,7 +149,7 @@ test("shows each person only the sections their scopes allow", async ({ page, br
   await heading(page, "Trips");
   const all = [
     ...["Trips", "Loads", "Map", "Customers", "Facilities"],
-    ...["Trucks & drivers", "Maintenance", "Compliance"],
+    ...["Equipment & drivers", "Maintenance", "Compliance"],
     ...["Billing", "Driver pay", "Expenses", "Fuel tax", "Accounting"],
     ...["Notifications", "Settings", expect.any(String), "About"],
   ];
@@ -316,7 +316,8 @@ test.describe("with a theme", () => {
           await route.fulfill({ response: answer, json });
         },
       );
-      await signIn(page, await someone());
+      // The longest name of ours is the one chosen, which makes it bold.
+      await signIn(page, await someone(), "/fleet");
       const phone = info.project.name === "phone";
       const menu = phone ? page.getByRole("navigation", { name: "More" }) : page.locator(".menu");
       for (const width of phone ? [320, 390] : [800, 1024, 1280]) {

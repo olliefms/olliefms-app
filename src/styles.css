@@ -3107,7 +3107,7 @@ fieldset.held {
     min-height: 26px;
   }
   .shell {
-    grid-template-columns: 188px minmax(0, 1fr);
+    grid-template-columns: 208px minmax(0, 1fr);
   }
   .menu {
     gap: 12px;

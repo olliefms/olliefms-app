@@ -421,19 +421,24 @@ describe("where a trip starts", () => {
       expect(likelyBefore(sent, [older, run("wide", "in_transit", [wide])], NOW)?.id).toBe("wide");
     });
     it("suggests no trip that never set out where it can't have come before", () => {
-      const forgotten = run("forgotten", "assigned", [
-        stop("delivery", "Billings", { appointmentStart: h(-3) }),
-      ]);
-      expect(named(older, forgotten)).toBeUndefined();
-      expect(named(older, { ...forgotten, status: "in_transit" })).toBe("forgotten");
-      const going = run("going", "in_transit", [
-        stop("pickup", "Macon", done(-1, -0.5)),
-        stop("delivery", "Macon", { appointmentStart: h(1) }),
-      ]);
-      const behind = (...others: Trip[]) => likelyBefore(going, others, NOW)?.id;
-      expect(behind(forgotten, older)).toBe("older");
-      expect(behind(run("untimed", "assigned", [stop("delivery", "Waco")]), older)).toBe("older");
-      expect(behind(forgotten)).toBeUndefined();
+      const due = (start: number, end?: number) =>
+        run("due", "assigned", [
+          stop("delivery", "Billings", {
+            appointmentStart: h(start),
+            appointmentEnd: end === undefined ? null : h(end),
+          }),
+        ]);
+      expect(named(older, due(3))).toBe("due");
+      expect(named(older, due(-3))).toBeUndefined();
+      expect(named(older, due(-3, 4))).toBe("due");
+      expect(named(older, { ...due(-3), status: "in_transit" })).toBe("due");
+      const going = (status: Trip["status"], ...others: Trip[]) =>
+        likelyBefore(run("going", status, next.stops ?? []), others, NOW)?.id;
+      for (const status of ["dispatched", "in_transit"] as const) {
+        expect(going(status, older, due(3))).toBeUndefined();
+        expect(going(status, older)).toBe("older");
+      }
+      expect(going("assigned", older, due(3))).toBe("due");
     });
     it("suggests none, and never an older one, where it isn't plain", () => {
       expect(named(older, run("untimed", "assigned", [stop("delivery", "Waco")]))).toBeUndefined();

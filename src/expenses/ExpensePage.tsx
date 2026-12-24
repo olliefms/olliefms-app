@@ -65,7 +65,7 @@ function Detail({ expense }: { expense: Expense }) {
     <Clocks zones={expense.incurredAt ? [zone] : []}>
       <header className="top">
         <div>
-          <h1>{nameSays(expense)}</h1>
+          <h1 className="record">{nameSays(expense)}</h1>
           <p className={`say tone-${says.tone}`}>{says.title}</p>
         </div>
         <ExpenseActions expense={expense} />

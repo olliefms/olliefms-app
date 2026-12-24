@@ -203,7 +203,7 @@ function DefectDetail({ defect }: { defect: Defect }) {
           <p>
             <UnitLink unit={unit} />
           </p>
-          <h1>Defect on {unitName(unit)}</h1>
+          <h1 className="record">Defect on {unitName(unit)}</h1>
           <p
             className={`say tone-${defect.status === "resolved" ? "good" : defect.unsafe ? "bad" : "watch"}`}
           >
@@ -306,7 +306,7 @@ export function UnitPage({ kind }: { kind: UnitKind }) {
       <Back />
       <header className="top">
         <div>
-          <h1>{name}</h1>
+          <h1 className="record">{name}</h1>
           {asset.data && (
             <p className="muted">
               {[asset.data.year, asset.data.make].filter(Boolean).join(" ")}

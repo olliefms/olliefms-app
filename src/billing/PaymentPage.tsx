@@ -73,7 +73,7 @@ function Detail({ payment }: { payment: Payment }) {
             {METHODS[payment.method]}
             {payment.reference && ` ${payment.reference}`}, {dayFull(payment.receivedOn, today)}
           </p>
-          <h1>{title}</h1>
+          <h1 className="record">{title}</h1>
         </div>
         <div className="actions">
           {payment.unapplied > 0 && may("payments.apply") && (

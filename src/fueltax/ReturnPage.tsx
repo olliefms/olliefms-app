@@ -74,7 +74,8 @@ function Now({ shown }: { shown: Return }) {
       <header className="top">
         <div>
           <p className="muted">
-            Fuel tax, {quarterName(quarter)}, {quarterMonths(quarter)}
+            <span className="record">Fuel tax, {quarterName(quarter)}, </span>
+            {quarterMonths(quarter)}
           </p>
           <h1 className={`say tone-${tone}`}>{title}</h1>
         </div>
@@ -140,7 +141,7 @@ function Filed({ quarter, version }: { quarter: string; version: number }) {
           <header className="top">
             <div>
               <p className="muted">
-                Fuel tax, {quarterName(quarter)},{" "}
+                <span className="record">Fuel tax, {quarterName(quarter)}, </span>
                 {version > 1 ? `amendment ${version - 1}` : "the first filing"}
               </p>
               <h1>As filed {dayFull(data.filedOn, today)}</h1>

@@ -716,13 +716,31 @@ progress.wide {
 .shell[data-menu="module"] {
   grid-template-columns: auto minmax(0, 1fr);
 }
-/* What a module's bar shows isn't on the page a second time. Screen readers keep the page's heading. */
-.shell[data-line] main h1:not(header.top > div h1) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+/* What a module's bar shows isn't on the page a second time, but is in print. Screen readers keep the heading. */
+@media screen {
+  .shell[data-line] main h1:not(header.top > div h1) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .shell[data-line] main span.record {
+    display: none;
+  }
+  .shell[data-line] main p:has(> .record)::first-letter {
+    text-transform: uppercase;
+  }
+}
+/* A phone's bar cuts a long name short, so the page keeps it there. */
+@media screen and (min-width: 761px) {
+  .shell[data-line] main h1.record {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 .shell[data-line] :is(main, .sided > div) > p:first-child:not([class]):has(> a:only-child),
 .shell[data-line~="tabs"] main header.top:has(> h1) nav.views,

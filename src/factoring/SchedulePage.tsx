@@ -75,7 +75,8 @@ function Detail({ schedule }: { schedule: Schedule }) {
             <Link to={`/billing/factoring/factors/${schedule.factorId}`}>{schedule.factorName}</Link>
           </p>
           <h1>
-            {name}, {money(schedule.total)}
+            <span className="record">{name}, </span>
+            {money(schedule.total)}
           </h1>
           <p className={`say tone-${tone}`}>{title}</p>
         </div>

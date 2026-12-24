@@ -78,7 +78,7 @@ function Detail({ kind, thing }: { kind: Kind; thing: Thing }) {
     <>
       <header className="top">
         <div>
-          <h1>{name}</h1>
+          <h1 className="record">{name}</h1>
           <p className="muted">
             {kind === "truck"
               ? truckSays(thing as Truck)

@@ -75,7 +75,7 @@ function Detail({ program }: { program: Program }) {
     <>
       <header className="top">
         <div>
-          <h1>{program.name}</h1>
+          <h1 className="record">{program.name}</h1>
           <p className="muted">{FOR[program.appliesTo]}</p>
         </div>
         {may("maintenance.programs.update") && (

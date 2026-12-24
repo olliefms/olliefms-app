@@ -108,7 +108,8 @@ function Detail({ trip }: { trip: Trip }) {
       <header className="top">
         <div>
           <p className="muted">
-            {trip.tripNumber}, {crew(trip.drivers)}
+            <span className="record">{trip.tripNumber}, </span>
+            {crew(trip.drivers)}
             {trip.truck && ` in truck ${trip.truck.unitNumber}`}. {STATUS[trip.status]}.
           </p>
           <h1 className={`say tone-${tone}`}>{title}</h1>

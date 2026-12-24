@@ -61,7 +61,7 @@ function Detail({ record }: { record: ComplianceRecord }) {
               {holder.kind === "company" ? "Company" : holder.label}
             </Link>
           </p>
-          <h1>{record.label}</h1>
+          <h1 className="record">{record.label}</h1>
           <p className={`say tone-${recordTone(record)}`}>
             {RECORD_STATUS[record.status]}
             {live && record.expiresOn && `, ${leftSays(record.expiresOn, today).title.toLowerCase()}`}

@@ -25,6 +25,9 @@ type Tile = MapSourceDataEvent["tile"];
 /** A photo that didn't come, or the map itself when it doesn't say which. */
 type Lost = Partial<Tile> | MapLibre;
 
+/** The lines' layers that are in the page's own color. The rest are in the accent. */
+const LIT = ["edge", "ahead-inside"];
+
 /** How long after a photo fails it is asked for again, each time it does. */
 const AGAIN = [10_000, 30_000];
 
@@ -143,6 +146,12 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
       "line-width": 4,
       "line-dasharray": [2, 1.5],
     });
+  };
+  /** The company's colors can come, or change, while its map is open. */
+  const recolor = () => {
+    for (const { id, source } of ready ? map.getStyle().layers.filter((one) => "source" in one) : [])
+      if (source === "lines")
+        map.setPaintProperty(id, "line-color", color(LIT.includes(id) ? "--surface" : "--accent"));
   };
   map.on("style.load", () => {
     ready = true;
@@ -336,7 +345,7 @@ function mount(element: HTMLElement, options: MapOptions): MapView {
       map.fitBounds(bounds, { padding, maxZoom: closest, animate: !calm });
     },
     setDark(now) {
-      if (now === dark) return;
+      if (now === dark) return recolor();
       dark = now;
       paint();
     },

@@ -56,6 +56,7 @@ export interface MapView {
   draw(scene: Scene): void;
   /** Moves so that every point shows, clear of what covers the map's top and bottom. One point is shown at a zoom that still names the towns round it, and none closer than `closest`. */
   fit(points: Point[], covered: { top: number; bottom: number }, closest: number): void;
+  /** Called whenever the page's colors change, also when only the company's do. */
   setDark(dark: boolean): void;
   setAerial(aerial: boolean): void;
   destroy(): void;

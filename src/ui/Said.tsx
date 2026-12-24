@@ -1,16 +1,21 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useLocation } from "react-router";
 
 // What came of something a person did, when the place they did it is gone from the page:
 // a trip leaves the list once it is dispatched, and its warnings mustn't go with it.
 
-let said: { text: string; warning: boolean } | undefined;
+let said: { text: string; warning: boolean; at: number } | undefined;
 const listeners = new Set<() => void>();
 export function say(text?: string, warning = false) {
-  said = text ? { text, warning } : undefined;
+  said = text ? { text, warning, at: performance.now() } : undefined;
   for (const listener of listeners) listener();
 }
 
+/** What was done can take the person to another page. Then this goes along: nobody reads it and leaves this fast. */
+const ALONG = 700;
+
 export function Said() {
+  const { pathname } = useLocation();
   const now = useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
@@ -23,6 +28,13 @@ export function Said() {
   useEffect(() => {
     if (now) box.current?.focus();
   }, [now]);
+  // It is about the page it was said on. A warning stays until somebody has read it.
+  const page = useRef(pathname);
+  useEffect(() => {
+    if (page.current === pathname) return;
+    page.current = pathname;
+    if (said && !said.warning && performance.now() - said.at > ALONG) say();
+  }, [pathname]);
   // Nothing said to one person is there for the next.
   useEffect(() => () => say(), []);
   const close = () => {

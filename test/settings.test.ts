@@ -5,7 +5,6 @@ import {
   areasOf,
   covers,
   kindSays,
-  ownersOnly,
   privileges,
   programIn,
   rulesOf,
@@ -60,8 +59,6 @@ describe("access in plain words", () => {
     ).toHaveLength(4);
     expect(privileges(scopes("company:import"), PREFIX)).toEqual(["replace the company's records"]);
     expect(privileges(scopes("trips:write", "users:read"), PREFIX)).toEqual([]);
-    expect(both.every((scope) => ownersOnly(scope, PREFIX))).toBe(true);
-    expect(ownersOnly(`${PREFIX}users:write`, PREFIX)).toBe(false);
   });
   it("covers a scope for one's own records with the one for all", () => {
     expect(covers(scopes("trips:read"), scopes("trips:read:self", "trips:read"))).toBe(true);

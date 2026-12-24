@@ -358,6 +358,7 @@ An owner finds these under Settings:
   [moves a company from v2](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/v2-migration.md).
   That one can replace the company's records, so remove it after the move. An owner who doesn't see them was signed in
   before the server had them: sign out and in again.
+  If you set `OLLIEFMS_SCOPE`, add `olliefms:company:export` and `olliefms:company:import` to it first.
 - **Agents**, such as Claude, appear under Integrations by themselves when a sign-in with one is started, with the
   host each comes from. "Never used" means nobody has finished signing in. They can do at most what their user can,
   and `IDP_CIMD_SCOPES` on the server can limit them further. Turn one off to keep it out: a removed one is back at its next

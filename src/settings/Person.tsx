@@ -17,7 +17,7 @@ import {
   areasOf,
   capital,
   covers,
-  ownersOnly,
+  privileges,
   type Role,
   roleName,
   sameList,
@@ -303,10 +303,16 @@ function ExtraForm({ account, close }: { account: Account; close: () => void }) 
   const [guard] = useState(() => openedOn("account"));
   const byRole = account.scopes.filter((scope) => !was.includes(scope));
   const people = `${me.scopePrefix}users:write`;
+  const owners = `${me.scopePrefix}system:admin`;
+  // Being the company's administrator comes with the role of owner alone.
   const areas = areasOf(
     [...new Set([...me.scopes.filter((scope) => !scope.endsWith(":self")), ...was])].filter(
-      (scope) => !ownersOnly(scope, me.scopePrefix),
+      (scope) => scope !== owners,
     ),
+    me.scopePrefix,
+  );
+  const strong = privileges(
+    extra.filter((scope) => !was.includes(scope)),
     me.scopePrefix,
   );
   const save = useSettingsSave(async (scopes: string[], idempotencyKey) => {
@@ -316,7 +322,7 @@ function ExtraForm({ account, close }: { account: Account; close: () => void }) 
     );
     return client.idp.users.setScopes(
       account.id,
-      { scopes, ...(scopes.includes(people) ? { allowPrivileged: true } : {}) },
+      { scopes, ...(privileges(scopes, me.scopePrefix).length ? { allowPrivileged: true } : {}) },
       { idempotencyKey },
     );
   });
@@ -370,6 +376,11 @@ function ExtraForm({ account, close }: { account: Account; close: () => void }) 
           )}
         </fieldset>
       ))}
+      {strong.length > 0 && (
+        <p className="old" role="status">
+          Warning: {account.displayName} will be able to {strong.join(", and ")}.
+        </p>
+      )}
     </Sheet>
   );
 }

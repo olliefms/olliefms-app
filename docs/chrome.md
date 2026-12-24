@@ -121,6 +121,7 @@ Everything after that goes over the port. Check that `event.source` is `parent`.
 | `area`, `phone`                        | Which area this is, and whether the screen is a phone's                                                                                                                    |
 | `app`                                  | `{ "name": "…" }`, from the theme                                                                                                                                          |
 | `person`                               | `{ "name": "…", "unread": 3 }`. `unread` is `null` for somebody who gets no notifications                                                                                  |
+| `apps`                                 | The person's own apps, or `null`: see [below](#a-list-of-your-other-apps)                                                                                                  |
 | `page`                                 | `title`; `path`, the way back, each a `label` and `path`; `tabs`, each an `id`, `label` and `current`; `buttons`, each an `id`, `label`, `icon`, `main` and `disabled`     |
 | `menu`                                 | Groups with a `name` or `null` and `links`, each a `path`, `label`, `icon`, `count`, `current` and `bar`. The last group is notifications, settings, the account and About |
 | `settings`                             | The description's own                                                                                                                                                      |
@@ -143,7 +144,7 @@ Say something within 5 seconds of the first message, such as `{ "type": "ready" 
 | `{ "type": "open", "path": "/trips" }`          | Goes to a page of the app                                                                                           |
 | `{ "type": "tab", "id": "…" }`                  | Opens one of `page.tabs`                                                                                            |
 | `{ "type": "press", "id": "…" }`                | Presses one of `page.buttons`                                                                                       |
-| `{ "type": "link", "url": "https://…" }`        | Opens a page of a site in `links`, in a new tab                                                                     |
+| `{ "type": "link", "url": "https://…" }`        | Opens one of `apps`, by its exact `url`, or a page of a site in `links`, in a new tab                               |
 | `{ "type": "sign-out" }`                        | Signs the person out                                                                                                |
 | `{ "type": "grow", "open": true }`              | Lets the frame reach over the whole page, for something that drops down. `false` puts it back                       |
 | `{ "type": "search", "id": 1, "q": "houston" }` | Searches everything the person may see: trips, loads, customers, facilities, drivers, trucks, trailers and invoices |
@@ -165,6 +166,17 @@ every icon button a label, and keep everything reachable by keyboard.
 
 ### A list of your other apps
 
-The example shows the apps in `settings.apps`: a `name` and a `url`, whose site must be in `links`, an `icon` if you
-like, the name of an image beside the page, and a `section`, such as `billing`, to show it only to people who have
-that section. This tidies the list. It keeps nobody out: each app needs its own sign-in.
+A selector can show each person their own apps, or everyone the same ones. The example uses the first when there is
+one, and the second otherwise.
+
+- **Each person's own:** if your company's sign-in server sends a list
+  ([how](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/company-sign-in.md#a-list-of-the-persons-apps)),
+  `apps` holds it, in its order: a `name`, a `url`, and an `icon`, a `data:` address of a picture or `null`. These
+  needn't be in `links`. It is `null` for somebody who came in with a password or passkey, and `[]` when they have no
+  apps. The first context can say `null` before the list has arrived. A new app shows the next time they sign in.
+- **The same for everyone:** `settings.apps` in the description. In the example each has a `name` and a `url`, whose
+  site must be in `links`, an `icon` if you like, the name of an image beside the page, and a `section`, such as
+  `billing`, to show it only to people who have that section. Leave `settings.apps` out to show no selector to people
+  without a list of their own.
+
+This tidies the list. It keeps nobody out: each app needs its own sign-in.

@@ -152,6 +152,7 @@ export function ChromeFrame(props: {
     const answer = answers(
       {
         chrome,
+        apps: () => (latest.current.told.apps ?? []).map(({ url }) => url),
         extension: { reads: chrome.reads.filter((read) => mayRead(me, read)) },
         call: (operation, input) => session.client.transport.call(operation, input as never),
         spent: reads,

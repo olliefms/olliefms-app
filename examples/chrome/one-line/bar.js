@@ -240,10 +240,12 @@ olliefms.onContext((next) => {
   badge.hidden = !person.unread;
   badge.textContent = person.unread > 99 ? "99+" : person.unread;
 
-  // An app that goes with a section is only for those who have that section. It lets nobody in: each app has
-  // its own sign-in.
+  // The person's own list, from the company's sign-in server, or else the one in chrome.json. There, an app that
+  // goes with a section is only for those who have that section. It lets nobody in: each app has its own sign-in.
   const paths = menu.flatMap(({ links }) => links.map(({ path }) => path));
-  const apps = (settings.apps ?? []).filter(({ section }) => !section || paths.includes(`/${section}`));
+  const apps = (next.apps ?? settings.apps ?? []).filter(
+    ({ section }) => !section || paths.includes(`/${section}`),
+  );
   at("apps").hidden = !apps.length;
   at("app-list").style.setProperty("--columns", Math.min(apps.length, 3));
   draw(at("app-list"), apps, () =>

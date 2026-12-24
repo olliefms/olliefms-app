@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useSyncExternalStore } from "react";
 import { useLocation } from "react-router";
 import { useInstall } from "../app.js";
@@ -23,7 +24,7 @@ export function useTold(props: {
   phone: boolean;
 }): Omit<Told, "area"> {
   const { me, sections, added, countOf, unread, line, phone } = props;
-  const { theme, chrome } = useInstall();
+  const { theme, chrome, session } = useInstall();
   const { pathname } = useLocation();
   const mode = useSyncExternalStore(onPaint, shownMode);
   const shown = useSyncExternalStore(onPaint, shownColors);
@@ -34,6 +35,14 @@ export function useTold(props: {
       ),
     [shown],
   );
+
+  // It changes only when they sign in again. A server that has no such list says no, which comes to the same.
+  const apps = useQuery({
+    queryKey: ["apps"],
+    enabled: !!chrome,
+    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: () => session.client.me.apps(),
+  }).data?.apps;
 
   const { groups, apart } = menuOf(sections);
   const onBar = barOf(sections);
@@ -68,6 +77,7 @@ export function useTold(props: {
     version: 1,
     phone,
     app: { name: theme.brand.name },
+    apps: apps ?? null,
     person: { name: me.displayName, unread },
     // A section's own pages are named after it or by their tab, so only what is further in needs the way back.
     page: {

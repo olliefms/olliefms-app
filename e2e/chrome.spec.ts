@@ -107,6 +107,42 @@ test("it lists the company's apps, and signs out", async ({ page, context }) => 
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 });
 
+test("it lists the person's own apps where the company's sign-in server sends them", async ({
+  page,
+  context,
+}) => {
+  await context.route("https://fuel.example.com/**", (route) => route.fulfill({ body: "Fuel cards" }));
+  const icon =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  const url = "https://fuel.example.com/start?from=fleet";
+  let apps: object[] = [{ name: "Fuel cards", url, icon }];
+  let asked = 0;
+  await context.route("**/v1/me/apps", (route) => {
+    asked += 1;
+    return route.fulfill({ json: { apps }, headers: { "access-control-allow-origin": "*" } });
+  });
+  await install(page, EXAMPLE);
+  await signIn(page, await someone("dispatcher"), "/loads/all");
+  const bar = frameOf(page, "Page bar");
+  await expect(bar.locator("#app-list button")).toHaveCount(1);
+  await bar.getByRole("button", { name: "Apps" }).click();
+  await expect(bar.getByRole("button", { name: "Handbook" })).toHaveCount(0);
+  await expect
+    .poll(() => bar.locator("#app-list img").evaluate((img) => (img as HTMLImageElement).naturalWidth))
+    .toBe(1);
+  const opened = context.waitForEvent("page");
+  await bar.getByRole("button", { name: "Fuel cards" }).click();
+  const fuel = await opened;
+  await fuel.waitForURL(url);
+  await fuel.close();
+  expect(asked).toBe(1);
+  // Somebody with no apps gets no selector, whatever else the module lists.
+  apps = [];
+  await page.reload();
+  await expect(bar.getByRole("button", { name: /^Account/ })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Apps" })).toBeHidden();
+});
+
 test("a module can draw every bar and the menu, and people can go back", async ({ page, isMobile }) => {
   const url = "index.html";
   const areas = { top: { url, height: 40 }, menu: { url, width: 200 }, line: { url, height: 40 } };

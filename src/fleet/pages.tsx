@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router";
 import { NotFound, useMe, useTitle } from "../app.js";
 import { tripSays, useTripItems } from "../attention/attention.js";
 import { leftSays } from "../compliance/model.js";
-import { allowed } from "../features/model.js";
+import { allowed, isOn } from "../features/model.js";
 import { MapFrame } from "../map/MapFrame.js";
 import { OLD } from "../map/route.js";
 import { useDevices } from "../settings/queries.js";
@@ -359,7 +359,7 @@ function AboutUnit({ kind, unit }: { kind: "truck" | "trailer"; unit: Truck | Tr
             <Row name="Sleeper">
               {truck.sleeperBerth === null ? "Not set" : truck.sleeperBerth ? "Yes" : "No"}
             </Row>
-            <Row name="Fuel tax">{TAXED[truck.iftaCoverage]}</Row>
+            <Row name="Fuel tax">{isOn(me, "ifta") && TAXED[truck.iftaCoverage]}</Row>
             <Row name="Axles">{truck.axles}</Row>
             <Row name="Registered weight">
               {truck.registeredWeightLbs && `${truck.registeredWeightLbs.toLocaleString("en-US")} lb`}

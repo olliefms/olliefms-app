@@ -7,7 +7,7 @@ import { useTerminals } from "../fleet/queries.js";
 import { money } from "../loads/model.js";
 import { openedOn, refused } from "../save.js";
 import { dayFull, dayOf } from "../time.js";
-import { useCan, useHolds, useTrip } from "../trips/queries.js";
+import { useCan, useHolds, useOn, useTrip } from "../trips/queries.js";
 import { Glyph } from "../ui/Glyph.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
@@ -608,7 +608,8 @@ export function Hold({ id, line, held }: { id: string; line: Line; held: boolean
 export function useFills(): boolean {
   const may = useCan();
   const holds = useHolds();
-  return holds("pay:read") && may("trips.get") && may("trips.correctPay");
+  const on = useOn();
+  return on("driver_pay") && holds("pay:read") && may("trips.get") && may("trips.correctPay");
 }
 
 /** Opens what fills in a trip's missing pay, for whoever may do all of it. */

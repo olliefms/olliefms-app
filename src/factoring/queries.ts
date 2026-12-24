@@ -4,9 +4,9 @@ import { useBillingSave } from "../billing/queries.js";
 import { MINUTE } from "../time.js";
 import { useCan } from "../trips/queries.js";
 
-export function useFactors(archived = false) {
+export function useFactors(archived = false, past = false) {
   const { client } = useInstall().session;
-  const allowed = useCan()("factors.list");
+  const allowed = useCan(past)("factors.list");
   return useQuery({
     queryKey: ["factoring", "factors", archived],
     enabled: allowed,
@@ -16,11 +16,12 @@ export function useFactors(archived = false) {
 }
 /** A factor's name, for a record that holds its id. */
 export function useFactorName(id: string | null | undefined) {
-  const name = useFactors().data?.find((factor) => factor.id === id)?.name;
+  const all = useFactors(false, !!id).data;
+  const name = all?.find((factor) => factor.id === id)?.name;
   // An archived one keeps its invoices, and is read only when it is needed.
   const { client } = useInstall().session;
-  const allowed = useCan()("factors.get");
-  const known = useFactors().data !== undefined;
+  const allowed = useCan(true)("factors.get");
+  const known = all !== undefined;
   const alone = useQuery({
     queryKey: ["factoring", "factor", id],
     enabled: allowed && !!id && known && !name,
@@ -81,9 +82,9 @@ export function useCameBack(factorId: string | undefined, invoiceId: string) {
   });
 }
 
-export function useInvoiceFactoring(id: string, factored: boolean) {
+export function useInvoiceFactoring(id: string, factored: boolean, past = false) {
   const { client } = useInstall().session;
-  const allowed = useCan()("invoices.factoring");
+  const allowed = useCan(past)("invoices.factoring");
   return useQuery({
     queryKey: ["factoring", "invoice", id],
     enabled: allowed && factored,

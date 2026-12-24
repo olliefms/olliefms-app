@@ -1,8 +1,9 @@
 import type { Body } from "@olliefms/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router";
 import { useInstall, useTitle } from "../app.js";
-import { FEATURE_WORDS, featureSays } from "../features/model.js";
+import { FEATURE_WORDS, featureSays, pastPage } from "../features/model.js";
 import { along, type Feature, leftIn, listOf, thenSays, whyNot } from "../features/switching.js";
 import { useSave } from "../save.js";
 import { dayFull, dayOf } from "../time.js";
@@ -46,6 +47,12 @@ export function Features() {
                         : `Off${offSince ? ` since ${dayFull(dayOf(Date.parse(offSince)), today)}` : ""}`}
                     </span>
                     <span className="muted">{leftIn([feature]).join(", ")}</span>
+                    {!on && pastPage(name) && (
+                      <Link to={pastPage(name) ?? ""} state={{ past: true }}>
+                        Past records
+                        <span className="hidden"> of {label}</span>
+                      </Link>
+                    )}
                   </span>
                   <span className="actions">
                     <Opens

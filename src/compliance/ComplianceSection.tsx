@@ -2,7 +2,7 @@ import { Link, Navigate, NavLink, Route, Routes, useParams, useSearchParams } fr
 import { NotFound, useTitle } from "../app.js";
 import { type Item, useAttention } from "../attention/attention.js";
 import { addDays, dayFull, dayOf } from "../time.js";
-import { useCan, useNow } from "../trips/queries.js";
+import { useCan, useNow, useOn } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { Glyph } from "../ui/Glyph.js";
 import { NeedRow } from "../ui/NeedRow.js";
@@ -274,6 +274,7 @@ function Holders() {
   const today = dayOf(useNow());
   const { params, q, set, box } = useAsked();
   const holdings = useHoldings();
+  const on = useOn();
   const show = params.get("show") ?? "";
   const words = q.toLowerCase();
   const groups = new Map<string, { holder: Holder; papers: Paper[] }>();
@@ -296,11 +297,13 @@ function Holders() {
         <label className="field">
           Show
           <select value={show in SHOW ? show : ""} onChange={(e) => set("show", e.target.value)}>
-            {Object.entries(SHOW).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
+            {Object.entries(SHOW)
+              .filter(([value]) => value !== "company" || on("compliance"))
+              .map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
           </select>
         </label>
       </search>

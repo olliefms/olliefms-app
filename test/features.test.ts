@@ -1,7 +1,16 @@
 import { OllieApiError } from "@olliefms/sdk";
+import { QueryClient } from "@tanstack/react-query";
 import { expect, it } from "vitest";
 import { allowed, can, featureSays, isRecord, offAt, offers } from "../src/features/model.js";
-import { along, type Feature, leftIn, listOf, thenSays, whyNot } from "../src/features/switching.js";
+import {
+  along,
+  type Feature,
+  forgetOff,
+  leftIn,
+  listOf,
+  thenSays,
+  whyNot,
+} from "../src/features/switching.js";
 import { kindsOf } from "../src/notices/model.js";
 import { sectionsFor, sectionsWithPast } from "../src/sections.js";
 import { rulesOf } from "../src/settings/model.js";
@@ -51,7 +60,8 @@ it("has no section for a feature that is off, whose old records still open", () 
 });
 
 it("keeps Compliance for licenses and registrations when permits are off", () => {
-  expect(sectionsFor(without("compliance")).map(({ id }) => id)).toContain("compliance");
+  const who = { ...without("compliance"), scopes: [...ALL, "assets:read"] };
+  expect(sectionsFor(who).map(({ id }) => id)).toContain("compliance");
   expect(offAt(without("compliance"), "/compliance")).toBeUndefined();
   expect(offAt(without("compliance"), "/compliance/all")).toBe("compliance");
 });
@@ -127,7 +137,9 @@ it("explains why a switch was turned down", () => {
       title: "Conflict",
     });
   expect(whyNot(no("feature-in-use"), [])).toMatch(/direct billing/);
-  expect(whyNot(no("feature-needed"), [feature("factoring")])).toMatch(/^Factoring depends/);
+  expect(whyNot(no("feature-needed"), [feature("factoring")])).toMatch(
+    /^Factoring: a feature that goes with it/,
+  );
 });
 
 it("has no notification choices, fleet rules or tablet features of one that is off", () => {
@@ -145,4 +157,30 @@ it("has no notification choices, fleet rules or tablet features of one that is o
   expect(rulesOf(rules, on).map(({ title }) => title)).toEqual(["Arrivals and departures"]);
   expect(tabletHas(off, "defects")).toBe(false);
   expect(tabletHas(off, "trip")).toBe(true);
+});
+
+it("drops Compliance with permits off for somebody who sees no driver, truck or trailer", () => {
+  const who = { ...without("compliance"), scopes: ["compliance:read"] };
+  expect(sectionsFor(who).map(({ id }) => id)).not.toContain("compliance");
+});
+
+it("forgets old hours plans and tips once their feature is off", () => {
+  const queries = new QueryClient();
+  const keys = [["plans", "1"], ["hours"], ["tips", "trip", "1"], ["trips", "open"]];
+  for (const key of keys) queries.setQueryData(key, []);
+  forgetOff(queries, me());
+  expect(queries.getQueryData(["plans", "1"])).toBeDefined();
+  forgetOff(queries, me(["hours_of_service"]));
+  expect(queries.getQueryData(["plans", "1"])).toBeDefined();
+  expect(queries.getQueryData(["tips", "trip", "1"])).toBeUndefined();
+  forgetOff(queries, me([]));
+  expect(keys.map((key) => queries.getQueryData(key))).toEqual([undefined, undefined, undefined, []]);
+});
+
+it("leaves the days for expirations among the rules when maintenance is off", () => {
+  const settings = ["MAINTENANCE_DUE_SOON_DAYS", "COMPLIANCE_NOTICE_DAYS"].map((name) => ({ name }));
+  const groups = rulesOf(settings as never, (feature) => feature !== "maintenance");
+  expect(groups.flatMap(({ rows }) => rows.map(({ setting }) => setting.name))).toEqual([
+    "COMPLIANCE_NOTICE_DAYS",
+  ]);
 });

@@ -8,7 +8,7 @@ import { LoadPages, useLoadPages } from "../loads/AllLoads.js";
 import { money, PAPERS, paper } from "../loads/model.js";
 import { openedOn, useSave, useSaveAbout } from "../save.js";
 import { MINUTE } from "../time.js";
-import { useCan, useHolds } from "../trips/queries.js";
+import { useCan, useHolds, useOn } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { COUNTRIES } from "../ui/countries.js";
 import { Glyph } from "../ui/Glyph.js";
@@ -35,6 +35,7 @@ function useCustomer(id: string, fresh = false) {
 }
 
 function List() {
+  const on = useOn();
   const { client } = useInstall().session;
   const may = useCan();
   const { params, q, set, box } = useAsked();
@@ -102,11 +103,13 @@ function List() {
                 </span>
                 <span className="muted">{terms(customer.paymentTermsDays)}</span>
                 <span className="late">
-                  {customer.creditExposure?.overLimit
-                    ? "Over credit limit"
-                    : customer.creditExposure && customer.creditExposure.overdue > 0
-                      ? `${money(customer.creditExposure.overdue)} overdue`
-                      : ""}
+                  {!on("invoicing")
+                    ? ""
+                    : customer.creditExposure?.overLimit
+                      ? "Over credit limit"
+                      : customer.creditExposure && customer.creditExposure.overdue > 0
+                        ? `${money(customer.creditExposure.overdue)} overdue`
+                        : ""}
                 </span>
                 <span className="amount">
                   {customer.creditExposure && money(customer.creditExposure.total)}
@@ -272,6 +275,7 @@ const AGES = {
 
 function Owes({ customer }: { customer: Customer }) {
   const { client } = useInstall().session;
+  const on = useOn();
   const allowed = useCan()("customers.account");
   const account = useQuery({
     queryKey: ["customers", "account", customer.id],
@@ -280,7 +284,7 @@ function Owes({ customer }: { customer: Customer }) {
     queryFn: () => client.customers.account(customer.id),
   }).data;
   const { creditExposure: exposure, creditLimit } = customer;
-  if (!exposure && !account) return null;
+  if (!on("invoicing") || (!exposure && !account)) return null;
   return (
     <section className="card">
       <h2>Receivables</h2>

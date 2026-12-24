@@ -194,7 +194,7 @@ function Features(props: {
             {trucks.map(({ truckId, unitNumber, own: mine }) => (
               <li key={truckId} className="load acts">
                 <strong>Truck {unitNumber}</strong>
-                <span>{ownSays(mine)}</span>
+                <span>{ownSays(mine, me)}</span>
                 {may("trucks.updateTabletSettings") && (
                   <span className="actions">
                     <Opens
@@ -218,7 +218,7 @@ function Features(props: {
                           title={`Reset Truck ${unitNumber} to company features?`}
                           submit="Reset"
                           dismiss="Cancel"
-                          words={`It loses: ${ownSays(mine)}.`}
+                          words={`It loses: ${ownSays(mine, me)}.`}
                           done={`Truck ${unitNumber} follows the company.`}
                           change={() => client.trucks.updateTabletSettings(truckId, followCompany(mine))}
                           reads={READS}

@@ -92,8 +92,8 @@ export const tabletSays = ({ takes }: TabletRow, value: unknown): string =>
   isNumbers(takes) ? String(value) : (takes[String(value)] ?? String(value));
 
 /** What a truck has of its own, in a few words: "Photos and documents on, Trips off". */
-export const ownSays = (own: OwnTabletSettings): string =>
-  TABLET_ROWS.filter(({ name }) => own[name] !== undefined)
+export const ownSays = (own: OwnTabletSettings, me: Partial<Pick<Me, "features">> = {}): string =>
+  TABLET_ROWS.filter(({ name }) => own[name] !== undefined && tabletHas(me, name))
     .map((row) =>
       isNumbers(row.takes) || row.name === "locationOffCharger"
         ? `${row.label}: ${tabletSays(row, own[row.name]).toLowerCase()}`

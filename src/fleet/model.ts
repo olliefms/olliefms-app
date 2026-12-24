@@ -104,7 +104,7 @@ export const FORMS: Record<Kind, Group[]> = {
     },
     { title: "Registration", boxes: [...plates, ...dates] },
     {
-      title: "Ownership and fuel tax",
+      title: "Ownership",
       boxes: [
         { name: "ownership", label: "Owner", kind: "choice", options: Object.entries(OWNED) },
         { name: "ownerName", label: "Owner name", most: 200 },

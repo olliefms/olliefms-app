@@ -1,21 +1,27 @@
 import { type ReactNode, useState } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { useMe, useTitle } from "../app.js";
-import { can, featureSays, isRecord, offAt } from "./model.js";
+import { can, featureSays, isForm, isRecord, offAt } from "./model.js";
 
 /**
  * A section's pages, for as long as its feature is on. Once it is off a list gives way to a note, and the
  * old records still open, to be read.
  */
-export function Switched({ children }: { children: ReactNode }) {
+export function Switched({ section, children }: { section: string; children: ReactNode }) {
   const me = useMe();
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
+  const navigate = useNavigate();
   const feature = offAt(me, pathname);
-  const [reads, setReads] = useState<string>();
+  const [reads, setReads] = useState(state?.past === true);
   if (!feature) return children;
   const settings = can(me, "settings.features.update") && <Link to="/settings/features">Features</Link>;
-  if (feature !== reads && !isRecord(pathname))
-    return <Off feature={feature} settings={settings} read={() => setReads(feature)} />;
+  const read = () => {
+    setReads(true);
+    // A form has no past to show.
+    if (isForm(pathname)) navigate(`/${section}`);
+  };
+  if (isForm(pathname) || !(reads || isRecord(pathname)))
+    return <Off feature={feature} settings={settings} read={read} />;
   return (
     <>
       <p className="old">

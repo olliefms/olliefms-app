@@ -5,7 +5,7 @@ import { NotFound, useTitle } from "../app.js";
 import { fleetPath } from "../fleet/model.js";
 import { money } from "../loads/model.js";
 import { clock, dayFull } from "../time.js";
-import { useCan, useHolds } from "../trips/queries.js";
+import { useCan, useHolds, useOn } from "../trips/queries.js";
 import { NamedDocuments } from "../ui/Documents.js";
 import { Reading } from "../ui/Reading.js";
 import { Clocks, Recorded } from "../ui/Recorded.js";
@@ -49,6 +49,7 @@ export function ExpensePage() {
 }
 
 function Detail({ expense }: { expense: Expense }) {
+  const on = useOn();
   const own = useOwnOnly();
   const { zone, today } = useFleetClock();
   // The server tells what a decision does to pay only to whoever keeps the pay, and to the driver.
@@ -136,7 +137,7 @@ function Detail({ expense }: { expense: Expense }) {
                 <Recorded at={review.reviewedAt} />.
               </p>
               {review.note && <p className="notes">{review.note}</p>}
-              {seesPay && (
+              {seesPay && on("driver_pay") && (
                 <p>
                   {own
                     ? change > 0

@@ -159,6 +159,7 @@ export const sameList = (a: readonly string[], b: readonly string[]): boolean =>
 
 export interface Rule {
   label: string;
+  feature?: string;
   unit?: string;
   /** What the server takes: a whole number between two, one of a few words, or days with commas between. */
   takes: { from: number; to: number } | Record<string, string> | "days";
@@ -253,16 +254,19 @@ export const RULES: { title: string; about?: string; feature?: string; rules: Re
     title: "Maintenance and compliance",
     rules: {
       MAINTENANCE_DUE_SOON_DAYS: {
+        feature: "maintenance",
         label: "Service due within",
         unit: "days",
         takes: { from: 0, to: 365 },
       },
       MAINTENANCE_DUE_SOON_MILES: {
+        feature: "maintenance",
         label: "Service due within",
         unit: "miles",
         takes: { from: 0, to: 100_000 },
       },
       MAINTENANCE_DUE_SOON_ENGINE_HOURS: {
+        feature: "maintenance",
         label: "Service due within",
         unit: "engine hours",
         takes: { from: 0, to: 10_000 },
@@ -297,7 +301,7 @@ export function rulesOf(settings: Setting[], on: (feature?: string) => boolean =
     about,
     rows: Object.entries(rules).flatMap(([name, rule]) => {
       const setting = by.get(name);
-      return setting ? [{ setting, rule: rule as Rule | undefined }] : [];
+      return setting && on(rule.feature) ? [{ setting, rule: rule as Rule | undefined }] : [];
     }),
   }));
   const others = settings.filter(({ name }) => !known.has(name));

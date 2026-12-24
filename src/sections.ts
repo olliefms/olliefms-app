@@ -13,8 +13,8 @@ export interface Section {
   fleet?: boolean;
   /** Only for somebody who drives: it is about them. */
   driver?: true;
-  /** Part of it is about what is never switched off, so it stays when its feature goes. */
-  stays?: true;
+  /** Once its feature is off it stays for whoever may use any of these: part of it is about them. */
+  stays?: OperationId[];
   /** The section shows for someone who may use any of these. Never a role name. */
   needs: OperationId[];
 }
@@ -29,7 +29,13 @@ export const SECTIONS: Section[] = [
   { id: "facilities", label: "Facilities", icon: "pin", needs: ["facilities.list"] },
   { id: "fleet", label: "Fleet", icon: "layers", needs: ["drivers.list", "trucks.list"] },
   { id: "maintenance", label: "Maintenance", icon: "wrench", needs: ["maintenance.list"] },
-  { id: "compliance", label: "Compliance", icon: "shield", stays: true, needs: ["compliance.records.list"] },
+  {
+    id: "compliance",
+    label: "Compliance",
+    icon: "shield",
+    stays: ["drivers.list", "trucks.list", "trailers.list"],
+    needs: ["compliance.records.list"],
+  },
   { id: "driver-pay", label: "Driver pay", own: "Pay", icon: "wallet", needs: ["settlements.list"] },
   { id: "expenses", label: "Expenses", icon: "receipt", needs: ["expenses.list"] },
   { id: "fuel-tax", label: "Fuel tax", icon: "fuel", needs: ["ifta.returns.get"] },
@@ -51,7 +57,9 @@ export const sectionsFor = (me: Asker): Section[] =>
     ({ needs, fleet, driver, stays }) =>
       (!driver || me.driverProfileId) &&
       needs.some(
-        (operation) => (stays ? allowed : can)(me, operation) && !(fleet && reach(me, operation) === "own"),
+        (operation) =>
+          (can(me, operation) || (allowed(me, operation) && stays?.some((one) => can(me, one)))) &&
+          !(fleet && reach(me, operation) === "own"),
       ),
   ).map((section) =>
     section.own && section.needs.every((operation) => reach(me, operation) === "own")

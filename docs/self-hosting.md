@@ -245,16 +245,18 @@ none in. Settings, Fleet rules can change this, as can `MILES_FILL` on the serve
 ### Features
 
 Settings, Features turns off what your company doesn't use, such as fuel tax or driver pay, for somebody with
-`system:admin`. Each feature shows what is unfinished in it, and the app names what else goes with it: invoicing takes
-receivables, factoring and accounting along. Its menu entries, pages, fields, notifications and buttons go for
-everybody within minutes, and its reminders stop. Nothing is deleted: a link to an old record still opens it, to be read, and what
-can be taken back, such as an unpaid invoice, still can. **View past records** on a feature's page shows its lists.
-Turning it on again brings everything back.
+`system:admin`. Each feature shows what is unfinished in it, and the app names what else goes with it: invoicing
+takes receivables, factoring and accounting along. Its menu entries, pages, fields, notifications and buttons go
+for everybody within minutes, and its reminders stop. Nothing is deleted: a link to an old record still opens
+it, to be read, and what can be taken back, such as an unpaid invoice, still can. **Past records**, beside a
+feature that is off, shows its lists. With receivables off an invoice is marked paid on its own page. Turning it
+on again brings everything back.
 
-Licenses, medical cards, registrations and annual inspections are always watched, so Compliance stays in the menu with
-permits and insurance off. Factoring can't be turned off while a customer is still billed through a factoring company:
-set those customers to direct billing first. The switches need server commit `e409e0b` or later; with an older one
-everything is on. The server's guide has the rules:
+Licenses, medical cards, registrations and annual inspections are always watched, so Compliance stays in the
+menu with permits and insurance off. Factoring can't be turned off while a customer, or an open invoice, is
+assigned to a factoring company: set those customers to direct billing and collect the invoices or take the
+factor off them first. The switches need server commit `e409e0b` or later; with an older one everything is on.
+The server's guide has the rules:
 [Feature switches](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/feature-switches.md).
 
 ### Company

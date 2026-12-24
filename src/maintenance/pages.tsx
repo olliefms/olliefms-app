@@ -7,7 +7,7 @@ import { ExpenseForm } from "../expenses/Actions.js";
 import { useFleetClock } from "../expenses/queries.js";
 import { money } from "../loads/model.js";
 import { dayFull, dayOf, when } from "../time.js";
-import { useCan, useHolds, useNow } from "../trips/queries.js";
+import { useCan, useHolds, useNow, useOn } from "../trips/queries.js";
 import { NamedDocuments } from "../ui/Documents.js";
 import { Reading } from "../ui/Reading.js";
 import { Clocks, Recorded } from "../ui/Recorded.js";
@@ -282,6 +282,7 @@ export function UnitPage({ kind }: { kind: UnitKind }) {
   const now = useNow();
   const today = dayOf(now);
   const may = useCan()("trucks.get");
+  const on = useOn();
   const asset = useQuery({
     queryKey: [`${kind}s`, "one", id],
     enabled: may,
@@ -315,7 +316,7 @@ export function UnitPage({ kind }: { kind: UnitKind }) {
           )}
         </div>
         <div className="actions">
-          <Link to={unitReports(kind, id)}>Inspections</Link>
+          {on("inspections") && <Link to={unitReports(kind, id)}>Inspections</Link>}
           {!asset.data?.archived && (
             <>
               <AddWork start={{ unit }} label="Add work" />

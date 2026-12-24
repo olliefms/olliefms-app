@@ -296,7 +296,7 @@ function Freight({ load }: { load: Load }) {
 }
 
 function Money({ load }: { load: Load }) {
-  const may = useCan();
+  const me = useMe();
   if (!load.rateItems || load.rateTotal === undefined) return null;
   const extra = (load.billableExpenses ?? []).filter(({ billed }) => !billed);
   return (
@@ -331,7 +331,7 @@ function Money({ load }: { load: Load }) {
             return (
               <span key={id}>
                 {i > 0 && "; "}
-                {may("expenses.get") ? <Link to={`/expenses/${id}`}>{words}</Link> : words}
+                {allowed(me, "expenses.get") ? <Link to={`/expenses/${id}`}>{words}</Link> : words}
               </span>
             );
           })}

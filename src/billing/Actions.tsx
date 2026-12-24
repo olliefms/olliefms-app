@@ -8,7 +8,7 @@ import { FileButtons } from "../files/FileButtons.js";
 import { type Load, loadRoute, money, RATES } from "../loads/model.js";
 import { useLoad } from "../loads/queries.js";
 import { dayOf } from "../time.js";
-import { useCan } from "../trips/queries.js";
+import { useCan, useOn } from "../trips/queries.js";
 import { Glyph } from "../ui/Glyph.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
@@ -530,6 +530,42 @@ function Correct({ invoice, close }: { invoice: Invoice; close: () => void }) {
 }
 
 /** Asks why, for what is kept on record but no longer counts. */
+/** For a company that keeps no customer payments: the whole invoice, paid on a day. */
+function MarkPaid({ id, number, close }: { id: string; number: string; close: () => void }) {
+  const { client } = useInstall().session;
+  const today = dayOf(Date.now());
+  const [paidOn, setPaidOn] = useState(today);
+  const save = useBillingSave((body: Body<"invoices.recordPayment">, idempotencyKey) =>
+    client.invoices.recordPayment(id, body, { idempotencyKey }),
+  );
+  return (
+    <Sheet
+      title={`Mark ${number} paid`}
+      submit="Mark paid"
+      dismiss="Cancel"
+      busy={save.isPending}
+      problem={save.error?.message}
+      close={close}
+      onSubmit={() =>
+        save.mutate(
+          { paidOn },
+          {
+            onSuccess: () => {
+              say(`${number} marked paid.`);
+              close();
+            },
+          },
+        )
+      }
+    >
+      <label className="field">
+        Paid in full on
+        <input type="date" required max={today} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
+      </label>
+    </Sheet>
+  );
+}
+
 export function Void(props: {
   /** What is voided, or the title of something like it. */
   what?: string;
@@ -569,6 +605,7 @@ export function InvoiceActions({ invoice }: { invoice: Invoice }) {
   const may = useCan();
   const online = useOnline();
   const show = useSheets();
+  const on = useOn();
   const owed = isOwed(invoice);
   const button = (words: string, sheet: Parameters<typeof show>[0], quiet = true) => (
     <button
@@ -597,6 +634,12 @@ export function InvoiceActions({ invoice }: { invoice: Invoice }) {
           <Glyph>Record payment</Glyph>
         </Link>
       )}
+      {owed &&
+        !on("receivables") &&
+        may("invoices.recordPayment") &&
+        button("Mark paid", (close) => (
+          <MarkPaid id={invoice.id} number={invoice.invoiceNumber} close={close} />
+        ))}
       {invoice.pdf && (
         <FileButtons
           title={invoice.invoiceNumber}
@@ -647,6 +690,7 @@ export function ItemActions({ item }: { item: Item }) {
   const may = useCan();
   const online = useOnline();
   const show = useSheets();
+  const on = useOn();
   const { id, label } = item.subject;
   if (item.kind === "load_ready_to_invoice")
     return (
@@ -662,6 +706,16 @@ export function ItemActions({ item }: { item: Item }) {
         <Link className="button quiet" to={payLink({ id }, { id: customer.id, name: customer.label })}>
           <Glyph>Record payment</Glyph>
         </Link>
+      )}
+      {!on("receivables") && may("invoices.recordPayment") && (
+        <button
+          type="button"
+          className="button quiet"
+          disabled={!online}
+          onClick={() => show((close) => <MarkPaid id={id} number={label} close={close} />)}
+        >
+          <Glyph>Mark paid</Glyph>
+        </button>
       )}
       {may("invoices.addCollectionNote") && (
         <button

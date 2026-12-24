@@ -72,6 +72,11 @@ export function offAt(me: Partial<Pick<Me, "features">>, path: string): string |
   const feature = PAGES.find(([start]) => path === start || path.startsWith(`${start}/`))?.[1];
   return isOn(me, feature) ? undefined : feature;
 }
+/** Whether an address is a form, which nothing can be sent from while its feature is off. */
+export const isForm = (path: string): boolean => /\/(new|edit|use)$/.test(path);
+/** Where a feature's records are, for looking at them once it is off. */
+export const pastPage = (feature: string): string | undefined =>
+  PAGES.find(([, one]) => one === feature)?.[0];
 /** Whether an address is one record's own, and not a list or a form. */
 export const isRecord = (path: string): boolean =>
   /\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$|\/returns\/\d{4}-?Q[1-4]$/i.test(path);

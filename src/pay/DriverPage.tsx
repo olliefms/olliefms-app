@@ -6,7 +6,7 @@ import type { Driver } from "../fleet/model.js";
 import { useTerminals, useThing } from "../fleet/queries.js";
 import { money } from "../loads/model.js";
 import { dayFull, dayOf } from "../time.js";
-import { useCan, useEvery, useHolds, useNow } from "../trips/queries.js";
+import { useCan, useEvery, useHolds, useNow, useOn } from "../trips/queries.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
@@ -151,6 +151,7 @@ export function RateFacts({ own, under }: { own: Rates; under?: Rates | undefine
 }
 
 function DriverRates({ driver }: { driver: Driver }) {
+  const on = useOn();
   const may = useCan();
   const holds = useHolds();
   const terminals = useTerminals();
@@ -172,7 +173,7 @@ function DriverRates({ driver }: { driver: Driver }) {
     <section className="card">
       <h2>Rates</h2>
       <RateFacts own={driver.payRates} under={terminal?.payRates} />
-      {may("drivers.update") && holds("pay:write") && (
+      {may("drivers.update") && holds("pay:write") && on("driver_pay") && (
         <div className="actions">
           <Opens sheet={(close) => <RatesForm driver={driver} terminal={terminal} close={close} />}>
             Edit rates

@@ -23,7 +23,7 @@
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^5.3.1",
-    "@olliefms/sdk": "file:vendor/olliefms-sdk-0.1.0-9bb47a5.tgz",
+    "@olliefms/sdk": "file:vendor/olliefms-sdk-0.1.0-5922285.tgz",
     "@tanstack/react-query": "^5.108.9",
     "maplibre-gl": "^6.23.1",
     "pdfjs-dist": "^6.5.438",

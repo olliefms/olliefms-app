@@ -34,6 +34,9 @@ function Detail({ invoice }: { invoice: Invoice }) {
   const now = useNow();
   const today = dayOf(now);
   const may = useCan();
+  // What was paid or written off is on the invoice, also once receivables are off, and holds up voiding it.
+  const past = useCan(true);
+  const lowered = invoice.status === "partial" || invoice.status === "paid";
   const { title, tone } = invoiceSays(invoice, today);
   const item = (useAttention("billing").data ?? []).find(({ subject }) => subject.id === invoice.id);
   const factor = useFactorName(invoice.factorId);
@@ -95,7 +98,9 @@ function Detail({ invoice }: { invoice: Invoice }) {
             )}
             {invoice.notes && <p className="notes">{invoice.notes}</p>}
           </section>
-          {may("invoices.payments") && <Paid invoice={invoice} today={today} />}
+          {(may("invoices.payments") || (lowered && past("invoices.payments"))) && (
+            <Paid invoice={invoice} today={today} />
+          )}
           {may("invoices.collectionNotes") && <Calls id={invoice.id} today={today} />}
         </div>
         <div>
@@ -153,7 +158,7 @@ function Detail({ invoice }: { invoice: Invoice }) {
 
 function Paid({ invoice, today }: { invoice: Invoice; today: string }) {
   const { client } = useInstall().session;
-  const may = useCan();
+  const may = useCan(true);
   const query = useQuery({
     queryKey: ["invoices", "payments", invoice.id],
     queryFn: () => client.invoices.payments(invoice.id),

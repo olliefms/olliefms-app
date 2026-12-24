@@ -1,7 +1,8 @@
 import type { Result } from "@olliefms/sdk";
 import { OllieApiError } from "@olliefms/sdk";
 import type { QueryClient } from "@tanstack/react-query";
-import { featureSays } from "./model.js";
+import type { Me } from "../auth/session.js";
+import { featureSays, isOn } from "./model.js";
 
 export type Feature = Result<"settings.features.get">["features"][number];
 
@@ -60,10 +61,12 @@ const THEN: Record<string, string> = {
     "Overdue service no longer warns at dispatch. The law still requires maintenance records: keep them elsewhere.",
   hours_of_service: "Dispatch no longer warns when a driver is short of hours.",
   tracking: "Customers' links show tracking as paused, and work again when it's back on.",
-  driver_pay: "Return any escrow first.",
 };
 export const thenSays = (features: Feature[]): string[] =>
-  features.flatMap(({ name }) => (Object.hasOwn(THEN, name) ? [THEN[name] as string] : []));
+  features.flatMap(({ name, unfinished }) => [
+    ...(Object.hasOwn(THEN, name) ? [THEN[name] as string] : []),
+    ...(unfinished.some(({ what }) => what === "escrow_held") ? ["Return the escrow first."] : []),
+  ]);
 
 /** Why the server turned a switch down, in the app's words. */
 export function whyNot(e: Error, asked: Feature[]): string {
@@ -73,9 +76,17 @@ export function whyNot(e: Error, asked: Feature[]): string {
   if (e.code === "feature-needed") {
     // Somebody else switched one meanwhile. The page has just been read again.
     const names = asked.map(({ name }) => featureSays(name));
-    return `${listOf(names)} ${names.length > 1 ? "depend" : "depends"} on another feature that was just changed. Close this and try again.`;
+    return `${listOf(names)}: a feature that goes with ${names.length > 1 ? "them" : "it"} was just changed. Close this and try again.`;
   }
   return e.message;
+}
+
+/** What is read of a feature outside its own pages. A query that is no longer asked keeps its last answer. */
+const READ: Record<string, string[]> = { hours_of_service: ["plans", "hours"], driver_tips: ["tips"] };
+/** Forgets what was read of features that are off now, so that no old plan or tip stays on a trip. */
+export function forgetOff(queries: QueryClient, me: Partial<Pick<Me, "features">> | undefined) {
+  for (const [feature, keys] of Object.entries(READ))
+    if (me && !isOn(me, feature)) for (const key of keys) queries.removeQueries({ queryKey: [key] });
 }
 
 /** After a refusal because a feature was switched off since: reads what is on again, and the pages follow. */

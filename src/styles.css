@@ -765,6 +765,8 @@ progress.wide {
   font-size: 0.8rem;
 }
 .foot > * {
+  display: flex;
+  align-items: center;
   min-height: 24px;
   padding: 0;
   border: 0;

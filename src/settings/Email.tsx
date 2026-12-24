@@ -6,6 +6,7 @@ import { openedOn } from "../save.js";
 import { when } from "../time.js";
 import { useAsked } from "../ui/asked.js";
 import { useBoxes } from "../ui/boxes.js";
+import { readMore } from "../ui/more.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
@@ -296,7 +297,7 @@ function Messages() {
             type="button"
             className="button quiet"
             disabled={query.isFetchingNextPage}
-            onClick={() => query.fetchNextPage()}
+            onClick={() => readMore(query)}
           >
             {query.isFetchingNextPage ? "Loading…" : "Show more"}
           </button>
@@ -355,7 +356,7 @@ function Refusals() {
           ))}
         </ul>
         {query.hasNextPage && (
-          <button type="button" className="button quiet" onClick={() => query.fetchNextPage()}>
+          <button type="button" className="button quiet" onClick={() => readMore(query)}>
             Show more
           </button>
         )}

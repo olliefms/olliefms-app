@@ -6,6 +6,7 @@ import { clock, dayFull, dayOf, here } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Icon } from "../ui/Icon.js";
+import { readMore } from "../ui/more.js";
 import { Reading } from "../ui/Reading.js";
 import { Choices } from "./Choices.js";
 import { type Notice, noticePage, pageOf } from "./model.js";
@@ -101,7 +102,7 @@ function List({ unread }: { unread: boolean }) {
           type="button"
           className="button quiet"
           disabled={query.isFetchingNextPage}
-          onClick={() => query.fetchNextPage()}
+          onClick={() => readMore(query)}
         >
           {query.isFetchingNextPage ? "Loading…" : "Show older"}
         </button>

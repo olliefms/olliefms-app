@@ -5,6 +5,7 @@ import { ago, dayFull, dayOf } from "../time.js";
 import { useCan, useNow, useTrucks } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { Glyph } from "../ui/Glyph.js";
+import { readMore } from "../ui/more.js";
 import { Reading } from "../ui/Reading.js";
 import { useAllDrivers, useTrailers } from "../ui/units.js";
 import { QuickAction } from "./Actions.js";
@@ -324,7 +325,7 @@ function All({ kind }: { kind: Kind }) {
             type="button"
             className="button quiet"
             disabled={things.isFetchingNextPage}
-            onClick={() => things.fetchNextPage()}
+            onClick={() => readMore(things)}
           >
             {things.isFetchingNextPage ? "Loading…" : "Show more"}
           </button>

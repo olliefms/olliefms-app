@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { useInstall } from "../app.js";
 import { when } from "../time.js";
 import { useAsked } from "../ui/asked.js";
+import { readMore } from "../ui/more.js";
 import { Reading } from "../ui/Reading.js";
 import { arrival, crew, routeName, STATUS, type Status } from "./model.js";
 import { useOwnTrips } from "./queries.js";
@@ -108,7 +109,7 @@ export function AllTrips() {
             type="button"
             className="button quiet"
             disabled={trips.isFetchingNextPage}
-            onClick={() => trips.fetchNextPage()}
+            onClick={() => readMore(trips)}
           >
             {trips.isFetchingNextPage ? "Loading…" : "Show more"}
           </button>

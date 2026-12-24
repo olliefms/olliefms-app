@@ -13,6 +13,7 @@ import { addDays, dayFull, dayOf, MINUTE } from "../time.js";
 import { useCan, useHolds, useNow } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { Glyph } from "../ui/Glyph.js";
+import { readMore } from "../ui/more.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Reading } from "../ui/Reading.js";
 import { ItemActions } from "./Actions.js";
@@ -378,7 +379,7 @@ function AllInvoices() {
             type="button"
             className="button quiet"
             disabled={pages.isFetchingNextPage}
-            onClick={() => pages.fetchNextPage()}
+            onClick={() => readMore(pages)}
           >
             {pages.isFetchingNextPage ? "Loading…" : "Show more"}
           </button>

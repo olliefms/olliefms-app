@@ -6,6 +6,7 @@ import { money } from "../loads/model.js";
 import { addDays, dayFull, dayOf } from "../time.js";
 import { useCan, useHolds, useNow, useOn } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
+import { readMore } from "../ui/more.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
@@ -259,7 +260,7 @@ function Statements({ own = false }: { own?: boolean }) {
             type="button"
             className="button quiet"
             disabled={pages.isFetchingNextPage}
-            onClick={() => pages.fetchNextPage()}
+            onClick={() => readMore(pages)}
           >
             {pages.isFetchingNextPage ? "Loading…" : "Show more"}
           </button>

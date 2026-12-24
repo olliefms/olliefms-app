@@ -9,6 +9,7 @@ import { when } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
 import { Glyph } from "../ui/Glyph.js";
+import { readMore } from "../ui/more.js";
 import { Once } from "../ui/Once.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
@@ -301,7 +302,7 @@ function Log({ hook }: { hook: Hook }) {
             type="button"
             className="button quiet"
             disabled={query.isFetchingNextPage}
-            onClick={() => query.fetchNextPage()}
+            onClick={() => readMore(query)}
           >
             Show older
           </button>

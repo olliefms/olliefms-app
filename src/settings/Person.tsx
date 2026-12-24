@@ -17,6 +17,7 @@ import {
   areasOf,
   capital,
   covers,
+  ownersOnly,
   type Role,
   roleName,
   sameList,
@@ -302,11 +303,9 @@ function ExtraForm({ account, close }: { account: Account; close: () => void }) 
   const [guard] = useState(() => openedOn("account"));
   const byRole = account.scopes.filter((scope) => !was.includes(scope));
   const people = `${me.scopePrefix}users:write`;
-  const owners = `${me.scopePrefix}system:admin`;
-  // Being the company's administrator comes with the role of owner alone.
   const areas = areasOf(
     [...new Set([...me.scopes.filter((scope) => !scope.endsWith(":self")), ...was])].filter(
-      (scope) => scope !== owners,
+      (scope) => !ownersOnly(scope, me.scopePrefix),
     ),
     me.scopePrefix,
   );

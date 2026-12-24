@@ -13,7 +13,17 @@ import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
 import { Opens, useSheets } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
-import { areaSays, areasOf, capital, covers, kindSays, type Program, programIn, ticked } from "./model.js";
+import {
+  areaSays,
+  areasOf,
+  capital,
+  covers,
+  kindSays,
+  type Program,
+  privileges,
+  programIn,
+  ticked,
+} from "./model.js";
 import {
   READS,
   useAllWebhooks,
@@ -413,7 +423,7 @@ function AddService({ close }: { close: () => void }) {
     [...new Set([...me.scopes.filter((scope) => !scope.endsWith(":self")), full(POSITIONS)])],
     me.scopePrefix,
   );
-  const strong = [full("system:admin"), full("users:write")].filter((scope) => scopes.includes(scope));
+  const strong = privileges(scopes, me.scopePrefix);
   // The answer holds a secret, so the server keeps no copy to give again.
   const save = useSettingsSave((body: Parameters<typeof client.idp.clients.create>[0]) =>
     client.idp.clients.create(body),
@@ -474,7 +484,7 @@ function AddService({ close }: { close: () => void }) {
       ))}
       {strong.length > 0 && (
         <p className="old" role="status">
-          Warning: it can change users' access.
+          Warning: it can {strong.join(", and ")}.
         </p>
       )}
     </Sheet>

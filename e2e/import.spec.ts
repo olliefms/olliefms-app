@@ -39,9 +39,10 @@ test("an export is sent with a key made here, tried, and deleted", async ({ page
   await sheet(page).getByLabel("First day still owed").fill("2026-12-13");
   await send(page, "Start");
   await heading(page, /^Trial run, /);
-  await expect(page.getByText(/^Nothing was changed\. This company already has records/)).toBeVisible({
-    timeout: 30_000,
-  });
+  // The books are open once the accounting tests have run, and the server looks at that first.
+  await expect(
+    page.getByText(/^Nothing was changed\. This company(?: already has records|'s books are open)/),
+  ).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: "Import", exact: true })).toHaveCount(0);
 
   const run = page.url().split("/").pop();

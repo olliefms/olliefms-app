@@ -86,7 +86,7 @@ svg {
 }
 /* A long name gives up its room before the way back does. */
 #title strong {
-  flex: 0 99 auto;
+  flex: 0 99999 auto;
   min-width: 40px;
   font-weight: 700;
 }

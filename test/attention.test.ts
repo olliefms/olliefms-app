@@ -54,6 +54,13 @@ it.each<[Item["kind"], Item["facts"], string, string, string]>([
   ],
   [
     "trip_late",
+    { basis: "plan", minutesLate: 70, hoursEstimated: true },
+    "Projected 1h 10m late to Memphis",
+    "bad",
+    "Based on estimated hours.",
+  ],
+  [
+    "trip_late",
     { basis: "eta", opensAt: h(20) },
     "Memphis is closed at the ETA",
     "bad",

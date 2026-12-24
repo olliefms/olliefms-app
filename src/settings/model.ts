@@ -248,6 +248,10 @@ export const RULES: { title: string; about?: string; feature?: string; rules: Re
         label: "Split sleeper rests",
         takes: { suggest: "Suggest when it avoids being late", off: "Not suggested" },
       },
+      HOS_FROM_POSITIONS: {
+        label: "Estimate hours from truck location",
+        takes: { on: "On", off: "Off" },
+      },
     },
   },
   {

@@ -302,6 +302,87 @@ test("a check call can carry the driver's hours, which the page then goes by", a
   await expect(page.locator("dl").first()).toContainText(/3h 1[45]m/, { timeout: 15_000 });
 });
 
+test("hours carry on while the truck is parked, and one press says whether that was a rest", async ({
+  page,
+}) => {
+  const tag = crypto.randomUUID().slice(0, 6);
+  const driver = await meanwhile("POST", "drivers", { name: `Parked ${tag}` });
+  const truck = await meanwhile("POST", "trucks", { unitNumber: `P-${tag}` });
+  await meanwhile("PUT", `trucks/${truck.id}/roster`, { driverIds: [driver.id], effectiveAt: at(-12) });
+  await meanwhile("POST", "hos/hours", {
+    driverId: driver.id,
+    asOf: at(-11.5),
+    status: "driving",
+    driveMinutes: 60,
+    windowMinutes: 120,
+    cycleMinutes: 1800,
+  });
+  await world.parked(truck.id, 11);
+  await signIn(page, await someone("dispatcher"), `/fleet/drivers/${driver.id}`);
+  const card = page
+    .locator(".card")
+    .filter({ has: page.getByRole("heading", { name: "Hours", exact: true }) });
+  await expect(card).toContainText("Drive time left11h");
+  await expect(card).toContainText(/Estimated\. Truck seen/);
+  await expect(card).toContainText(/Parked since .*, counted as a 10-hour rest\./);
+  await card.getByRole("button", { name: "Was on duty" }).click();
+  await expect(card).not.toContainText("counted as a 10-hour rest");
+  await expect(card).not.toContainText("Drive time left11h");
+  // Hours that are typed start empty, whatever was entered before.
+  await card.getByRole("button", { name: "Enter hours" }).click();
+  const form = page.getByRole("dialog");
+  await expect(form.getByLabel("Duty status")).toHaveValue("");
+  await form.getByLabel("Duty status").selectOption("On duty");
+  await form.getByLabel("Driving", { exact: true }).fill("4:20");
+  await form.getByLabel("Window").fill("9");
+  await form.getByLabel("Week", { exact: true }).fill("40");
+  await form.getByRole("button", { name: "Save hours" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(card).toContainText(/Drive time left4h (20|19)m/);
+});
+
+test("a night parked at a stop is asked about, not counted", async ({ page }) => {
+  const sent: object[] = [];
+  const ready = { status: "sleeper", asOf: at(0), driveMinutes: 660, windowMinutes: 840, cycleMinutes: 1800 };
+  await page.route(
+    (url) => url.pathname === "/v1/hos/available",
+    async (route) => {
+      const answer = await route.fetch();
+      const all = await answer.json();
+      const parked = { from: at(-11), to: null, atStop: true, counted: "unconfirmed" };
+      for (const item of all.items)
+        Object.assign(item, {
+          now: null,
+          unusable: "may_have_rested",
+          estimate: { seenAt: at(0), rests: [], parked: { ...parked, ifOffDuty: ready, ifOnDuty: ready } },
+        });
+      await route.fulfill({ response: answer, json: all });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === "/v1/hos/hours",
+    (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({
+        status: 409,
+        headers: { "access-control-allow-origin": "http://localhost:4173" },
+        contentType: "application/problem+json",
+        json: { type: "about:blank", title: "Conflict", status: 409, detail: "Not now." },
+      });
+    },
+  );
+  await signIn(page, await someone("dispatcher"), `/trips/${world.trips.loading}`);
+  const card = page
+    .locator(".card")
+    .filter({ has: page.getByRole("heading", { name: "Hours", exact: true }) });
+  await expect(card).toContainText("Hours unknown");
+  await expect(card).toContainText(/Parked at a stop since .* \(11h\), duty status unknown\./);
+  await card.getByRole("button", { name: "Was off duty" }).click();
+  await expect(card.getByRole("alert")).toContainText("Not now.");
+  expect(sent).toMatchObject([ready]);
+});
+
 test("the menu counts what waits, and the page lists as many", async ({ page }) => {
   await signIn(page, await someone("dispatcher"), "/trips");
   const count = page.getByRole("link", { name: /^Trips \d+\+? to look at$/ }).filter({ visible: true });

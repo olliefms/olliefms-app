@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "id": "one-line",
+  "name": "One-line bar",
+  "publisher": "OllieFMS examples",
+  "version": "1.0",
+  "areas": {
+    "line": {
+      "url": "index.html",
+      "height": 44,
+      "phoneHeight": 48,
+      "takes": ["tabs", "buttons"],
+      "phoneTakes": [],
+      "slash": true
+    }
+  },
+  "links": ["https://handbook.example.com", "https://books.example.com"],
+  "settings": {
+    "apps": [
+      { "name": "Handbook", "url": "https://handbook.example.com/" },
+      { "name": "Books", "url": "https://books.example.com/", "section": "billing" }
+    ]
+  }
+}

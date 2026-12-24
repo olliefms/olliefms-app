@@ -6,7 +6,7 @@ Holdings US, Inc. changes this designation, and only in this file in the
 official source repository; a change applies to versions of the Program
 released after it.
 
-This version of the Program is under version 1.0 of the exception.
+This version of the Program is under version 1.1 of the exception.
 
 ## Current designation
 
@@ -18,6 +18,11 @@ This version of the Program is under version 1.0 of the exception.
    between the app and a frame, as `docs/extensions.md` documents, selected by
    the `extensions` setting. The helper `olliefms.js` in the example is provided
    for extensions to use.
+3. **The chrome interface**, version 1: the description file of a chrome module
+   and the messages between the app and the module's frames, as `docs/chrome.md`
+   documents, selected by the `chrome` setting of `config.json` or supplied by
+   the OllieFMS server for a company. The helper and the files under
+   `examples/chrome/` are provided for modules to copy and change.
 
 ## Not yet designated
 

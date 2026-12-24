@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { ONLY_HERE, useInstall, useTitle } from "../app.js";
 import type { Me } from "../auth/session.js";
+import { keepSlash, useSlash } from "../chrome/layout.js";
 import { useSave } from "../save.js";
 import { type Appearance, appearance, setAppearance } from "../theme/apply.js";
 import { device } from "../time.js";
@@ -39,8 +40,9 @@ export function useLeave() {
 }
 
 export function Account({ me }: { me: Me }) {
-  const { session, theme } = useInstall();
+  const { session, theme, chrome } = useInstall();
   useTitle("Your account");
+  const slash = useSlash();
   const may = useCan();
   // The server's own sign-in is always at /idp, on whatever host. Elsewhere somebody else keeps the name and
   // the other sign-ins.
@@ -122,6 +124,15 @@ export function Account({ me }: { me: Me }) {
               {label}
             </label>
           ))}
+        </fieldset>
+      )}
+      {Object.values(chrome?.areas ?? {}).some((area) => area.slash) && (
+        <fieldset className="card">
+          <legend>Keyboard</legend>
+          <label>
+            <input type="checkbox" checked={slash} onChange={(e) => keepSlash(e.target.checked)} />
+            Press / to search
+          </label>
         </fieldset>
       )}
     </>

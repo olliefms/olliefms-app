@@ -137,7 +137,6 @@ const WHY: Record<NonNullable<Left["unusable"]>, string> = {
   none: "No hours entered.",
   too_old: "Hours out of date.",
   moved_since: "Hours out of date: a stop was reached since.",
-  may_have_rested: "Hours unknown: the truck was not seen for 10 hours or more.",
 };
 const minutes = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / MINUTE;
 

@@ -393,7 +393,9 @@ Google, Mozilla, Apple or Microsoft, whoever made the person's browser, gets tha
 message, encrypted so that only the browser can read it. The server must be able to reach them: see its guide,
 [Notifications](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/notifications-and-webhooks.md).
 Each person turns it on for each device, under Notifications and Settings. The app has to be on https for it, and
-on an iPhone or iPad it has to be on the Home Screen.
+on an iPhone or iPad it has to be on the Home Screen. Where the browser refuses push, the app
+shows them itself while it is open in a tab, and tries push again each time it comes into view. Brave refuses until the
+person opens `brave://settings/privacy`, turns on "Use Google services for push messaging" and restarts it: the app says so.
 
 If a push service drops a device, the app turns it on again the next time it is opened there, and says so where that
 takes a press. So a device stopped from another one's list also starts again when the app is opened on it. To stop it
@@ -424,8 +426,8 @@ An owner finds these under Settings:
   sign-in. The server accepts them only with `IDP_CIMD=on`, and `IDP_CIMD_HOSTS` limits whose:
   [Agents](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/agents.md).
 - **Modules.** Whoever runs the server installs them, with `OLLIE_MODULES` and `MODULES_SECRET_KEY` on the server:
-  [Modules](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/modules.md). An owner then turns
-  them on, sets them up and connects them. The other side sends the browser back to the server first and the server
+  [Modules](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/modules.md). Settings lists Modules
+  once there is one for the company. An owner then turns them on, sets them up and connects them. The other side sends the browser back to the server first and the server
   sends it on to the app, so the app's address has to be in the server's `CORS_ORIGINS`, as in step 1.
 
 Each person can have their own notifications sent to another program, under Notifications, Settings and Webhooks. The

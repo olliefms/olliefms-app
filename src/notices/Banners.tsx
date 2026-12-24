@@ -5,7 +5,7 @@ import { useInstall, useMe } from "../app.js";
 import { can } from "../features/model.js";
 import { Glyph } from "../ui/Glyph.js";
 import { arrived, noticePage } from "./model.js";
-import { dropPush, turnOn } from "./push.js";
+import { dropPush, pushProblem, turnOn } from "./push.js";
 import { useKeptPush, useMarkRead, useUnread } from "./queries.js";
 
 /** The button that was pressed goes with its banner, so the keyboard goes to the page. */
@@ -32,7 +32,7 @@ export function Stopped() {
       <span>
         Notifications stopped on this device.
         {state === "blocked" && " Allow them for this site in the browser's settings."}
-        {change.isError && " Couldn't turn them on. Try again."}
+        {change.isError && ` ${pushProblem(change.error)}`}
       </span>
       {state === "off" && (
         <button

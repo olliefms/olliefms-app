@@ -137,10 +137,16 @@ export function SettingsSection() {
   const me = useMe();
   const offered = useOffered(may("brand.update") && !seesImport(me));
   const pages = PAGES.filter(({ needs, sees }) => (sees ? sees(me, offered) : needs.every(may)));
+  // Whoever runs the server installs modules. Without one there is nothing to set.
+  // Where they can't be read, the page says so.
+  const modules = useModules();
+  const listed = pages.filter(
+    ({ path }) => path !== "modules" || (modules.data ? modules.data.length > 0 : modules.isError),
+  );
   return (
     <SideMenu
       label="Settings"
-      items={pages.map(({ path, label, flag }) => ({ to: `/settings/${path}`, label, flag }))}
+      items={listed.map(({ path, label, flag }) => ({ to: `/settings/${path}`, label, flag }))}
     >
       <Routes>
         {pages[0] && <Route index element={<Navigate to={pages[0].path} replace />} />}

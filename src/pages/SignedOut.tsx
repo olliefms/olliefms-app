@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { useInstall, useTitle } from "../app.js";
 import { dress, NOBODY, useCompany } from "../company.js";
 import { SUSPENDED } from "../export/closed.js";
-import { clearShown, dropPush, PUSH_KEY, sweepPush } from "../notices/push.js";
+import { clearShown, dropPush, OPEN_KEY, PUSH_KEY, sweepPush } from "../notices/push.js";
 import { plain } from "../problem.js";
 import { BUILTIN } from "../theme/builtin.js";
 import { Brand } from "../ui/Brand.js";
@@ -80,7 +80,10 @@ export function SignedOut(props: {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
   // Where a sign-in ended by itself, that person's notifications go on.
-  const [shows, setShows] = useState(() => !!localStorage.getItem(PUSH_KEY));
+  const [shows, setShows] = useState(
+    // Without push nothing comes while nobody is signed in.
+    () => !!localStorage.getItem(PUSH_KEY) && !localStorage.getItem(OPEN_KEY),
+  );
   useEffect(() => void sweepPush(), []);
   // The Back button can bring this page back as it was left.
   useEffect(() => {

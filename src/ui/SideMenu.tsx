@@ -24,7 +24,7 @@ export function SideMenu(props: { label: string; items: SideItem[]; children: Re
   const current = itemFor(items, pathname.replace(/\/+$/, ""));
   const menu = useRef<HTMLElement>(null);
   // On a phone the menu is one row that scrolls: the page's own name mustn't be off the end of it.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: again for each page
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again for each page, and when the list grows
   useEffect(() => {
     const row = menu.current;
     if (!row) return;
@@ -36,7 +36,7 @@ export function SideMenu(props: { label: string; items: SideItem[]; children: Re
     const watch = new ResizeObserver(show);
     for (const link of row.children) watch.observe(link);
     return () => watch.disconnect();
-  }, [pathname]);
+  }, [pathname, items.length]);
   return (
     <div className="sided">
       <nav aria-label={label} ref={menu}>

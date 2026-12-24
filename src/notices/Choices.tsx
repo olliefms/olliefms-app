@@ -3,6 +3,7 @@ import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
 import { useInstall, useMe, useOnline } from "../app.js";
 import { isOn } from "../features/model.js";
+import { plain } from "../problem.js";
 import { useSave } from "../save.js";
 import { when } from "../time.js";
 import { useCan } from "../trips/queries.js";
@@ -10,7 +11,7 @@ import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { type Choice, kindsOf } from "./model.js";
-import { deviceName, dropPush, type PushState, pushKey, turnOn } from "./push.js";
+import { deviceName, dropPush, type PushState, pushHint, pushKey, pushProblem, turnOn } from "./push.js";
 import { useKeptPush } from "./queries.js";
 import { useHooks } from "./Webhooks.js";
 
@@ -44,6 +45,7 @@ export function Choices() {
 
 const WORDS: Record<PushState, string> = {
   on: "On for this device.",
+  open: "On while the app is open in a tab. This browser can't reach its push service.",
   off: "Show notifications when the app is closed.",
   blocked: "Blocked by the browser. Allow notifications for this site in its settings.",
   install: "On iPhone or iPad, first use Share > Add to Home Screen and open the app from there.",
@@ -69,13 +71,13 @@ function Devices() {
   });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  const change = async (what: () => Promise<unknown>) => {
+  const change = async (what: () => Promise<unknown>, said: (e: unknown) => string = plain) => {
     setBusy(true);
     setProblem("");
     try {
       await what();
-    } catch {
-      setProblem("Couldn't turn on push. Try again.");
+    } catch (e) {
+      setProblem(said(e));
     }
     setBusy(false);
     queries.invalidateQueries({ queryKey: ["push"] });
@@ -85,12 +87,13 @@ function Devices() {
     <section className="card">
       <h2>Push notifications</h2>
       <Reading query={key.data === undefined ? key : state} what="This device">
-        {publicKey === null ? (
+        {publicKey === null && now !== "open" ? (
           <p>Not enabled on your server. See the self-hosting guide.</p>
         ) : (
           now && (
             <>
               <p>{WORDS[now]}</p>
+              {now === "open" && pushHint() && <p className="muted">{pushHint()}</p>}
               {problem && (
                 <p className="problem" role="alert">
                   {problem}
@@ -101,12 +104,12 @@ function Devices() {
                   type="button"
                   className="button"
                   disabled={busy || !online}
-                  onClick={() => change(() => turnOn(client, me.id, publicKey))}
+                  onClick={() => change(() => turnOn(client, me.id, publicKey), pushProblem)}
                 >
                   <Glyph>Turn on for this device</Glyph>
                 </button>
               )}
-              {now === "on" && (
+              {(now === "on" || now === "open") && (
                 <button
                   type="button"
                   className="button quiet"

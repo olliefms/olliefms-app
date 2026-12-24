@@ -331,11 +331,15 @@ test("a fleet setting is the company's own until it goes back to the server's", 
 });
 
 // Its name heads the page before sign-in, and its colors are on every page, which other tests see.
-const plain = { displayName: null, replyTo: null, mainColor: null };
+// Each test puts back only what it changed: the two run at the same time.
 test.afterEach(async ({ page: _ }, { title, project }) => {
-  if (project.name !== "desktop" || !/^the company's (name|look)/.test(title)) return;
-  await meanwhile("PATCH", "system/brand", plain);
-  if ((await meanwhile("GET", "system/brand")).logo) await meanwhile("DELETE", "system/brand/logo");
+  if (project.name !== "desktop") return;
+  if (title.startsWith("the company's name"))
+    await meanwhile("PATCH", "system/brand", { displayName: null, replyTo: null });
+  if (title.startsWith("the company's look")) {
+    await meanwhile("PATCH", "system/brand", { mainColor: null });
+    if ((await meanwhile("GET", "system/brand")).logo) await meanwhile("DELETE", "system/brand/logo");
+  }
 });
 
 test("the company's name and reply-to address are saved", async ({ page }, { project }) => {

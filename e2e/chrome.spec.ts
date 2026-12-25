@@ -80,13 +80,9 @@ test("a record's number and name are on the line, and not again below it", async
   await page.emulateMedia({ media: "screen" });
 
   // Where the headline is only the name, it is left to screen readers. A phone's line cuts long names, so it stays.
-  await page.goto("/fleet/trucks");
-  await main
-    .getByRole("link", { name: new RegExp(`114-${world.tag}`) })
-    .first()
-    .click();
-  await expect(bar.getByText(`Truck 114-${world.tag}`)).toBeVisible();
-  const name = main.getByRole("heading", { level: 1, name: `Truck 114-${world.tag}` });
+  await page.goto(`/fleet/drivers/${world.driver}`);
+  await expect(bar.getByText(`Marcus Bell ${world.tag}`)).toBeVisible();
+  const name = main.getByRole("heading", { level: 1, name: `Marcus Bell ${world.tag}` });
   await expect(name).toHaveCount(1);
   const width = (await name.boundingBox())?.width ?? 0;
   if (isMobile) expect(width).toBeGreaterThan(100);

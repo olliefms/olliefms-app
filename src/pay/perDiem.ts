@@ -1,5 +1,5 @@
 import type { Body, Result } from "@olliefms/sdk";
-import { addDays, daysBetween } from "../time.js";
+import { addDays, dayOf, daysBetween } from "../time.js";
 import { rateSays, type Statement } from "./model.js";
 
 export type Terms = Result<"settings.perDiem.get">;
@@ -100,6 +100,27 @@ export function runs(days: string[]): { from: string; to: string }[] {
     else out.push({ from: day, to: day });
   }
   return out;
+}
+
+/** Days away, and which days were counted at all. A server before 183a997 doesn't say. */
+export type Away = { items: AwayDay[]; counted?: { from: string; to: string }[] };
+
+/**
+ * The days that weren't counted, where no day away says nothing. The last two are left out, as on the server's
+ * PDF: they may still be on their way.
+ */
+export function uncounted({ counted }: Away, from: string, to: string, now: number) {
+  const gaps: { from: string; to: string }[] = [];
+  if (!counted) return gaps;
+  const over = addDays(dayOf(now, "UTC"), -2);
+  const end = over < to ? over : to;
+  let next = from;
+  for (const one of counted) {
+    if (one.from > next && next <= end) gaps.push({ from: next, to: addDays(one.from, -1) });
+    if (one.to >= next) next = addDays(one.to, 1);
+  }
+  if (next <= end) gaps.push({ from: next, to: end });
+  return gaps;
 }
 
 /**

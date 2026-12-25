@@ -282,11 +282,13 @@ where a driver keeps the truck. Only company drivers on a statement of their own
 
 The server counts the days. A day it isn't sure of holds up the statement until somebody with
 `driver-settlements:write` confirms or corrects it, there or on the driver's pay page, which also has a year of days
-on paper for taxes. Up to the IRS limit it is tax-free; what is over is a line of its own, to be paid as wages. A new
+on paper: for an owner-operator's taxes, or as an employee's record. "Days may be missing" there names dates the
+server didn't count: most often nobody was paid per diem then, the driver had no home place, or they weren't
+working for you. Add days by hand if they matter. Up to the IRS limit it is tax-free; what is over is a line of its own, to be paid as wages. A new
 amount applies to every day not yet on an approved statement, so approve the old period first.
 
-It needs server commit `970dbe4` or later; with an older one the app shows none of it. The rules, and what the IRS
-asks for, are in the server's guide:
+It needs server commit `970dbe4` or later; with an older one the app shows none of it. The missing dates need
+`183a997`. The rules, and what the IRS asks for, are in the server's guide:
 [Per diem](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/per-diem.md).
 
 ### Features

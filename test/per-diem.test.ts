@@ -11,6 +11,7 @@ import {
   termsBody,
   termsDraft,
   termsSay,
+  uncounted,
   waits,
 } from "../src/pay/perDiem.js";
 
@@ -170,5 +171,35 @@ describe("what a statement waits for", () => {
   });
   it("is no home location only with a trip to be away on, as the server has it", () => {
     expect(stuck(draft({ homeMissing: true }, { lines: [] }))).toBe(false);
+  });
+});
+
+describe("the days that weren't counted", () => {
+  const now = Date.parse("2026-12-25T18:00:00Z");
+  const gaps = (
+    counted: { from: string; to: string }[] | undefined,
+    from = "2026-01-01",
+    to = "2026-12-31",
+  ) => uncounted({ items: [], counted }, from, to, now);
+
+  it("are what lies before, between and after, up to two days ago", () => {
+    expect(
+      gaps([
+        { from: "2026-03-01", to: "2026-04-30" },
+        { from: "2026-11-20", to: "2026-12-10" },
+      ]),
+    ).toEqual([
+      { from: "2026-01-01", to: "2026-02-28" },
+      { from: "2026-05-01", to: "2026-11-19" },
+      { from: "2026-12-11", to: "2026-12-23" },
+    ]);
+  });
+  it("are none where all was counted, the last days still being on their way", () => {
+    expect(gaps([{ from: "2026-01-01", to: "2026-12-23" }])).toEqual([]);
+    expect(gaps([{ from: "2025-01-01", to: "2025-12-31" }], "2025-01-01", "2025-12-31")).toEqual([]);
+  });
+  it("are all of them where none was, and unknown with an older server", () => {
+    expect(gaps([], "2025-01-01", "2025-12-31")).toEqual([{ from: "2025-01-01", to: "2025-12-31" }]);
+    expect(gaps(undefined)).toEqual([]);
   });
 });

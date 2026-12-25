@@ -5,6 +5,7 @@ import { useInstall, useMe } from "../app.js";
 import { useSaveAbout } from "../save.js";
 import { useCan, useEvery } from "../trips/queries.js";
 import type { Adjustment, Statement } from "./model.js";
+import type { Away } from "./perDiem.js";
 
 /** More than this and the page says that it shows only some. */
 const MOST = 1000;
@@ -131,8 +132,8 @@ export function useDaysAway(driverId: string, from: string, to: string, enabled 
     queryKey: ["pay", "daysAway", driverId, from, to],
     enabled: allowed && enabled && !!driverId,
     refetchInterval: useEvery(),
-    queryFn: async () =>
-      (await client.drivers.daysAway.list(driverId, { from, to }).catch(none))?.items ?? null,
+    queryFn: async (): Promise<Away | null> =>
+      (await client.drivers.daysAway.list(driverId, { from, to }).catch(none)) ?? null,
   });
 }
 

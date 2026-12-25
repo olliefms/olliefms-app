@@ -3,7 +3,6 @@ import { addDays, daysBetween } from "../time.js";
 import { rateSays, type Statement } from "./model.js";
 
 export type Terms = Result<"settings.perDiem.get">;
-type Own = Terms["own"];
 export type Pays = Terms["effective"]["method"];
 export type AwayDay = Result<"drivers.daysAway.list">["items"][number];
 export type Counts = Body<"drivers.daysAway.correct">["counts"];
@@ -25,7 +24,11 @@ export const COUNTS: Record<"leaving" | "full" | "returning" | "none", string> =
 export const countSays = ({ counts }: Pick<AwayDay, "counts">): string => COUNTS[counts ?? "none"];
 
 /** What the terms come to in one line: "$80.00 per day". */
-export function termsSay({ method, dailyAmount, amountPerMile }: Terms["effective"]): string {
+export function termsSay({
+  method = "none",
+  dailyAmount = null,
+  amountPerMile = null,
+}: Partial<Terms["effective"]>): string {
   const amount = method === "per_day" ? dailyAmount : amountPerMile;
   if (method === "none") return PAYS.none;
   return amount === null
@@ -39,27 +42,48 @@ export type TermsDraft = Record<string, string>;
 const NUMBERS = ["dailyAmount", "amountPerMile", "homeMiles"] as const;
 const SHARED = ["leavingShare", "returningShare"] as const;
 /** The terms set at one level, as its form's boxes hold them. */
-export const termsDraft = (own: Own): TermsDraft =>
-  Object.fromEntries(
-    (["method", ...NUMBERS, ...SHARED, "startsOn", "homeFacilityId"] as const).map((name) => [
+export const termsDraft = ({ own, effective }: Terms): TermsDraft => ({
+  ...Object.fromEntries(
+    (["method", ...NUMBERS, ...SHARED, "homeFacilityId"] as const).map((name) => [
       name,
       String(own[name] ?? ""),
     ]),
+  ),
+  // While per diem is off, a first day from before means nothing: it starts again today, or on a day chosen now.
+  startsOn: (effective.method !== "none" && own.startsOn) || "",
+});
+
+/** What counts where a level sets nothing. Where it does, only the level above can say. */
+export function inherited(
+  { own, effective }: Terms,
+  above?: Terms["effective"],
+): Partial<Terms["effective"]> {
+  return Object.fromEntries(
+    (Object.keys(effective) as (keyof Terms["effective"])[]).map((name) => [
+      name,
+      own[name] === null ? effective[name] : above?.[name],
+    ]),
   );
+}
 
 /**
  * What the form sends. The server replaces a level's terms whole, so everything set there goes along,
- * also what the form doesn't show. The first day goes only when it was changed: left out, the server keeps
- * the one there is, or starts today where per diem was off. An old one would reach back over days gone by.
+ * also what the form doesn't show for the method that counts: that stays as it was, whatever was typed before
+ * the method was changed. The first day goes only when it was changed: left out, the server keeps the one there
+ * is, or starts today where per diem was off. An old one would reach back over days gone by.
  */
-export function termsBody(was: TermsDraft, now: TermsDraft): Body<"settings.perDiem.put"> {
-  const typed = (name: string) => (now[name] ?? "").trim();
+export function termsBody(was: TermsDraft, now: TermsDraft, method: Pays): Body<"settings.perDiem.put"> {
+  const shown = (name: string) =>
+    name === "dailyAmount" || name === "leavingShare" || name === "returningShare"
+      ? method === "per_day"
+      : name !== "amountPerMile" || method === "per_mile";
+  const typed = (name: string) => ((shown(name) ? now : was)[name] ?? "").trim();
   const number = (name: string) => (typed(name) ? Number(typed(name)) : null);
   return {
     method: (typed("method") || null) as Pays | null,
     ...Object.fromEntries(NUMBERS.map((name) => [name, number(name)])),
     ...Object.fromEntries(SHARED.filter((name) => typed(name)).map((name) => [name, number(name)])),
-    ...(typed("startsOn") && typed("startsOn") !== was.startsOn && typed("method") !== "none"
+    ...(typed("startsOn") && typed("startsOn") !== was.startsOn && method !== "none"
       ? { startsOn: typed("startsOn") }
       : {}),
   };
@@ -150,5 +174,11 @@ export interface PerDiemDetail {
   }[];
   trips?: { tripId: string; tripNumber: string; miles: number; paidMiles: number }[];
 }
+/** Trips whose own pay is known, and that wait only for the miles per diem is paid by. */
+export const lackMiles = ({ incompleteTripIds, lines }: Statement) =>
+  lines.filter(
+    ({ kind, tripId, amount }) =>
+      kind === "trip_pay" && amount !== null && !!tripId && incompleteTripIds.includes(tripId),
+  );
 export const isPerDiem = (detail: unknown): detail is PerDiemDetail =>
   typeof detail === "object" && !!detail && "irsLimit" in detail;

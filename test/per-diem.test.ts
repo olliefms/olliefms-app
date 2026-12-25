@@ -3,6 +3,8 @@ import { type Statement, statementSays } from "../src/pay/model.js";
 import {
   type AwayDay,
   awayTimes,
+  inherited,
+  lackMiles,
   runs,
   stuck,
   type Terms,
@@ -12,22 +14,35 @@ import {
   waits,
 } from "../src/pay/perDiem.js";
 
-const own = (more: object = {}): Terms["own"] => ({
-  method: null,
-  dailyAmount: null,
-  amountPerMile: null,
-  leavingShare: null,
-  returningShare: null,
-  startsOn: null,
-  homeMiles: null,
-  homeFacilityId: null,
-  ...more,
+const terms = (own: object, method: Terms["effective"]["method"] = "per_day"): Terms => ({
+  own: {
+    method: null,
+    dailyAmount: null,
+    amountPerMile: null,
+    leavingShare: null,
+    returningShare: null,
+    startsOn: null,
+    homeMiles: null,
+    homeFacilityId: null,
+    ...own,
+  },
+  effective: {
+    method,
+    dailyAmount: 80,
+    amountPerMile: null,
+    leavingShare: 50,
+    returningShare: 75,
+    startsOn: "2026-12-01",
+    homeMiles: 25,
+  },
 });
 
 describe("per diem terms", () => {
   it("sends everything set at a level, since the server replaces it whole", () => {
-    const was = termsDraft(own({ method: "per_day", dailyAmount: 80, amountPerMile: 0.1, leavingShare: 50 }));
-    expect(termsBody(was, { ...was, dailyAmount: "70" })).toEqual({
+    const was = termsDraft(
+      terms({ method: "per_day", dailyAmount: 80, amountPerMile: 0.1, leavingShare: 50 }),
+    );
+    expect(termsBody(was, { ...was, dailyAmount: "70" }, "per_day")).toEqual({
       method: "per_day",
       dailyAmount: 70,
       amountPerMile: 0.1,
@@ -36,11 +51,26 @@ describe("per diem terms", () => {
     });
   });
   it("sends the first day only when it was changed, so an old one doesn't reach back", () => {
-    const was = termsDraft(own({ method: "none", startsOn: "2026-06-01" }));
-    expect(termsBody(was, { ...was, method: "per_day", dailyAmount: "80" })).not.toHaveProperty("startsOn");
+    const was = termsDraft(terms({ method: "none", startsOn: "2026-06-01" }, "none"));
+    expect(termsBody(was, { ...was, method: "per_day", dailyAmount: "80" }, "per_day")).not.toHaveProperty(
+      "startsOn",
+    );
     expect(
-      termsBody(was, { ...was, method: "per_day", dailyAmount: "80", startsOn: "2026-12-14" }),
+      termsBody(was, { ...was, method: "per_day", dailyAmount: "80", startsOn: "2026-12-14" }, "per_day"),
     ).toMatchObject({ startsOn: "2026-12-14" });
+  });
+  it("keeps what was typed for a method that was then changed out of what is saved", () => {
+    const was = termsDraft(terms({}, "none"));
+    const body = termsBody(was, { ...was, dailyAmount: "90", startsOn: "2026-12-01" }, "none");
+    expect(body).toEqual({ method: null, dailyAmount: null, amountPerMile: null, homeMiles: null });
+  });
+  it("inherits what the server says counts, and asks the level above only for what is set here", () => {
+    const own = terms({ dailyAmount: 80 });
+    expect(inherited(own)).toMatchObject({ method: "per_day", leavingShare: 50, dailyAmount: undefined });
+    expect(inherited(own, { ...own.effective, dailyAmount: 60, leavingShare: 100 })).toMatchObject({
+      dailyAmount: 60,
+      leavingShare: 50,
+    });
   });
   it("says what they come to", () => {
     const now = {
@@ -127,6 +157,16 @@ describe("what a statement waits for", () => {
     expect(says(draft({ daysToReview: ["2026-12-09"] }, { incompleteTripIds: ["t"] }))).toBe(
       "Pay incomplete for 1 trip",
     );
+  });
+  it("is the miles of a trip whose own pay is known", () => {
+    const lines = [
+      { kind: "trip_pay", tripId: "flat", amount: 100 },
+      { kind: "trip_pay", tripId: "mile", amount: null },
+      { kind: "trip_pay", tripId: "fine", amount: 100 },
+    ];
+    expect(
+      lackMiles(draft({}, { lines, incompleteTripIds: ["flat", "mile"] })).map(({ tripId }) => tripId),
+    ).toEqual(["flat"]);
   });
   it("is no home location only with a trip to be away on, as the server has it", () => {
     expect(stuck(draft({ homeMissing: true }, { lines: [] }))).toBe(false);

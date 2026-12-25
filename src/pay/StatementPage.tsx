@@ -19,7 +19,7 @@ import {
   statementSays,
 } from "./model.js";
 import { DaysToReview } from "./PerDiem.js";
-import { countSays, isPerDiem, type PerDiemDetail, waits } from "./perDiem.js";
+import { countSays, isPerDiem, lackMiles, type PerDiemDetail, waits } from "./perDiem.js";
 import { useOwnOnly, useStatement } from "./queries.js";
 
 export function StatementPage() {
@@ -46,6 +46,7 @@ function Detail({ statement }: { statement: Statement }) {
   const fills = useFills();
   const { status, lines, skipped, held = [], escrow, id } = statement;
   const says = statementSays(statement, today);
+  const milesMissing = lackMiles(statement);
   useTitle(nameSays(statement));
   return (
     <>
@@ -61,7 +62,19 @@ function Detail({ statement }: { statement: Statement }) {
         </div>
         <StatementActions statement={statement} />
       </header>
-      {statement.incompleteTripIds.length > 0 && (
+      {milesMissing.length > 0 && (
+        <p className="old">
+          Can't be approved: per diem is paid by the mile, and miles are missing on{" "}
+          {milesMissing.map((line, i) => (
+            <span key={line.tripId}>
+              {i > 0 && ", "}
+              <Link to={`/trips/${line.tripId}`}>{line.description}</Link>
+            </span>
+          ))}
+          . Enter them on the trip, or hold it for the next statement.
+        </p>
+      )}
+      {waits(statement).trips > milesMissing.length && (
         <p className="old">
           Can't be approved: trip pay is incomplete.{" "}
           {fills
@@ -90,6 +103,7 @@ function Detail({ statement }: { statement: Statement }) {
                     key={line.itemKey ? `${line.itemKey} ${line.kind}` : i}
                     id={id}
                     line={line}
+                    among={group.lines}
                     today={today}
                     draft={status === "draft"}
                   />
@@ -119,6 +133,7 @@ function Detail({ statement }: { statement: Statement }) {
                     key={line.itemKey ? `${line.itemKey} ${line.kind}` : i}
                     id={id}
                     line={line}
+                    among={held}
                     today={today}
                     draft={status === "draft"}
                     held
@@ -209,8 +224,8 @@ function PerDiemWaits({ statement }: { statement: Statement }) {
       )}
       {home && (
         <p className="old">
-          Can't be approved: there is no home location to count days away from. Set the terminal's location,
-          or where the driver keeps the truck. {pay}
+          Can't be approved: there is no home location on the map to count days away from. Give the terminal a
+          location whose address can be found, or set where the driver keeps the truck. {pay}
         </p>
       )}
       {amount && <p className="old">Can't be approved: per diem has no amount or first day. {pay}</p>}
@@ -226,11 +241,11 @@ function PerDiemWaits({ statement }: { statement: Statement }) {
 }
 
 /** The days or trips per diem was paid for. */
-function PerDiemParts({ detail, today }: { detail: PerDiemDetail; today: string }) {
+function PerDiemParts({ detail, taxed, today }: { detail: PerDiemDetail; taxed: boolean; today: string }) {
   const { days = [], trips = [], irsLimit } = detail;
   return (
     <>
-      <p className="muted">Tax-free. IRS limit {money(irsLimit)}.</p>
+      {!taxed && <p className="muted">Tax-free. IRS limit {money(irsLimit)}.</p>}
       {days.length + trips.length > 0 && (
         <details>
           <summary>{trips.length ? "Trips and days" : "Days"}</summary>
@@ -263,8 +278,18 @@ function PerDiemParts({ detail, today }: { detail: PerDiemDetail; today: string 
   );
 }
 
-function OneLine(props: { id: string; line: Line; today: string; draft: boolean; held?: boolean }) {
-  const { id, line, today, draft, held = false } = props;
+function OneLine(props: {
+  id: string;
+  line: Line;
+  /** The lines it is among. */
+  among: Line[];
+  today: string;
+  draft: boolean;
+  held?: boolean;
+}) {
+  const { id, line, among, today, draft, held = false } = props;
+  // Where none of it is tax-free, the taxable part is all there is to show the trips on.
+  const alone = line.kind === "per_diem_excess" && !among.some(({ kind }) => kind === "per_diem");
   const may = useCan();
   const me = useMe();
   const { amount, due, description, tripId, detail, occurredOn } = line;
@@ -284,7 +309,9 @@ function OneLine(props: { id: string; line: Line; today: string; draft: boolean;
         {dayFull(occurredOn, today)}
         {due !== null && amount !== null && due > -amount && `. ${money(due)} was due`}
       </p>
-      {line.kind === "per_diem" && isPerDiem(detail) && <PerDiemParts detail={detail} today={today} />}
+      {(line.kind === "per_diem" || alone) && isPerDiem(detail) && (
+        <PerDiemParts detail={detail} taxed={alone} today={today} />
+      )}
       {pay && (
         <ul className="parts">
           {parts(pay).map((part) => (
@@ -304,7 +331,7 @@ function OneLine(props: { id: string; line: Line; today: string; draft: boolean;
         <div className="actions">
           {amount === null && !held && <FillIn line={line} />}
           {/* It goes with the tax-free part, which has the button. */}
-          {line.kind !== "per_diem_excess" && <Hold id={id} line={line} held={held} />}
+          {(line.kind !== "per_diem_excess" || alone) && <Hold id={id} line={line} held={held} />}
         </div>
       )}
     </li>

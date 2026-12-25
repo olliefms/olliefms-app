@@ -8,6 +8,15 @@ const card = (page: Page, name: string | RegExp) =>
 const press = (page: Page, name: string | RegExp) => button(page, name).click();
 const inSheet = (page: Page) => page.getByRole("dialog");
 
+const FLAT = {
+  payMethod: "flat",
+  flatPerTrip: 500,
+  extraStopFee: 0,
+  detentionRatePerHour: 0,
+  freeDwellMinutes: 120,
+  lateGraceMinutes: 15,
+};
+
 /** Where a terminal is, far from the docks the trips here go to. */
 const home = () =>
   meanwhile("POST", "facilities", {
@@ -18,9 +27,14 @@ const home = () =>
     lng: -104.99,
   });
 /** A driver back from three nights out that only the trip's own times tell of. */
-async function away(terms: object = { method: "per_day", dailyAmount: 80, leavingShare: 50 }) {
+async function away(
+  terms: object = { method: "per_day", dailyAmount: 80, leavingShare: 50 },
+  driver: object = {},
+  rates: object = BY_THE_MILE,
+  trip: object = {},
+) {
   const { id: facilityId } = await home();
-  const made = await drove(BY_THE_MILE, { nights: 3, terminal: { facilityId } });
+  const made = await drove(rates, { nights: 3, terminal: { facilityId }, driver, trip });
   await meanwhile("PUT", `terminals/${made.terminalId}/per-diem`, { ...terms, startsOn: day(-9) });
   return made;
 }
@@ -175,4 +189,68 @@ test("a server from before per diem shows none of it", async ({ page }) => {
   await heading(page, "Needs approval");
   await expect(button(page, "Approve")).toBeVisible();
   expect(failed).toEqual([]);
+});
+
+test("an owner-operator is paid none, and their days are still looked at and counted from home", async ({
+  page,
+}) => {
+  const { driver, tag } = await away(undefined, { classification: "owner_operator" });
+  const place = await meanwhile("POST", "facilities", {
+    name: `Own house ${tag}`,
+    address: { line1: "9 Home Road", city: "Pueblo", state: "CO" },
+    timezone: "Etc/UTC",
+    lat: 38.25,
+    lng: -104.61,
+  });
+  const draft = await meanwhile("POST", "settlements", { driverId: driver.id });
+  const { earnings, deductions, netPay, carriedOut } = draft;
+  await meanwhile("POST", `settlements/${draft.id}/approve`, { earnings, deductions, netPay, carriedOut });
+  await signIn(page, await someone("fleet_manager"), `/driver-pay/drivers/${driver.id}`);
+  await expect(card(page, "Per diem")).toContainText("Not paid: only company drivers get per diem.");
+  await press(page, "Edit home location");
+  await inSheet(page).getByLabel("Keeps truck at, if not at the terminal").fill(place.name);
+  await inSheet(page).getByRole("option", { name: place.name }).click();
+  await press(page, "Save changes");
+  await expect(card(page, "Per diem")).toContainText(place.name);
+  expect((await meanwhile("GET", `drivers/${driver.id}/per-diem`)).own).toMatchObject({
+    method: null,
+    homeFacilityId: place.id,
+  });
+  const days = card(page, "Days away");
+  await expect(days).toContainText("to review");
+  await press(page, "Confirm all");
+  await expect(page.getByRole("status").filter({ hasText: "away confirmed." })).toBeVisible();
+  await expect(days).not.toContainText("to review");
+});
+
+test("a driver sees their own days away, and can't change them", async ({ page }) => {
+  const { driver } = await away();
+  await meanwhile("POST", "settlements", { driverId: driver.id });
+  const username = await someone("driver", (principalId) =>
+    meanwhile("PATCH", `drivers/${driver.id}`, { principalId }),
+  );
+  await signIn(page, username, "/driver-pay");
+  await heading(page, "Your pay");
+  await expect(card(page, "Days away")).toContainText("Day out");
+  await expect(card(page, "Days away").getByRole("button", { name: /Confirm|Correct/ })).toHaveCount(0);
+  await expect(button(page, /^View \d{4} PDF/)).toBeVisible();
+});
+
+test("a statement says that there is no home to count days from, and which trip has no miles", async ({
+  page,
+}) => {
+  const homeless = await drove(BY_THE_MILE);
+  await meanwhile("PUT", `terminals/${homeless.terminalId}/per-diem`, { method: "per_day", dailyAmount: 80 });
+  const first = await meanwhile("POST", "settlements", { driverId: homeless.driver.id });
+  await signIn(page, await someone("billing"), `/driver-pay/statements/${first.id}`);
+  await heading(page, "Per diem: no home location");
+  await expect(page.getByText("no home location on the map")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+
+  const { driver, trip } = await away({ method: "per_mile", amountPerMile: 0.1 }, {}, FLAT, {
+    deadheadMiles: null,
+  });
+  const { id } = await meanwhile("POST", "settlements", { driverId: driver.id });
+  await page.goto(`/driver-pay/statements/${id}`);
+  await expect(page.getByText("miles are missing on")).toContainText(trip.tripNumber);
 });

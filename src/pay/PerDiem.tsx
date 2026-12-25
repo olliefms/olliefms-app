@@ -22,6 +22,7 @@ import {
   COUNTS,
   type Counts,
   countSays,
+  inherited,
   PAYS,
   type Pays,
   runs,
@@ -37,7 +38,14 @@ type Person = { id: string; name: string };
 type Base = NonNullable<ReturnType<typeof useTerminals>["data"]>[number];
 
 /** Terms as they count, each with where it comes from when it isn't set here. */
-function TermFacts({ level, terms, place }: { level: Level; terms: Terms; place?: string | undefined }) {
+function TermFacts(props: {
+  level: Level;
+  terms: Terms;
+  place?: string | undefined;
+  /** Somebody who isn't paid any has their days counted from home all the same, for their own taxes. */
+  homeOnly?: boolean;
+}) {
+  const { level, terms, place, homeOnly = false } = props;
   const today = dayOf(useNow());
   const { own, effective: now } = terms;
   const from = level.kind === "driver" ? " (default)" : " (company's)";
@@ -46,14 +54,17 @@ function TermFacts({ level, terms, place }: { level: Level; terms: Terms; place?
   const amount = now.method === "per_day" ? "dailyAmount" : "amountPerMile";
   return (
     <dl className="facts">
-      <div>
-        <dt>Per diem</dt>
-        <dd>
-          {termsSay(now)}
-          {now.method === "none" ? theirs("method") : theirs(amount)}
-        </dd>
-      </div>
-      {now.method === "per_day" &&
+      {!homeOnly && (
+        <div>
+          <dt>Per diem</dt>
+          <dd>
+            {termsSay(now)}
+            {now.method === "none" ? theirs("method") : theirs(amount)}
+          </dd>
+        </div>
+      )}
+      {!homeOnly &&
+        now.method === "per_day" &&
         (["leavingShare", "returningShare"] as const).map((share) => (
           <div key={share}>
             <dt>{share === "leavingShare" ? COUNTS.leaving : COUNTS.returning}</dt>
@@ -62,9 +73,9 @@ function TermFacts({ level, terms, place }: { level: Level; terms: Terms; place?
             </dd>
           </div>
         ))}
-      {now.method !== "none" && (
+      {(now.method !== "none" || homeOnly) && (
         <>
-          {now.startsOn && (
+          {now.startsOn && !homeOnly && (
             <div>
               <dt>First day paid</dt>
               <dd>
@@ -104,15 +115,19 @@ function TermsForm(props: {
   /** What counts where nothing is set here. */
   above?: Terms["effective"] | undefined;
   place?: string | undefined;
+  homeOnly?: boolean;
   close: () => void;
 }) {
-  const { level, name, above, close } = props;
+  const { level, name, homeOnly = false, close } = props;
   const { client } = useInstall().session;
   const may = useCan();
   const [given] = useState(props.terms);
+  const [above] = useState(() => inherited(props.terms, props.above));
   const company = level.kind === "company";
-  const first = ({ own }: Terms) => {
-    const draft = termsDraft(own);
+  const off = given.effective.method === "none";
+  const first = (terms: Terms) => {
+    const { own } = terms;
+    const draft = termsDraft(terms);
     // The company has nothing above it, so what counts there is what its boxes say.
     return company
       ? {
@@ -131,12 +146,12 @@ function TermsForm(props: {
       : undefined,
   );
   const [guard] = useState(() => openedOn("per diem"));
-  const save = usePaySave(async (sent: { terms: Record<string, string> }, idempotencyKey) => {
+  const save = usePaySave(async (sent: { terms: Record<string, string>; method: Pays }, idempotencyKey) => {
     await guard(
       idempotencyKey,
       async () => JSON.stringify(first(await readTerms(client, level))) !== JSON.stringify(was),
     );
-    const body = termsBody(was, sent.terms);
+    const body = termsBody(was, sent.terms, sent.method);
     if (level.kind === "company") return client.settings.perDiem.put(body, { idempotencyKey });
     if (level.kind === "terminal") return client.terminals.perDiem.put(level.id, body, { idempotencyKey });
     // How much of the first and last day is paid goes by the terminal, not by the driver.
@@ -147,15 +162,15 @@ function TermsForm(props: {
       { idempotencyKey },
     );
   });
-  const method = (now.method || above?.method || "none") as Pays;
+  const method = (now.method || above.method || "none") as Pays;
   const today = dayOf(Date.now());
   const amount = method === "per_day" ? "dailyAmount" : "amountPerMile";
-  const higher = above?.[amount];
+  const higher = company ? null : above[amount];
   const share = (box: "leavingShare" | "returningShare", label: string) => (
     <label className="field">
       {label}
       <select value={now[box] ?? ""} onChange={(e) => set(box, e.target.value)}>
-        {!company && <option value="">Company: {SHARES[above?.[box] ?? 75]?.toLowerCase()}</option>}
+        {!company && <option value="">Company: {SHARES[above[box] ?? 75]?.toLowerCase()}</option>}
         {Object.entries(SHARES).map(([value, words]) => (
           <option key={value} value={value}>
             {words}
@@ -164,16 +179,31 @@ function TermsForm(props: {
       </select>
     </label>
   );
+  const radius = (
+    <label className="field">
+      Home radius, miles
+      <input
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={200}
+        step={1}
+        placeholder={`Default: ${(company ? null : above.homeMiles) ?? 25}`}
+        value={now.homeMiles}
+        onChange={(e) => set("homeMiles", e.target.value)}
+      />
+    </label>
+  );
   return (
     <Sheet
-      title={company ? "Company per diem" : `Per diem: ${name}`}
+      title={company ? "Company per diem" : `${homeOnly ? "Home location" : "Per diem"}: ${name}`}
       submit="Save changes"
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
       onSubmit={() =>
         save.mutate(
-          { terms: { ...now, homeFacilityId: home?.id ?? "" } },
+          { terms: { ...now, homeFacilityId: home?.id ?? "" }, method },
           {
             onSuccess: () => {
               say(company ? "Per diem saved." : `Per diem saved for ${name}.`);
@@ -184,18 +214,22 @@ function TermsForm(props: {
       }
     >
       <p className="muted">Applies to every day not yet on an approved statement.</p>
-      <label className="field">
-        Paid
-        <select value={now.method} onChange={(e) => set("method", e.target.value)}>
-          {!company && <option value="">Default{above && `: ${termsSay(above).toLowerCase()}`}</option>}
-          {Object.entries(PAYS).map(([value, words]) => (
-            <option key={value} value={value}>
-              {words}
-            </option>
-          ))}
-        </select>
-      </label>
-      {method !== "none" && (
+      {!homeOnly && (
+        <label className="field">
+          Paid
+          <select value={now.method} onChange={(e) => set("method", e.target.value)}>
+            {!company && (
+              <option value="">Default{above.method && `: ${termsSay(above).toLowerCase()}`}</option>
+            )}
+            {Object.entries(PAYS).map(([value, words]) => (
+              <option key={value} value={value}>
+                {words}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {method !== "none" && !homeOnly && (
         <div className="pair">
           <label className="field">
             {method === "per_day" ? "Full day, $" : "Per mile, loaded or empty, $"}
@@ -213,9 +247,13 @@ function TermsForm(props: {
           </label>
           <label className="field">
             First day paid
+            {off
+              ? " (blank: today)"
+              : !was.startsOn && above.startsOn && ` (default: ${dayFull(above.startsOn, today)})`}
             {/* The oldest day the server takes is five weeks back; one kept from before may be older. */}
             <input
               type="date"
+              required={!!was.startsOn}
               min={typed("startsOn") === was.startsOn ? undefined : addDays(today, -35)}
               value={now.startsOn}
               onChange={(e) => set("startsOn", e.target.value)}
@@ -227,22 +265,11 @@ function TermsForm(props: {
               {share("returningShare", COUNTS.returning)}
             </>
           )}
-          <label className="field">
-            Home radius, miles
-            <input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={200}
-              step={1}
-              placeholder={`Default: ${above?.homeMiles ?? 25}`}
-              value={now.homeMiles}
-              onChange={(e) => set("homeMiles", e.target.value)}
-            />
-          </label>
+          {radius}
         </div>
       )}
-      {level.kind === "driver" && method !== "none" && may("facilities.list") && (
+      {level.kind === "driver" && (method === "none" || homeOnly) && radius}
+      {level.kind === "driver" && may("facilities.list") && (
         <Pick
           label="Keeps truck at, if not at the terminal"
           of="homes"
@@ -293,8 +320,15 @@ export function CompanyPerDiem() {
 /** A terminal's per diem, inside its card. */
 export function TerminalPerDiem({ terminal }: { terminal: Base }) {
   const level: Level = { kind: "terminal", id: terminal.id };
-  const { data } = usePerDiem(level);
+  const query = usePerDiem(level);
+  const { data } = query;
   const may = useCan();
+  if (query.error && !data)
+    return (
+      <Reading query={query} what="Per diem">
+        {null}
+      </Reading>
+    );
   if (!data) return null;
   return (
     <>
@@ -312,7 +346,8 @@ export function EditTerminalPerDiem({ terminal }: { terminal: Base }) {
   const level: Level = { kind: "terminal", id: terminal.id };
   const company = usePerDiem(COMPANY);
   const { data } = usePerDiem(level);
-  if (!data) return null;
+  // What counts above comes first: the form shows it, and goes by it.
+  if (!data || company.isLoading) return null;
   return (
     <EditTerms
       level={level}
@@ -327,14 +362,23 @@ export function EditTerminalPerDiem({ terminal }: { terminal: Base }) {
 /** A driver's per diem, and whether they can have any. */
 export function DriverPerDiem({ driver }: { driver: Driver }) {
   const level: Level = { kind: "driver", id: driver.id };
-  const { data } = usePerDiem(level);
+  const query = usePerDiem(level);
+  const { data } = query;
   const terminals = useTerminals();
   // Somebody without a terminal goes by the main one.
   const base = terminals.data?.find(({ id, isDefault }) =>
     driver.terminalId ? id === driver.terminalId : isDefault,
   );
-  const above = usePerDiem(base ? { kind: "terminal", id: base.id } : COMPANY);
+  // A terminal this person can't be shown has terms nobody here knows, which aren't the company's.
+  const unknown = !base && (!!driver.terminalId || !terminals.data);
+  const above = usePerDiem(unknown ? undefined : base ? { kind: "terminal", id: base.id } : COMPANY);
   const place = usePlaceNames([data?.own.homeFacilityId ?? null]).get(data?.own.homeFacilityId ?? "");
+  if (query.error && !data)
+    return (
+      <Reading query={query} what="Per diem">
+        {null}
+      </Reading>
+    );
   if (!data) return null;
   const why =
     driver.classification !== "company"
@@ -345,23 +389,21 @@ export function DriverPerDiem({ driver }: { driver: Driver }) {
   return (
     <section className="card">
       <h2>Per diem</h2>
-      {why ? (
-        <p>{why}</p>
-      ) : (
-        <>
-          <TermFacts level={level} terms={data} place={place} />
-          <div className="actions">
-            <EditTerms
-              level={level}
-              name={driver.name}
-              terms={data}
-              above={above.data?.effective}
-              place={place}
-              words="Edit per diem"
-            />
-          </div>
-        </>
-      )}
+      {why && <p>{why}</p>}
+      <TermFacts level={level} terms={data} place={place} homeOnly={!!why} />
+      <div className="actions">
+        {!terminals.isLoading && !above.isLoading && (
+          <EditTerms
+            level={level}
+            name={driver.name}
+            terms={data}
+            above={above.data?.effective}
+            place={place}
+            homeOnly={!!why}
+            words={why ? "Edit home location" : "Edit per diem"}
+          />
+        )}
+      </div>
     </section>
   );
 }
@@ -377,17 +419,18 @@ function useCorrect(driverId: string) {
   });
 }
 
-/** Says that days were found right. */
-function Confirm(props: { driver: Person; days: string[]; words: string; about?: string }) {
-  const { driver, days: theirs, words, about } = props;
+/** Says that days were found right. For all of them, it stays to say so when only some could be. */
+function Confirm(props: { driver: Person; days: string[]; words: string; about?: string; all?: boolean }) {
+  const { driver, days: theirs, words, about, all } = props;
   const online = useOnline();
   const save = useCorrect(driver.id);
+  if (all && theirs.length < 2 && !save.error) return null;
   return (
     <>
       <button
         type="button"
         className="button quiet"
-        disabled={save.isPending || !online}
+        disabled={save.isPending || !online || !theirs.length}
         onClick={() =>
           save.mutate(
             runs(theirs).map((run) => ({ ...run, counts: "as_found" })),
@@ -409,7 +452,8 @@ function Confirm(props: { driver: Person; days: string[]; words: string; about?:
 
 /** Says what days were instead, one or a run of them, also ones that weren't counted. */
 function CorrectDays({ driver, day, close }: { driver: Person; day?: AwayDay; close: () => void }) {
-  const yesterday = addDays(dayOf(Date.now()), -1);
+  // Days are the driver's. Where theirs ends before the reader's, today may be over; the server knows.
+  const today = dayOf(Date.now());
   const { now, typed, ...boxes } = useBoxes({
     from: day?.day ?? "",
     to: day?.day ?? "",
@@ -420,7 +464,7 @@ function CorrectDays({ driver, day, close }: { driver: Person; day?: AwayDay; cl
   const undo = now.counts === "undo";
   return (
     <Sheet
-      title={day ? `Correct ${dayFull(day.day, yesterday)}` : `Correct days away: ${driver.name}`}
+      title={day ? `Correct ${dayFull(day.day, today)}` : `Correct days away: ${driver.name}`}
       submit="Save"
       busy={save.isPending}
       problem={save.error?.message}
@@ -446,11 +490,11 @@ function CorrectDays({ driver, day, close }: { driver: Person; day?: AwayDay; cl
     >
       {!day && (
         <div className="pair">
-          {boxes.day("from", "First day", { required: true, max: yesterday })}
+          {boxes.day("from", "First day", { required: true, max: today })}
           {boxes.day("to", "Last day", {
             required: true,
             min: now.from ?? "",
-            max: now.from && addDays(now.from, 30) < yesterday ? addDays(now.from, 30) : yesterday,
+            max: now.from && addDays(now.from, 30) < today ? addDays(now.from, 30) : today,
           })}
         </div>
       )}
@@ -475,6 +519,8 @@ function DayRow(props: {
   const { driver, day, today, marked = true } = props;
   const may = useCan();
   const name = dayFull(day.day, today);
+  // One on a statement that paid no per diem, such as an owner-operator's, can still wait to be looked at.
+  const paid = day.settlementId && !day.needsReview;
   return (
     <li>
       <div className="split">
@@ -484,13 +530,12 @@ function DayRow(props: {
         </span>
         <span className="actions">
           {marked && day.needsReview && <span className="say tone-bad">Needs review</span>}
-          {day.settlementId ? (
+          {paid ? (
             <Link to={`/driver-pay/statements/${day.settlementId}`}>
               Statement<span className="hidden"> for {name}</span>
             </Link>
           ) : (
-            may("drivers.daysAway.correct") &&
-            day.day < today && (
+            may("drivers.daysAway.correct") && (
               <>
                 {day.needsReview && (
                   <Confirm driver={driver} days={[day.day]} words="Confirm" about={` ${name}`} />
@@ -524,9 +569,9 @@ export function DaysToReview({ driver, waiting }: { driver: Person; waiting: str
     <section className="card list">
       <div className="split">
         <h2>Days away to review ({waiting.length})</h2>
-        {waiting.length > 1 && may("drivers.daysAway.correct") && (
+        {may("drivers.daysAway.correct") && (
           <span className="actions">
-            <Confirm driver={driver} days={waiting} words="Confirm all" />
+            <Confirm driver={driver} days={waiting} words="Confirm all" all />
           </span>
         )}
       </div>
@@ -541,6 +586,14 @@ export function DaysToReview({ driver, waiting }: { driver: Person; waiting: str
   );
 }
 
+/** A driver's days away on their pay page. Whoever is paid per diem has the card with none counted too. */
+export function DriverDays({ driver, paid }: { driver: Person; paid: boolean }) {
+  const { data } = usePerDiem({ kind: "driver", id: driver.id });
+  const may = useCan();
+  const on = !!data && data.effective.method !== "none";
+  return <DaysAway driver={driver} shown={paid && on && may("drivers.daysAway.correct")} />;
+}
+
 /** A driver's days away, by the time away they belong to, and a year of them on paper for taxes. */
 export function DaysAway({ driver, shown = false }: { driver: Person; shown?: boolean }) {
   const { client } = useInstall().session;
@@ -553,9 +606,15 @@ export function DaysAway({ driver, shown = false }: { driver: Person; shown?: bo
   const query = useDaysAway(driver.id, from, to);
   const any = useDaysAway(driver.id, addDays(today, -365), today);
   // Nobody at the company is paid per diem, or the server is from before it.
+  if (any.error && !any.data)
+    return (
+      <Reading query={any} what="Days away">
+        {null}
+      </Reading>
+    );
   if (!any.data || (!any.data.length && !shown)) return null;
   const all = query.data ?? [];
-  const review = all.filter(({ needsReview, settlementId }) => needsReview && !settlementId);
+  const review = all.filter(({ needsReview }) => needsReview);
   const paper = period === "recent" ? year : Number(period);
   return (
     <section className="card list">
@@ -569,8 +628,8 @@ export function DaysAway({ driver, shown = false }: { driver: Person; shown?: bo
               <option value={year - 1}>{year - 1}</option>
             </select>
           </span>
-          {review.length > 1 && may("drivers.daysAway.correct") && (
-            <Confirm driver={driver} days={review.map(({ day }) => day)} words="Confirm all" />
+          {may("drivers.daysAway.correct") && (
+            <Confirm driver={driver} days={review.map(({ day }) => day)} words="Confirm all" all />
           )}
           {may("drivers.daysAway.correct") && (
             <Opens sheet={(close) => <CorrectDays driver={driver} close={close} />}>Correct days</Opens>

@@ -57,6 +57,38 @@ test("the example puts a page's title, tabs and buttons on its line", async ({ p
   await expect(page).toHaveURL(/\/loads\/new$/);
 });
 
+test("a record's number and name are on the line, and not again below it", async ({ page, isMobile }) => {
+  await signIn(page, await someone("owner"), `/trips/${world.trips.late}`);
+  const main = page.getByRole("main");
+  const number = main.locator("header.top").getByText(`T-2291-${world.tag}, `);
+  await expect(number).toBeVisible();
+  await install(page, EXAMPLE);
+  await page.reload();
+  const bar = frameOf(page, "Page bar");
+  await expect(bar.getByText(`T-2291-${world.tag}`)).toBeVisible();
+  await expect(number).toBeHidden();
+  await expect(main.locator("header.top p").first()).toHaveText(
+    /^Marcus Bell.* in truck .+\. In transit\.$/,
+    {
+      useInnerText: true,
+    },
+  );
+  await expect(main.getByRole("heading", { level: 1 })).toContainText("late to");
+  // Paper has no bar.
+  await page.emulateMedia({ media: "print" });
+  await expect(number).toBeVisible();
+  await page.emulateMedia({ media: "screen" });
+
+  // Where the headline is only the name, it is left to screen readers. A phone's line cuts long names, so it stays.
+  await page.goto(`/fleet/drivers/${world.driver}`);
+  await expect(bar.getByText(`Marcus Bell ${world.tag}`)).toBeVisible();
+  const name = main.getByRole("heading", { level: 1, name: `Marcus Bell ${world.tag}` });
+  await expect(name).toHaveCount(1);
+  const width = (await name.boundingBox())?.width ?? 0;
+  if (isMobile) expect(width).toBeGreaterThan(100);
+  else expect(width).toBeLessThanOrEqual(1);
+});
+
 test("its search finds records and opens one", async ({ page, isMobile }) => {
   await install(page, EXAMPLE);
   await signIn(page, await someone("dispatcher"), "/loads/all");

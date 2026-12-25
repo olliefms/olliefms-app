@@ -237,7 +237,7 @@ function Detail({ report }: { report: Report }) {
     <Clocks zones={[zone]}>
       <header className="top">
         <div>
-          <h1>
+          <h1 className="record">
             {name}, {covers(report)}
           </h1>
           <p className={`say tone-${tone}`}>

@@ -336,7 +336,7 @@ function AccountHead({ account }: { account: Account }) {
     <>
       <header className="top">
         <div>
-          <h1>{title}</h1>
+          <h1 className="record">{title}</h1>
           <p className="muted">
             {ONE_TYPE[account.type]}
             {account.controlledBy && ". Posted automatically"}
@@ -477,7 +477,7 @@ function EntryDetail({ entry }: { entry: Entry }) {
     <>
       <header className="top">
         <div>
-          <h1>{title}</h1>
+          <h1 className="record">{title}</h1>
           <p className="muted">
             {dayFull(entry.entryOn, today)}
             {entry.belongsOn !== entry.entryOn && `, for ${dayFull(entry.belongsOn, today)} (month closed)`}.{" "}

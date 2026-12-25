@@ -180,7 +180,7 @@ function BillDetail({ bill }: { bill: Bill }) {
       <header className="top">
         <div>
           <p className={`say tone-${tone}`}>{standing}</p>
-          <h1>{title}</h1>
+          <h1 className="record">{title}</h1>
           <p className="muted">
             Dated {dayFull(bill.billedOn, today)}, due {dayFull(bill.dueOn, today)}.{" "}
             <Link to={`/accounting/bills/vendors/${bill.vendorId}`}>View vendor</Link>
@@ -352,7 +352,7 @@ function VendorDetail({ vendor }: { vendor: Vendor }) {
     <>
       <header className="top">
         <div>
-          <h1>{vendor.name}</h1>
+          <h1 className="record">{vendor.name}</h1>
           {bills.data && !bills.data.more && (
             <p className="muted">{owed ? `Balance: ${money(owed)}` : "No balance"}</p>
           )}
@@ -524,7 +524,7 @@ function PaymentDetail({ payment }: { payment: BillPayment }) {
     <>
       <header className="top">
         <div>
-          <h1>{title}</h1>
+          <h1 className="record">{title}</h1>
           <p className="muted">
             {PAID_BY[payment.method]}
             {payment.reference && ` ${payment.reference}`}, {dayFull(payment.paidOn, today)},{" "}

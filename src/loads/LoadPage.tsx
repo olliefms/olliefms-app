@@ -71,8 +71,9 @@ function Detail({ load }: { load: Load }) {
       <header className="top">
         <div>
           <p className="muted">
-            {load.loadNumber}
-            {load.customer && `, ${load.customer.name}`}. {PHASE[phase]}.
+            <span className="record">{`${load.loadNumber}${load.customer ? ", " : ". "}`}</span>
+            {load.customer && `${load.customer.name}. `}
+            {PHASE[phase]}.
           </p>
           <h1>
             {route}

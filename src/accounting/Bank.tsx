@@ -246,7 +246,7 @@ function BankDetail({ account, part }: { account: BankAccount; part: keyof typeo
     <>
       <header className="top">
         <div>
-          <h1>{account.name}</h1>
+          <h1 className="record">{account.name}</h1>
           <p className="muted">
             {[
               account.institution,
@@ -1175,7 +1175,7 @@ function ReconciliationDetail({ done }: { done: NonNullable<ReturnType<typeof us
     <>
       <header className="top">
         <div>
-          <h1>{title}</h1>
+          <h1 className="record">{title}</h1>
           <p className="muted">
             Reconciled {when(done.closedAt)}
             {account && (

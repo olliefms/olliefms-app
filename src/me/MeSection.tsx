@@ -67,7 +67,7 @@ function Book() {
     <>
       <header className="top">
         <div>
-          <h1>Permit book</h1>
+          <h1 className="record">Permit book</h1>
           {units && <p className="muted">{units.filter(Boolean).join(", ") || "Not assigned to a truck"}</p>}
         </div>
         <div className="actions">

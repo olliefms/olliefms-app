@@ -97,7 +97,8 @@ show the next time someone opens the app.
 - `url` is a page under `/extensions/`, relative to the description. No other site can be used.
 - Sizes are in pixels. `phoneHeight` is the same as `height` when left out. A phone is a screen up to 760 pixels wide.
 - `line` always takes over the page's title. `takes` can add `tabs` and `buttons`, which the page then no longer
-  shows, and `phoneTakes` says the same for phones. A record's own page keeps its headline and buttons.
+  shows, and `phoneTakes` says the same for phones. A record's own page keeps its headline and buttons, but
+  not its number or name a second time; on a phone, a headline that is only the name stays.
 - `slash` sends the "/" key there, for a search box. A person can turn that off under Your account.
 
 ## Write one

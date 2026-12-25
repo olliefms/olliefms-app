@@ -50,7 +50,10 @@ function Detail({ statement }: { statement: Statement }) {
       <header className="top">
         <div>
           <p className="muted">
-            {nameSays(statement)}, {periodSays(statement, today)}
+            {/* A bar shows a statement's number alone. */}
+            <span className="record">{`${statement.number ?? nameSays(statement)}, `}</span>
+            {statement.number && `${statement.driverName}, `}
+            {periodSays(statement, today)}
           </p>
           <h1 className={`say tone-${says.tone}`}>{says.title}</h1>
         </div>

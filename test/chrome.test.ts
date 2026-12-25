@@ -105,6 +105,7 @@ describe("a page's own line", () => {
     ["Acme Freight, Inc.", "Acme Freight, Inc.", "Acme Freight, Inc."],
     ["Acme, Inc., Two bills", "Two bills", "Acme, Inc."],
     ["T-1, Late", "Late by 2h", "T-1"],
+    ["Brakes, front axle, Truck 101", "Brakes, front axle", "Brakes, front axle"],
   ])("finds which record %j is, under %j", (title, headline, record) => {
     document.body.innerHTML = `<main><header class="top"><div><h1>${headline}</h1></div></header></main>`;
     expect(readLine(document.body, title).line.title).toBe(record);

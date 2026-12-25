@@ -41,18 +41,18 @@ function Detail({ invoice }: { invoice: Invoice }) {
   const item = (useAttention("billing").data ?? []).find(({ subject }) => subject.id === invoice.id);
   const factor = useFactorName(invoice.factorId);
   const { address } = invoice.billTo;
+  const owed = isOwed(invoice) ? invoice.balance : undefined;
   useTitle(invoice.invoiceNumber);
   return (
     <>
       <header className="top">
         <div>
           <p className="muted">
-            {invoice.invoiceNumber}, {invoice.billTo.name}
+            <span className="record">{invoice.invoiceNumber}, </span>
+            {invoice.billTo.name}
           </p>
-          <h1>
-            {invoice.balance === undefined || !isOwed(invoice)
-              ? invoice.invoiceNumber
-              : `${money(invoice.balance)} owed`}
+          <h1 className={owed === undefined ? "record" : undefined}>
+            {owed === undefined ? invoice.invoiceNumber : `${money(owed)} owed`}
           </h1>
           <p className={`say tone-${tone}`}>{title}</p>
         </div>

@@ -12,9 +12,16 @@ export const terminal = (more: object = {}) =>
     ...more,
   });
 
-/** A driver with one trip of 453 loaded miles driven two days ago, and rates to be paid by if any are given. */
-export async function drove(payRates?: object, more: { driver?: object; trip?: object; team?: string } = {}) {
-  const { id: terminalId } = await terminal({ paySchedule: WEEKLY });
+/**
+ * A driver with one trip of 453 loaded miles driven two days ago, or begun some nights before that, and rates
+ * to be paid by if any are given.
+ */
+export async function drove(
+  payRates?: object,
+  more: { driver?: object; trip?: object; team?: string; terminal?: object; nights?: number } = {},
+) {
+  const { id: terminalId } = await terminal({ paySchedule: WEEKLY, ...more.terminal });
+  const began = day(-2 - (more.nights ?? 0));
   const made = await equipment({
     driver: { terminalId, ...more.driver, ...(payRates ? { payRates } : {}) },
   });
@@ -24,6 +31,8 @@ export async function drove(payRates?: object, more: { driver?: object; trip?: o
       name: `${name} ${tag}`,
       address: { line1: "1 Dock Road", city: "Dallas", state: "TX" },
       timezone: "America/Chicago",
+      // Days away are told by where the stops are.
+      ...(more.nights ? { lat: 32.78, lng: -96.8 } : {}),
     });
   const [from, to, customer] = await Promise.all([
     place("Northgate"),
@@ -39,7 +48,7 @@ export async function drove(payRates?: object, more: { driver?: object; trip?: o
         type: "pickup",
         facilityId: from.id,
         appointmentKind: "appointment",
-        appointmentStart: `${day(-2)}T05:00`,
+        appointmentStart: `${began}T05:00`,
       },
       {
         type: "delivery",
@@ -63,11 +72,11 @@ export async function drove(payRates?: object, more: { driver?: object; trip?: o
   await meanwhile("PUT", `trips/${trip.id}/dispatch`);
   for (const [i, stop] of trip.stops.entries())
     await meanwhile("PATCH", `trips/${trip.id}/stops/${stop.id}`, {
-      actualArrival: `${day(-2)}T${10 + i * 2}:00:00Z`,
-      actualDeparture: `${day(-2)}T${11 + i * 2}:00:00Z`,
+      actualArrival: `${i ? day(-2) : began}T${10 + i * 2}:00:00Z`,
+      actualDeparture: `${i ? day(-2) : began}T${11 + i * 2}:00:00Z`,
     });
   await meanwhile("PUT", `trips/${trip.id}/completion`);
-  return { tag, truck, driver, trip, load };
+  return { tag, truck, driver, trip, load, terminalId };
 }
 /** What a trip needs to be paid by the mile, at 60 cents. */
 export const BY_THE_MILE = {

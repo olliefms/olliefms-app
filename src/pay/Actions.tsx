@@ -29,6 +29,7 @@ import {
   sameStatement,
   sameSums,
 } from "./model.js";
+import { stuck } from "./perDiem.js";
 import { PAY, usePayees, usePaySave, useStatement } from "./queries.js";
 
 /** Starts a draft for everybody who has something to settle. */
@@ -201,13 +202,20 @@ export function StartOne(props: { driver: { id: string; name: string }; close: (
 export function Totals({ statement }: { statement: Statement }) {
   const { earnings, deductions, netPay, carriedOut, status } = statement;
   // The server leaves out a trip whose pay it doesn't know, so what follows from the sum isn't known either.
-  const short = statement.incompleteTripIds.length > 0;
+  const short = stuck(statement);
+  const taxFree = statement.perDiem?.taxFree ?? 0;
   return (
     <dl className="facts">
       <div>
         <dt>{short ? "Earned (incomplete)" : "Earned"}</dt>
         <dd>{money(earnings)}</dd>
       </div>
+      {taxFree > 0 && (
+        <div>
+          <dt>Tax-free per diem in it</dt>
+          <dd>{money(taxFree)}</dd>
+        </div>
+      )}
       <div>
         <dt>Deductions</dt>
         <dd>{money(deductions)}</dd>
@@ -243,6 +251,8 @@ function Approve({ statement: given, close }: { statement: Statement; close: () 
       .approve(statement.id, { earnings, deductions, netPay, carriedOut }, { idempotencyKey })
       .catch((e: unknown) => {
         if (e instanceof OllieApiError && e.code === "settlement-changed") throw new Error(CHANGED);
+        if (e instanceof OllieApiError && e.code === "per-diem-review")
+          throw new Error("Not approved: per diem needs review first. Close this to see what's missing.");
         throw e;
       });
   });
@@ -477,7 +487,7 @@ export function StatementActions({ statement }: { statement: Statement }) {
   const may = useCan();
   const go = useNavigate();
   const { status, id, driverName } = statement;
-  const missing = statement.incompleteTripIds.length > 0;
+  const missing = stuck(statement);
   return (
     <div className="actions">
       {status === "draft" && !missing && may("settlements.approve") && (

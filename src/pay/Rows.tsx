@@ -5,6 +5,7 @@ import { useCan } from "../trips/queries.js";
 import { Opens } from "../ui/Sheets.js";
 import { EditAdjustment, VoidAdjustment } from "./Forms.js";
 import { ADJUSTS, type Adjustment, effect, periodSays, type Statement, statementSays } from "./model.js";
+import { stuck } from "./perDiem.js";
 
 /** Statements under one heading, with what they come to. */
 export function StatementRows(props: {
@@ -20,7 +21,6 @@ export function StatementRows(props: {
 }) {
   const { title, statements, today, empty, named = true, whole = true, children } = props;
   if (!statements.length && !empty) return null;
-  const stuck = ({ incompleteTripIds }: Statement) => incompleteTripIds.length > 0;
   return (
     <section className="card list loads">
       <div className="split">

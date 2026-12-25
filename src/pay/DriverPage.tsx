@@ -14,6 +14,7 @@ import { Sure } from "../ui/Sure.js";
 import { StartOne } from "./Actions.js";
 import { AddAdjustment, DeductionForm, deductionSays, EscrowEntry, EscrowForm, RatesForm } from "./Forms.js";
 import { type Escrow, METHODS, RATES, type Rates, rateSays, TAKES, USED } from "./model.js";
+import { DaysAway, DriverPerDiem } from "./PerDiem.js";
 import { PAY, useAdjustments, useDeductions, useEscrows, usePayees, usePaySave } from "./queries.js";
 import { AdjustmentRows, StatementRows } from "./Rows.js";
 
@@ -111,9 +112,11 @@ function Pay({ driver, profile }: { driver: Person; profile?: Driver }) {
               empty="None pending."
             />
           </Reading>
+          <DaysAway driver={driver} />
         </div>
         <div>
           {profile && <DriverRates driver={profile} />}
+          {profile && <DriverPerDiem driver={profile} />}
           <Deductions driver={driver} />
           <Escrows driver={driver} />
         </div>

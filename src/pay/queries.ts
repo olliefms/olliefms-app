@@ -1,4 +1,4 @@
-import { reach } from "@olliefms/sdk";
+import { OllieApiError, type OllieClient, reach } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useInstall, useMe } from "../app.js";
@@ -89,6 +89,50 @@ export function useSchedule() {
     queryKey: ["pay", "schedule"],
     enabled: allowed,
     queryFn: async () => (await client.settings.paySchedule.get()).paySchedule,
+  });
+}
+
+/** A server from before per diem has no such page. */
+const none = (e: unknown): null => {
+  if (e instanceof OllieApiError && e.status === 404) return null;
+  throw e;
+};
+
+export type Level = { kind: "company" | "terminal" | "driver"; id: string };
+export const COMPANY: Level = { kind: "company", id: "" };
+const READS = {
+  company: "settings.perDiem.get",
+  terminal: "terminals.perDiem.get",
+  driver: "drivers.perDiem.get",
+} as const;
+export const readTerms = (client: OllieClient, { kind, id }: Level) =>
+  kind === "company"
+    ? client.settings.perDiem.get()
+    : kind === "terminal"
+      ? client.terminals.perDiem.get(id)
+      : client.drivers.perDiem.get(id);
+
+/** The per diem terms of the company, a terminal or a driver; null where the server has none to give. */
+export function usePerDiem(level: Level | undefined) {
+  const { client } = useInstall().session;
+  const may = useCan();
+  return useQuery({
+    queryKey: ["pay", "perDiem", level?.kind, level?.id],
+    enabled: !!level && may(READS[level.kind]),
+    queryFn: () => (level ? readTerms(client, level).catch(none) : null),
+  });
+}
+
+/** A driver's days away between two days, both in it; null where the server doesn't count them. */
+export function useDaysAway(driverId: string, from: string, to: string, enabled = true) {
+  const { client } = useInstall().session;
+  const allowed = useCan()("drivers.daysAway.list");
+  return useQuery({
+    queryKey: ["pay", "daysAway", driverId, from, to],
+    enabled: allowed && enabled && !!driverId,
+    refetchInterval: useEvery(),
+    queryFn: async () =>
+      (await client.drivers.daysAway.list(driverId, { from, to }).catch(none))?.items ?? null,
   });
 }
 

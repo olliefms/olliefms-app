@@ -18,6 +18,8 @@ import {
   sharedLoads,
   statementSays,
 } from "./model.js";
+import { DaysToReview } from "./PerDiem.js";
+import { countSays, isPerDiem, type PerDiemDetail, waits } from "./perDiem.js";
 import { useOwnOnly, useStatement } from "./queries.js";
 
 export function StatementPage() {
@@ -67,8 +69,13 @@ function Detail({ statement }: { statement: Statement }) {
             : "A user with rate access must complete it, or hold the trip for the next statement."}
         </p>
       )}
+      <PerDiemWaits statement={statement} />
       <div className="trip">
         <div>
+          <DaysToReview
+            driver={{ id: statement.driverId, name: statement.driverName }}
+            waiting={waits(statement).days}
+          />
           {!lines.length && (
             <section className="card">
               <p className="muted">No items.</p>
@@ -80,7 +87,7 @@ function Detail({ statement }: { statement: Statement }) {
               <ul>
                 {group.lines.map((line, i) => (
                   <OneLine
-                    key={line.itemKey ?? i}
+                    key={line.itemKey ? `${line.itemKey} ${line.kind}` : i}
                     id={id}
                     line={line}
                     today={today}
@@ -109,7 +116,7 @@ function Detail({ statement }: { statement: Statement }) {
               <ul>
                 {held.map((line, i) => (
                   <OneLine
-                    key={line.itemKey ?? i}
+                    key={line.itemKey ? `${line.itemKey} ${line.kind}` : i}
                     id={id}
                     line={line}
                     today={today}
@@ -184,6 +191,78 @@ function Detail({ statement }: { statement: Statement }) {
   );
 }
 
+/** What else approval waits for where per diem is paid. The days have a card of their own. */
+function PerDiemWaits({ statement }: { statement: Statement }) {
+  const may = useCan();
+  const { days, home, amount, notOver } = waits(statement);
+  const pay = may("payAdjustments.list") && (
+    <Link to={`/driver-pay/drivers/${statement.driverId}`}>Per diem of {statement.driverName}</Link>
+  );
+  const names = statement.lines.filter(({ tripId }) => tripId && notOver.includes(tripId));
+  return (
+    <>
+      {days.length > 0 && (
+        <p className="old">
+          Can't be approved: {days.length === 1 ? "a day" : `${days.length} days`} away can't be told for
+          sure. Confirm or correct {days.length === 1 ? "it" : "them"}.
+        </p>
+      )}
+      {home && (
+        <p className="old">
+          Can't be approved: there is no home location to count days away from. Set the terminal's location,
+          or where the driver keeps the truck. {pay}
+        </p>
+      )}
+      {amount && <p className="old">Can't be approved: per diem has no amount or first day. {pay}</p>}
+      {notOver.length > 0 && (
+        <p className="old">
+          Can't be approved until tomorrow, when today's days away are known
+          {names.length > 0 && `: ${names.map(({ description }) => description).join(", ")}`}. Or hold the
+          trip for the next statement.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** The days or trips per diem was paid for. */
+function PerDiemParts({ detail, today }: { detail: PerDiemDetail; today: string }) {
+  const { days = [], trips = [], irsLimit } = detail;
+  return (
+    <>
+      <p className="muted">Tax-free. IRS limit {money(irsLimit)}.</p>
+      {days.length + trips.length > 0 && (
+        <details>
+          <summary>{trips.length ? "Trips and days" : "Days"}</summary>
+          <ul className="parts">
+            {days.map(({ day, counts, share, amount, place }) => (
+              <li key={day} className="split">
+                <span>
+                  {dayFull(day, today)}
+                  {counts && `, ${countSays({ counts }).toLowerCase()}`}
+                  {typeof share === "number" && share !== 100 && ` at ${share}%`}
+                  {place && `, ${place}`}
+                </span>
+                <span>{typeof amount === "number" && money(amount)}</span>
+              </li>
+            ))}
+            {trips.map(({ tripId, tripNumber, miles, paidMiles }) => (
+              <li key={tripId} className="split">
+                <span>{tripNumber}</span>
+                <span>
+                  {paidMiles === miles
+                    ? `${miles.toLocaleString("en-US")} mi`
+                    : `${paidMiles.toLocaleString("en-US")} of ${miles.toLocaleString("en-US")} mi`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  );
+}
+
 function OneLine(props: { id: string; line: Line; today: string; draft: boolean; held?: boolean }) {
   const { id, line, today, draft, held = false } = props;
   const may = useCan();
@@ -205,6 +284,7 @@ function OneLine(props: { id: string; line: Line; today: string; draft: boolean;
         {dayFull(occurredOn, today)}
         {due !== null && amount !== null && due > -amount && `. ${money(due)} was due`}
       </p>
+      {line.kind === "per_diem" && isPerDiem(detail) && <PerDiemParts detail={detail} today={today} />}
       {pay && (
         <ul className="parts">
           {parts(pay).map((part) => (
@@ -223,7 +303,8 @@ function OneLine(props: { id: string; line: Line; today: string; draft: boolean;
       {draft && (
         <div className="actions">
           {amount === null && !held && <FillIn line={line} />}
-          <Hold id={id} line={line} held={held} />
+          {/* It goes with the tax-free part, which has the button. */}
+          {line.kind !== "per_diem_excess" && <Hold id={id} line={line} held={held} />}
         </div>
       )}
     </li>

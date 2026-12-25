@@ -1,0 +1,134 @@
+import { describe, expect, it } from "vitest";
+import { type Statement, statementSays } from "../src/pay/model.js";
+import {
+  type AwayDay,
+  awayTimes,
+  runs,
+  stuck,
+  type Terms,
+  termsBody,
+  termsDraft,
+  termsSay,
+  waits,
+} from "../src/pay/perDiem.js";
+
+const own = (more: object = {}): Terms["own"] => ({
+  method: null,
+  dailyAmount: null,
+  amountPerMile: null,
+  leavingShare: null,
+  returningShare: null,
+  startsOn: null,
+  homeMiles: null,
+  homeFacilityId: null,
+  ...more,
+});
+
+describe("per diem terms", () => {
+  it("sends everything set at a level, since the server replaces it whole", () => {
+    const was = termsDraft(own({ method: "per_day", dailyAmount: 80, amountPerMile: 0.1, leavingShare: 50 }));
+    expect(termsBody(was, { ...was, dailyAmount: "70" })).toEqual({
+      method: "per_day",
+      dailyAmount: 70,
+      amountPerMile: 0.1,
+      homeMiles: null,
+      leavingShare: 50,
+    });
+  });
+  it("sends the first day only when it was changed, so an old one doesn't reach back", () => {
+    const was = termsDraft(own({ method: "none", startsOn: "2026-06-01" }));
+    expect(termsBody(was, { ...was, method: "per_day", dailyAmount: "80" })).not.toHaveProperty("startsOn");
+    expect(
+      termsBody(was, { ...was, method: "per_day", dailyAmount: "80", startsOn: "2026-12-14" }),
+    ).toMatchObject({ startsOn: "2026-12-14" });
+  });
+  it("says what they come to", () => {
+    const now = {
+      method: "per_mile",
+      dailyAmount: 80,
+      amountPerMile: 0.105,
+      leavingShare: 75,
+      returningShare: 75,
+      startsOn: null,
+      homeMiles: 25,
+    } as const;
+    expect(termsSay(now)).toBe("$0.105 per mile");
+    expect(termsSay({ ...now, method: "per_day" })).toBe("$80.00 per day");
+    expect(termsSay({ ...now, method: "per_day", dailyAmount: null })).toBe("Per day, no amount set");
+    expect(termsSay({ ...now, method: "none" })).toBe("Not paid");
+  });
+});
+
+const away = (day: string, counts: AwayDay["counts"] = "full") => ({ day, counts }) as AwayDay;
+
+describe("days away", () => {
+  it("are confirmed by the run, a month of them at most", () => {
+    expect(runs(["2026-12-09", "2026-12-08", "2026-12-31", "2027-01-01"])).toEqual([
+      { from: "2026-12-08", to: "2026-12-09" },
+      { from: "2026-12-31", to: "2027-01-01" },
+    ]);
+    const long = Array.from({ length: 40 }, (_, i) =>
+      new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10),
+    );
+    expect(runs(long)).toEqual([
+      { from: "2026-10-01", to: "2026-10-31" },
+      { from: "2026-11-01", to: "2026-11-09" },
+    ]);
+  });
+  it("go under the time away they belong to, from a day out to a day home", () => {
+    const times = awayTimes([
+      away("2026-12-01", "leaving"),
+      away("2026-12-02"),
+      away("2026-12-03", null),
+      away("2026-12-04", "returning"),
+      away("2026-12-05"),
+      away("2026-12-07"),
+      away("2026-12-08", "leaving"),
+    ]);
+    expect(times.map((days) => days.map(({ day }) => day.slice(-2)))).toEqual([
+      ["08"],
+      ["07"],
+      ["05"],
+      ["01", "02", "03", "04"],
+    ]);
+  });
+});
+
+describe("what a statement waits for", () => {
+  const perDiem = {
+    taxFree: 0,
+    overLimit: 0,
+    daysToReview: [],
+    homeMissing: false,
+    termsIncomplete: false,
+    tripsNotOver: [],
+  };
+  const draft = (more: object = {}, theirs: object = {}) =>
+    ({
+      status: "draft",
+      incompleteTripIds: [],
+      lines: [{ kind: "trip_pay" }],
+      perDiem: { ...perDiem, ...more },
+      ...theirs,
+    }) as unknown as Statement;
+  const says = (statement: Statement) => statementSays(statement, "2026-12-22").title;
+  it("is nothing on a server from before per diem", () => {
+    const { perDiem: _, ...old } = draft();
+    expect(stuck(old as Statement)).toBe(false);
+    expect(says(old as Statement)).toBe("Needs approval");
+  });
+  it("is named", () => {
+    expect(says(draft())).toBe("Needs approval");
+    expect(says(draft({ daysToReview: ["2026-12-09", "2026-12-08"] }))).toBe("2 days away to review");
+    expect(waits(draft({ daysToReview: ["2026-12-09", "2026-12-08"] })).days[0]).toBe("2026-12-08");
+    expect(says(draft({ homeMissing: true }))).toBe("Per diem: no home location");
+    expect(says(draft({ termsIncomplete: true }))).toBe("Per diem: no amount set");
+    expect(says(draft({ tripsNotOver: ["t"] }))).toBe("Per diem: 1 trip not over yet");
+    expect(says(draft({ daysToReview: ["2026-12-09"] }, { incompleteTripIds: ["t"] }))).toBe(
+      "Pay incomplete for 1 trip",
+    );
+  });
+  it("is no home location only with a trip to be away on, as the server has it", () => {
+    expect(stuck(draft({ homeMissing: true }, { lines: [] }))).toBe(false);
+  });
+});

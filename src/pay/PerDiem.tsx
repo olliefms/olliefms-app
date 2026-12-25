@@ -31,6 +31,7 @@ import {
   termsBody,
   termsDraft,
   termsSay,
+  uncounted,
 } from "./perDiem.js";
 import { COMPANY, type Level, readTerms, useDaysAway, usePaySave, usePerDiem } from "./queries.js";
 
@@ -564,7 +565,7 @@ export function DaysToReview({ driver, waiting }: { driver: Person; waiting: str
   const today = dayOf(useNow());
   const query = useDaysAway(driver.id, waiting[0] ?? "", waiting.at(-1) ?? "", waiting.length > 0);
   if (!waiting.length || !query.isEnabled) return null;
-  const theirs = (query.data ?? []).filter(({ day }) => waiting.includes(day));
+  const theirs = (query.data?.items ?? []).filter(({ day }) => waiting.includes(day));
   return (
     <section className="card list">
       <div className="split">
@@ -594,11 +595,12 @@ export function DriverDays({ driver, paid }: { driver: Person; paid: boolean }) 
   return <DaysAway driver={driver} shown={paid && on && may("drivers.daysAway.correct")} />;
 }
 
-/** A driver's days away, by the time away they belong to, and a year of them on paper for taxes. */
+/** A driver's days away, by the time away they belong to, and a year of them on paper. */
 export function DaysAway({ driver, shown = false }: { driver: Person; shown?: boolean }) {
   const { client } = useInstall().session;
   const may = useCan();
-  const today = dayOf(useNow());
+  const now = useNow();
+  const today = dayOf(now);
   const year = Number(today.slice(0, 4));
   const [period, setPeriod] = useState("recent");
   const [from, to] =
@@ -612,8 +614,9 @@ export function DaysAway({ driver, shown = false }: { driver: Person; shown?: bo
         {null}
       </Reading>
     );
-  if (!any.data || (!any.data.length && !shown)) return null;
-  const all = query.data ?? [];
+  if (!any.data || (!any.data.items.length && !shown)) return null;
+  const all = query.data?.items ?? [];
+  const gaps = query.data ? uncounted(query.data, from, to, now) : [];
   const review = all.filter(({ needsReview }) => needsReview);
   const paper = period === "recent" ? year : Number(period);
   return (
@@ -648,6 +651,19 @@ export function DaysAway({ driver, shown = false }: { driver: Person; shown?: bo
       </div>
       <Reading query={query} what="Days away">
         {!all.length && <p className="muted">None.</p>}
+        {gaps.length > 0 && (
+          // Not "not counted": somebody may have added days there by hand.
+          <p className="muted">
+            Days may be missing:{" "}
+            {gaps
+              .map((gap) =>
+                gap.from === gap.to
+                  ? dayFull(gap.from, today)
+                  : `${dayFull(gap.from, today)} to ${dayFull(gap.to, today)}`,
+              )
+              .join("; ")}
+          </p>
+        )}
         <ul>
           {awayTimes(all).map((theirs) => {
             const first = theirs[0] as AwayDay;

@@ -234,6 +234,12 @@ test("a driver sees their own days away, and can't change them", async ({ page }
   await expect(card(page, "Days away")).toContainText("Day out");
   await expect(card(page, "Days away").getByRole("button", { name: /Confirm|Correct/ })).toHaveCount(0);
   await expect(button(page, /^View \d{4} PDF/)).toBeVisible();
+  // The server looks back 35 days, so most of last year says nothing.
+  const year = Number(day(0).slice(0, 4)) - 1;
+  await card(page, "Days away").getByLabel("Days away in").selectOption(String(year));
+  await expect(card(page, "Days away")).toContainText(
+    new RegExp(`Days may be missing: \\w+, Jan 1 ${year} to`),
+  );
 });
 
 test("a statement says that there is no home to count days from, and which trip has no miles", async ({

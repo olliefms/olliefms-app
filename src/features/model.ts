@@ -16,7 +16,7 @@ export const FEATURE_WORDS: Record<string, { label: string; about: string }> = {
   },
   factoring: { label: "Factoring", about: "Factoring companies, schedules, reserves" },
   expenses: { label: "Expenses", about: "Fuel, tolls, repairs and their approval" },
-  driver_pay: { label: "Driver pay", about: "Pay statements, deductions, escrow" },
+  driver_pay: { label: "Driver pay", about: "Pay statements, deductions, escrow, per diem" },
   accounting: { label: "Accounting", about: "Ledger, bills, bank accounts, reports" },
   ifta: { label: "Fuel tax", about: "Quarterly IFTA returns" },
   maintenance: { label: "Maintenance", about: "Work orders, service programs, defects" },

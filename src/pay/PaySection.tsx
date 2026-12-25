@@ -14,6 +14,8 @@ import { ApproveById, Pay, Run } from "./Actions.js";
 import { Deductions, DriverPage, Escrows, RateFacts } from "./DriverPage.js";
 import { AddAdjustment, RatesForm, ScheduleForm } from "./Forms.js";
 import { byPayDate, periodSays, STATUS, type Statement, scheduleSays, statementSays } from "./model.js";
+import { CompanyPerDiem, DaysAway, EditTerminalPerDiem, TerminalPerDiem } from "./PerDiem.js";
+import { stuck } from "./perDiem.js";
 import { useAdjustments, useOwnOnly, usePayees, useSchedule, useStatements } from "./queries.js";
 import { AdjustmentRows, StatementRows } from "./Rows.js";
 import { StatementPage } from "./StatementPage.js";
@@ -76,7 +78,7 @@ function Today() {
   // The ones that can't be approved come first, then those to be paid soonest.
   const open = [...(drafts.data?.statements ?? [])].sort(
     (a, b) =>
-      Number(b.incompleteTripIds.length > 0) - Number(a.incompleteTripIds.length > 0) ||
+      Number(stuck(b)) - Number(stuck(a)) ||
       a.payDate.localeCompare(b.payDate) ||
       a.driverName.localeCompare(b.driverName),
   );
@@ -96,20 +98,20 @@ function Today() {
             <ul>
               {open.map((statement) => {
                 const says = statementSays(statement, today);
-                const stuck = statement.incompleteTripIds.length > 0;
+                const waiting = stuck(statement);
                 return (
                   <NeedRow
                     key={statement.id}
                     to={`/driver-pay/statements/${statement.id}`}
-                    title={stuck ? `${statement.driverName}: ${says.title}` : statement.driverName}
+                    title={waiting ? `${statement.driverName}: ${says.title}` : statement.driverName}
                     tone={statement.payDate < today ? "bad" : says.tone}
                     facts={[
                       `${periodSays(statement, today)}.`,
-                      !stuck && `${money(statement.netPay)} to pay ${dayFull(statement.payDate, today)}.`,
+                      !waiting && `${money(statement.netPay)} to pay ${dayFull(statement.payDate, today)}.`,
                       statement.payDate < today && "Past pay date.",
                     ]}
                   >
-                    {!stuck && may("settlements.approve") && (
+                    {!waiting && may("settlements.approve") && (
                       <div className="actions">
                         <Opens
                           about={` ${statement.driverName}'s statement`}
@@ -324,6 +326,7 @@ function Setup() {
           )}
         </section>
       </Reading>
+      <CompanyPerDiem />
       {terminals.isEnabled && (
         <Reading query={terminals} what="Terminals">
           {!open.length && <p className="muted">No terminals.</p>}
@@ -332,28 +335,28 @@ function Setup() {
               <h2>{terminal.name}</h2>
               <p>{terminal.paySchedule ? `${scheduleSays(terminal.paySchedule)}.` : "Company schedule."}</p>
               {terminal.payRates && <RateFacts own={terminal.payRates} />}
-              {may("terminals.update") && on("driver_pay") && (
-                <div className="actions">
-                  {terminal.payRates && holds("pay:write") && (
-                    <Opens
-                      about={` of ${terminal.name}`}
-                      sheet={(close) => <RatesForm terminal={terminal} close={close} />}
-                    >
-                      Edit rates
-                    </Opens>
-                  )}
-                  {holds("driver-settlements:write") && (
-                    <Opens
-                      about={` of ${terminal.name}`}
-                      sheet={(close) => (
-                        <ScheduleForm schedule={terminal.paySchedule} terminal={terminal} close={close} />
-                      )}
-                    >
-                      Edit schedule
-                    </Opens>
-                  )}
-                </div>
-              )}
+              <TerminalPerDiem terminal={terminal} />
+              <div className="actions">
+                {on("driver_pay") && may("terminals.update") && terminal.payRates && holds("pay:write") && (
+                  <Opens
+                    about={` of ${terminal.name}`}
+                    sheet={(close) => <RatesForm terminal={terminal} close={close} />}
+                  >
+                    Edit rates
+                  </Opens>
+                )}
+                {on("driver_pay") && may("terminals.update") && holds("driver-settlements:write") && (
+                  <Opens
+                    about={` of ${terminal.name}`}
+                    sheet={(close) => (
+                      <ScheduleForm schedule={terminal.paySchedule} terminal={terminal} close={close} />
+                    )}
+                  >
+                    Edit schedule
+                  </Opens>
+                )}
+                <EditTerminalPerDiem terminal={terminal} />
+              </div>
             </section>
           ))}
         </Reading>
@@ -376,6 +379,7 @@ function Mine() {
         <div className="trip">
           <div>
             <Statements own />
+            <DaysAway driver={me} />
           </div>
           <div>
             <Deductions driver={me} />

@@ -2,6 +2,7 @@ import type { Result } from "@olliefms/sdk";
 import { money } from "../loads/model.js";
 import { dayFull } from "../time.js";
 import type { Tone } from "../trips/model.js";
+import { waitsSay } from "./perDiem.js";
 
 export type Statement = Result<"settlements.get">;
 export type Line = Statement["lines"][number];
@@ -264,11 +265,10 @@ export const nameSays = (statement: Pick<Statement, "number" | "driverName">): s
 /** Where a statement stands, and whether it waits for somebody. */
 export function statementSays(statement: Statement, today: string): { title: string; tone: Tone } {
   const { status, payDate, payment, netPay } = statement;
-  const missing = new Set(statement.incompleteTripIds).size;
-  if (status === "draft")
-    return missing
-      ? { title: `Pay incomplete for ${missing} trip${missing === 1 ? "" : "s"}`, tone: "bad" }
-      : { title: "Needs approval", tone: "watch" };
+  if (status === "draft") {
+    const waiting = waitsSay(statement);
+    return waiting ? { title: waiting, tone: "bad" } : { title: "Needs approval", tone: "watch" };
+  }
   if (payment)
     return { title: `Paid ${dayFull(payment.paidOn, today)}, ${PAID_BY[payment.method]}`, tone: "good" };
   if (!netPay) return { title: "Approved, zero pay", tone: "quiet" };

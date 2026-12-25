@@ -273,6 +273,22 @@ typed ones are far from the road's, and for the empty miles driven on a trip can
 none in. Settings, Fleet rules can change this, as can `MILES_FILL` on the server: see its guide,
 [Calculated miles](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/computed-miles.md).
 
+### Per diem
+
+Driver pay, Rates sets meal money for days away from home, for the company and for each terminal; a driver's own is
+on their pay page. It is paid per day or per mile, is off until you turn it on, and takes `pay:write`. Before
+turning it on, give each terminal its location under Settings, Terminals: days are counted from there, or from
+where a driver keeps the truck. Only company drivers on a statement of their own are paid it.
+
+The server counts the days. A day it isn't sure of holds up the statement until somebody with
+`driver-settlements:write` confirms or corrects it, there or on the driver's pay page, which also has a year of days
+on paper for taxes. Up to the IRS limit it is tax-free; what is over is a line of its own, to be paid as wages. A new
+amount applies to every day not yet on an approved statement, so approve the old period first.
+
+It needs server commit `970dbe4` or later; with an older one the app shows none of it. The rules, and what the IRS
+asks for, are in the server's guide:
+[Per diem](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/per-diem.md).
+
 ### Features
 
 Settings, Features turns off what your company doesn't use, such as fuel tax or driver pay, for somebody with

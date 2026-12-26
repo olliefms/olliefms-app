@@ -252,7 +252,7 @@ test("an accident is recorded, judged and voided", async ({ page }) => {
   await inSheet(page).getByLabel("Report number").fill("AC-1");
   await press(page, "Add");
   await said(page, "Accident added.");
-  const row = page.getByRole("listitem").filter({ hasText: driver.name });
+  const row = page.getByRole("row").filter({ hasText: driver.name });
   await expect(row).toContainText("Undecided", LIVE);
   await row.getByRole("button", { name: /^Edit/ }).click();
   await inSheet(page).getByRole("combobox", { name: "Finding" }).selectOption({ label: "Not preventable" });

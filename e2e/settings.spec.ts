@@ -39,6 +39,8 @@ test("somebody new is added, chooses a password by their link, and signs in", as
   await page.keyboard.press("Escape");
   await expect(sheet(page).getByLabel("Link", { exact: true })).toHaveValue(link);
   await send(page, "Done");
+  // The other tests made more than a page of users.
+  await page.getByLabel("Search").fill(id);
   await expect(page.getByRole("row").filter({ hasText: `Dana Whitfield ${id}` })).toContainText("Dispatcher");
 
   const theirs = await browser.newContext();

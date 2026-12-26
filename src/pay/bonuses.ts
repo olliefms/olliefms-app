@@ -26,6 +26,8 @@ export interface Rules {
     classifications: Classed[] | null;
     driverIds: string[] | null;
     fleetIds: string[] | null;
+    /** Not from a server older than pay plans. The form has no box for them and gives them back as they were. */
+    payPlanIds?: string[] | null;
     minDaysEmployed: number | null;
   };
   musts: { measure: Measure; goal: number }[];
@@ -138,6 +140,7 @@ export function ruleLines(
   return [
     ["For", who.classifications ? who.classifications.map((one) => CLASSED[one]).join(", ") : "Any driver"],
     ...(who.fleetIds ? [["Fleets", list(who.fleetIds, names.fleet)] as [string, string]] : []),
+    ...(who.payPlanIds ? [["Pay plans", `${who.payPlanIds.length} chosen`] as [string, string]] : []),
     ...(who.driverIds ? [["Drivers", list(who.driverIds, names.driver)] as [string, string]] : []),
     ...(who.minDaysEmployed
       ? [["Employed", `${days(who.minDaysEmployed)} or more`] as [string, string]]
@@ -281,6 +284,7 @@ export interface RulesDraft {
   classifications: Classed[];
   drivers: string[] | null;
   fleets: string[];
+  payPlanIds?: string[] | null | undefined;
   minDaysEmployed: string;
   musts: MustRow[];
   basis: Basis | "";
@@ -323,6 +327,7 @@ export function draftOf({ who, musts, base, extras, event, ...rules }: Rules): R
     classifications: who.classifications ?? ALL_CLASSED,
     drivers: who.driverIds,
     fleets: who.fleetIds ?? [],
+    payPlanIds: who.payPlanIds,
     minDaysEmployed: text(who.minDaysEmployed),
     musts: musts.map(({ measure, goal }) => ({ key: nextKey(), measure, goal: text(goal) })),
     basis: base?.basis ?? "",
@@ -389,6 +394,7 @@ export function rulesFrom(draft: RulesDraft, period: Period): Rules {
         : ALL_CLASSED.filter((one) => draft.classifications.includes(one)),
       driverIds: draft.drivers,
       fleetIds: draft.fleets.length ? draft.fleets : null,
+      ...(draft.payPlanIds === undefined ? {} : { payPlanIds: draft.payPlanIds }),
       minDaysEmployed: count(draft.minDaysEmployed),
     },
     musts: timed ? draft.musts.map(({ measure, goal }) => ({ measure, goal: Number(goal) })) : [],

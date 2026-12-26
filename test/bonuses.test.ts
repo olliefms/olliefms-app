@@ -79,6 +79,12 @@ describe("bonus rules", () => {
   it("can't be edited when a newer server knows more of them, and still read well", () => {
     expect(understood(NEW_RULES)).toBe(true);
     expect(understood({ ...NEW_RULES, payPlanIds: ["p1"] } as typeof NEW_RULES)).toBe(false);
+    // Pay plans have no box in the form, and are given back as they were.
+    for (const payPlanIds of [null, ["p1"]]) {
+      const rules = { ...NEW_RULES, who: { ...NEW_RULES.who, payPlanIds } };
+      expect(rulesFrom(draftOf(rules), "month").who.payPlanIds).toEqual(payPlanIds);
+      expect(understood(rules)).toBe(true);
+    }
     const newer = "lane_departures" as "miles";
     expect(understood({ ...NEW_RULES, musts: [{ measure: newer, goal: 5 }] })).toBe(false);
     expect(goalSays(newer, 5)).toBe("Lane departures 5 or more");

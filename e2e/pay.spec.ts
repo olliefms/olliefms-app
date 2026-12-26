@@ -22,7 +22,8 @@ test("a statement is started, checked, approved and recorded as paid", async ({ 
   await heading(page, "Driver pay");
   await press(page, "Start statements");
   await press(page, /^Start$/);
-  await expect(page.getByRole("dialog", { name: "Start statements" })).toHaveCount(0);
+  // A run works through every driver the other tests made too.
+  await expect(page.getByRole("dialog", { name: "Start statements" })).toHaveCount(0, { timeout: 20_000 });
   await expect.poll(() => statementOf(driver.id)).toBeTruthy();
   if (await inSheet(page).count()) await press(page, "Done");
 

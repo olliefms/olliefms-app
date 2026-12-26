@@ -54,8 +54,8 @@ test("a terminal's per diem is set, and a driver's own amount beside it", async 
   await expect(inSheet(page).getByRole("combobox", { name: "Paid" })).toContainText("Default: not paid");
   await inSheet(page).getByRole("combobox", { name: "Paid" }).selectOption({ label: "Per day" });
   await inSheet(page).getByLabel("Full day, $").fill("80");
-  await inSheet(page).getByLabel("Day out").selectOption({ label: "Half a day" });
-  await inSheet(page).getByLabel("Day home").selectOption({ label: "Half a day" });
+  await inSheet(page).getByLabel("Day out").selectOption({ label: "50%" });
+  await inSheet(page).getByLabel("Day home").selectOption({ label: "50%" });
   await press(page, "Save changes");
   await expect(
     page.getByRole("status").filter({ hasText: `Per diem saved for ${base.name}.` }),
@@ -185,7 +185,7 @@ test("a driver joins per diem where drivers choose, and leaves it again", async 
     .getByRole("combobox", { name: "Paid", exact: true })
     .selectOption({ label: "Per mile" });
   await inSheet(page).getByLabel("Joined per diem").uncheck();
-  await expect(inSheet(page)).toContainText("Per diem not yet on an approved statement won't be paid.");
+  await expect(inSheet(page)).toContainText("Per diem not on an approved statement won't be paid.");
   await press(page, "Save changes");
   await expect(theirs).toContainText("Not joined");
   expect((await meanwhile("GET", `drivers/${driver.id}/per-diem`)).own).toMatchObject({
@@ -396,5 +396,5 @@ test("a statement says that there is no home to count days from, and which trip 
   });
   const { id } = await meanwhile("POST", "settlements", { driverId: driver.id });
   await page.goto(`/driver-pay/statements/${id}`);
-  await expect(page.getByText("miles are missing on")).toContainText(trip.tripNumber);
+  await expect(page.getByText("miles missing on")).toContainText(trip.tripNumber);
 });

@@ -386,8 +386,8 @@ export function EscrowForm(props: { driver: Person; escrow?: Escrow; close: () =
         {boxes.dollars("minimumAmount", "Minimum balance, $")}
       </div>
       <p className="muted">
-        Deposits stop at the target and resume after a withdrawal. Statements can't take the balance below the
-        minimum until the driver's last day.
+        Deposits stop at the target and resume after a withdrawal. Until the driver's last day, statements
+        can't take the balance below the minimum.
       </p>
       {!given && <p className="muted">Fund it with a recurring deduction. Withdraw with an adjustment.</p>}
     </Sheet>

@@ -227,7 +227,7 @@ function TermsForm(props: {
     <label className="field">
       {label}
       <select value={now[box] ?? ""} onChange={(e) => set(box, e.target.value)}>
-        {!company && <option value="">Company: {SHARES[above[box] ?? 75]?.toLowerCase()}</option>}
+        {!company && <option value="">Company: {SHARES[above[box] ?? 75]}</option>}
         {Object.entries(SHARES).map(([value, words]) => (
           <option key={value} value={value}>
             {words}
@@ -397,8 +397,8 @@ function TermsForm(props: {
           )}
           {now.funding === "from_total" && (
             <p className="old" id="tax-risk">
-              The IRS can treat all of this per diem as wages, with payroll taxes due on it (Rev. Rul.
-              2012-25). Ask your accountant first.
+              The IRS can treat all of this per diem as wages, with payroll taxes due (Rev. Rul. 2012-25). Ask
+              your accountant first.
             </p>
           )}
           {risks && (

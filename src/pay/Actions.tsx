@@ -97,8 +97,8 @@ export function Run({ close }: { close: () => void }) {
       }
     >
       <p className="muted">
-        Creates a draft for each driver with pay to settle. Drivers don't see it until you approve. Start
-        archived drivers from their own page.
+        One draft per driver with pay to settle, hidden from them until approved. Start archived drivers from
+        their own page.
       </p>
       <label className="field">
         Date in pay period (default: latest ended)
@@ -757,8 +757,8 @@ function Missing(props: { trip: Result<"trips.get">; given: Lacks; driverId: str
         <>
           {need.others && (
             <p>
-              The load is split by loaded miles across trips. Enter the miles missing on each. They can't all
-              be 0.
+              Pay is split by loaded miles, and another trip of this load has none. Enter them on that trip.
+              They can't all be 0.
             </p>
           )}
           {nothing && !need.others && <p>Pay details are complete.</p>}

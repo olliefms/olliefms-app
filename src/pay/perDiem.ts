@@ -313,9 +313,7 @@ export function cappedBy(amount: number, detail: PerDiemDetail): string | undefi
       ? miles * amountPerMile
       : days.reduce((sum, day) => sum + (day.amount ?? 0), 0);
   if (whole - amount < 0.01) return undefined;
-  return amount < irsLimit
-    ? "Limited to the trip pay there is."
-    : "Limited to the IRS limit; the rest is trip pay.";
+  return amount < irsLimit ? "Capped at the trip pay." : "Capped at the IRS limit.";
 }
 
 export const isPerDiem = (detail: unknown): detail is PerDiemDetail =>

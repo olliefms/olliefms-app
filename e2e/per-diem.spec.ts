@@ -222,7 +222,7 @@ test("per diem out of a fixed total comes off the trips' pay and is added back",
   const trips = card(page, "Trips");
   await expect(trips).toContainText("Trip pay taken out as per diem");
   await expect(trips).toContainText(`-$${fromPay.toFixed(2)}`);
-  await expect(trips).toContainText(`Trip pay left, taxable$${(271.8 - fromPay).toFixed(2)}`);
+  await expect(trips).toContainText(`Taxable trip pay$${(271.8 - fromPay).toFixed(2)}`);
   await expect(card(page, "Additions")).toContainText(`$${fromPay.toFixed(2)}`);
   await expect(card(page, "Deductions")).toHaveCount(0);
   await expect(button(page, /^Hold for next statement.*er diem/)).toHaveCount(1);
@@ -231,7 +231,7 @@ test("per diem out of a fixed total comes off the trips' pay and is added back",
   await press(page, "Approve");
   expect((await sent).postDataJSON()).toMatchObject({ perDiemTaxFree: fromPay });
   await heading(page, "Pay date today");
-  await expect(trips).toContainText("Trip pay left, taxable");
+  await expect(trips).toContainText("Taxable trip pay");
 });
 
 test("a trip sent at a lower rate says what part of the rate it pays", async ({ page }) => {
@@ -269,10 +269,10 @@ test("unclear days away hold a statement up until they are confirmed or correcte
   const { perDiem } = await meanwhile("GET", `settlements/${draft.id}`);
   const paid = card(page, "Additions");
   await expect(paid).toContainText("Per diem, ");
-  await expect(paid).toContainText("Tax-free. IRS limit $");
+  await expect(paid).toContainText("Tax-free.");
   await paid.getByText("Days", { exact: true }).click();
   await expect(paid).toContainText("day out at 50%");
-  await expect(card(page, "Total")).toContainText(`Tax-free per diem in it$${perDiem.taxFree.toFixed(2)}`);
+  await expect(card(page, "Total")).toContainText(`Tax-free part$${perDiem.taxFree.toFixed(2)}`);
   await press(page, "Approve");
   await press(page, "Approve");
   await heading(page, "Pay date today");

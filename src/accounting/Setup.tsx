@@ -120,10 +120,7 @@ export function NotOpen() {
   return (
     <section className="card">
       <h2>Accounting isn't set up</h2>
-      <p>
-        A general ledger posted from your invoices, expenses and driver pay, with vendor bills, bank
-        reconciliation and profit by truck.
-      </p>
+      <p>General ledger, vendor bills, bank reconciliation and profit by truck.</p>
 
       {writes ? (
         <Opens main sheet={(close) => <BooksForm close={close} />}>

@@ -33,13 +33,13 @@ export function Features() {
           <ul>
             {features.map((feature) => {
               const { name, on, offSince, summary } = feature;
-              const about = FEATURE_WORDS[name] ? FEATURE_WORDS[name].about : summary;
               const label = featureSays(name);
               return (
                 <li key={name} className="load acts">
                   <span>
                     <strong>{label}</strong>
-                    {about && <span className="muted">{about}</span>}
+                    {/* Only one that is newer than the app needs the server's explanation. */}
+                    {!FEATURE_WORDS[name] && <span className="muted">{summary}</span>}
                   </span>
                   <span>
                     <span className={on ? undefined : "muted"}>

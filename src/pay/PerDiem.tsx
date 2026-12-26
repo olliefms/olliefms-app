@@ -22,6 +22,12 @@ import {
   COUNTS,
   type Counts,
   countSays,
+  effects,
+  FUNDINGS,
+  type Funding,
+  fundingBody,
+  fundingSays,
+  hasFunding,
   inherited,
   PAYS,
   type Pays,
@@ -38,32 +44,55 @@ import { COMPANY, type Level, readTerms, useDaysAway, usePaySave, usePerDiem } f
 type Person = { id: string; name: string };
 type Base = NonNullable<ReturnType<typeof useTerminals>["data"]>[number];
 
+/** Whether it is up to a driver to join: not where nobody is paid any. */
+const choosesFor = ({ own, effective }: Terms, above: Terms["effective"] | undefined) =>
+  !!effective.driversChoose && (own.method ?? above?.method) !== "none";
+
 /** Terms as they count, each with where it comes from when it isn't set here. */
 function TermFacts(props: {
   level: Level;
   terms: Terms;
   place?: string | undefined;
+  /** What counts where nothing is set here. */
+  above?: Terms["effective"] | undefined;
   /** Somebody who isn't paid any has their days counted from home all the same, for their own taxes. */
   homeOnly?: boolean;
 }) {
-  const { level, terms, place, homeOnly = false } = props;
+  const { level, terms, place, above, homeOnly = false } = props;
   const today = dayOf(useNow());
   const { own, effective: now } = terms;
   const from = level.kind === "driver" ? " (default)" : " (company's)";
   const theirs = (name: keyof Terms["effective"]) =>
     level.kind !== "company" && own[name] === null ? from : "";
   const amount = now.method === "per_day" ? "dailyAmount" : "amountPerMile";
+  const out = level.kind === "driver" && choosesFor(terms, above) && own.joined !== true;
   return (
     <dl className="facts">
       {!homeOnly && (
         <div>
           <dt>Per diem</dt>
           <dd>
-            {termsSay(now)}
-            {now.method === "none" ? theirs("method") : theirs(amount)}
+            {out ? "Not joined" : termsSay(now)}
+            {!out && (now.method === "none" ? theirs("method") : theirs(amount))}
           </dd>
         </div>
       )}
+      {/* A terminal's own is shown where it has one, and set for the company alone. */}
+      {!homeOnly && now.method !== "none" && now.funding && (level.kind !== "terminal" || own.funding) && (
+        <div>
+          <dt>Trip pay</dt>
+          <dd>{fundingSays(now)}</dd>
+        </div>
+      )}
+      {now.method !== "none" &&
+        level.kind !== "driver" &&
+        own.driversChoose !== null &&
+        now.driversChoose && (
+          <div>
+            <dt>Paid to</dt>
+            <dd>Drivers who join</dd>
+          </div>
+        )}
       {!homeOnly &&
         now.method === "per_day" &&
         (["leavingShare", "returningShare"] as const).map((share) => (
@@ -136,6 +165,8 @@ function TermsForm(props: {
           method: own.method ?? "none",
           leavingShare: draft.leavingShare || "75",
           returningShare: draft.returningShare || "75",
+          funding: draft.funding || "on_top",
+          driversChoose: draft.driversChoose || "false",
         }
       : draft;
   };
@@ -147,23 +178,48 @@ function TermsForm(props: {
       : undefined,
   );
   const [guard] = useState(() => openedOn("per diem"));
-  const save = usePaySave(async (sent: { terms: Record<string, string>; method: Pays }, idempotencyKey) => {
+  const [accepts, setAccepts] = useState(false);
+  type Sent = { terms: Record<string, string>; method: Pays; acceptTaxRisk: boolean };
+  const save = usePaySave(async (sent: Sent, idempotencyKey) => {
     await guard(
       idempotencyKey,
       async () => JSON.stringify(first(await readTerms(client, level))) !== JSON.stringify(was),
     );
     const body = termsBody(was, sent.terms, sent.method);
-    if (level.kind === "company") return client.settings.perDiem.put(body, { idempotencyKey });
+    if (level.kind === "company")
+      return client.settings.perDiem.put(
+        {
+          ...body,
+          ...(hasFunding(given) ? fundingBody(was, sent.terms, sent.method) : {}),
+          ...(sent.acceptTaxRisk ? { acceptTaxRisk: true } : {}),
+        },
+        { idempotencyKey },
+      );
     if (level.kind === "terminal") return client.terminals.perDiem.put(level.id, body, { idempotencyKey });
     // How much of the first and last day is paid goes by the terminal, not by the driver.
     const { leavingShare: _, returningShare: __, ...theirs } = body;
     return client.drivers.perDiem.put(
       level.id,
-      { ...theirs, homeFacilityId: sent.terms.homeFacilityId || null },
+      {
+        ...theirs,
+        homeFacilityId: sent.terms.homeFacilityId || null,
+        ...(sent.terms.joined !== was.joined ? { joined: sent.terms.joined === "true" } : {}),
+      },
       { idempotencyKey },
     );
   });
-  const method = (now.method || above.method || "none") as Pays;
+  // Where drivers choose, one who hasn't joined is paid none, whatever their terms say.
+  const chooses = level.kind === "driver" && !homeOnly && choosesFor(given, props.above);
+  const out = chooses && now.joined !== "true";
+  const method = (out ? "none" : now.method || above.method || "none") as Pays;
+  const funds = company && method !== "none" && hasFunding(given);
+  // The server asks for it when it wasn't so before.
+  const { loses, notes } = effects(was, now, homeOnly ? "none" : method, {
+    on: !off,
+    funding: company ? (now.funding as Funding) : given.effective.funding,
+  });
+  const risks = funds && now.funding === "from_total" && was.funding !== "from_total";
+  const percent = Number(now.wagePercent);
   const today = dayOf(Date.now());
   const amount = method === "per_day" ? "dailyAmount" : "amountPerMile";
   const higher = company ? null : above[amount];
@@ -204,7 +260,15 @@ function TermsForm(props: {
       close={close}
       onSubmit={() =>
         save.mutate(
-          { terms: { ...now, homeFacilityId: home?.id ?? "" }, method },
+          {
+            terms: {
+              // Of a driver who hasn't joined only what is shown can have been meant.
+              ...(out ? { ...was, joined: now.joined, homeMiles: now.homeMiles } : now),
+              homeFacilityId: home?.id ?? "",
+            } as Record<string, string>,
+            method,
+            acceptTaxRisk: risks && accepts,
+          },
           {
             onSuccess: () => {
               say(company ? "Per diem saved." : `Per diem saved for ${name}.`);
@@ -215,7 +279,19 @@ function TermsForm(props: {
       }
     >
       <p className="muted">Applies to every day not yet on an approved statement.</p>
-      {!homeOnly && (
+      {chooses && (
+        <label>
+          <input
+            type="checkbox"
+            checked={now.joined === "true"}
+            onChange={(e) =>
+              set("joined", e.target.checked ? "true" : was.joined === "true" ? "false" : (was.joined ?? ""))
+            }
+          />
+          Joined per diem
+        </label>
+      )}
+      {!homeOnly && !out && (
         <label className="field">
           Paid
           <select value={now.method} onChange={(e) => set("method", e.target.value)}>
@@ -269,6 +345,80 @@ function TermsForm(props: {
           {radius}
         </div>
       )}
+      {funds && (
+        <>
+          <div className="pair">
+            <label className="field">
+              Trip pay
+              <select
+                value={now.funding}
+                onChange={(e) => {
+                  set("funding", e.target.value);
+                  setAccepts(false);
+                }}
+              >
+                {Object.entries(FUNDINGS).map(([value, words]) => (
+                  <option key={value} value={value}>
+                    {words}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {now.funding === "lower_rate" && (
+              <label className="field">
+                Trips pay, % of rates
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  required
+                  min={1}
+                  max={99.9999}
+                  step={0.0001}
+                  value={now.wagePercent}
+                  onChange={(e) => set("wagePercent", e.target.value)}
+                />
+              </label>
+            )}
+            <label className="field">
+              Paid to
+              <select value={now.driversChoose} onChange={(e) => set("driversChoose", e.target.value)}>
+                <option value="false">All company drivers</option>
+                <option value="true">Only drivers who join</option>
+              </select>
+            </label>
+          </div>
+          {now.funding === "lower_rate" && (
+            <p className="muted">
+              {percent >= 1 &&
+                percent < 100 &&
+                `$0.60 a mile becomes ${rateSays("flatPerTrip", (0.6 * percent) / 100)}. `}
+              Trips with no night away pay less too.
+            </p>
+          )}
+          {now.funding === "from_total" && (
+            <p className="old" id="tax-risk">
+              The IRS can treat all of this per diem as wages, with payroll taxes due on it (Rev. Rul.
+              2012-25). Ask your accountant first.
+            </p>
+          )}
+          {risks && (
+            <label>
+              <input
+                type="checkbox"
+                required
+                aria-describedby="tax-risk"
+                checked={accepts}
+                onChange={(e) => setAccepts(e.target.checked)}
+              />
+              The company accepts this tax risk
+            </label>
+          )}
+        </>
+      )}
+      <div role="status">
+        {loses && <p className="old">{loses}</p>}
+        {notes.length > 0 && <p className="muted">{notes.join(" ")}</p>}
+      </div>
       {level.kind === "driver" && (method === "none" || homeOnly) && radius}
       {level.kind === "driver" && may("facilities.list") && (
         <Pick
@@ -391,7 +541,7 @@ export function DriverPerDiem({ driver }: { driver: Driver }) {
     <section className="card">
       <h2>Per diem</h2>
       {why && <p>{why}</p>}
-      <TermFacts level={level} terms={data} place={place} homeOnly={!!why} />
+      <TermFacts level={level} terms={data} place={place} above={above.data?.effective} homeOnly={!!why} />
       <div className="actions">
         {!terminals.isLoading && !above.isLoading && (
           <EditTerms

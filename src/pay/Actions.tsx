@@ -245,10 +245,15 @@ function Approve({ statement: given, close }: { statement: Statement; close: () 
     const now = await client.settlements.get(statement.id);
     if (now.status !== "draft" && sameSums(now, statement)) return now;
     if (!sameStatement(now, statement)) throw new Error(CHANGED);
-    const { earnings, deductions, netPay, carriedOut } = statement;
+    const { earnings, deductions, netPay, carriedOut, perDiem } = statement;
+    // Out of a fixed total, per diem changes none of the others. An older server doesn't take it.
+    const newer = perDiem
+      ? "fromPay" in perDiem
+      : statement.lines.some(({ detail }) => isTripPay(detail) && "wagePercent" in detail);
+    const seen = newer ? { perDiemTaxFree: perDiem?.taxFree ?? 0 } : {};
     // Checked by the server too, at the moment it approves.
     return client.settlements
-      .approve(statement.id, { earnings, deductions, netPay, carriedOut }, { idempotencyKey })
+      .approve(statement.id, { earnings, deductions, netPay, carriedOut, ...seen }, { idempotencyKey })
       .catch((e: unknown) => {
         if (e instanceof OllieApiError && e.code === "settlement-changed") throw new Error(CHANGED);
         if (e instanceof OllieApiError && e.code === "per-diem-review")
@@ -578,7 +583,8 @@ export function StatementActions({ statement }: { statement: Statement }) {
 }
 
 /** Holds a line of a draft over to the next statement, or lets it back. */
-export function Hold({ id, line, held }: { id: string; line: Line; held: boolean }) {
+export function Hold(props: { id: string; line: Line; name: string; held: boolean }) {
+  const { id, line, name, held } = props;
   const { client } = useInstall().session;
   const may = useCan();
   const online = useOnline();
@@ -596,14 +602,12 @@ export function Hold({ id, line, held }: { id: string; line: Line; held: boolean
         onClick={() =>
           save.mutate(itemKey, {
             onSuccess: () =>
-              say(
-                `${line.description} ${held ? "added back to this statement" : "held for the next statement"}.`,
-              ),
+              say(`${name} ${held ? "added back to this statement" : "held for the next statement"}.`),
           })
         }
       >
         <Glyph>{held ? "Include now" : "Hold for next statement"}</Glyph>
-        <span className="hidden">, {line.description}</span>
+        <span className="hidden">, {name}</span>
       </button>
       {save.error && (
         <p className="problem" role="alert">

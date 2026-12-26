@@ -23,6 +23,20 @@ export const COUNTS: Record<"leaving" | "full" | "returning" | "none", string> =
 };
 export const countSays = ({ counts }: Pick<AwayDay, "counts">): string => COUNTS[counts ?? "none"];
 
+export type Funding = Terms["effective"]["funding"];
+/** What per diem does to the rest of the pay. */
+export const FUNDINGS: Record<Funding, string> = {
+  on_top: "Full rates, per diem on top",
+  lower_rate: "Lower rates, per diem on top",
+  from_total: "Same total, part per diem",
+};
+export const fundingSays = ({ funding, wagePercent }: Terms["effective"]): string =>
+  funding === "lower_rate" && wagePercent !== null
+    ? `${rateSays("revenuePercent", wagePercent)} of rates, per diem on top`
+    : FUNDINGS[funding];
+/** A server before 3516255 knows only per diem on top of the pay, for everybody. */
+export const hasFunding = ({ effective }: Terms): boolean => "funding" in effective;
+
 /** What the terms come to in one line: "$80.00 per day". */
 export function termsSay({
   method = "none",
@@ -41,10 +55,12 @@ export function termsSay({
 export type TermsDraft = Record<string, string>;
 const NUMBERS = ["dailyAmount", "amountPerMile", "homeMiles"] as const;
 const SHARED = ["leavingShare", "returningShare"] as const;
+/** What the server leaves as it is unless it is sent: a change of these changes how people are paid. */
+const KEPT = ["funding", "wagePercent", "driversChoose", "joined"] as const;
 /** The terms set at one level, as its form's boxes hold them. */
 export const termsDraft = ({ own, effective }: Terms): TermsDraft => ({
   ...Object.fromEntries(
-    (["method", ...NUMBERS, ...SHARED, "homeFacilityId"] as const).map((name) => [
+    (["method", ...NUMBERS, ...SHARED, ...KEPT, "homeFacilityId"] as const).map((name) => [
       name,
       String(own[name] ?? ""),
     ]),
@@ -58,12 +74,61 @@ export function inherited(
   { own, effective }: Terms,
   above?: Terms["effective"],
 ): Partial<Terms["effective"]> {
+  // One who hasn't joined is paid none for that alone: what they would get by joining, only the level above says.
+  const out = effective.driversChoose && own.joined !== true;
   return Object.fromEntries(
     (Object.keys(effective) as (keyof Terms["effective"])[]).map((name) => [
       name,
-      own[name] === null ? effective[name] : above?.[name],
+      own[name] === null && !(out && name === "method") ? effective[name] : above?.[name],
     ]),
   );
+}
+
+/**
+ * What the form sends of how per diem fits in with the rest of the pay: only what was changed, and nothing from
+ * boxes that aren't shown.
+ */
+export function fundingBody(was: TermsDraft, now: TermsDraft, method: Pays) {
+  const changed = (name: string) => method !== "none" && (now[name] ?? "") !== (was[name] ?? "");
+  const lower = now.funding === "lower_rate";
+  return {
+    ...(changed("funding") ? { funding: now.funding as Funding } : {}),
+    ...(lower && changed("wagePercent") ? { wagePercent: Number(now.wagePercent) } : {}),
+    ...(changed("driversChoose") ? { driversChoose: now.driversChoose === "true" } : {}),
+  };
+}
+
+/**
+ * What saving the form changes for pay that is under way, where that can't be seen from its boxes. `on` is
+ * whether per diem was paid before, `funding` how it is paid once saved.
+ */
+export function effects(
+  was: TermsDraft,
+  now: TermsDraft,
+  method: Pays,
+  { on, funding }: { on: boolean; funding: Funding | undefined },
+): { loses?: string; notes: string[] } {
+  const left = was.joined === "true" && now.joined !== "true";
+  const choosing = was.driversChoose === "false" && now.driversChoose === "true";
+  const everybody = was.driversChoose === "true" && now.driversChoose === "false";
+  if (on && left)
+    return { loses: "Per diem not yet on an approved statement won't be paid. Approve it first.", notes: [] };
+  if (method === "none") return { notes: [] };
+  const sent = fundingBody(was, now, method);
+  return {
+    ...(on && choosing
+      ? {
+          loses:
+            "Drivers who haven't joined lose per diem not yet on an approved statement. Approve statements first.",
+        }
+      : {}),
+    notes: [
+      on && everybody && now.startsOn === was.startsOn && "Drivers who hadn't joined are paid from today.",
+      on && (sent.funding || sent.wagePercent) && "Trip pay changes for trips dispatched from now on.",
+      !on && funding === "lower_rate" && "Trips already dispatched keep full rates, without per diem.",
+      !on && funding === "from_total" && "Includes trips not yet on an approved statement.",
+    ].filter((note) => typeof note === "string"),
+  };
 }
 
 /**
@@ -145,6 +210,19 @@ export function awayTimes(days: AwayDay[]): AwayDay[][] {
 
 // ---- on a statement ----
 
+/** The line that takes per diem out of the pay for trips. It moves pay, and is no deduction. */
+export const isFromPay = ({ detail }: Pick<Statement["lines"][number], "detail">): boolean =>
+  !!detail && "perDiemFromPay" in detail;
+/** The pay for the driver's own trips that is left as wages, where part of it was paid as per diem. */
+export function wagesLeft({ lines, driverId, perDiem }: Statement): number | undefined {
+  if (!perDiem?.fromPay) return undefined;
+  const theirs = lines.filter(
+    (line) => (line.kind === "trip_pay" && line.driverId === driverId) || isFromPay(line),
+  );
+  if (theirs.some(({ amount }) => amount === null)) return undefined;
+  return theirs.reduce((sum, { amount }) => sum + Math.round((amount ?? 0) * 100), 0) / 100;
+}
+
 export interface Waits {
   /** Trips whose pay can't be worked out. */
   trips: number;
@@ -185,6 +263,9 @@ export function waitsSay(statement: Statement): string | undefined {
 
 /** How the per diem on a line came to its amount, which the API leaves open. */
 export interface PerDiemDetail {
+  dailyAmount?: number;
+  amountPerMile?: number;
+  miles?: number;
   irsLimit: number;
   days?: {
     day: string;
@@ -201,5 +282,29 @@ export const lackMiles = ({ incompleteTripIds, lines }: Statement) =>
     ({ kind, tripId, amount }) =>
       kind === "trip_pay" && amount !== null && !!tripId && incompleteTripIds.includes(tripId),
   );
+/**
+ * The line of the same days and trips: what was over the IRS limit has a line beside the rest, and trips sent
+ * two ways have a pair each.
+ */
+export const partner = (line: Statement["lines"][number], among: Statement["lines"]) =>
+  among.find(
+    (one) =>
+      one !== line &&
+      (one.kind === "per_diem" || one.kind === "per_diem_excess") &&
+      JSON.stringify(one.detail) === JSON.stringify(line.detail),
+  );
+/** Why a line out of a fixed total is less than its days or miles come to. The rest stays trip pay. */
+export function cappedBy(amount: number, detail: PerDiemDetail): string | undefined {
+  const { days = [], miles = 0, amountPerMile, irsLimit } = detail;
+  const whole =
+    typeof amountPerMile === "number"
+      ? miles * amountPerMile
+      : days.reduce((sum, day) => sum + (day.amount ?? 0), 0);
+  if (whole - amount < 0.01) return undefined;
+  return amount < irsLimit
+    ? "Limited to the trip pay there is."
+    : "Limited to the IRS limit; the rest is trip pay.";
+}
+
 export const isPerDiem = (detail: unknown): detail is PerDiemDetail =>
   typeof detail === "object" && !!detail && "irsLimit" in detail;

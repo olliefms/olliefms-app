@@ -287,8 +287,26 @@ server didn't count: most often nobody was paid per diem then, the driver had no
 working for you. Add days by hand if they matter. Up to the IRS limit it is tax-free; what is over is a line of its own, to be paid as wages. A new
 amount applies to every day not yet on an approved statement, so approve the old period first.
 
+The company's terms also say where the money comes from, under **Trip pay**:
+
+- **Full rates, per diem on top**: trips pay as before and per diem is extra. This is the default.
+- **Lower rates, per diem on top**: trips of drivers on per diem pay a set percent of their mileage,
+  percentage, hourly or flat rate, with or without a night away. Extra stops, detention and TONU are paid whole.
+- **Same total, part per diem**: the total stays the same and part of it is paid as per diem. The statement takes
+  it off the trips' pay, shows what is left as taxable, and adds it back tax-free. The IRS can treat all of this
+  per diem as wages, with payroll taxes due (Rev. Rul. 2012-25). Ask your accountant first: the app asks you to
+  accept that risk before it saves.
+
+With either of the last two, what is left as wages should still cover the minimum wage, and many states want
+drivers told in writing before pay changes. A trip keeps the way it was dispatched with. One
+dispatched while its driver wasn't on per diem keeps full rates and gets no per diem where rates are lower; where
+the total stays the same, it is included if it isn't on an approved statement yet. With **Only drivers who
+join**, a driver is paid per diem once **Joined per diem** is ticked on their pay page; the others keep full rates. Approve open statements before you switch to that, or take a driver off: per diem not yet
+on an approved statement is lost for those who haven't joined.
+
 It needs server commit `970dbe4` or later; with an older one the app shows none of it. The missing dates need
-`183a997`. The rules, and what the IRS asks for, are in the server's guide:
+`183a997`, and Trip pay and joining need `3516255`. Change those two only once every copy of your server runs that
+version, and don't go back to an older one after. The rules, and what the IRS asks for, are in the server's guide:
 [Per diem](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/per-diem.md).
 
 ### Features

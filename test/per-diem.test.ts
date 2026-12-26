@@ -3,6 +3,11 @@ import { type Statement, statementSays } from "../src/pay/model.js";
 import {
   type AwayDay,
   awayTimes,
+  cappedBy,
+  effects,
+  fundingBody,
+  fundingSays,
+  hasFunding,
   inherited,
   lackMiles,
   runs,
@@ -12,6 +17,7 @@ import {
   termsDraft,
   termsSay,
   uncounted,
+  wagesLeft,
   waits,
 } from "../src/pay/perDiem.js";
 
@@ -25,6 +31,10 @@ const terms = (own: object, method: Terms["effective"]["method"] = "per_day"): T
     startsOn: null,
     homeMiles: null,
     homeFacilityId: null,
+    funding: null,
+    wagePercent: null,
+    driversChoose: null,
+    joined: null,
     ...own,
   },
   effective: {
@@ -35,6 +45,9 @@ const terms = (own: object, method: Terms["effective"]["method"] = "per_day"): T
     returningShare: 75,
     startsOn: "2026-12-01",
     homeMiles: 25,
+    funding: "on_top",
+    wagePercent: null,
+    driversChoose: false,
   },
 });
 
@@ -201,5 +214,66 @@ describe("the days that weren't counted", () => {
   it("are all of them where none was, and unknown with an older server", () => {
     expect(gaps([], "2025-01-01", "2025-12-31")).toEqual([{ from: "2025-01-01", to: "2025-12-31" }]);
     expect(gaps(undefined)).toEqual([]);
+  });
+});
+
+describe("where per diem comes from", () => {
+  const was = { ...termsDraft(terms({ funding: "on_top" })), driversChoose: "false" };
+  it("is sent only where it was changed, and never from boxes that aren't shown", () => {
+    expect(fundingBody(was, was, "per_day")).toEqual({});
+    expect(fundingBody(was, { ...was, funding: "lower_rate", wagePercent: "61.2245" }, "per_day")).toEqual({
+      funding: "lower_rate",
+      wagePercent: 61.2245,
+    });
+    expect(fundingBody(was, { ...was, funding: "from_total", wagePercent: "80" }, "per_day")).toEqual({
+      funding: "from_total",
+    });
+    expect(fundingBody(was, { ...was, funding: "from_total", driversChoose: "true" }, "none")).toEqual({});
+  });
+  it("is said in a line, and unknown to an older server", () => {
+    const { own, effective } = terms({});
+    expect(fundingSays({ ...effective, funding: "lower_rate", wagePercent: 80 })).toBe(
+      "80% of rates, per diem on top",
+    );
+    const { funding: _, ...old } = effective;
+    expect(hasFunding({ own, effective })).toBe(true);
+    expect(hasFunding({ own, effective: old as typeof effective })).toBe(false);
+  });
+  it("shows a driver who hasn't joined what joining would pay", () => {
+    const { own, effective } = terms({}, "none");
+    const theirs = { own, effective: { ...effective, driversChoose: true } };
+    expect(inherited(theirs, { ...theirs.effective, method: "per_day" }).method).toBe("per_day");
+    expect(inherited({ ...theirs, own: { ...own, joined: true } }).method).toBe("none");
+  });
+  it("leaves the wages of the driver's own trips, once all of them are known", () => {
+    const trip = { kind: "trip_pay", driverId: "a", amount: 271.8, detail: null };
+    const taken = { kind: "adjustment", driverId: null, amount: -120.1, detail: { perDiemFromPay: true } };
+    const of = (lines: object[], fromPay = 120.1) =>
+      wagesLeft({ driverId: "a", lines, perDiem: { fromPay } } as unknown as Statement);
+    expect(of([trip, taken, { ...trip, driverId: "b" }])).toBe(151.7);
+    expect(of([trip, { ...trip, amount: null }, taken])).toBeUndefined();
+    expect(of([trip], 0)).toBeUndefined();
+  });
+  it("warns of what saving changes for pay under way", () => {
+    const of = (now: object, more: object = {}, from: object = {}) => {
+      const start = { ...was, ...from };
+      return effects(start, { ...start, ...now }, "per_day", { on: true, funding: "on_top", ...more });
+    };
+    expect(of({})).toEqual({ notes: [] });
+    expect(of({ driversChoose: "true" }).loses).toMatch(/haven't joined lose/);
+    expect(of({ driversChoose: "true" }, { on: false }).loses).toBeUndefined();
+    expect(of({ driversChoose: "false" }, {}, { driversChoose: "true" }).notes[0]).toMatch(/from today/);
+    expect(of({ joined: "false" }, {}, { joined: "true" }).loses).toMatch(/won't be paid/);
+    expect(of({ funding: "lower_rate", wagePercent: "80" }, { funding: "lower_rate" }).notes).toHaveLength(1);
+    // A percent typed and then given up changes nothing.
+    expect(of({ wagePercent: "80" }).notes).toEqual([]);
+    expect(of({ joined: "true" }, { on: false, funding: "lower_rate" }).notes[0]).toMatch(/keep full rates/);
+  });
+  it("says why a line is less than its days come to", () => {
+    const days = [100, 100, 100].map((amount, i) => ({ day: `2026-12-0${i + 1}`, amount }));
+    expect(cappedBy(240, { irsLimit: 240, days })).toMatch(/IRS limit/);
+    expect(cappedBy(200, { irsLimit: 240, days })).toMatch(/trip pay there is/);
+    expect(cappedBy(300, { irsLimit: 320, days })).toBeUndefined();
+    expect(cappedBy(45.3, { irsLimit: 240, days, miles: 453, amountPerMile: 0.1 })).toBeUndefined();
   });
 });

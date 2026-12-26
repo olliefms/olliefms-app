@@ -18,9 +18,18 @@ export const terminal = (more: object = {}) =>
  */
 export async function drove(
   payRates?: object,
-  more: { driver?: object; trip?: object; team?: string; terminal?: object; nights?: number } = {},
+  more: {
+    driver?: object;
+    trip?: object;
+    team?: string;
+    terminal?: object;
+    nights?: number;
+    /** The terminal's, set before the trip is dispatched. */
+    perDiem?: object;
+  } = {},
 ) {
   const { id: terminalId } = await terminal({ paySchedule: WEEKLY, ...more.terminal });
+  if (more.perDiem) await meanwhile("PUT", `terminals/${terminalId}/per-diem`, more.perDiem);
   const began = day(-2 - (more.nights ?? 0));
   const made = await equipment({
     driver: { terminalId, ...more.driver, ...(payRates ? { payRates } : {}) },

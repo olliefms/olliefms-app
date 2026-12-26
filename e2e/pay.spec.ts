@@ -272,6 +272,7 @@ test("a pay day is recorded at once, but for a statement somebody changed", asyn
   await card(page, /Due today/)
     .getByRole("button", { name: /Record/ })
     .click();
+  await expect(inSheet(page).getByLabel(new RegExp(second.number))).toBeChecked();
   // Other tests pay their drivers today too.
   for (const box of await inSheet(page).getByRole("checkbox").all()) await box.uncheck();
   await inSheet(page).getByLabel(new RegExp(first.number)).check();

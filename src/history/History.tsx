@@ -3,8 +3,7 @@ import { Link } from "react-router";
 import { useInstall } from "../app.js";
 import { useFleetClock } from "../expenses/queries.js";
 import { useCan, useNow } from "../trips/queries.js";
-import { Pager, usePages } from "../ui/Pages.js";
-import { Reading } from "../ui/Reading.js";
+import { Paged, usePages } from "../ui/Pages.js";
 import { Recorded } from "../ui/Recorded.js";
 import { type Entry, historyOf, type Line } from "./model.js";
 
@@ -59,15 +58,14 @@ function Entries({ kind, id, zones }: Of) {
     now,
   });
   return (
-    <Reading query={query.query} what="History">
+    <Paged list={query} what="History">
       <ol>
         {entries.map((entry) => (
           <Row key={entry.id} entry={entry} now={now} />
         ))}
       </ol>
-      {!entries.length && !query.next && <p className="muted">None yet.</p>}
-      <Pager list={query} what="history" />
-    </Reading>
+      {!entries.length && query.page === 1 && !query.next && <p className="muted">None yet.</p>}
+    </Paged>
   );
 }
 

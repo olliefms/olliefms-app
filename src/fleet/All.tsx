@@ -1,80 +1,54 @@
-import type { ReactNode } from "react";
+import { type OperationId, reach } from "@olliefms/sdk";
 import { Link } from "react-router";
-import { dayFull, dayOf } from "../time.js";
+import { useMe } from "../app.js";
+import { OLD } from "../map/route.js";
+import { ago, dayFull, dayOf } from "../time.js";
 import { running } from "../trips/model.js";
 import { useCan, useNow, useOpenTrips, usePositions, useTrucks } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
-import { Pager } from "../ui/Pages.js";
+import { Paged } from "../ui/Pages.js";
 import { dial } from "../ui/phone.js";
-import { Reading } from "../ui/Reading.js";
+import { type Column, Flag, listed, Table } from "../ui/Table.js";
 import { useAllDrivers, useTrailers } from "../ui/units.js";
 import { FleetFilter, useFleetName, useFleets } from "./groups.js";
 import { CLASSED, fleetPath, type Kind, LISTS, type Thing, trailerSays, truckSays } from "./model.js";
 import { FleetLink, Until } from "./pages.js";
 import { usePlaceNames, useThings } from "./queries.js";
 
-/** What is wrong with a unit, right under its number: beside another unit it would read as that one's. */
-export const Flag = ({ children }: { children: ReactNode }) => <span className="flag late">{children}</span>;
-
-export interface Column<T> {
-  name: string;
-  /** Nothing at all leaves the cell out on a phone. */
-  cell: (thing: T) => ReactNode;
-}
-
-/** Units or drivers in a table, on a phone a few short lines for each. The first column names the row. */
-export function Units<T extends { id: string }>(props: { title: string; columns: Column<T>[]; things: T[] }) {
-  const { title, columns, things } = props;
-  const [first, ...others] = columns;
-  return (
-    <table className="rows units">
-      <caption className="hidden">{title}</caption>
-      <thead>
-        <tr>
-          {columns.map(({ name }) => (
-            <th key={name} scope="col">
-              {name}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {things.map((thing) => (
-          <tr key={thing.id}>
-            <th scope="row">{first?.cell(thing)}</th>
-            {others.map(({ name, cell }) => (
-              <td key={name} data-label={name}>
-                {cell(thing)}
-              </td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-/** Several of something, or nothing at all. */
-const listed = (all: ReactNode[]): ReactNode =>
-  all.length ? all.map((one, i) => [i > 0 && ", ", one]) : null;
-
 /** The columns of a list. Those that nobody here could fill are left out. */
 function useColumns(kind: Kind, rows: Thing[], archived: boolean, oneFleet: boolean): Column<Thing>[] {
-  const may = useCan();
-  const today = dayOf(useNow());
+  const can = useCan();
+  const me = useMe();
+  // Somebody shown only their own trips would read a blank as a truck without one.
+  const all = (operation: OperationId) => can(operation) && reach(me, operation) !== "own";
+  const seen = { trips: all("trips.list"), places: all("positions.latest") };
+  const now = useNow();
+  const today = dayOf(now);
   const fleets = useFleets();
   const fleetName = useFleetName();
-  const drivers = useAllDrivers();
-  const trailers = useTrailers();
-  const trucks = useTrucks(kind !== "truck");
-  const trips = useOpenTrips().data?.trips.filter(running) ?? [];
-  const near = new Map(usePositions().data?.map((seen) => [seen.truck.id, seen.near]));
+  const drivers = useAllDrivers(kind === "truck" && !archived);
+  const trailers = useTrailers(kind === "truck" && !archived);
+  const trucks = useTrucks(kind !== "truck" && !archived);
+  const open = useOpenTrips(seen.trips && kind !== "trailer" && !archived);
+  const trips = open.data?.trips.filter(running) ?? [];
+  const positions = usePositions(seen.places && kind !== "driver" && !archived);
+  const near = new Map(
+    positions.data?.map(({ truck, near, position: { recordedAt } }) => [
+      truck.id,
+      near && (now - Date.parse(recordedAt) > OLD ? `${near}, ${ago(recordedAt, now)}` : near),
+    ]),
+  );
   const places = usePlaceNames(
     rows.map((thing) => ("droppedFacilityId" in thing && !thing.truckId ? thing.droppedFacilityId : null)),
   );
   const names = new Map(drivers.data?.map(({ id, name }) => [id, name]));
   const pulled = new Map(trailers.data?.map((trailer) => [trailer.id, trailer]));
   const numbers = new Map(trucks.data?.map(({ id, unitNumber }) => [id, unitNumber]));
+  const dropped = (id: string | null, at: string) => {
+    const since = dayFull(dayOf(at), today);
+    const place = places.get(id ?? "");
+    return place ? `${place}, since ${since}` : `Dropped ${since}`;
+  };
   const until = (on: string | null) => on && <Until on={on} today={today} brief />;
 
   const name: Column<Thing> = {
@@ -112,7 +86,11 @@ function useColumns(kind: Kind, rows: Thing[], archived: boolean, oneFleet: bool
     name: "Truck",
     cell: (thing) =>
       "truckId" in thing && thing.truckId ? (
-        <FleetLink kind="truck" id={thing.truckId} name={numbers.get(thing.truckId) ?? "Assigned"} />
+        <FleetLink
+          kind="truck"
+          id={thing.truckId}
+          name={numbers.get(thing.truckId) ?? (trucks.isLoading ? "" : "Assigned")}
+        />
       ) : (
         <span className="muted">None</span>
       ),
@@ -130,12 +108,12 @@ function useColumns(kind: Kind, rows: Thing[], archived: boolean, oneFleet: bool
       cell: (thing) => "registrationExpiresOn" in thing && until(thing.registrationExpiresOn),
     },
   ];
-  const now = (columns: Column<Thing>[]) => (archived ? [] : columns);
+  const current = (columns: Column<Thing>[]) => (archived ? [] : columns);
 
   if (kind === "driver")
     return [
       name,
-      ...now([...(may("trucks.list") ? [truck] : []), ...(may("trips.list") ? [trip] : [])]),
+      ...current([truck, ...(seen.trips ? [trip] : [])]),
       { name: "Type", cell: (thing) => "name" in thing && CLASSED[thing.classification] },
       {
         name: "Phone",
@@ -161,7 +139,7 @@ function useColumns(kind: Kind, rows: Thing[], archived: boolean, oneFleet: bool
     return [
       name,
       { name: "Type", cell: (thing) => "type" in thing && trailerSays(thing) },
-      ...now([
+      ...current([
         truck,
         {
           name: "Location",
@@ -169,8 +147,7 @@ function useColumns(kind: Kind, rows: Thing[], archived: boolean, oneFleet: bool
             "droppedAt" in thing &&
             (thing.truckId
               ? near.get(thing.truckId)
-              : thing.droppedAt &&
-                `${places.get(thing.droppedFacilityId ?? "") ?? "Unknown"}, since ${dayFull(dayOf(thing.droppedAt), today)}`),
+              : thing.droppedAt && dropped(thing.droppedFacilityId, thing.droppedAt)),
         },
       ]),
       ...papers,
@@ -179,14 +156,19 @@ function useColumns(kind: Kind, rows: Thing[], archived: boolean, oneFleet: bool
   return [
     name,
     { name: "Model", cell: (thing) => "driverIds" in thing && truckSays(thing) },
-    ...now([
+    ...current([
       {
         name: "Driver",
         cell: (thing) =>
           ("driverIds" in thing &&
             listed(
               thing.driverIds.map((id) => (
-                <FleetLink key={id} kind="driver" id={id} name={names.get(id) ?? "Driver"} />
+                <FleetLink
+                  key={id}
+                  kind="driver"
+                  id={id}
+                  name={names.get(id) ?? (drivers.isLoading ? "" : "Assigned")}
+                />
               )),
             )) || <span className="muted">None</span>,
       },
@@ -196,12 +178,17 @@ function useColumns(kind: Kind, rows: Thing[], archived: boolean, oneFleet: bool
           ("trailerIds" in thing &&
             listed(
               thing.trailerIds.map((id) => (
-                <FleetLink key={id} kind="trailer" id={id} name={pulled.get(id)?.unitNumber ?? "Trailer"} />
+                <FleetLink
+                  key={id}
+                  kind="trailer"
+                  id={id}
+                  name={pulled.get(id)?.unitNumber ?? (trailers.isLoading ? "" : "Assigned")}
+                />
               )),
             )) || <span className="muted">None</span>,
       },
-      ...(may("trips.list") ? [trip] : []),
-      ...(may("positions.latest") ? [{ name: "Location", cell: ({ id }: Thing) => near.get(id) }] : []),
+      ...(seen.trips ? [trip] : []),
+      ...(seen.places ? [{ name: "Location", cell: ({ id }: Thing) => near.get(id) }] : []),
     ]),
     ...papers,
     ...fleet,
@@ -237,17 +224,14 @@ export function All({ kind }: { kind: Kind }) {
         </label>
         <FleetFilter value={fleetId} set={(id) => set("fleet", id)} />
       </search>
-      <Reading query={things.query} what={LISTS[kind]}>
-        <div className="card scroll">
-          {rows.length > 0 && <Units title={LISTS[kind]} columns={columns} things={rows} />}
-          {!rows.length && (
-            <p className="muted" role="status">
-              No {LISTS[kind].toLowerCase()} found.
-            </p>
-          )}
-        </div>
-        <Pager list={things} what={LISTS[kind].toLowerCase()} />
-      </Reading>
+      <Paged list={things} what={LISTS[kind]}>
+        <Table
+          title={LISTS[kind]}
+          columns={columns}
+          rows={rows}
+          empty={`No ${LISTS[kind].toLowerCase()} found.`}
+        />
+      </Paged>
     </>
   );
 }

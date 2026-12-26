@@ -1424,16 +1424,31 @@ nav.actions {
     text-align: left;
   }
   .rows.units th {
+    order: -1;
+    width: 100%;
+  }
+  .rows.units .acts {
     width: 100%;
   }
   .rows.units td:empty {
     display: none;
   }
 }
-.units .flag {
+.units :is(.flag, .under) {
   display: block;
   font-size: 0.85rem;
   font-weight: 400;
+}
+.units .under {
+  color: var(--text-muted);
+}
+@media (min-width: 761px) {
+  .units .acts {
+    text-align: right;
+  }
+  .units :is(td.amount, .acts) {
+    white-space: nowrap;
+  }
 }
 @media (min-width: 761px) {
   .list .units {

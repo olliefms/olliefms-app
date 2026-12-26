@@ -216,12 +216,12 @@ export function useHours() {
 /** Every truck's last position. Positions aren't in the journal, so they are asked for. */
 type Latest = Result<"positions.latest">["items"][number];
 
-export function usePositions() {
+export function usePositions(enabled = true) {
   const { client } = useInstall().session;
   const allowed = useCan()("positions.latest");
   return useQuery({
     queryKey: ["positions"],
-    enabled: allowed,
+    enabled: enabled && allowed,
     refetchInterval: MINUTE / 2,
     // A server from before it named the nearest town leaves that out.
     queryFn: async (): Promise<(Latest & { near?: string | null })[]> =>

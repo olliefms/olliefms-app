@@ -6,7 +6,7 @@ import { openedOn } from "../save.js";
 import { when } from "../time.js";
 import { useAsked } from "../ui/asked.js";
 import { useBoxes } from "../ui/boxes.js";
-import { Pager } from "../ui/Pages.js";
+import { Paged } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
@@ -265,7 +265,7 @@ function Messages() {
           </select>
         </label>
       </search>
-      <Reading query={query.query} what="Emails">
+      <Paged list={query} what="Emails">
         <ul>
           {rows.map((message) => (
             <li key={message.id} className="load">
@@ -292,8 +292,7 @@ function Messages() {
             None.
           </p>
         )}
-        <Pager list={query} what="email" />
-      </Reading>
+      </Paged>
     </section>
   );
 }
@@ -312,7 +311,7 @@ function Refusals() {
   return (
     <section className="card list" aria-labelledby="refusals">
       <h2 id="refusals">Suppressed addresses</h2>
-      <Reading query={query.query} what="Addresses">
+      <Paged list={query} what="Addresses">
         <ul>
           {rows.map(({ address, reason, detail, createdAt }) => (
             <li key={address} className="load acts">
@@ -346,8 +345,7 @@ function Refusals() {
             </li>
           ))}
         </ul>
-        <Pager list={query} what="suppressed addresses" />
-      </Reading>
+      </Paged>
     </section>
   );
 }

@@ -1,7 +1,9 @@
 import { type QueryKey, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
+import { MINUTE } from "../time.js";
 import { Glyph } from "./Glyph.js";
+import { Reading } from "./Reading.js";
 
 const SIZE = 50;
 
@@ -21,17 +23,22 @@ type Read<T> = (paging: Paging, options: { signal: AbortSignal }) => Promise<Ans
 const lastOf = (total: number, size: number) => Math.max(1, Math.ceil(total / size));
 
 /**
- * One page of a list, and which one it is: a list can end before the page that was asked for. A server that counts can skip to it. One that doesn't leaves out the total and
- * overlooks the offset, so its answer is the first page, and the way goes on from there.
+ * One page of a list, and which one it is: a list can end before the page that was asked for. A server that
+ * counts can skip to it. One that doesn't leaves out the total and overlooks the offset, so its answer is the
+ * first page, and the way goes on from there.
  */
 export async function readPage<T>(read: Read<T>, page: number, limit: number, signal: AbortSignal) {
-  const counted = { limit, total: "true", ...(page > 1 ? { offset: (page - 1) * limit } : {}) };
-  let answer = await read(counted, { signal });
+  const skipTo = (to: number) =>
+    read({ limit, total: "true", ...(to > 1 ? { offset: (to - 1) * limit } : {}) } as Paging, { signal });
+  let answer = await skipTo(page);
   let at = 1;
   if (answer.total === undefined)
     for (; at < page && answer.nextCursor; at += 1)
       answer = await read({ limit, cursor: answer.nextCursor }, { signal });
-  else at = Math.min(page, lastOf(answer.total, limit));
+  else {
+    at = Math.min(page, lastOf(answer.total, limit));
+    if (at < page) answer = await skipTo(at);
+  }
   // The last page can have lost its records. One in the middle can be empty and still lead on.
   if (at > 1 && !answer.items.length && !answer.nextCursor && at === page) at -= 1;
   return { ...answer, at };
@@ -90,9 +97,11 @@ export function usePages<T>(props: {
   const { queryKey, read, size = SIZE, local = false, enabled = true, refetchInterval = false } = props;
   const of = JSON.stringify(queryKey);
   const [page, open] = usePage(of, local);
-  const query = useQuery({
+  const query = useQuery<Answer<T> & { at: number }>({
     queryKey: [...queryKey, page],
     enabled,
+    // What was kept for this page can be another one's, from when the list was shorter.
+    staleTime: ({ state }) => (state.data && state.data.at !== page ? 0 : MINUTE / 2),
     queryFn: ({ signal }) => readPage(read, page, size, signal),
     refetchInterval:
       typeof refetchInterval === "function"
@@ -102,14 +111,15 @@ export function usePages<T>(props: {
     placeholderData: (was, before) =>
       !local || JSON.stringify(before?.queryKey.slice(0, -1)) === of ? was : undefined,
   });
-  const { data, isPlaceholderData: turning } = query;
+  const { data, isFetching, isPlaceholderData } = query;
   const rows = data?.items ?? [];
   const total = data?.total;
   // The records of the last page can go while it is open, or the address can name one there never was.
-  const at = data && !turning ? data.at : page;
+  const at = data && !isPlaceholderData ? data.at : page;
   useEffect(() => {
-    if (at !== page) open(at);
+    if (at !== page && !isFetching) open(at);
   });
+  const turning = isPlaceholderData || at !== page || (!data && isFetching);
   const next = total === undefined ? !!data?.nextCursor : page * size < total;
   return { query, rows, page, open, size, count: rows.length, total, next, turning };
 }
@@ -129,6 +139,24 @@ export function usePiece<T>(all: T[], of = "", local = false) {
     next: page * SIZE < all.length,
     turning: false,
   };
+}
+
+/** A list by the page. Its pager stays when a page can't be read, for the way back to the others. */
+export function Paged(props: {
+  list: List & { query: Parameters<typeof Reading>[0]["query"] };
+  /** "Customers" */
+  what: string;
+  children: ReactNode;
+}) {
+  const { list, what, children } = props;
+  return (
+    <>
+      <Reading query={list.query} what={what}>
+        {children}
+      </Reading>
+      <Pager list={list} what={what.toLowerCase()} />
+    </>
+  );
 }
 
 /** Which part of a list this is, and the way to the others. It stands right after the list it is for. */

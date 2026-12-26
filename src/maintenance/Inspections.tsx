@@ -11,7 +11,7 @@ import { useCan } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { DAY, DayBox } from "../ui/DayBox.js";
 import { NamedDocuments } from "../ui/Documents.js";
-import { Pager, usePages } from "../ui/Pages.js";
+import { Paged, usePages } from "../ui/Pages.js";
 import { type Choice, Pick } from "../ui/Pick.js";
 import { Reading } from "../ui/Reading.js";
 import { Clocks } from "../ui/Recorded.js";
@@ -19,6 +19,7 @@ import { rowId, useRows } from "../ui/rows.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
+import { type Column, Say, Table } from "../ui/Table.js";
 import { findHolders, holderOf } from "../ui/units.js";
 import { DefectActions, UnitLink } from "./Actions.js";
 import {
@@ -148,39 +149,30 @@ export function Inspections() {
         <DayBox label="From" value={from} max={to} onChange={(day) => set("from", day)} />
         <DayBox label="To" value={to} min={from} onChange={(day) => set("to", day)} />
       </search>
-      <Reading query={query.query} what="Inspections">
-        <section className="card list loads">
-          <ul>
-            {reports.map((report) => {
-              const { title, tone } = found(report.units);
-              return (
-                <li key={report.id} className="load">
-                  <span>
-                    <Link to={`/maintenance/inspections/${report.id}`}>
-                      <strong>{covers(report)}</strong>
-                    </Link>
-                    <span className="muted">
-                      {KINDS[report.kind]}, {report.signature.driverName}
-                    </span>
-                  </span>
-                  <span className={`say tone-${tone}`}>{title}</span>
-                  <span className="muted">{when(report.inspectedAt, zone)}</span>
-                  <span className="amount">{waitsOn(report.units)}</span>
-                </li>
-              );
-            })}
-          </ul>
-          {!reports.length && (
-            <p className="muted" role="status">
-              No inspection reports found.
-            </p>
-          )}
-        </section>
-        <Pager list={query} what="inspections" />
-      </Reading>
+      <Paged list={query} what="Inspections">
+        <Table
+          title="Inspections"
+          columns={reportColumns(zone)}
+          rows={reports}
+          empty="No inspection reports found."
+        />
+      </Paged>
     </>
   );
 }
+
+const reportColumns = (zone: string | undefined): Column<Report>[] => [
+  { name: "Date", cell: ({ inspectedAt }) => when(inspectedAt, zone) },
+  {
+    name: "Units",
+    head: true,
+    cell: (report) => <Link to={`/maintenance/inspections/${report.id}`}>{covers(report)}</Link>,
+  },
+  { name: "Driver", cell: ({ signature }) => signature.driverName },
+  { name: "Type", cell: ({ kind }) => KINDS[kind] },
+  { name: "Result", cell: ({ units }) => <Say {...found(units)} /> },
+  { name: "Next step", cell: ({ units }) => waitsOn(units) },
+];
 
 const useReport = (id: string) => {
   const { client } = useInstall().session;

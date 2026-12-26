@@ -7,7 +7,7 @@ import { useCan, useHolds, useNow, useOn } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { Glyph } from "../ui/Glyph.js";
 import { NeedRow } from "../ui/NeedRow.js";
-import { Pager, usePages, usePiece } from "../ui/Pages.js";
+import { Paged, Pager, usePages, usePiece } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
 import { ApproveById, Pay, Run } from "./Actions.js";
@@ -266,7 +266,7 @@ function Statements({ own = false }: { own?: boolean }) {
           </label>
         </search>
       )}
-      <Reading query={pages.query} what="Statements">
+      <Paged list={pages} what="Statements">
         <div>
           {!statements.length && <p className="card muted">No statements found.</p>}
           {byPayDate(statements).map(({ day, statements: theirs }) => (
@@ -276,12 +276,11 @@ function Statements({ own = false }: { own?: boolean }) {
               statements={theirs}
               today={today}
               named={!own}
-              whole={pages.page === 1 && !pages.next}
+              whole={pages.page === 1 && !pages.next && !pages.turning}
             />
           ))}
         </div>
-        <Pager list={pages} what="statements" />
-      </Reading>
+      </Paged>
     </>
   );
 }

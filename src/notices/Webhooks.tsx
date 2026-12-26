@@ -10,7 +10,7 @@ import { useCan } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Once } from "../ui/Once.js";
-import { Pager, usePages } from "../ui/Pages.js";
+import { Paged, usePages } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
@@ -254,7 +254,7 @@ function Log({ hook }: { hook: Hook }) {
           {error.message}
         </p>
       )}
-      <Reading query={query.query} what="Deliveries">
+      <Paged list={query} what="Deliveries">
         <ul className="plain sent">
           {rows.map((row) => (
             <li key={row.id}>
@@ -291,8 +291,7 @@ function Log({ hook }: { hook: Hook }) {
           ))}
         </ul>
         {!rows.length && <p className="muted">No deliveries yet.</p>}
-        <Pager list={query} what="deliveries" />
-      </Reading>
+      </Paged>
     </section>
   );
 }

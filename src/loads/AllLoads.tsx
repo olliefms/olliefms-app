@@ -1,10 +1,11 @@
+import { Link } from "react-router";
 import { useInstall } from "../app.js";
-import { useNow } from "../trips/queries.js";
+import { when } from "../time.js";
+import { useCan, useNow } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
-import { Pager, usePages } from "../ui/Pages.js";
-import { Reading } from "../ui/Reading.js";
-import type { Load } from "./model.js";
-import { LoadRows } from "./Rows.js";
+import { Paged, usePages } from "../ui/Pages.js";
+import { type Column, listed, Say, Table } from "../ui/Table.js";
+import { type Load, type LoadStop, loadSays, money, PHASE, phaseOf, tripsOf } from "./model.js";
 
 const STATUS: Record<NonNullable<Load["status"]>, string> = {
   open: "Open",
@@ -40,19 +41,74 @@ export function LoadPages(props: {
   title: string;
   customer?: boolean;
 }) {
-  const { pages, title, customer } = props;
+  const { pages, title, customer = true } = props;
   const now = useNow();
+  const maySeeTrips = useCan()("trips.list");
+  const columns: Column<Load>[] = [
+    { name: "Load", cell: ({ id, loadNumber }) => <Link to={`/loads/${id}`}>{loadNumber}</Link> },
+    ...(customer ? [{ name: "Customer", cell: (load: Load) => load.customer?.name }] : []),
+    { name: "Reference", cell: (load) => load.customerRef },
+    {
+      name: "Pickup",
+      cell: (load) =>
+        load.kind === "administrative" ? "Billing only" : <End stop={load.stops?.[0]} now={now} />,
+    },
+    {
+      name: "Delivery",
+      cell: ({ stops = [] }) =>
+        stops.length > 1 && <End stop={stops.at(-1)} now={now} more={stops.length - 2} />,
+    },
+    {
+      name: "Trip",
+      cell: (load) =>
+        listed(
+          tripsOf(load).map(({ id, tripNumber }) =>
+            maySeeTrips ? (
+              <Link key={id} to={`/trips/${id}`}>
+                {tripNumber}
+              </Link>
+            ) : (
+              tripNumber
+            ),
+          ),
+        ),
+    },
+    {
+      name: "Status",
+      cell: (load) => {
+        const { title: says, tone } = loadSays(load, now);
+        return tone === "bad" ? <Say title={says} tone={tone} /> : PHASE[phaseOf(load)];
+      },
+    },
+    ...(pages.rows.some(({ rateTotal }) => rateTotal !== undefined)
+      ? [
+          {
+            name: "Rate",
+            amount: true,
+            cell: ({ rateTotal }: Load) => (rateTotal === undefined ? null : money(rateTotal)),
+          },
+        ]
+      : []),
+  ];
   return (
-    <Reading query={pages.query} what="Loads">
-      <LoadRows
-        title={title}
-        loads={pages.rows}
-        now={now}
-        empty="No loads found."
-        {...(customer === undefined ? {} : { customer })}
-      />
-      <Pager list={pages} what="loads" />
-    </Reading>
+    <Paged list={pages} what="Loads">
+      <Table title={title} columns={columns} rows={pages.rows} empty="No loads found." />
+    </Paged>
+  );
+}
+
+/** Where a load begins or ends, and when. */
+function End({ stop, now, more = 0 }: { stop: LoadStop | undefined; now: number; more?: number }) {
+  if (!stop) return null;
+  const at = stop.trip?.actualArrival ?? stop.appointmentStart;
+  return (
+    <>
+      {stop.facility.city}, {stop.facility.state}
+      <span className="under">
+        {at ? when(at, stop.timezone, now) : "No appointment"}
+        {more > 0 && `, ${more} more ${more === 1 ? "stop" : "stops"}`}
+      </span>
+    </>
   );
 }
 
@@ -96,7 +152,7 @@ export function AllLoads() {
           </select>
         </label>
       </search>
-      <LoadPages pages={pages} title="Loads shown" />
+      <LoadPages pages={pages} title="Loads" />
     </>
   );
 }

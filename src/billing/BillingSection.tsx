@@ -14,12 +14,13 @@ import { useCan, useHolds, useNow } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { Glyph } from "../ui/Glyph.js";
 import { NeedRow } from "../ui/NeedRow.js";
-import { Pager, usePages, usePiece } from "../ui/Pages.js";
+import { Paged, Pager, usePages, usePiece } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
+import { type Column, listed, Say, Table } from "../ui/Table.js";
 import { ItemActions } from "./Actions.js";
 import { BillSeveral } from "./BillSeveral.js";
 import { InvoicePage } from "./InvoicePage.js";
-import { billingWords, type Invoice, STATUS } from "./model.js";
+import { billingWords, type Invoice, invoiceSays, isOwed, METHODS, type Payment, STATUS } from "./model.js";
 import { PaymentForm } from "./PaymentForm.js";
 import { PaymentPage, UseCredit } from "./PaymentPage.js";
 import { useNeverSent, useOwed, usePayments } from "./queries.js";
@@ -344,6 +345,51 @@ function AllInvoices() {
         options,
       ),
   });
+  const maySeeLoads = useCan()("loads.list");
+  const priced = pages.rows.some(({ total }) => total !== undefined);
+  const columns: Column<Invoice>[] = [
+    {
+      name: "Invoice",
+      cell: ({ id, invoiceNumber }) => <Link to={`/billing/invoices/${id}`}>{invoiceNumber}</Link>,
+    },
+    { name: "Customer", cell: ({ billTo }) => billTo.name },
+    {
+      name: "Load",
+      cell: ({ loads }) =>
+        listed(
+          loads.map(({ id, loadNumber }) =>
+            maySeeLoads ? (
+              <Link key={id} to={`/loads/${id}`}>
+                {loadNumber}
+              </Link>
+            ) : (
+              loadNumber
+            ),
+          ),
+        ),
+    },
+    { name: "Date", cell: ({ invoicedOn }) => dayFull(invoicedOn, today) },
+    { name: "Due", cell: ({ dueOn }) => dayFull(dueOn, today) },
+    { name: "Sent", cell: ({ lastSentAt }) => (lastSentAt ? dayFull(dayOf(lastSentAt), today) : "Not sent") },
+    {
+      name: "Status",
+      cell: (invoice) => {
+        const { title, tone } = invoiceSays(invoice, today);
+        return tone === "bad" ? <Say title={title} tone={tone} /> : STATUS[invoice.status];
+      },
+    },
+    ...(priced
+      ? [
+          { name: "Total", amount: true, cell: ({ total }: Invoice) => total !== undefined && money(total) },
+          {
+            name: "Balance",
+            amount: true,
+            cell: (invoice: Invoice) =>
+              invoice.balance !== undefined && money(isOwed(invoice) ? invoice.balance : 0),
+          },
+        ]
+      : []),
+  ];
   return (
     <>
       <search className="filters">
@@ -363,15 +409,14 @@ function AllInvoices() {
           </select>
         </label>
       </search>
-      <Reading query={pages.query} what="Invoices">
-        <InvoiceRows
-          title="Invoices shown, oldest first"
-          invoices={pages.rows}
-          today={today}
+      <Paged list={pages} what="Invoices">
+        <Table
+          title="Invoices, oldest first"
+          columns={columns}
+          rows={pages.rows}
           empty="No invoices found."
         />
-        <Pager list={pages} what="invoices" />
-      </Reading>
+      </Paged>
     </>
   );
 }
@@ -387,7 +432,25 @@ function Payments() {
   // A year typed digit by digit is in the first century for a while.
   const [typed, setTyped] = useState(since);
   const payments = usePayments({ receivedFrom: since, ...(q ? { q } : {}) });
-  const list = usePiece(payments.data?.payments ?? []);
+  const received = payments.data?.payments ?? [];
+  const list = usePiece(received);
+  const columns: Column<Payment>[] = [
+    { name: "Received", cell: ({ receivedOn }) => dayFull(receivedOn, today) },
+    {
+      name: "Customer",
+      head: true,
+      cell: ({ id, customerName }) => <Link to={`/billing/payments/${id}`}>{customerName}</Link>,
+    },
+    { name: "Method", cell: ({ method }) => METHODS[method] },
+    { name: "Reference", cell: ({ reference }) => reference },
+    { name: "Status", cell: ({ voided }) => voided && "Void" },
+    {
+      name: "On account",
+      amount: true,
+      cell: ({ unapplied, voided }) => !voided && unapplied > 0 && money(unapplied),
+    },
+    { name: "Amount", amount: true, cell: ({ amount }) => money(amount) },
+  ];
   return (
     <>
       <search className="filters">
@@ -409,7 +472,13 @@ function Payments() {
       </search>
       <Reading query={payments} what="Payments">
         {payments.data?.more && <OnlyNewest />}
-        <PaymentRows title="Payments" payments={list.rows} today={today} empty="No payments found." />
+        <Table title="Payments" columns={columns} rows={list.rows} empty="No payments found.">
+          {received.length > 1 && !payments.data?.more && (
+            <p className="muted">
+              Total: {money(received.reduce((sum, { amount, voided }) => sum + (voided ? 0 : amount), 0))}
+            </p>
+          )}
+        </Table>
         <Pager list={list} what="payments" />
       </Reading>
     </>

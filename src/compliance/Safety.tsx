@@ -16,6 +16,7 @@ import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
+import { type Column, Table } from "../ui/Table.js";
 import { useAllDrivers, useEveryDriver } from "../ui/units.js";
 import { useEvery } from "./queries.js";
 
@@ -267,6 +268,41 @@ export function Safety() {
   const nameOf = (id: string) => everyone?.find((one) => one.id === id)?.name ?? "Driver";
   const records = (query.data?.records ?? []).toSorted((a, b) => b.occurredOn.localeCompare(a.occurredOn));
   const list = usePiece(records);
+  const aboutOf = ({ kind, driverId }: SafetyRecord) =>
+    ` ${KINDS[kind].label.toLowerCase()}, ${nameOf(driverId)}`;
+  const columns: Column<SafetyRecord>[] = [
+    { name: "Date", cell: ({ occurredOn }) => dayFull(occurredOn, today) },
+    { name: "Driver", head: true, cell: ({ driverId }) => nameOf(driverId) },
+    { name: "Type", cell: ({ kind }) => KINDS[kind].label },
+    {
+      name: "Finding",
+      cell: ({ kind, finding, voided }) =>
+        voided ? `Voided: ${voided.reason}` : ((finding && KINDS[kind].findings[finding]) ?? "Undecided"),
+    },
+    { name: "Level", cell: ({ level }) => level },
+    { name: "Truck", cell: ({ truckId }) => truckId && trucks?.find(({ id }) => id === truckId)?.unitNumber },
+    { name: "Reference", cell: ({ reference }) => reference },
+    { name: "Description", cell: ({ description }) => description },
+    {
+      name: "Actions",
+      acts: true,
+      cell: (record) =>
+        !record.voided && (
+          <>
+            {may("safetyRecords.update") && (
+              <Opens about={aboutOf(record)} sheet={(close) => <RecordSheet record={record} close={close} />}>
+                Edit
+              </Opens>
+            )}
+            {may("safetyRecords.void") && (
+              <Opens about={aboutOf(record)} sheet={(close) => <VoidRecord record={record} close={close} />}>
+                Void
+              </Opens>
+            )}
+          </>
+        ),
+    },
+  ];
   return (
     <>
       <search className="filters">
@@ -307,53 +343,7 @@ export function Safety() {
       </search>
       <Reading query={query} what="Safety records">
         {query.data?.more && <p className="old">Showing the newest {records.length}.</p>}
-        {records.length ? (
-          <section className="card list loads">
-            <h2 className="hidden">Safety records</h2>
-            <ul>
-              {list.rows.map((record) => {
-                const { id, finding, level, reference, truckId, description, voided } = record;
-                const about = ` ${KINDS[record.kind].label.toLowerCase()}, ${nameOf(record.driverId)}`;
-                const unit = truckId && trucks?.find((one) => one.id === truckId)?.unitNumber;
-                return (
-                  <li key={id} className="load acts">
-                    <span>
-                      <strong>{KINDS[record.kind].label}</strong>
-                      <span className="muted">{nameOf(record.driverId)}</span>
-                    </span>
-                    <span>
-                      <span>{dayFull(record.occurredOn, today)}</span>
-                      <span>
-                        {voided
-                          ? `Voided: ${voided.reason}`
-                          : ((finding && KINDS[record.kind].findings[finding]) ?? "Undecided")}
-                      </span>
-                      <span className="muted">
-                        {[level && `Level ${level}`, unit && `Truck ${unit}`, reference, description]
-                          .filter(Boolean)
-                          .join(", ")}
-                      </span>
-                    </span>
-                    <span className="amount">
-                      {!voided && may("safetyRecords.update") && (
-                        <Opens about={about} sheet={(close) => <RecordSheet record={record} close={close} />}>
-                          Edit
-                        </Opens>
-                      )}
-                      {!voided && may("safetyRecords.void") && (
-                        <Opens about={about} sheet={(close) => <VoidRecord record={record} close={close} />}>
-                          Void
-                        </Opens>
-                      )}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ) : (
-          <p className="card muted">No records.</p>
-        )}
+        <Table title="Safety records" columns={columns} rows={list.rows} empty="No records." />
         <Pager list={list} what="safety records" />
       </Reading>
     </>

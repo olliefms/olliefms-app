@@ -11,12 +11,13 @@ import { mapsLink, streetOf } from "../trips/Site.js";
 import { useAsked } from "../ui/asked.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Notes } from "../ui/Notes.js";
-import { Pager, usePages } from "../ui/Pages.js";
+import { Paged, usePages } from "../ui/Pages.js";
 import { dial } from "../ui/phone.js";
 import { Reading } from "../ui/Reading.js";
 import { Zoned } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
+import { type Column, Flag, Table } from "../ui/Table.js";
 import { zoneName } from "../ui/zones.js";
 import type { Facility } from "./draft.js";
 import { FacilityForm } from "./FacilityForm.js";
@@ -27,6 +28,39 @@ const LOST: Partial<Record<Facility["geocode"]["status"], string>> = {
   not_found: "Address not found on the map",
   failed: "Address lookup failed",
 };
+/** What somebody looks a place up for: where it is, when it is open and whom to call. */
+const facilityColumns = (today: string): Column<Facility>[] => [
+  {
+    name: "Facility",
+    cell: ({ id, name, geocode }) => (
+      <>
+        <Link to={`/facilities/${id}`}>{name}</Link>
+        {LOST[geocode.status] && <Flag>{LOST[geocode.status]}</Flag>}
+      </>
+    ),
+  },
+  { name: "City", cell: ({ address }) => `${address.city}, ${address.state}` },
+  { name: "Address", cell: ({ address }) => address.line1 },
+  {
+    name: "Hours",
+    cell: ({ hours }) =>
+      hours &&
+      hoursSay({ weekly: hours.weekly, exceptions: [] }, today).map((line) => <div key={line}>{line}</div>),
+  },
+  {
+    name: "Appointment",
+    cell: ({ appointmentRequired: required }) =>
+      required === null ? null : required ? "Required" : "Not required",
+  },
+  {
+    name: "Phone",
+    cell: ({ contacts }) => {
+      const phone = contacts.find((contact) => contact.phone)?.phone;
+      return phone && <a href={dial(phone)}>{phone}</a>;
+    },
+  },
+  { name: "Tags", cell: ({ tags }) => tags.join(", ") },
+];
 const READS = ["facilities", "find", "tips", "trips", "loads"];
 
 function List() {
@@ -74,32 +108,14 @@ function List() {
           </select>
         </label>
       </search>
-      <Reading query={facilities.query} what="Facilities">
-        <section className="card list loads">
-          <ul>
-            {rows.map((facility) => (
-              <li key={facility.id} className="load">
-                <span>
-                  <Link to={`/facilities/${facility.id}`}>
-                    <strong>{facility.name}</strong>
-                  </Link>
-                  <span className="muted">
-                    {facility.address.city}, {facility.address.state}
-                  </span>
-                </span>
-                <span className="muted">{facility.tags.join(", ")}</span>
-                <span className="late">{LOST[facility.geocode.status]}</span>
-              </li>
-            ))}
-          </ul>
-          {!rows.length && (
-            <p className="muted" role="status">
-              No facilities found.
-            </p>
-          )}
-        </section>
-        <Pager list={facilities} what="facilities" />
-      </Reading>
+      <Paged list={facilities} what="Facilities">
+        <Table
+          title="Facilities"
+          columns={facilityColumns(dayOf(useNow()))}
+          rows={rows}
+          empty="No facilities found."
+        />
+      </Paged>
     </>
   );
 }

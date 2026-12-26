@@ -3,10 +3,10 @@ import { useInstall } from "../app.js";
 import { FleetFilter } from "../fleet/groups.js";
 import { when } from "../time.js";
 import { useAsked } from "../ui/asked.js";
-import { Pager, usePages } from "../ui/Pages.js";
-import { Reading } from "../ui/Reading.js";
-import { arrival, crew, routeName, STATUS, type Status } from "./model.js";
-import { useOwnTrips } from "./queries.js";
+import { Paged, usePages } from "../ui/Pages.js";
+import { type Column, listed, Table } from "../ui/Table.js";
+import { arrival, crew, loadsOf, routeName, STATUS, type Status, type Stop, type Trip } from "./model.js";
+import { useCan, useOwnTrips } from "./queries.js";
 
 /** Every trip there has been, a page at a time, to search and narrow. The address keeps what was asked. */
 export function AllTrips() {
@@ -32,6 +32,36 @@ export function AllTrips() {
       ),
   });
   const { rows } = trips;
+  const maySeeLoads = useCan()("loads.list") && !own;
+  const at = (stop: Stop | undefined) => {
+    const time = stop && arrival(stop);
+    return time && when(time, stop.timezone);
+  };
+  const columns: Column<Trip>[] = [
+    { name: "Trip", cell: ({ id, tripNumber }) => <Link to={`/trips/${id}`}>{tripNumber}</Link> },
+    { name: "Route", cell: routeName },
+    { name: "Starts", cell: ({ stops }) => at(stops?.[0]) ?? "Not set" },
+    { name: "Ends", cell: ({ stops = [] }) => stops.length > 1 && at(stops.at(-1)) },
+    ...(own ? [] : [{ name: "Driver", cell: ({ drivers }: Trip) => crew(drivers) }]),
+    { name: "Truck", cell: ({ truck }) => truck?.unitNumber ?? "None" },
+    { name: "Trailer", cell: ({ trailers }) => trailers.map(({ unitNumber }) => unitNumber).join(", ") },
+    {
+      name: "Load",
+      cell: (trip) =>
+        listed(
+          loadsOf(trip).map(({ id, loadNumber }) =>
+            maySeeLoads ? (
+              <Link key={id} to={`/loads/${id}`}>
+                {loadNumber}
+              </Link>
+            ) : (
+              loadNumber
+            ),
+          ),
+        ),
+    },
+    { name: "Status", cell: ({ status }) => STATUS[status] },
+  ];
   return (
     <>
       <search className="filters">
@@ -64,47 +94,9 @@ export function AllTrips() {
           </select>
         </label>
       </search>
-      <Reading query={trips.query} what="Trips">
-        <div className="card scroll">
-          <table className="rows">
-            <caption className="hidden">Trips</caption>
-            <thead>
-              <tr>
-                <th scope="col">Trip</th>
-                <th scope="col">Route</th>
-                <th scope="col">Starts</th>
-                {!own && <th scope="col">Driver</th>}
-                <th scope="col">Truck</th>
-                <th scope="col">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((trip) => {
-                const first = trip.stops?.[0];
-                const starts = first && arrival(first);
-                return (
-                  <tr key={trip.id}>
-                    <th scope="row">
-                      <Link to={`/trips/${trip.id}`}>{trip.tripNumber}</Link>
-                    </th>
-                    <td>{routeName(trip)}</td>
-                    <td>{starts ? when(starts, first.timezone) : "Not set"}</td>
-                    {!own && <td>{crew(trip.drivers)}</td>}
-                    <td data-label="Truck">{trip.truck?.unitNumber ?? "None"}</td>
-                    <td>{STATUS[trip.status]}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {!rows.length && (
-            <p className="muted" role="status">
-              No trips found.
-            </p>
-          )}
-        </div>
-        <Pager list={trips} what="trips" />
-      </Reading>
+      <Paged list={trips} what="Trips">
+        <Table title="Trips" columns={columns} rows={rows} empty="No trips found." />
+      </Paged>
     </>
   );
 }

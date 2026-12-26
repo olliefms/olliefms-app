@@ -5,9 +5,10 @@ import { ago, dayFull, dayOf } from "../time.js";
 import { useCan, useNow, useTrucks } from "../trips/queries.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
+import { Flag, PlainTable } from "../ui/Table.js";
 import { useAllDrivers, useTrailers } from "../ui/units.js";
 import { QuickAction } from "./Actions.js";
-import { All, Flag, Units } from "./All.js";
+import { All } from "./All.js";
 import { FleetForm } from "./FleetForm.js";
 import {
   byNumber,
@@ -171,9 +172,9 @@ function Today() {
             <section className="card list">
               <h2>Assignments{found.working.length > 0 && `, ${found.working.length}`}</h2>
               {found.working.length > 0 && (
-                <Units
+                <PlainTable
                   title="Assignments"
-                  things={found.working.sort(byNumber)}
+                  rows={found.working.sort(byNumber)}
                   columns={[
                     {
                       name: "Truck",

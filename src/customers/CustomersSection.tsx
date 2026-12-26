@@ -12,12 +12,13 @@ import { useCan, useHolds, useOn } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { COUNTRIES } from "../ui/countries.js";
 import { Glyph } from "../ui/Glyph.js";
-import { Pager, usePages } from "../ui/Pages.js";
+import { Paged, usePages } from "../ui/Pages.js";
 import { dial } from "../ui/phone.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
+import { type Column, Flag, Table } from "../ui/Table.js";
 import { Statements } from "./Statements.js";
 
 type Customer = Result<"customers.get">;
@@ -55,7 +56,43 @@ function List() {
       ),
   });
   const { rows } = customers;
-  const owing = rows.some((customer) => customer.creditExposure);
+  const owing = on("invoicing") && rows.some((customer) => customer.creditExposure);
+  const columns: Column<Customer>[] = [
+    {
+      name: "Customer",
+      cell: ({ id, name, creditExposure }) => (
+        <>
+          <Link to={`/customers/${id}`}>{name}</Link>
+          {owing && creditExposure?.overLimit && <Flag>Over credit limit</Flag>}
+        </>
+      ),
+    },
+    {
+      name: "City",
+      cell: ({ billingAddress: at }) => at && `${at.city}, ${at.state}`,
+    },
+    { name: "Phone", cell: ({ phone }) => phone && <a href={dial(phone)}>{phone}</a> },
+    { name: "Terms", cell: ({ paymentTermsDays }) => terms(paymentTermsDays) },
+  ];
+  if (owing)
+    columns.push(
+      {
+        name: "Credit limit",
+        amount: true,
+        cell: ({ creditLimit }) => (creditLimit === null ? null : money(creditLimit)),
+      },
+      {
+        name: "Overdue",
+        amount: true,
+        cell: ({ creditExposure }) =>
+          !!creditExposure?.overdue && <span className="late">{money(creditExposure.overdue)}</span>,
+      },
+      {
+        name: "Balance",
+        amount: true,
+        cell: ({ creditExposure }) => creditExposure && money(creditExposure.total),
+      },
+    );
   return (
     <>
       <header className="top">
@@ -84,45 +121,11 @@ function List() {
           </select>
         </label>
       </search>
-      <Reading query={customers.query} what="Customers">
-        <section className="card list loads">
-          <ul>
-            {rows.map((customer) => (
-              <li key={customer.id} className="load">
-                <span>
-                  <Link to={`/customers/${customer.id}`}>
-                    <strong>{customer.name}</strong>
-                  </Link>
-                  <span className="muted">
-                    {customer.billingAddress &&
-                      `${customer.billingAddress.city}, ${customer.billingAddress.state}`}
-                  </span>
-                </span>
-                <span className="muted">{terms(customer.paymentTermsDays)}</span>
-                <span className="late">
-                  {!on("invoicing")
-                    ? ""
-                    : customer.creditExposure?.overLimit
-                      ? "Over credit limit"
-                      : customer.creditExposure && customer.creditExposure.overdue > 0
-                        ? `${money(customer.creditExposure.overdue)} overdue`
-                        : ""}
-                </span>
-                <span className="amount">
-                  {customer.creditExposure && money(customer.creditExposure.total)}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {!rows.length && (
-            <p className="muted" role="status">
-              No customers found.
-            </p>
-          )}
-          {owing && <p className="muted">Amounts include uninvoiced loads.</p>}
-        </section>
-        <Pager list={customers} what="customers" />
-      </Reading>
+      <Paged list={customers} what="Customers">
+        <Table title="Customers" columns={columns} rows={rows} empty="No customers found.">
+          {owing && <p className="muted">Balances include uninvoiced loads.</p>}
+        </Table>
+      </Paged>
     </>
   );
 }

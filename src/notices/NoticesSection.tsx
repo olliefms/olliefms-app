@@ -5,8 +5,7 @@ import { clock, dayFull, dayOf, here } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Icon } from "../ui/Icon.js";
-import { Pager, usePages } from "../ui/Pages.js";
-import { Reading } from "../ui/Reading.js";
+import { Paged, usePages } from "../ui/Pages.js";
 import { Choices } from "./Choices.js";
 import { type Notice, noticePage, pageOf } from "./model.js";
 import { useMarkRead, useUnread } from "./queries.js";
@@ -76,7 +75,7 @@ function List({ unread }: { unread: boolean }) {
     days.set(day, [...(days.get(day) ?? []), notice]);
   }
   return (
-    <Reading query={query.query} what="Notifications">
+    <Paged list={query} what="Notifications">
       <div>
         {[...days].map(([day, notices]) => (
           <section key={day} className="card list">
@@ -95,8 +94,7 @@ function List({ unread }: { unread: boolean }) {
           </p>
         )}
       </div>
-      <Pager list={query} what="notifications" />
-    </Reading>
+    </Paged>
   );
 }
 
@@ -155,7 +153,7 @@ export function NoticesSection() {
         index
         element={
           <Views view="unread">
-            <List unread />
+            <List key="unread" unread />
           </Views>
         }
       />
@@ -163,7 +161,7 @@ export function NoticesSection() {
         path="all"
         element={
           <Views view="all">
-            <List unread={false} />
+            <List key="all" unread={false} />
           </Views>
         }
       />

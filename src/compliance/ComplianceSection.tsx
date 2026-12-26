@@ -9,8 +9,10 @@ import { Glyph } from "../ui/Glyph.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Pager, usePiece } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
+import { type Column, Say, Table } from "../ui/Table.js";
 import { ItemActions, RenewButton } from "./Actions.js";
 import {
+  type ComplianceRecord,
   complianceWords,
   fieldOf,
   type Holder,
@@ -422,6 +424,26 @@ function HolderPage({ kind }: { kind: HolderKind }) {
   );
 }
 
+const recordColumns = (today: string): Column<ComplianceRecord>[] => [
+  { name: "Record", cell: ({ id, label }) => <Link to={`/compliance/records/${id}`}>{label}</Link> },
+  {
+    name: "Holder",
+    cell: ({ holder }) => (
+      <Link to={holderPath({ kind: holder.kind, id: holder.id ?? "" })}>
+        {holder.kind === "company" ? "Company" : holder.label}
+      </Link>
+    ),
+  },
+  { name: "Kind", cell: ({ kind }) => KINDS[kind] },
+  { name: "Number", cell: ({ number }) => number },
+  { name: "Issuer", cell: ({ issuer }) => issuer },
+  { name: "Expires", cell: ({ expiresOn }) => expiresOn && dayFull(expiresOn, today) },
+  {
+    name: "Status",
+    cell: (record) => <Say title={RECORD_STATUS[record.status]} tone={recordTone(record)} />,
+  },
+];
+
 /** Every permit, filing and policy, its past terms too. */
 function All() {
   const today = dayOf(useNow());
@@ -477,27 +499,7 @@ function All() {
       </search>
       <Reading query={query} what="Records">
         {query.data?.more && <p className="old">Not all records are shown.</p>}
-        <section className="card list loads">
-          <h2>Records{records.length > 0 && ` (${records.length})`}</h2>
-          {!records.length && <p className="muted">No records found.</p>}
-          <ul>
-            {list.rows.map((record) => (
-              <li key={record.id} className="load">
-                <span>
-                  <Link to={`/compliance/records/${record.id}`}>
-                    <strong>{record.label}</strong>
-                  </Link>
-                  <span className="muted">
-                    {record.holder.kind === "company" ? "Company" : record.holder.label}
-                  </span>
-                </span>
-                <span className={`say tone-${recordTone(record)}`}>{RECORD_STATUS[record.status]}</span>
-                <span className="muted">{record.number}</span>
-                <span className="amount">{record.expiresOn && dayFull(record.expiresOn, today)}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <Table title="Records" columns={recordColumns(today)} rows={list.rows} empty="No records found." />
         <Pager list={list} what="records" />
       </Reading>
     </>

@@ -160,7 +160,7 @@ test("a vendor is added, and its bill entered with an expense, paid in part and 
   await expect(page.getByText(/\$200\.30 left/)).toBeVisible();
   // What was paid was paid for these lines.
   await page.getByRole("link", { name: "Edit" }).click();
-  await expect(page.getByText(/can't change after a payment/)).toBeVisible();
+  await expect(page.getByText(/Costs are locked after a payment/)).toBeVisible();
   await page.getByRole("link", { name: "Cancel" }).click();
 
   await page.getByRole("link", { name: "Record payment" }).click();
@@ -212,7 +212,7 @@ test("a bill's lines stay after its payment is void, and an expense unticked can
   });
   await meanwhile("POST", `accounting/bill-payments/${payment.id}/void`, { reason: "Lost" });
   await page.goto(`/accounting/bills/${bill.id}/edit`);
-  await expect(page.getByText(/can't change after a payment/)).toBeVisible();
+  await expect(page.getByText(/Costs are locked after a payment/)).toBeVisible();
 });
 
 test("a payment whose answer is lost is recorded once", async ({ page }) => {

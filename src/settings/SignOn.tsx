@@ -60,16 +60,9 @@ function Detail({ state }: { state: State }) {
     <section className="card">
       <h2>{own ? own.name : "Not set up"}</h2>
       {!own && (
-        <p>
-          Let users sign in with your company's own accounts: Authentik, Google Workspace, Microsoft Entra,
-          Okta or any OpenID Connect provider.
-        </p>
+        <p>Sign in with Google Workspace, Microsoft Entra, Okta, Authentik or any OpenID Connect provider.</p>
       )}
-      {own?.enabled && !own.provenAt && (
-        <p className="old">
-          Not used yet. To test it, open a private window and press "Sign in with {own.name}".
-        </p>
-      )}
+      {own?.enabled && !own.provenAt && <p className="old">Not used yet. Test it in a private window.</p>}
       {own && (
         <dl className="facts">
           <div>
@@ -201,7 +194,7 @@ function Form({ state, close }: { state: State; close: () => void }) {
   // before an update has less.
   const problem =
     save.error instanceof OllieApiError && save.error.code === "insufficient_scope"
-      ? "This needs full access. Sign out, sign in again and retry. If that doesn't help, ask your server operator."
+      ? "This needs full access. Sign in again, or ask your server operator."
       : save.error?.message;
   return (
     <Sheet
@@ -228,7 +221,7 @@ function Form({ state, close }: { state: State; close: () => void }) {
             onSuccess: ({ settings }) => {
               say(
                 settings?.enabled && !settings.provenAt
-                  ? `Single sign-on saved. Test it in a private window: press "Sign in with ${settings.name}".`
+                  ? "Single sign-on saved. Test it in a private window."
                   : "Single sign-on saved.",
               );
               close();
@@ -284,14 +277,13 @@ function Form({ state, close }: { state: State; close: () => void }) {
       )}
       {!canStoreSecret && (
         <p className="muted">
-          This server can't store a secret, so use a public client, or ask your server operator to set{" "}
+          This server can't store a secret. Use a public client, or have your server operator set{" "}
           <code>MODULES_SECRET_KEY</code>.
         </p>
       )}
       {other && (
         <p className="old" role="status">
-          A different issuer or client ID unlinks {users(connected)}. They link again by verified email, or by
-          signing in here once.{strands(state)}
+          A new issuer or client ID unlinks {users(connected)} until they link again.{strands(state)}
         </p>
       )}
       <fieldset>
@@ -304,9 +296,7 @@ function Form({ state, close }: { state: State; close: () => void }) {
           <input type="checkbox" checked={matchEmail} onChange={(e) => setMatchEmail(e.target.checked)} />
           <span>
             Match users by verified email
-            <span className="muted">
-              Otherwise, and always for administrators, they sign in here once to link.
-            </span>
+            <span className="muted">Administrators and anyone unmatched sign in here once to link.</span>
           </span>
         </label>
         <label>
@@ -354,13 +344,11 @@ function Form({ state, close }: { state: State; close: () => void }) {
         </label>
       )}
       {lists && (
-        <p className="muted">
-          For a chrome module that shows each person's apps. Allow the scope at your provider first.
-        </p>
+        <p className="muted">For a custom layout with an app menu. Allow it at your provider first.</p>
       )}
       {required && (!was?.required || Number(typed("recheckDays")) < was.recheckDays) && (
         <p className="old" role="status">
-          Users who haven't signed in with it in that time are signed out now.
+          Users past this limit are signed out now.
         </p>
       )}
       {!!was && ((was.required && !required) || (was.enabled && !enabled)) && (

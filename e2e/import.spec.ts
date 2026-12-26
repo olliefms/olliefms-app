@@ -175,7 +175,7 @@ test("a trial run's report is read, another one is made with choices, and import
   await expect(page.getByRole("row", { name: /Rosa Diaz trip .* \$348\.06 Paid$/ })).toBeVisible();
   const tried = page.url().split("/").pop();
   await page.getByRole("button", { name: "Import", exact: true }).click();
-  await expect(sheet(page)).toContainText("This can't be undone.");
+  await expect(sheet(page)).toContainText("This can't be undone");
   await send(page, "Import");
   await heading(page, /^Import, /);
   expect(asked.imports).toEqual([tried]);

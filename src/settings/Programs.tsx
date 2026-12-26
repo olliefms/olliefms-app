@@ -36,12 +36,12 @@ import {
 
 const nameOf = (program: Program) => program.name || program.clientId;
 function removalSays(kind: Program["kind"], off: boolean) {
-  if (kind === "service") return "It is removed permanently. Its records are kept.";
+  if (kind === "service") return "Permanent. Its records are kept.";
   if (kind !== "metadata")
-    return "It and its sessions are removed permanently. Its records are kept. If it's in the server configuration, it returns at the next restart. Turn it off instead.";
+    return "Permanent, and ends its sessions. Its records are kept. If it's in the server configuration, turn it off instead, or it returns at the next restart.";
   return off
-    ? "This unblocks it: it returns, turned on, the next time a user signs in with it."
-    : "Ends its sessions. It returns the next time a user signs in with it. To block it, turn it off instead.";
+    ? "This unblocks it. It returns, turned on, at the next sign-in."
+    : "Ends its sessions. It returns at the next sign-in. To block it, turn it off instead.";
 }
 const usedSays = ({ lastUsedAt }: Program) => (lastUsedAt ? `Last used ${when(lastUsedAt)}` : "Never used");
 const LOST = "Check the list first: if it was added, open it and create a new secret.";
@@ -399,8 +399,8 @@ function NewSecret({ program, close }: { program: Program; close: () => void }) 
       }
     >
       <p>
-        The old secret stops working immediately. If it was exposed, also turn the integration off for an hour
-        to end open connections.
+        The old secret stops working immediately. If it was exposed, also turn the integration off for an
+        hour.
       </p>
     </Sheet>
   );
@@ -524,9 +524,7 @@ function AddApp({ close }: { close: () => void }) {
         )
       }
     >
-      <p className="muted">
-        Users sign in with their account here. It asks for consent and can't exceed their access.
-      </p>
+      <p className="muted">Users sign in with their own account. It can't exceed their access.</p>
       {boxes.line("name", "Display name", { required: true, most: 80 })}
       <label className="field">
         Redirect URI

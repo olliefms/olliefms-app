@@ -130,7 +130,7 @@ export async function fileScan(client: OllieClient, metadata: Metadata, pages: F
     // Too many at once is an answer too: nothing was saved.
     const busy = e instanceof OllieApiError && e.status === 429;
     if (e instanceof Error && !busy && !refused(e))
-      return " Connection lost during upload. Check whether the document was added before trying again.";
+      return "  Connection lost during upload. Check for the document before trying again.";
     return ` The document wasn't saved. Add it again. ${plain(e, "")}`;
   }
 }

@@ -84,8 +84,7 @@ export function PairAgain({ device, close }: { device: Device; close: () => void
       }
     >
       <p>
-        For a new or reset tablet. The one in use stops working when the code is used. If it was lost or
-        stolen, retire it instead.
+        Replaces the tablet in use once the code is used. If that one was lost or stolen, retire it instead.
       </p>
     </Sheet>
   );

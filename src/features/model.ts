@@ -8,24 +8,24 @@ import type { Me } from "../auth/session.js";
 export type Asker = Pick<Me, "scopes" | "scopePrefix"> & Partial<Pick<Me, "features">>;
 
 /** Each feature in the app's words, in the order the settings list them. */
-export const FEATURE_WORDS: Record<string, { label: string; about: string }> = {
-  invoicing: { label: "Invoicing", about: "Create, send and mark invoices paid" },
+export const FEATURE_WORDS: Record<string, { label: string; about?: string }> = {
+  invoicing: { label: "Invoicing" },
   receivables: {
     label: "Receivables",
-    about: "Customer payments, adjustments, collections, aging, statements",
+    about: "Customer payments, collections, aging",
   },
-  factoring: { label: "Factoring", about: "Factoring companies, schedules, reserves" },
-  expenses: { label: "Expenses", about: "Fuel, tolls, repairs and their approval" },
-  driver_pay: { label: "Driver pay", about: "Pay statements, deductions, escrow, per diem" },
-  accounting: { label: "Accounting", about: "Ledger, bills, bank accounts, reports" },
-  ifta: { label: "Fuel tax", about: "Quarterly IFTA returns" },
-  maintenance: { label: "Maintenance", about: "Work orders, service programs, defects" },
-  inspections: { label: "Inspection reports", about: "Drivers' signed DVIRs" },
-  compliance: { label: "Permits and insurance", about: "Permits, filings, insurance records" },
-  hours_of_service: { label: "Hours of service", about: "Drivers' hours and trip plans that fit them" },
-  scale_tickets: { label: "Scale tickets", about: "Scale tickets and axle weights" },
-  tracking: { label: "Customer tracking", about: "Tracking links and updates for customers" },
-  driver_tips: { label: "Driver tips", about: "Drivers' tips about stops" },
+  factoring: { label: "Factoring" },
+  expenses: { label: "Expenses" },
+  driver_pay: { label: "Driver pay", about: "Statements, escrow, per diem" },
+  accounting: { label: "Accounting", about: "Ledger, bills, bank accounts" },
+  ifta: { label: "Fuel tax", about: "IFTA" },
+  maintenance: { label: "Maintenance", about: "Jobs, service plans, defects" },
+  inspections: { label: "Inspection reports", about: "DVIRs" },
+  compliance: { label: "Permits and insurance" },
+  hours_of_service: { label: "Hours of service", about: "Drivers' hours, trip estimates" },
+  scale_tickets: { label: "Scale tickets" },
+  tracking: { label: "Customer tracking", about: "Tracking links and email updates" },
+  driver_tips: { label: "Driver tips", about: "About stops, for other drivers" },
 };
 /** A feature's name in the app, also of one that is newer than the app. */
 export const featureSays = (name: string): string =>

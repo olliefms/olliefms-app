@@ -300,7 +300,7 @@ function Totals() {
               <p className="muted">Nothing reviewed in this period.</p>
             )}
             <p className="muted">
-              Excludes expenses pending review. Includes costs charged to drivers.
+              Reviewed expenses only, including costs charged to drivers.
               {pay && " Rejected expenses without a driver count as charged."}
             </p>
           </section>

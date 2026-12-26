@@ -34,14 +34,13 @@ export const ROLES: Record<Role, { label: string; gives: string }> = {
   fleet_manager: { label: "Fleet manager", gives: "Full access except company settings" },
   dispatcher: {
     label: "Dispatcher",
-    gives:
-      "Loads, rates, invoices, trips, customers, expenses, drivers and equipment, including birth dates and license numbers",
+    gives: "Loads, trips, billing, expenses, drivers (with birth dates and license numbers) and equipment",
   },
   billing: { label: "Billing", gives: "Loads, invoices, payments, driver pay, fuel tax and accounting" },
   safety: {
     label: "Safety",
     gives:
-      "Drivers, equipment, maintenance, permits, hours and fuel tax, including birth dates and license numbers",
+      "Drivers (with birth dates and license numbers), equipment, maintenance, permits, hours and fuel tax",
   },
   driver: { label: "Driver", gives: "Own trips, hours, documents, expenses and pay only" },
 };
@@ -168,7 +167,7 @@ export interface Rule {
 export const RULES: { title: string; about?: string; feature?: string; rules: Record<string, Rule> }[] = [
   {
     title: "Arrivals and departures",
-    about: "Recorded automatically from truck positions.",
+
     rules: {
       GEOFENCE: {
         label: "Automatic times",
@@ -180,7 +179,7 @@ export const RULES: { title: string; about?: string; feature?: string; rules: Re
         takes: { from: 50, to: 5000 },
       },
       GEOFENCE_DWELL_SECONDS: {
-        label: "Time inside or outside before recording",
+        label: "Delay before recording",
         unit: "seconds",
         takes: { from: 0, to: 3600 },
       },
@@ -188,7 +187,7 @@ export const RULES: { title: string; about?: string; feature?: string; rules: Re
   },
   {
     title: "Miles",
-    about: "For trips and loads where nobody entered miles.",
+    about: "Used when none are entered.",
     rules: {
       MILES_FILL: {
         label: "Calculated miles",

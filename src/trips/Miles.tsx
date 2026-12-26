@@ -76,7 +76,7 @@ export function TripMilesOf({ trip, name }: { trip: Trip; name: Name }) {
 /** Says where a number that was typed is the calculated one, which the server then goes on calculating. */
 export const saysCalculated = (typed: unknown, source: Source) => {
   if (typeof typed === "number" && source === "calculated")
-    say("Those are the calculated miles. They follow the stops.");
+    say("Same as calculated, so they keep updating with the stops.");
 };
 
 /** What an empty box for miles stands for. */
@@ -84,8 +84,7 @@ export const milesHint = (miles: number | null | undefined, source: Source): str
   source === "calculated" && typeof miles === "number" ? `Calculated: ${count(miles)}` : undefined;
 
 const WHY = {
-  no_previous_trip:
-    "Empty miles not calculated: set the previous trip, or check that the truck sends its position.",
+  no_previous_trip: "No empty miles: set the previous trip, or check the truck's position.",
   no_coordinates: "Miles not calculated: a stop has no map location.",
   no_route: "Miles not calculated: no route between two stops.",
   no_delivery: "Miles not calculated: load has no delivery.",

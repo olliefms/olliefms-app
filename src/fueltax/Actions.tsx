@@ -337,7 +337,7 @@ export function Again(props: { from: string; to: string; truck?: { id: string; n
           title={`Recalculate ${truck ? `${truck.name}'s` : "every truck's"} miles?`}
           submit="Recalculate"
           dismiss="Cancel"
-          words={`${dayFull(from, today)} to ${dayFull(last, today)}, from recorded positions. Trip sheets are kept. Return can't be filed until this finishes. This can't be undone.${filed ? " This quarter is already filed. The filing won't change, but the miles behind it may." : ""}`}
+          words={`${dayFull(from, today)} to ${dayFull(last, today)}. Trip sheets are kept. The return can't be filed until this finishes. Can't be undone.${filed ? " The recorded filing won't change, but the miles behind it may." : ""}`}
           done="Recalculating miles."
           change={(idempotencyKey) =>
             client.ifta.recomputeDistance(
@@ -489,7 +489,7 @@ export function TripSheetForm(props: {
       {!given && (
         <p className="muted">
           {day ? "Filled in from positions. Correct as needed." : "For days with missing or wrong positions."}{" "}
-          It replaces position miles for its days.
+          Replaces position miles for its days.
         </p>
       )}
       {!props.truck && !given && (

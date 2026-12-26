@@ -308,15 +308,15 @@ function Cancel({ load, close }: { load: Load; close: () => void }) {
       if (what === "picked up")
         return [
           <p key={trip.id}>
-            <Link to={`/trips/${trip.id}`}>{trip.tripNumber}</Link> has already left with it. If it hasn't,
-            clear that stop's times first.
+            <Link to={`/trips/${trip.id}`}>{trip.tripNumber}</Link> has already left with it. If not, clear
+            that stop's times first.
           </p>,
         ];
       if (what === "at its stop")
         return [
           <p key={trip.id}>
-            <Link to={`/trips/${trip.id}`}>{trip.tripNumber}</Link> is at its stop. First clear the arrival
-            there, then remove this load's stops from the trip.
+            <Link to={`/trips/${trip.id}`}>{trip.tripNumber}</Link> is at its stop. Clear the arrival, then
+            remove this load's stops from the trip.
           </p>,
         ];
       return [
@@ -328,7 +328,7 @@ function Cancel({ load, close }: { load: Load; close: () => void }) {
               First <Link to={`/trips/${trip.id}/edit`}>remove this load's stops from it</Link>.
             </>
           ) : (
-            "This load's stops have to come off it first."
+            "Its stops must come off that trip first."
           )}
         </p>,
       ];

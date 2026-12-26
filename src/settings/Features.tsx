@@ -33,12 +33,13 @@ export function Features() {
           <ul>
             {features.map((feature) => {
               const { name, on, offSince, summary } = feature;
+              const about = FEATURE_WORDS[name] ? FEATURE_WORDS[name].about : summary;
               const label = featureSays(name);
               return (
                 <li key={name} className="load acts">
                   <span>
                     <strong>{label}</strong>
-                    <span className="muted">{FEATURE_WORDS[name]?.about ?? summary}</span>
+                    {about && <span className="muted">{about}</span>}
                   </span>
                   <span>
                     <span className={on ? undefined : "muted"}>
@@ -125,12 +126,10 @@ function Switch(props: { features: Feature[]; feature: Feature; close: () => voi
           {thenSays(all).map((words) => (
             <p key={words}>{words}</p>
           ))}
-          <p className="muted">
-            Everyone in your company stops seeing it. Past records are kept and can be read.
-          </p>
+          <p className="muted">Hidden for everyone. Past records stay readable.</p>
         </>
       ) : (
-        <p>Its past records are back, and so are its reminders.</p>
+        <p>Its past records and reminders return.</p>
       )}
     </Sheet>
   );

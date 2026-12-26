@@ -39,7 +39,7 @@ function Sending({ settings }: { settings: Settings }) {
       <h2>{available ? "Sending" : "Email isn't set up"}</h2>
       {!available && (
         <p className="old">
-          Invoices, statements and tracking links can't be emailed.{" "}
+          Nothing can be emailed.{" "}
           {tenantSmtpAllowed
             ? "Add a mail server below, or ask your server operator."
             : "Ask your server operator to set it up."}
@@ -340,8 +340,8 @@ function Refusals() {
                     dismiss="Cancel"
                     words={
                       reason === "unsubscribed"
-                        ? "They unsubscribed. Only continue if they asked to receive email again."
-                        : "Earlier emails won't be sent. If the server rejects the address again, it returns to this list."
+                        ? "They unsubscribed. Continue only if they asked you to."
+                        : "Earlier emails aren't resent."
                     }
                     done={`${address} can receive email again.`}
                     change={() => client.email.unsuppress(address)}

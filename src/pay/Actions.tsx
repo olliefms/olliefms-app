@@ -212,7 +212,7 @@ export function Totals({ statement }: { statement: Statement }) {
       </div>
       {taxFree > 0 && (
         <div>
-          <dt>Tax-free part</dt>
+          <dt>Tax-free per diem</dt>
           <dd>{money(taxFree)}</dd>
         </div>
       )}

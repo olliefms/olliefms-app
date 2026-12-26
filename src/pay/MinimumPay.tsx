@@ -152,10 +152,8 @@ function TermsForm(props: {
       }
     >
       <p className="muted">
-        {on
-          ? "Applies to every statement not yet approved."
-          : "Counts on pay periods that start on the first day below or later."}
-        {company && " Company drivers only: others need a minimum of their own."}
+        {on ? "Applies to every statement not yet approved." : "Applies to new pay periods."}
+        {company && " Company drivers only."}
       </p>
       {choice("basis", "Minimum", {
         ...(driver ? { "": otherwise ? `Default: ${otherwise}` : "Default" } : {}),

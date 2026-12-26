@@ -272,7 +272,7 @@ test("unclear days away hold a statement up until they are confirmed or correcte
   await expect(paid).toContainText("Tax-free.");
   await paid.getByText("Days", { exact: true }).click();
   await expect(paid).toContainText("day out at 50%");
-  await expect(card(page, "Total")).toContainText(`Tax-free part$${perDiem.taxFree.toFixed(2)}`);
+  await expect(card(page, "Total")).toContainText(`Tax-free per diem$${perDiem.taxFree.toFixed(2)}`);
   await press(page, "Approve");
   await press(page, "Approve");
   await heading(page, "Pay date today");

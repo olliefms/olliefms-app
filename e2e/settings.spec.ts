@@ -187,7 +187,7 @@ test("where an outside identity provider keeps the accounts, people can only be 
       }),
   );
   await page.goto("/settings/people");
-  await expect(page.getByText("Accounts are managed by your identity provider.")).toBeVisible();
+  await expect(page.getByText("Managed by your identity provider.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add user" })).toHaveCount(0);
   await press(page, new RegExp(`^Block access.*${username}`));
   await send(page, "Block access");

@@ -120,11 +120,8 @@ export function NotOpen() {
   return (
     <section className="card">
       <h2>Accounting isn't set up</h2>
-      <p>
-        Posts invoices, payments, expenses and driver pay to a trucking chart of accounts, and adds vendor
-        bills, bank reconciliation and profit by truck, driver and customer.
-      </p>
-      <p>Entries can be exported to other accounting software.</p>
+      <p>General ledger, vendor bills, bank reconciliation and profit by truck.</p>
+
       {writes ? (
         <Opens main sheet={(close) => <BooksForm close={close} />}>
           Set up accounting

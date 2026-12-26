@@ -440,14 +440,13 @@ function Skip({ trip, stop }: { trip: Trip; stop: Stop }) {
   const last =
     others.length > 0 && others.every((s) => s.actualDeparture) && others.at(-1)?.type !== "waypoint";
   const words = skipped
-    ? `Restores the stop.${trip.status === "delivered" ? " The trip returns to in transit. A dispatched next trip stays dispatched." : ""}`
+    ? `Restores the stop.${trip.status === "delivered" ? " Trip returns to in transit. A dispatched next trip stays dispatched." : ""}`
     : [
         trip.loadedMilesSource === "calculated" || trip.deadheadMilesSource === "calculated"
-          ? "The stop is skipped. Calculated miles change."
-          : "The stop is skipped. Entered miles don't change.",
-        stop.load && `Load ${stop.load.loadNumber} still needs this stop: add it to another trip.`,
-        last &&
-          "This is the last stop: the trip is marked delivered and the next planned trip is dispatched.",
+          ? "Miles are recalculated."
+          : "Entered miles don't change.",
+        stop.load && `Add it to another trip: load ${stop.load.loadNumber} still needs it.`,
+        last && "Last stop: this marks the trip delivered and dispatches the next planned trip.",
       ]
         .filter(Boolean)
         .join(" ");

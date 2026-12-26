@@ -250,11 +250,7 @@ function DefectDetail({ defect }: { defect: Defect }) {
           </dl>
           {defect.resolved?.note && <p className="notes">{defect.resolved.note}</p>}
           {defect.acknowledgements.length > 0 && (
-            <p className="muted">
-              Drivers confirmed{" "}
-              {defect.acknowledgements.length === 1 ? "once" : `${defect.acknowledgements.length} times`} that
-              they saw it before driving.
-            </p>
+            <p className="muted">Seen by drivers before driving: {defect.acknowledgements.length}</p>
           )}
         </section>
         <NamedDocuments ids={defect.documentIds} />

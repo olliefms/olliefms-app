@@ -31,7 +31,7 @@ test(SWITCHES, async ({ page }, { project }) => {
   const tickets = row(page, "Scale tickets");
   await expect(tickets).toContainText("On");
   await tickets.getByRole("button", { name: "Turn off Scale tickets" }).click();
-  await expect(sheet(page)).toContainText("Past records are kept");
+  await expect(sheet(page)).toContainText("Past records stay readable");
   await sheet(page).getByRole("button", { name: "Turn off" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Scale tickets: turned off." })).toBeVisible();
   await expect(tickets).toContainText("Off since");

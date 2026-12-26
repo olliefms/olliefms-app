@@ -385,7 +385,7 @@ function FundForm(props: { schedule: Schedule; factor: Factor; close: () => void
       busy={save.isPending}
       problem={
         mismatch
-          ? `Figures total ${money(mismatch.expected ?? 0)}, deposit is ${money(Number(typed("deposit")))}. Correct the deposit, add fees, or enter each invoice from the report.`
+          ? `Figures total ${money(mismatch.expected ?? 0)}, deposit is ${money(Number(typed("deposit")))}. Correct the deposit, add fees, or enter invoices one by one.`
           : save.error?.message
       }
       close={close}

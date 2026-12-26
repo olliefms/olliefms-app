@@ -406,8 +406,8 @@ function Actions({ facility }: { facility: Facility }) {
                 dismiss="Cancel"
                 words={
                   archived
-                    ? "It is offered for new stops again."
-                    : "It is no longer offered for new stops. Loads and trips that use it keep it."
+                    ? "Offered for new stops again."
+                    : "No longer offered for new stops. Existing loads and trips keep it."
                 }
                 done={archived ? `${name} restored.` : `${name} archived.`}
                 change={(idempotencyKey) =>
@@ -429,7 +429,7 @@ function Actions({ facility }: { facility: Facility }) {
               title={`Delete ${name}?`}
               submit="Delete"
               dismiss="Cancel"
-              words="For a facility added by mistake. One that has been used can only be archived."
+              words="Only for one never used. Otherwise, archive it."
               done={`${name} deleted.`}
               change={(idempotencyKey) => client.facilities.delete(id, { idempotencyKey })}
               after={() => go("/facilities")}

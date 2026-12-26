@@ -125,12 +125,10 @@ function Switch(props: { features: Feature[]; feature: Feature; close: () => voi
           {thenSays(all).map((words) => (
             <p key={words}>{words}</p>
           ))}
-          <p className="muted">
-            Everyone in your company stops seeing it. Past records are kept and can be read.
-          </p>
+          <p className="muted">Hidden for everyone. Past records stay readable.</p>
         </>
       ) : (
-        <p>Its past records are back, and so are its reminders.</p>
+        <p>Its past records and reminders return.</p>
       )}
     </Sheet>
   );

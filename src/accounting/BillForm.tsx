@@ -233,8 +233,8 @@ export function BillForm({ bill, paid = false }: { bill?: Bill; paid?: boolean }
         </fieldset>
         {fixed ? (
           <p className="muted">
-            Costs can't change after a payment. To correct them, void the payments and the bill, then enter it
-            again.
+            Costs are locked after a payment. To correct them, void the payments and the bill, then re-enter
+            it.
           </p>
         ) : (
           <fieldset className="card">

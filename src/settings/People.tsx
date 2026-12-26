@@ -122,7 +122,7 @@ function Outside({ people }: { people: Principal[] }) {
   const me = useMe();
   return (
     <>
-      <p className="lead">Accounts are managed by your identity provider. You can block access here.</p>
+      <p className="lead">Managed by your identity provider. You can block access here.</p>
       <section className="card list" aria-label="Users">
         <ul>
           {people.map(({ id, displayName, email, status, lastSeenAt }) => {

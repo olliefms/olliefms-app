@@ -344,7 +344,7 @@ function UnitCard({ unit, only, zone }: { unit: ReportUnit; only: boolean; zone:
           </p>
         ))}
         {unit.awaitsReview && !uncertified([unit]) && (
-          <p className="muted">Defects certified. Waiting for a driver to review the report.</p>
+          <p className="muted">Defects certified. Awaiting driver review.</p>
         )}
       </section>
       {documents.length > 0 && <NamedDocuments ids={documents} />}

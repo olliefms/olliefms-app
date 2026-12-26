@@ -185,7 +185,7 @@ function ReviewSheet({ expense: given, close }: { expense: Expense; close: () =>
           {near
             .map((other) => `${nameSays(other)}, ${dayFull(other.incurredOn, today)}, ${other.status}`)
             .join("; ")}
-          . If it's a duplicate, void or delete one. Rejecting can charge the driver.
+          . If it's a duplicate, void or delete one: rejecting can charge the driver.
         </p>
       )}
       <Resent expense={expense} />

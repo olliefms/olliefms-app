@@ -133,8 +133,8 @@ export function FacilityForm({ facility }: { facility?: Facility }) {
                 {form.lat.trim() &&
                   form.lat === was.lat &&
                   form.lng === was.lng &&
-                  "The coordinates below stay as entered. If the facility moved, clear or change them. "}
-                {facility.geofencePolygon && "The drawn geofence is removed, and the radius is used instead."}
+                  "The coordinates below don't change. Update or clear them if the facility moved. "}
+                {facility.geofencePolygon && "The drawn geofence is replaced by the radius."}
               </>
             )}
           </p>

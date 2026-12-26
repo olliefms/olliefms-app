@@ -915,7 +915,7 @@ function Outstanding(props: { account: BankAccount; sheet: Worksheet; open: numb
         <>
           <p className="muted">
             Uncashed checks and deposits in transit.
-            {writes && " For paper statements or items before your first import, select what has cleared."}
+            {writes && " Select what cleared before your first import or on paper statements."}
           </p>
           {writes && free.length > 0 && (
             <div className="actions">
@@ -934,7 +934,7 @@ function Outstanding(props: { account: BankAccount; sheet: Worksheet; open: numb
                       title={`Clear ${on.length}, ${moved(add(on.map(({ left }) => left)))}`}
                       submit="Mark cleared"
                       dismiss="Cancel"
-                      words={`Cleared as of ${dayFull(sheet.through, today)}.${open ? " Don't clear items that match an unmatched imported line: they would count twice." : ""}`}
+                      words={`Cleared as of ${dayFull(sheet.through, today)}.${open ? " Items that match an unmatched line would count twice: match those instead." : ""}`}
                       done={`${on.length} item${on.length === 1 ? "" : "s"} cleared.`}
                       reads={READS}
                       change={(idempotencyKey) =>

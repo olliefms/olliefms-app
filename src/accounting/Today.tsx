@@ -278,10 +278,7 @@ function CloseMonth(props: { list: Checklist; books: Books; close: () => void })
         })
       }
     >
-      <p>
-        No more postings to {month} after close. Later changes post to the next open day. You can reopen the
-        month under Month close.
-      </p>
+      <p>Later changes to {month} post to the next open day. You can reopen it under Month close.</p>
       {counted.length > 0 && <p>Accrues {counted.join(" and ")}, reversed the next day.</p>}
       {boxes.line("note", "Note", { most: 500 })}
     </Sheet>

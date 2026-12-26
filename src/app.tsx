@@ -125,7 +125,7 @@ export function useTitle(title: string) {
 
 /** What signing out without the server leaves behind. */
 export const ONLY_HERE =
-  "Signing out on this device only can leave your sign-in session active, so avoid it on a shared computer.";
+  "Signing out on this device only can leave your session open. Avoid it on a shared computer.";
 
 const overBecause = (e: unknown) =>
   (e instanceof OllieAuthError && e.signedOut) || (e instanceof OllieApiError && e.status === 401);

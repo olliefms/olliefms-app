@@ -85,7 +85,7 @@ test("where the browser refuses push, the open app shows notifications itself, o
   // In words, not as an icon.
   await expect(on).toHaveText("Turn on for this device");
   await on.click();
-  await expect(page.getByText("On while the app is open in a tab.")).toBeVisible();
+  await expect(page.getByText("Only while the app is open")).toBeVisible();
   await expect(page.getByText("Use Google services for push messaging")).toBeVisible();
   if (process.env.SHOT)
     await page.screenshot({ path: `${process.env.SHOT}-${test.info().project.name}.png` });

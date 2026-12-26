@@ -327,7 +327,9 @@ function DaysMissed({ statement: given, close }: { statement: Statement; close: 
           onChange={(e) => setDays(e.target.value)}
         />
       </label>
-      {terms?.whenMissed === "lose" && <p className="old">Any day missed takes the whole minimum away.</p>}
+      {terms?.whenMissed === "lose" && (
+        <p className="old">Missing even half a day loses the whole minimum.</p>
+      )}
     </Sheet>
   );
 }
@@ -359,7 +361,7 @@ export function MinimumWorkings({ statement }: { statement: Statement }) {
           Can't be approved: some days have no trip.{" "}
           {may("settlements.update")
             ? `Enter how many of the ${worked.daysToWork} work days the driver missed, or 0.`
-            : "Somebody who can edit statements has to enter the days missed."}
+            : "Someone who can edit statements must enter the days missed."}
         </p>
       )}
       {worked.rateMissing && (
@@ -370,7 +372,7 @@ export function MinimumWorkings({ statement }: { statement: Statement }) {
               Set a rate per missing mile
             </Link>
           ) : (
-            "Somebody who can edit rates has to set it."
+            "Someone who can edit rates must set one."
           )}
         </p>
       )}

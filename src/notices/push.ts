@@ -41,7 +41,7 @@ export const pushHint = (): string | undefined =>
 export function pushProblem(e: unknown): string {
   if (e instanceof BrowserProblem) return e.message;
   if (e instanceof OllieApiError && e.code === "validation")
-    return "Your server doesn't send to this browser's push service. Try another browser, or ask your administrator.";
+    return "Your server doesn't support this browser's push service. Try another browser.";
   return `Couldn't turn on notifications. ${plain(e, "Try again.")}`;
 }
 

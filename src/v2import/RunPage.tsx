@@ -119,8 +119,8 @@ function Shown({ run }: { run: Run }) {
       <div role="status">
         {going(run) && (
           <p className="card">
-            {run.status === "queued" ? "Waiting to start…" : "Running…"} It takes a minute or two. You can
-            leave this page.
+            {run.status === "queued" ? "Waiting to start…" : "Running…"} Takes a minute or two. You can leave
+            this page.
           </p>
         )}
         {run.status === "failed" && <p className="problem">Nothing was changed. {failureSays(run)}</p>}
@@ -204,8 +204,7 @@ function Left({ run, state }: { run: Run; state: State }) {
           </li>
         )}
         <li>
-          <Link to="/settings/terminals">Check terminals</Link>: pay rules were set so that old trips pay as
-          in v2, and apply to new ones too.
+          <Link to="/settings/terminals">Check terminals</Link>: v2's pay rules also apply to new trips.
         </li>
         <li>
           <Link to="/customers">Set billing terms</Link> for each customer.
@@ -331,7 +330,7 @@ function Told({ run, report }: { run: Run; report: Report }) {
         title="Never marked as billed"
         count={unbilled.count}
         sum={unbilled.amount}
-        about="These will ask to be invoiced. Mark the billed ones in v2 and export again."
+        about="These will show as ready to invoice. Mark the billed ones in v2 and export again."
         head={["Load", "Customer", "Amount"]}
         rows={report.unbilled.map(({ label, customer, amount }) => [label, customer, money(amount)])}
       />
@@ -364,13 +363,11 @@ function Told({ run, report }: { run: Run; report: Report }) {
       <Part
         title="Customers"
         count={report.customers.length}
-        about="Join the ones that are the same in a new trial run."
+        about="Merge duplicates in a new trial run."
         head={["Name", "Loads"]}
         rows={report.customers.map(({ name, loads }) => [name, loads.toLocaleString("en-US")])}
       />
-      <p className="muted">
-        The downloaded report also counts v2's records beside the ones here, and lists what is never moved.
-      </p>
+      <p className="muted">The downloaded report also has record counts and what is never moved.</p>
     </>
   );
 }

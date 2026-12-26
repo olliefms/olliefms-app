@@ -114,7 +114,7 @@ export function EditStop(props: {
       )}
       {trip.status === "delivered" && was.actualDeparture && !now.actualDeparture && (
         <p className="old" role="status">
-          The trip returns to in transit. A dispatched next trip stays dispatched.
+          Trip returns to in transit. A dispatched next trip stays dispatched.
         </p>
       )}
       {notes && (

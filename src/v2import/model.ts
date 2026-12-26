@@ -27,8 +27,7 @@ export const STATUS: Record<Run["status"], string> = {
 
 /** Why a run failed, where the server's words are for its command line. */
 const WHY: Record<string, string> = {
-  "already-imported":
-    "This company already has an import. Start a trial run with “Replace the earlier import” selected.",
+  "already-imported": "Already imported. Start a trial run with “Replace the earlier import” selected.",
   "pay-from-needed": "Choose which driver pay is still owed, then start another trial run.",
 };
 export function failureSays({ failure }: Pick<Run, "failure">): string {
@@ -129,7 +128,7 @@ export const importWarning = ({ options: { replace, discardChanges } }: Pick<Run
     replace &&
       discardChanges &&
       "Everything changed in its records since is lost, including changes made after this trial run.",
-    "This can't be undone. It can only be replaced by another import, and only until new records are added here.",
+    "This can't be undone. Another import can replace it, but only until new records are added here.",
     "Nobody is notified.",
   ]
     .filter(Boolean)

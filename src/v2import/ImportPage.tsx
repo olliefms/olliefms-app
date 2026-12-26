@@ -173,7 +173,7 @@ function NewKey({ scope, close }: { scope: string; close: () => void }) {
                   ["OLLIEFMS_CLIENT_ID", made.clientId],
                   ["OLLIEFMS_CLIENT_SECRET", clientSecret ?? ""],
                 ]}
-                words="Set these as environment variables where the export tool runs. The secret won't be shown again."
+                words="Environment variables for the export tool. The secret won't be shown again."
                 close={shut}
               />
             ));
@@ -181,10 +181,7 @@ function NewKey({ scope, close }: { scope: string; close: () => void }) {
         })
       }
     >
-      <p>
-        Whoever has it can import and replace this company's records. Keep it private, and remove it after the
-        move.
-      </p>
+      <p>It can replace this company's records. Keep it private, and remove it after the move.</p>
     </Sheet>
   );
 }

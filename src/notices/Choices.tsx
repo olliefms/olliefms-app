@@ -45,10 +45,10 @@ export function Choices() {
 
 const WORDS: Record<PushState, string> = {
   on: "On for this device.",
-  open: "On while the app is open in a tab. This browser can't reach its push service.",
+  open: "Only while the app is open: this browser can't reach its push service.",
   off: "Show notifications when the app is closed.",
   blocked: "Blocked by the browser. Allow notifications for this site in its settings.",
-  install: "On iPhone or iPad, first use Share > Add to Home Screen and open the app from there.",
+  install: "On iPhone or iPad, use Share > Add to Home Screen, then open it there.",
   unable: "Not supported by this browser.",
 };
 
@@ -219,7 +219,7 @@ function ChoicesForm({ was: first }: { was: Choice[] }) {
       }}
     >
       <h2>Notification preferences</h2>
-      <p className="muted">In app: counts as unread. When off, still listed under All.</p>
+      <p className="muted">With In app off, a notification is listed but not counted as unread.</p>
       <table className="hears">
         <thead>
           <tr>

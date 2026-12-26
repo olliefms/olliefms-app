@@ -202,6 +202,9 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
     // Seats and hitches are kept on the truck, and nothing says that a driver or trailer changed trucks.
     if (kind === "truck") for (const key of ["trucks", "trailers", "drivers"]) again([key]);
     if (kind === "trailer") again(["trailers"]);
+    // A fleet says how many are in it.
+    if (/^(fleet|driver|truck|trailer)$/.test(kind)) again(["fleets"]);
+    if (/^(terminal|company_time_zone)$/.test(kind)) again(["settings", "time-zone"]);
     // Trips carry the names of their truck, trailers and drivers.
     if (kind === "truck" || kind === "trailer" || kind === "driver") again(["trips"]);
     if (/^(maintenance|inspection)/.test(kind))

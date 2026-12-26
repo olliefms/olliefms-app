@@ -2589,6 +2589,10 @@ dd.offer {
   gap: 10px;
   min-height: 34px;
 }
+.ticks.many {
+  max-height: 40vh;
+  overflow-y: auto;
+}
 .pair > .ticks {
   grid-column: 1 / -1;
 }

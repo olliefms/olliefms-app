@@ -233,7 +233,8 @@ export const WHOLE: Record<string, string[]> = {
   mailingAddress: ["line1", "city", "state", "postalCode"],
 };
 const TERMINAL: Box = { name: "terminalId", label: "Home terminal", kind: "choice" };
-export const boxesOf = (kind: Kind): Box[] => [...FORMS[kind].flatMap(({ boxes }) => boxes), TERMINAL];
+const FLEET: Box = { name: "fleetId", label: "Fleet", kind: "choice" };
+export const boxesOf = (kind: Kind): Box[] => [...FORMS[kind].flatMap(({ boxes }) => boxes), TERMINAL, FLEET];
 
 const at = (record: unknown, name: string): unknown =>
   name

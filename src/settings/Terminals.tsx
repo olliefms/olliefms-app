@@ -16,6 +16,7 @@ import { Sure } from "../ui/Sure.js";
 import { ZONES, zoneName } from "../ui/zones.js";
 import type { Terminal } from "./model.js";
 import { READS, useSettingsSave } from "./queries.js";
+import { CompanyTimeZone } from "./TimeZone.js";
 
 export function Terminals() {
   const { client } = useInstall().session;
@@ -38,7 +39,7 @@ export function Terminals() {
           </Opens>
         )}
       </header>
-      <p className="lead">The main terminal's time zone sets the fleet's day.</p>
+      <CompanyTimeZone />
       <search className="filters">
         <label className="field">
           Show
@@ -111,7 +112,7 @@ export function Terminals() {
           </ul>
           {!rows.length && (
             <p className="muted" role="status">
-              No terminals. Fleet days use UTC until you add one.
+              No terminals.
             </p>
           )}
         </section>

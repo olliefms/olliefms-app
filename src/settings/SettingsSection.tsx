@@ -6,6 +6,7 @@ import type { Me } from "../auth/session.js";
 import { ExportPage } from "../export/Export.js";
 import { seesExport } from "../export/model.js";
 import { can } from "../features/model.js";
+import { useFleets } from "../fleet/groups.js";
 import { useTerminals } from "../fleet/queries.js";
 import { useCan } from "../trips/queries.js";
 import { Icon } from "../ui/Icon.js";
@@ -17,6 +18,7 @@ import { Appearance } from "./Appearance.js";
 import { Company } from "./Company.js";
 import { Email } from "./Email.js";
 import { Features } from "./Features.js";
+import { Fleets } from "./Fleets.js";
 import { ModulePage, Modules } from "./Modules.js";
 import { People } from "./People.js";
 import { Person } from "./Person.js";
@@ -64,6 +66,7 @@ const PAGES: Page[] = [
     page: <Terminals />,
     flag: <TerminalsFlag />,
   },
+  { path: "fleets", label: "Fleets", needs: ["fleets.update", "fleets.list"], page: <Fleets /> },
   {
     path: "tablets",
     label: "Truck tablets",
@@ -157,11 +160,13 @@ export function SettingsSection() {
   // Most who run their own server never get one of these.
   const looks = useSupportLooks();
   const signOn = useCompanySignIn();
+  const fleets = useFleets();
   const some = ({ data, isError }: { data?: unknown[] | undefined; isError: boolean }) =>
     data ? data.length > 0 : isError;
   const there: Record<string, boolean> = {
     modules: some(modules),
     "support-access": some(looks),
+    fleets: fleets.data ? true : fleets.isError,
     "sign-on": signOn.data ? true : signOn.isError,
   };
   const listed = pages.filter(({ path }) => there[path] ?? true);

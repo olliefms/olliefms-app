@@ -39,11 +39,11 @@ export function useThing(kind: Kind, id: string, fresh = false) {
 }
 
 /** Every one there is, a page at a time. */
-export function useThings(kind: Kind, asked: { q: string; archived: boolean }) {
+export function useThings(kind: Kind, asked: { q: string; archived: boolean; fleetId: string }) {
   const { client } = useInstall().session;
-  const { q, archived } = asked;
+  const { q, archived, fleetId } = asked;
   return useInfiniteQuery({
-    queryKey: [`${kind}s`, "list", archived, q],
+    queryKey: [`${kind}s`, "list", archived, q, fleetId],
     initialPageParam: "",
     placeholderData: keepPreviousData,
     queryFn: async ({ pageParam, signal }): Promise<{ items: Thing[]; nextCursor: string | null }> =>
@@ -52,6 +52,7 @@ export function useThings(kind: Kind, asked: { q: string; archived: boolean }) {
           limit: 50,
           archived: archived ? "true" : "false",
           ...(q ? { q } : {}),
+          ...(fleetId ? { fleetId } : {}),
           ...(pageParam ? { cursor: pageParam } : {}),
         },
         { signal },
@@ -106,7 +107,16 @@ export function useFleetSave<T, R>(change: (input: T, idempotencyKey: string) =>
   const queries = useQueryClient();
   // Trips name their truck, trailers and drivers.
   const read = () => {
-    for (const key of ["trucks", "trailers", "drivers", "trips", "attention", "compliance", "permit-book"])
+    for (const key of [
+      "trucks",
+      "trailers",
+      "drivers",
+      "fleets",
+      "trips",
+      "attention",
+      "compliance",
+      "permit-book",
+    ])
       queries.invalidateQueries({ queryKey: [key] });
   };
   return useSave(async (input: T, idempotencyKey) => {

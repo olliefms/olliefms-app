@@ -1028,13 +1028,18 @@ div.old > :last-child {
 .top p {
   margin: 0;
 }
-/* Its tabs scroll where they don't fit, and don't widen the page. */
 .pager {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   margin: 0 0 var(--gap);
+}
+.count {
+  margin: 0 0 var(--gap);
+}
+.card > .count {
+  margin: var(--gap) 0 0;
 }
 .pager > p {
   margin: 0 8px 0 0;
@@ -1056,6 +1061,7 @@ div.old > :last-child {
     display: none;
   }
 }
+/* Its tabs scroll where they don't fit, and don't widen the page. */
 .top > .actions {
   min-width: 0;
   max-width: 100%;
@@ -1421,6 +1427,8 @@ nav.actions {
   }
   .rows.units :is(th, td, td:last-child) {
     order: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
     text-align: left;
   }
   .rows.units :is(th, th:last-child) {
@@ -3777,25 +3785,27 @@ fieldset.held {
   }
   /* A card's own icons go up beside its heading. */
   .card:has(> :is(h2, .split):first-child):not(.form *):has(
-    > .actions:not(.pager):last-child > .button > .glyph
+    > .actions:not(.stepper):last-child > .button > .glyph
   ) {
     position: relative;
   }
   .card:not(.form *)
     > :is(h2, .split):first-child
-    ~ .actions:not(.pager):last-child:has(> .button > .glyph):not(:has(> .button > .words, > :not(.button))) {
+    ~ .actions:not(.stepper):last-child:has(> .button > .glyph):not(
+      :has(> .button > .words, > :not(.button))
+    ) {
     position: absolute;
     top: calc(var(--gap) - 4px);
     right: var(--gap);
     margin: 0;
   }
   .card:not(.form *, :has(> h2:first-child + p.muted + .actions)):has(
-      > .actions:not(.pager):last-child > .button > .glyph
+      > .actions:not(.stepper):last-child > .button > .glyph
     )
     > :is(h2, .split):first-child {
     padding-right: 116px;
   }
-  .card > p:has(+ .actions:not(.pager):last-child > .button > .glyph) {
+  .card > p:has(+ .actions:not(.stepper):last-child > .button > .glyph) {
     margin-bottom: 0;
   }
   .bank-line {

@@ -77,7 +77,8 @@ export function LoadPages(props: {
       name: "Status",
       cell: (load) => {
         const { title: says, tone } = loadSays(load, now);
-        return tone === "bad" ? <Say title={says} tone={tone} /> : PHASE[phaseOf(load)];
+        // The columns beside it have the times, so only what they don't say is said.
+        return <Say title={tone === "bad" || tone === "good" ? says : PHASE[phaseOf(load)]} tone={tone} />;
       },
     },
     ...(pages.rows.some(({ rateTotal }) => rateTotal !== undefined)
@@ -100,11 +101,13 @@ export function LoadPages(props: {
 /** Where a load begins or ends, and when. */
 function End({ stop, now, more = 0 }: { stop: LoadStop | undefined; now: number; more?: number }) {
   if (!stop) return null;
-  const at = stop.trip?.actualArrival ?? stop.appointmentStart;
+  const arrived = stop.trip?.actualArrival;
+  const at = arrived ?? stop.appointmentStart;
   return (
     <>
       {stop.facility.city}, {stop.facility.state}
       <span className="under">
+        {arrived && "Arrived "}
         {at ? when(at, stop.timezone, now) : "No appointment"}
         {more > 0 && `, ${more} more ${more === 1 ? "stop" : "stops"}`}
       </span>

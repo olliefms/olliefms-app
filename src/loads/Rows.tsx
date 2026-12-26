@@ -21,9 +21,8 @@ export function LoadRows(props: {
   items?: Map<string, Item>;
   note?: string;
   empty?: string;
-  customer?: boolean;
 }) {
-  const { title, loads, now, items, note, empty, customer = true } = props;
+  const { title, loads, now, items, note, empty } = props;
   const maySeeTrips = useCan()("trips.list");
   if (!loads.length && !empty) return null;
   const priced = loads.some((load) => load.rateTotal !== undefined);
@@ -51,7 +50,7 @@ export function LoadRows(props: {
                 </Link>
                 <span className="muted">
                   {load.stops && load.loadNumber}
-                  {customer && load.customer && `, ${load.customer.name}`}
+                  {load.customer && `, ${load.customer.name}`}
                 </span>
               </span>
               <span className={`say tone-${tone}`}>{says}</span>

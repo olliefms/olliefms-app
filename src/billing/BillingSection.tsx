@@ -16,11 +16,20 @@ import { Glyph } from "../ui/Glyph.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Paged, Pager, usePages, usePiece } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
-import { type Column, listed, Say, Table } from "../ui/Table.js";
+import { type Column, Flag, listed, Say, Table } from "../ui/Table.js";
 import { ItemActions } from "./Actions.js";
 import { BillSeveral } from "./BillSeveral.js";
 import { InvoicePage } from "./InvoicePage.js";
-import { billingWords, type Invoice, invoiceSays, isOwed, METHODS, type Payment, STATUS } from "./model.js";
+import {
+  billingWords,
+  cents,
+  type Invoice,
+  isOwed,
+  METHODS,
+  type Payment,
+  STATUS,
+  standing,
+} from "./model.js";
 import { PaymentForm } from "./PaymentForm.js";
 import { PaymentPage, UseCredit } from "./PaymentPage.js";
 import { useNeverSent, useOwed, usePayments } from "./queries.js";
@@ -370,13 +379,14 @@ function AllInvoices() {
     },
     { name: "Date", cell: ({ invoicedOn }) => dayFull(invoicedOn, today) },
     { name: "Due", cell: ({ dueOn }) => dayFull(dueOn, today) },
-    { name: "Sent", cell: ({ lastSentAt }) => (lastSentAt ? dayFull(dayOf(lastSentAt), today) : "Not sent") },
+    {
+      name: "Sent",
+      cell: (invoice) =>
+        invoice.lastSentAt ? dayFull(dayOf(invoice.lastSentAt), today) : isOwed(invoice) && "Not sent",
+    },
     {
       name: "Status",
-      cell: (invoice) => {
-        const { title, tone } = invoiceSays(invoice, today);
-        return tone === "bad" ? <Say title={title} tone={tone} /> : STATUS[invoice.status];
-      },
+      cell: (invoice) => <Say {...standing(invoice, today)} />,
     },
     ...(priced
       ? [
@@ -439,11 +449,15 @@ function Payments() {
     {
       name: "Customer",
       head: true,
-      cell: ({ id, customerName }) => <Link to={`/billing/payments/${id}`}>{customerName}</Link>,
+      cell: ({ id, customerName, voided }) => (
+        <>
+          <Link to={`/billing/payments/${id}`}>{customerName}</Link>
+          {voided && <Flag>Void</Flag>}
+        </>
+      ),
     },
     { name: "Method", cell: ({ method }) => METHODS[method] },
     { name: "Reference", cell: ({ reference }) => reference },
-    { name: "Status", cell: ({ voided }) => voided && "Void" },
     {
       name: "On account",
       amount: true,
@@ -475,7 +489,10 @@ function Payments() {
         <Table title="Payments" columns={columns} rows={list.rows} empty="No payments found.">
           {received.length > 1 && !payments.data?.more && (
             <p className="muted">
-              Total: {money(received.reduce((sum, { amount, voided }) => sum + (voided ? 0 : amount), 0))}
+              Total:{" "}
+              {money(
+                received.reduce((sum, { amount, voided }) => sum + (voided ? 0 : cents(amount)), 0) / 100,
+              )}
             </p>
           )}
         </Table>

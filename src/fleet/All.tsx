@@ -142,7 +142,7 @@ function useColumns(kind: Kind, rows: Thing[], archived: boolean, oneFleet: bool
       ...current([
         truck,
         {
-          name: "Location",
+          name: seen.places ? "Location" : "Dropped at",
           cell: (thing) =>
             "droppedAt" in thing &&
             (thing.truckId

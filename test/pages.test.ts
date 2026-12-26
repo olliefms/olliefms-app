@@ -40,6 +40,16 @@ describe("one page of a list", () => {
     expect(await readPage(server(0, false).read, 4, 10, signal)).toMatchObject({ items: [], at: 1 });
   });
 
+  it("starts after the page before where that one is at hand and nothing counts", async () => {
+    const { read, asked } = server(60, false);
+    const before = await readPage(read, 4, 10, signal);
+    asked.length = 0;
+    expect(await readPage(read, 5, 10, signal, before)).toMatchObject({ at: 5, items: all(50).slice(40) });
+    expect(asked).toHaveLength(1);
+    // Another page's answer kept in its place is no start.
+    expect(await readPage(read, 3, 10, signal, before)).toMatchObject({ at: 3, items: all(30).slice(20) });
+  });
+
   it("can be empty and still lead on", async () => {
     const read = async ({ cursor }: Paging) =>
       cursor === "a"

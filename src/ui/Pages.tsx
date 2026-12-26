@@ -1,4 +1,4 @@
-import { type QueryKey, useQuery } from "@tanstack/react-query";
+import { type QueryKey, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { MINUTE } from "../time.js";
@@ -27,7 +27,19 @@ const lastOf = (total: number, size: number) => Math.max(1, Math.ceil(total / si
  * counts can skip to it. One that doesn't leaves out the total and overlooks the offset, so its answer is the
  * first page, and the way goes on from there.
  */
-export async function readPage<T>(read: Read<T>, page: number, limit: number, signal: AbortSignal) {
+export async function readPage<T>(
+  read: Read<T>,
+  page: number,
+  limit: number,
+  signal: AbortSignal,
+  /** The page before, if it is at hand: where the server doesn't count, this one starts after it. */
+  before?: Answer<T> & { at: number },
+) {
+  if (before?.nextCursor && before.total === undefined && before.at === page - 1) {
+    const answer = await read({ limit, cursor: before.nextCursor }, { signal });
+    // With nothing after it any more, the page before is the last.
+    if (answer.items.length || answer.nextCursor) return { ...answer, at: page };
+  }
   const skipTo = (to: number) =>
     read({ limit, total: "true", ...(to > 1 ? { offset: (to - 1) * limit } : {}) } as Paging, { signal });
   let answer = await skipTo(page);
@@ -97,12 +109,14 @@ export function usePages<T>(props: {
   const { queryKey, read, size = SIZE, local = false, enabled = true, refetchInterval = false } = props;
   const of = JSON.stringify(queryKey);
   const [page, open] = usePage(of, local);
+  const queries = useQueryClient();
   const query = useQuery<Answer<T> & { at: number }>({
     queryKey: [...queryKey, page],
     enabled,
     // What was kept for this page can be another one's, from when the list was shorter.
     staleTime: ({ state }) => (state.data && state.data.at !== page ? 0 : MINUTE / 2),
-    queryFn: ({ signal }) => readPage(read, page, size, signal),
+    queryFn: ({ signal }) =>
+      readPage(read, page, size, signal, queries.getQueryData([...queryKey, page - 1])),
     refetchInterval:
       typeof refetchInterval === "function"
         ? ({ state }) => refetchInterval(state.data?.items ?? [])
@@ -174,7 +188,8 @@ export function Pager({ list, what }: { list: List; what: string }) {
     top.focus({ preventScroll: true });
     if (top.getBoundingClientRect().top < 0) top.scrollIntoView({ block: "start" });
   });
-  if (page === 1 && !next) return null;
+  if (page === 1 && !next)
+    return count > 0 ? <p className="muted count">{count.toLocaleString("en-US")} total</p> : null;
   const go = (to: number) => {
     going.current = to;
     open(to);

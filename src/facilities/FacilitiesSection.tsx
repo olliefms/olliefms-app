@@ -45,7 +45,9 @@ const facilityColumns = (today: string): Column<Facility>[] => [
     name: "Hours",
     cell: ({ hours }) =>
       hours &&
-      hoursSay({ weekly: hours.weekly, exceptions: [] }, today).map((line) => <div key={line}>{line}</div>),
+      hoursSay({ ...hours, exceptions: hours.exceptions.filter(({ date }) => date === today) }, today).map(
+        (line) => <div key={line}>{line}</div>,
+      ),
   },
   {
     name: "Appointment",

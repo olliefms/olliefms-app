@@ -388,10 +388,18 @@ const entryColumns = (today: string): Column<Entry>[] => [
   {
     name: "Description",
     head: true,
-    cell: ({ id, memo }) => <Link to={`/accounting/books/entries/${id}`}>{memo}</Link>,
+    cell: ({ id, memo, reversedById }) => (
+      <>
+        <Link to={`/accounting/books/entries/${id}`}>{memo}</Link>
+        {reversedById && <span className="under">Reversed</span>}
+      </>
+    ),
   },
-  { name: "Type", cell: ({ kind, reversedById }) => (reversedById ? "Reversed" : ENTRY_KIND[kind]) },
-  { name: "For", cell: ({ entryOn, belongsOn }) => belongsOn !== entryOn && dayFull(belongsOn, today) },
+  { name: "Type", cell: ({ kind }) => ENTRY_KIND[kind] },
+  {
+    name: "Applies to",
+    cell: ({ entryOn, belongsOn }) => belongsOn !== entryOn && dayFull(belongsOn, today),
+  },
   { name: "Amount", amount: true, cell: (entry) => money(sizeOf(entry)) },
 ];
 const ENTRY_KIND: Record<Entry["kind"], string> = {

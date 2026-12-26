@@ -33,6 +33,7 @@ export function AllTrips() {
   });
   const { rows } = trips;
   const maySeeLoads = useCan()("loads.list") && !own;
+  const worked = ({ stops = [] }: Trip) => stops.filter(({ skipped }) => !skipped);
   const at = (stop: Stop | undefined) => {
     const time = stop && arrival(stop);
     return time && when(time, stop.timezone);
@@ -40,8 +41,8 @@ export function AllTrips() {
   const columns: Column<Trip>[] = [
     { name: "Trip", cell: ({ id, tripNumber }) => <Link to={`/trips/${id}`}>{tripNumber}</Link> },
     { name: "Route", cell: routeName },
-    { name: "Starts", cell: ({ stops }) => at(stops?.[0]) ?? "Not set" },
-    { name: "Ends", cell: ({ stops = [] }) => stops.length > 1 && at(stops.at(-1)) },
+    { name: "Starts", cell: (trip) => trip.stops && (at(worked(trip)[0]) ?? "Not set") },
+    { name: "Ends", cell: (trip) => worked(trip).length > 1 && (at(worked(trip).at(-1)) ?? "Not set") },
     ...(own ? [] : [{ name: "Driver", cell: ({ drivers }: Trip) => crew(drivers) }]),
     { name: "Truck", cell: ({ truck }) => truck?.unitNumber ?? "None" },
     { name: "Trailer", cell: ({ trailers }) => trailers.map(({ unitNumber }) => unitNumber).join(", ") },

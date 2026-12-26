@@ -12,7 +12,7 @@ import { dial } from "../ui/phone.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
-import { type Column, Say, Table } from "../ui/Table.js";
+import { type Column, Flag, Say, Table } from "../ui/Table.js";
 import { add, type Bill, type BillPayment, BOXES, billSays, PAID_BY, type Vendor } from "./model.js";
 import { ReasonSheet, RecordPage, Some } from "./parts.js";
 import {
@@ -165,8 +165,7 @@ function Every({ q, which }: { q: string; which: string }) {
   );
 }
 
-export function BillRows(props: { title: string; bills: Bill[]; empty: string; vendor?: boolean }) {
-  const { title, bills, empty, vendor = true } = props;
+function BillRows({ title, bills, empty }: { title: string; bills: Bill[]; empty: string }) {
   const { today } = useFleetClock();
   return (
     <section className="card list" aria-label={title}>
@@ -179,9 +178,7 @@ export function BillRows(props: { title: string; bills: Bill[]; empty: string; v
               <li key={bill.id}>
                 <div className="split">
                   <h3>
-                    <Link to={`/accounting/bills/${bill.id}`}>
-                      {vendor ? `${bill.vendorName}, ${bill.billNumber}` : `Bill ${bill.billNumber}`}
-                    </Link>
+                    <Link to={`/accounting/bills/${bill.id}`}>Bill {bill.billNumber}</Link>
                   </h3>
                   <span className="amount">{money(bill.total)}</span>
                 </div>
@@ -494,7 +491,7 @@ function VendorDetail({ vendor }: { vendor: Vendor }) {
         <div>
           <Reading query={bills} what="Bills">
             {bills.data?.more && <Some what="bills" />}
-            <BillRows title="Bills" bills={bills.data?.items ?? []} empty="None yet." vendor={false} />
+            <BillRows title="Bills" bills={bills.data?.items ?? []} empty="None yet." />
           </Reading>
           <Reading query={payments} what="Payments">
             {payments.data && payments.data.items.length > 0 && (
@@ -515,12 +512,16 @@ const paidColumns = (today: string): Column<BillPayment>[] => [
   {
     name: "Vendor",
     head: true,
-    cell: ({ id, vendorName }) => <Link to={`/accounting/bills/payments/${id}`}>{vendorName}</Link>,
+    cell: ({ id, vendorName, voided }) => (
+      <>
+        <Link to={`/accounting/bills/payments/${id}`}>{vendorName}</Link>
+        {voided && <Flag>Void</Flag>}
+      </>
+    ),
   },
   { name: "Method", cell: ({ method }) => PAID_BY[method] },
   { name: "Reference", cell: ({ reference }) => reference },
   { name: "Bills", cell: ({ applications }) => applications.map(({ billNumber }) => billNumber).join(", ") },
-  { name: "Status", cell: ({ voided }) => voided && "Void" },
   { name: "Amount", amount: true, cell: ({ amount }) => money(amount) },
 ];
 

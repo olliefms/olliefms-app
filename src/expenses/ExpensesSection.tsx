@@ -8,6 +8,7 @@ import { useAsked } from "../ui/asked.js";
 import { DayBox } from "../ui/DayBox.js";
 import { Glyph } from "../ui/Glyph.js";
 import { NeedRow } from "../ui/NeedRow.js";
+import { Pager, usePiece } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
 import { ChangeById, ExpenseForm, ReviewById, SendAgain } from "./Actions.js";
@@ -345,6 +346,7 @@ function All() {
       return words.every((word) => text.includes(word));
     })
     .sort((a, b) => b.incurredOn.localeCompare(a.incurredOn) || b.createdAt.localeCompare(a.createdAt));
+  const list = usePiece(found);
   const choice = (name: string, label: string, value: string, options: Record<string, string>) => (
     <label className="field">
       {label}
@@ -382,11 +384,12 @@ function All() {
         {query.data?.more && <Some />}
         <ExpenseRows
           title="Expenses shown"
-          expenses={found}
+          expenses={list.rows}
           today={today}
           names={names}
           empty="No expenses found."
         />
+        <Pager list={list} what="expenses" />
       </Reading>
     </>
   );

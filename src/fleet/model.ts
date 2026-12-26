@@ -7,6 +7,7 @@ export type Trailer = Result<"trailers.get">;
 export type Driver = Result<"drivers.get">;
 export type Kind = "truck" | "trailer" | "driver";
 export type Thing = Truck | Trailer | Driver;
+export const LISTS: Record<Kind, string> = { truck: "Trucks", trailer: "Trailers", driver: "Drivers" };
 
 export const fleetPath = (kind: Kind, id: string): string => `/fleet/${kind}s/${id}`;
 export const nameOf = (kind: Kind, thing: Thing): string =>

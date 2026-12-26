@@ -10,6 +10,7 @@ import { useCan } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
 import { DayBox } from "../ui/DayBox.js";
 import { Glyph } from "../ui/Glyph.js";
+import { Pager, usePiece } from "../ui/Pages.js";
 import { type Choice, Pick } from "../ui/Pick.js";
 import { dial } from "../ui/phone.js";
 import { Reading } from "../ui/Reading.js";
@@ -254,7 +255,6 @@ function useNumbers(factorId: string) {
   );
 }
 
-const FEW = 50;
 /** What the server gives of a ledger, the oldest first. */
 const LEDGER_MOST = 5000;
 
@@ -263,14 +263,14 @@ function Ledger({ factor }: { factor: Factor }) {
   const may = useCan();
   const today = dayOf(Date.now());
   const numbers = useNumbers(factor.id);
-  const [shown, setShown] = useState(FEW);
   const query = useQuery({
     queryKey: ["factoring", "ledger", factor.id],
     enabled: may("factors.ledger"),
     queryFn: async () => (await client.factors.ledger(factor.id)).items.reverse(),
   });
-  if (!query.isEnabled) return null;
   const entries = query.data ?? [];
+  const list = usePiece(entries, factor.id, true);
+  if (!query.isEnabled) return null;
   const reversed = new Set(entries.map((entry) => entry.reversesId));
   return (
     <section className="card list">
@@ -281,7 +281,7 @@ function Ledger({ factor }: { factor: Factor }) {
           <p className="old">Ledger too long: newest entries aren't shown. Costs include them.</p>
         )}
         <ul>
-          {entries.slice(0, shown).map((entry) => {
+          {list.rows.map((entry) => {
             const number = entry.invoiceId && (numbers.get(entry.invoiceId) ?? "an invoice");
             const about = `entry of ${money(entry.amount)}, ${KINDS[entry.kind].toLowerCase()}`;
             return (
@@ -328,11 +328,7 @@ function Ledger({ factor }: { factor: Factor }) {
             );
           })}
         </ul>
-        {entries.length > shown && (
-          <button type="button" className="button quiet" onClick={() => setShown(shown + FEW)}>
-            Show more
-          </button>
-        )}
+        <Pager list={list} what="ledger entries" />
       </Reading>
     </section>
   );

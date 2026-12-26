@@ -6,6 +6,7 @@ import { when } from "../time.js";
 import { useCan, useHolds } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { useBoxes } from "../ui/boxes.js";
+import { Pager, usePiece } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
@@ -54,6 +55,7 @@ function Accounts({ accounts }: { accounts: Account[] }) {
       (!role || account.roles.includes(role)) &&
       `${account.displayName} ${account.username} ${account.email ?? ""}`.toLowerCase().includes(words),
   );
+  const list = usePiece(rows);
   return (
     <>
       <search className="filters">
@@ -86,7 +88,7 @@ function Accounts({ accounts }: { accounts: Account[] }) {
       </search>
       <section className="card list" aria-label="Users">
         <ul>
-          {rows.map((account) => {
+          {list.rows.map((account) => {
             const at = account.lastSeenAt;
             return (
               <li key={account.id} className="load">
@@ -111,6 +113,7 @@ function Accounts({ accounts }: { accounts: Account[] }) {
           </p>
         )}
       </section>
+      <Pager list={list} what="users" />
     </>
   );
 }
@@ -120,12 +123,13 @@ function Outside({ people }: { people: Principal[] }) {
   const { client } = useInstall().session;
   const may = useCan();
   const me = useMe();
+  const list = usePiece(people);
   return (
     <>
       <p className="lead">Managed by your identity provider. You can block access here.</p>
       <section className="card list" aria-label="Users">
         <ul>
-          {people.map(({ id, displayName, email, status, lastSeenAt }) => {
+          {list.rows.map(({ id, displayName, email, status, lastSeenAt }) => {
             const off = status === "disabled";
             return (
               <li key={id} className="load acts">
@@ -170,6 +174,7 @@ function Outside({ people }: { people: Principal[] }) {
         </ul>
         {!people.length && <p className="muted">No users yet.</p>}
       </section>
+      <Pager list={list} what="users" />
     </>
   );
 }

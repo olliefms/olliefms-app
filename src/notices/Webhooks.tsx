@@ -1,5 +1,5 @@
 import type { Result } from "@olliefms/sdk";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { NotFound, useInstall, useMe, useTitle } from "../app.js";
@@ -9,8 +9,8 @@ import { when } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
 import { Glyph } from "../ui/Glyph.js";
-import { readMore } from "../ui/more.js";
 import { Once } from "../ui/Once.js";
+import { Pager, usePages } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
@@ -219,18 +219,12 @@ const STATES: Record<Delivery["status"], string> = {
 function Log({ hook }: { hook: Hook }) {
   const { client } = useInstall().session;
   const may = useCan();
-  const query = useInfiniteQuery({
+  const query = usePages({
     queryKey: ["notices", "webhooks", hook.id, "log"],
-    initialPageParam: "",
-    queryFn: ({ pageParam, signal }) =>
-      client.webhooks.deliveries(
-        hook.id,
-        { limit: 25, ...(pageParam ? { cursor: pageParam } : {}) },
-        { signal },
-      ),
-    getNextPageParam: (page) => page.nextCursor,
-    refetchInterval: ({ state }) =>
-      state.data?.pages.some(({ items }) => items.some(({ status }) => status === "pending")) ? 3_000 : false,
+    size: 25,
+    local: true,
+    read: (paging, options) => client.webhooks.deliveries(hook.id, paging, options),
+    refetchInterval: (rows) => (rows.some(({ status }) => status === "pending") ? 3_000 : false),
   });
   const ping = useSaveAbout(READS, (_: null, idempotencyKey) =>
     client.webhooks.ping(hook.id, { idempotencyKey }),
@@ -238,7 +232,7 @@ function Log({ hook }: { hook: Hook }) {
   const again = useSaveAbout(READS, (delivery: string, idempotencyKey) =>
     client.webhooks.retryDelivery(hook.id, delivery, { idempotencyKey }),
   );
-  const rows = query.data?.pages.flatMap(({ items }) => items) ?? [];
+  const { rows } = query;
   const error = ping.error ?? again.error;
   return (
     <section className="card">
@@ -260,7 +254,7 @@ function Log({ hook }: { hook: Hook }) {
           {error.message}
         </p>
       )}
-      <Reading query={query} what="Deliveries">
+      <Reading query={query.query} what="Deliveries">
         <ul className="plain sent">
           {rows.map((row) => (
             <li key={row.id}>
@@ -297,16 +291,7 @@ function Log({ hook }: { hook: Hook }) {
           ))}
         </ul>
         {!rows.length && <p className="muted">No deliveries yet.</p>}
-        {query.hasNextPage && (
-          <button
-            type="button"
-            className="button quiet"
-            disabled={query.isFetchingNextPage}
-            onClick={() => readMore(query)}
-          >
-            Show older
-          </button>
-        )}
+        <Pager list={query} what="deliveries" />
       </Reading>
     </section>
   );

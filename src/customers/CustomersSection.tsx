@@ -1,5 +1,5 @@
 import { type Body, OllieApiError, type Result } from "@olliefms/sdk";
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { NotFound, useInstall, useOnline, useTitle } from "../app.js";
@@ -12,7 +12,7 @@ import { useCan, useHolds, useOn } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { COUNTRIES } from "../ui/countries.js";
 import { Glyph } from "../ui/Glyph.js";
-import { readMore } from "../ui/more.js";
+import { Pager, usePages } from "../ui/Pages.js";
 import { dial } from "../ui/phone.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
@@ -42,23 +42,19 @@ function List() {
   const { params, q, set, box } = useAsked();
   const archived = params.get("archived") === "true";
   useTitle("Customers");
-  const customers = useInfiniteQuery({
+  const customers = usePages({
     queryKey: ["customers", "all", archived, q],
-    initialPageParam: "",
-    placeholderData: keepPreviousData,
-    queryFn: ({ pageParam, signal }) =>
+    read: (paging, options) =>
       client.customers.list(
         {
-          limit: 50,
           archived: archived ? "true" : "false",
           ...(q ? { q } : {}),
-          ...(pageParam ? { cursor: pageParam } : {}),
+          ...paging,
         },
-        { signal },
+        options,
       ),
-    getNextPageParam: (page) => page.nextCursor,
   });
-  const rows = customers.data?.pages.flatMap((page) => page.items) ?? [];
+  const { rows } = customers;
   const owing = rows.some((customer) => customer.creditExposure);
   return (
     <>
@@ -88,7 +84,7 @@ function List() {
           </select>
         </label>
       </search>
-      <Reading query={customers} what="Customers">
+      <Reading query={customers.query} what="Customers">
         <section className="card list loads">
           <ul>
             {rows.map((customer) => (
@@ -125,16 +121,7 @@ function List() {
           )}
           {owing && <p className="muted">Amounts include uninvoiced loads.</p>}
         </section>
-        {customers.hasNextPage && (
-          <button
-            type="button"
-            className="button quiet"
-            disabled={customers.isFetchingNextPage}
-            onClick={() => readMore(customers)}
-          >
-            {customers.isFetchingNextPage ? "Loading…" : "Show more"}
-          </button>
-        )}
+        <Pager list={customers} what="customers" />
       </Reading>
     </>
   );

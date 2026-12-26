@@ -11,6 +11,7 @@ import { addDays, dayFull } from "../time.js";
 import { useCan, useTrucks } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { useBoxes } from "../ui/boxes.js";
+import { Pager, usePiece } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
@@ -265,6 +266,7 @@ export function Safety() {
   });
   const nameOf = (id: string) => everyone?.find((one) => one.id === id)?.name ?? "Driver";
   const records = (query.data?.records ?? []).toSorted((a, b) => b.occurredOn.localeCompare(a.occurredOn));
+  const list = usePiece(records);
   return (
     <>
       <search className="filters">
@@ -309,7 +311,7 @@ export function Safety() {
           <section className="card list loads">
             <h2 className="hidden">Safety records</h2>
             <ul>
-              {records.map((record) => {
+              {list.rows.map((record) => {
                 const { id, finding, level, reference, truckId, description, voided } = record;
                 const about = ` ${KINDS[record.kind].label.toLowerCase()}, ${nameOf(record.driverId)}`;
                 const unit = truckId && trucks?.find((one) => one.id === truckId)?.unitNumber;
@@ -352,6 +354,7 @@ export function Safety() {
         ) : (
           <p className="card muted">No records.</p>
         )}
+        <Pager list={list} what="safety records" />
       </Reading>
     </>
   );

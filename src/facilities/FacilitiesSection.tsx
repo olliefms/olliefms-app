@@ -1,5 +1,5 @@
 import { OllieApiError } from "@olliefms/sdk";
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { NotFound, useInstall, useTitle } from "../app.js";
 import { MapFrame } from "../map/MapFrame.js";
@@ -10,8 +10,8 @@ import { useCan, useNow } from "../trips/queries.js";
 import { mapsLink, streetOf } from "../trips/Site.js";
 import { useAsked } from "../ui/asked.js";
 import { Glyph } from "../ui/Glyph.js";
-import { readMore } from "../ui/more.js";
 import { Notes } from "../ui/Notes.js";
+import { Pager, usePages } from "../ui/Pages.js";
 import { dial } from "../ui/phone.js";
 import { Reading } from "../ui/Reading.js";
 import { Zoned } from "../ui/Sheet.js";
@@ -35,23 +35,19 @@ function List() {
   const { params, q, set, box } = useAsked();
   const archived = params.get("archived") === "true";
   useTitle("Facilities");
-  const facilities = useInfiniteQuery({
+  const facilities = usePages({
     queryKey: ["facilities", "all", archived, q],
-    initialPageParam: "",
-    placeholderData: keepPreviousData,
-    queryFn: ({ pageParam, signal }) =>
+    read: (paging, options) =>
       client.facilities.list(
         {
-          limit: 50,
           archived: archived ? "true" : "false",
           ...(q ? { q } : {}),
-          ...(pageParam ? { cursor: pageParam } : {}),
+          ...paging,
         },
-        { signal },
+        options,
       ),
-    getNextPageParam: (page) => page.nextCursor,
   });
-  const rows = facilities.data?.pages.flatMap((page) => page.items) ?? [];
+  const { rows } = facilities;
   return (
     <>
       <header className="top">
@@ -78,7 +74,7 @@ function List() {
           </select>
         </label>
       </search>
-      <Reading query={facilities} what="Facilities">
+      <Reading query={facilities.query} what="Facilities">
         <section className="card list loads">
           <ul>
             {rows.map((facility) => (
@@ -102,16 +98,7 @@ function List() {
             </p>
           )}
         </section>
-        {facilities.hasNextPage && (
-          <button
-            type="button"
-            className="button quiet"
-            disabled={facilities.isFetchingNextPage}
-            onClick={() => readMore(facilities)}
-          >
-            {facilities.isFetchingNextPage ? "Loading…" : "Show more"}
-          </button>
-        )}
+        <Pager list={facilities} what="facilities" />
       </Reading>
     </>
   );

@@ -1,10 +1,9 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useInstall } from "../app.js";
 import { useFleetClock } from "../expenses/queries.js";
 import { useCan, useNow } from "../trips/queries.js";
-import { readMore } from "../ui/more.js";
+import { Pager, usePages } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
 import { Recorded } from "../ui/Recorded.js";
 import { type Entry, historyOf, type Line } from "./model.js";
@@ -35,24 +34,22 @@ function Entries({ kind, id, zones }: Of) {
   const now = useNow();
   const may = useCan();
   const { zone } = useFleetClock();
-  const query = useInfiniteQuery({
+  const query = usePages({
     queryKey: ["history", id],
-    initialPageParam: "",
-    queryFn: ({ pageParam, signal }) =>
+    local: true,
+    read: (paging, options) =>
       session.client.events.list(
         {
           entityKind: kind,
           entityId: id,
           related: "true",
           order: "newest",
-          limit: 50,
-          ...(pageParam ? { cursor: pageParam } : {}),
+          ...paging,
         },
-        { signal },
+        options,
       ),
-    getNextPageParam: (page) => page.nextCursor,
   });
-  const entries = historyOf(query.data?.pages.flatMap((page) => page.items) ?? [], {
+  const entries = historyOf(query.rows, {
     kind,
     clientId: config.clientId,
     invoices: may("invoices.get"),
@@ -62,23 +59,14 @@ function Entries({ kind, id, zones }: Of) {
     now,
   });
   return (
-    <Reading query={query} what="History">
+    <Reading query={query.query} what="History">
       <ol>
         {entries.map((entry) => (
           <Row key={entry.id} entry={entry} now={now} />
         ))}
       </ol>
-      {!entries.length && !query.hasNextPage && <p className="muted">None yet.</p>}
-      {query.hasNextPage && (
-        <button
-          type="button"
-          className="button quiet"
-          disabled={query.isFetchingNextPage}
-          onClick={() => readMore(query)}
-        >
-          Show earlier
-        </button>
-      )}
+      {!entries.length && !query.next && <p className="muted">None yet.</p>}
+      <Pager list={query} what="history" />
     </Reading>
   );
 }

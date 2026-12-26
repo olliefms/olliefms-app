@@ -9,6 +9,8 @@ export function useAsked() {
   const setAll = (values: Record<string, string>) =>
     setParams(
       (was) => {
+        // Another question has pages of its own.
+        was.delete("page");
         for (const [name, value] of Object.entries(values))
           if (value) was.set(name, value);
           else was.delete(name);

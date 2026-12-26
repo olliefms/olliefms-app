@@ -1,5 +1,5 @@
 import type { Result } from "@olliefms/sdk";
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useSearchParams } from "react-router";
 import { NotFound, useInstall, useTitle } from "../app.js";
@@ -13,8 +13,8 @@ import { addDays, dayFull, dayOf, MINUTE } from "../time.js";
 import { useCan, useHolds, useNow } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { Glyph } from "../ui/Glyph.js";
-import { readMore } from "../ui/more.js";
 import { NeedRow } from "../ui/NeedRow.js";
+import { Pager, usePages, usePiece } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
 import { ItemActions } from "./Actions.js";
 import { BillSeveral } from "./BillSeveral.js";
@@ -332,21 +332,17 @@ function AllInvoices() {
   const { params, q, set, box } = useAsked();
   const asked = params.get("status") ?? "";
   const status = asked in STATUS ? (asked as Invoice["status"]) : undefined;
-  const pages = useInfiniteQuery({
+  const pages = usePages({
     queryKey: ["invoices", "all", status ?? "", q],
-    initialPageParam: "",
-    placeholderData: keepPreviousData,
-    queryFn: ({ pageParam, signal }) =>
+    read: (paging, options) =>
       client.invoices.list(
         {
-          limit: 50,
           ...(status ? { status } : {}),
           ...(q ? { q } : {}),
-          ...(pageParam ? { cursor: pageParam } : {}),
+          ...paging,
         },
-        { signal },
+        options,
       ),
-    getNextPageParam: (page) => page.nextCursor,
   });
   return (
     <>
@@ -367,23 +363,14 @@ function AllInvoices() {
           </select>
         </label>
       </search>
-      <Reading query={pages} what="Invoices">
+      <Reading query={pages.query} what="Invoices">
         <InvoiceRows
           title="Invoices shown, oldest first"
-          invoices={pages.data?.pages.flatMap((page) => page.items) ?? []}
+          invoices={pages.rows}
           today={today}
           empty="No invoices found."
         />
-        {pages.hasNextPage && (
-          <button
-            type="button"
-            className="button quiet"
-            disabled={pages.isFetchingNextPage}
-            onClick={() => readMore(pages)}
-          >
-            {pages.isFetchingNextPage ? "Loading…" : "Show more"}
-          </button>
-        )}
+        <Pager list={pages} what="invoices" />
       </Reading>
     </>
   );
@@ -400,6 +387,7 @@ function Payments() {
   // A year typed digit by digit is in the first century for a while.
   const [typed, setTyped] = useState(since);
   const payments = usePayments({ receivedFrom: since, ...(q ? { q } : {}) });
+  const list = usePiece(payments.data?.payments ?? []);
   return (
     <>
       <search className="filters">
@@ -421,12 +409,8 @@ function Payments() {
       </search>
       <Reading query={payments} what="Payments">
         {payments.data?.more && <OnlyNewest />}
-        <PaymentRows
-          title="Payments"
-          payments={payments.data?.payments ?? []}
-          today={today}
-          empty="No payments found."
-        />
+        <PaymentRows title="Payments" payments={list.rows} today={today} empty="No payments found." />
+        <Pager list={list} what="payments" />
       </Reading>
     </>
   );

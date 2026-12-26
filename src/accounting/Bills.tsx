@@ -7,6 +7,7 @@ import { dayFull, when } from "../time.js";
 import { useAsked } from "../ui/asked.js";
 import { NamedDocuments } from "../ui/Documents.js";
 import { Glyph } from "../ui/Glyph.js";
+import { Pager, usePiece } from "../ui/Pages.js";
 import { dial } from "../ui/phone.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
@@ -97,14 +98,16 @@ function ToPay({ q }: { q: string }) {
   const bills = (query.data?.items ?? []).filter(({ vendorName, billNumber }) =>
     `${vendorName} ${billNumber}`.toLowerCase().includes(words),
   );
+  const list = usePiece(bills);
   return (
     <Reading query={query} what="Bills">
       {query.data?.more && <Some what="bills" />}
       <BillRows
         title={bills.length ? `To pay: ${money(add(bills.map(({ balance }) => balance)))}` : "To pay"}
-        bills={bills}
+        bills={list.rows}
         empty={q ? "No bills found." : "No open bills."}
       />
+      <Pager list={list} what="bills" />
     </Reading>
   );
 }
@@ -113,10 +116,12 @@ function Every({ q, which }: { q: string; which: string }) {
     ...(q ? { q } : {}),
     ...(which === "all" ? {} : { status: which as Bill["status"] }),
   });
+  const list = usePiece(query.data?.items ?? []);
   return (
     <Reading query={query} what="Bills">
       {query.data?.more && <Some what="bills" />}
-      <BillRows title="Bills" bills={query.data?.items ?? []} empty="No bills found." />
+      <BillRows title="Bills" bills={list.rows} empty="No bills found." />
+      <Pager list={list} what="bills" />
     </Reading>
   );
 }
@@ -273,6 +278,7 @@ function VendorList() {
   const archived = params.get("archived") === "true";
   const query = useVendors(q, archived ? "true" : "false");
   const vendors = [...(query.data?.items ?? [])].sort((a, b) => a.name.localeCompare(b.name));
+  const list = usePiece(vendors);
   return (
     <>
       <search className="filters">
@@ -297,7 +303,7 @@ function VendorList() {
           <h2>Vendors</h2>
           {vendors.length ? (
             <ul>
-              {vendors.map(({ id, name, phone, form1099, w9ReceivedOn }) => (
+              {list.rows.map(({ id, name, phone, form1099, w9ReceivedOn }) => (
                 <li key={id}>
                   <h3>
                     <Link to={`/accounting/bills/vendors/${id}`}>{name}</Link>
@@ -311,6 +317,7 @@ function VendorList() {
             <p className="muted">{q || archived ? "No vendors found." : "No vendors yet."}</p>
           )}
         </section>
+        <Pager list={list} what="vendors" />
       </Reading>
     </>
   );
@@ -461,10 +468,12 @@ function VendorDetail({ vendor }: { vendor: Vendor }) {
 
 function PaymentList() {
   const query = useBillPayments();
+  const list = usePiece(query.data?.items ?? []);
   return (
     <Reading query={query} what="Payments">
       {query.data?.more && <p className="old">Showing the latest. See a vendor for older ones.</p>}
-      <PaymentRows payments={query.data?.items ?? []} />
+      <PaymentRows payments={list.rows} />
+      <Pager list={list} what="payments" />
     </Reading>
   );
 }

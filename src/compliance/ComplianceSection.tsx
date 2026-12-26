@@ -7,6 +7,7 @@ import { useCan, useNow, useOn } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { Glyph } from "../ui/Glyph.js";
 import { NeedRow } from "../ui/NeedRow.js";
+import { Pager, usePiece } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
 import { ItemActions, RenewButton } from "./Actions.js";
 import {
@@ -298,8 +299,6 @@ const SHOW = {
   truck: "Trucks",
   trailer: "Trailers",
 };
-const MOST = 100;
-
 /** What each driver, truck and trailer has on record, and what is missing. */
 function Holders() {
   const today = dayOf(useNow());
@@ -318,6 +317,7 @@ function Holders() {
     groups.set(paper.holder.id, group);
   }
   const all = [...groups.values()];
+  const list = usePiece(all);
   return (
     <>
       <search className="filters">
@@ -345,14 +345,9 @@ function Holders() {
         </p>
       ) : (
         <>
-          {all.length > MOST && (
-            <p className="old">
-              Showing the first {MOST} of {all.length}. Search for others.
-            </p>
-          )}
           {all.length > 0 && (
             <div className="card list loads holders">
-              {all.slice(0, MOST).map(({ holder, papers }) => (
+              {list.rows.map(({ holder, papers }) => (
                 <section key={holder.id}>
                   <h2>
                     <Link to={holderPath(holder)}>{holder.name}</Link>
@@ -362,6 +357,7 @@ function Holders() {
               ))}
             </div>
           )}
+          <Pager list={list} what="records" />
           {!all.length && <p className="card muted">No matches.</p>}
         </>
       )}
@@ -445,6 +441,7 @@ function All() {
         ),
     )
     .sort((a, b) => (a.expiresOn ?? "9999").localeCompare(b.expiresOn ?? "9999"));
+  const list = usePiece(records);
   return (
     <>
       <search className="filters">
@@ -484,7 +481,7 @@ function All() {
           <h2>Records{records.length > 0 && ` (${records.length})`}</h2>
           {!records.length && <p className="muted">No records found.</p>}
           <ul>
-            {records.map((record) => (
+            {list.rows.map((record) => (
               <li key={record.id} className="load">
                 <span>
                   <Link to={`/compliance/records/${record.id}`}>
@@ -501,6 +498,7 @@ function All() {
             ))}
           </ul>
         </section>
+        <Pager list={list} what="records" />
       </Reading>
     </>
   );

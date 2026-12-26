@@ -49,6 +49,8 @@ const LOOKS: [IconName | null, string[]][] = [
   ],
   ["warn", ["Out of date"]],
   ["ban", ["Hide"]],
+  ["back", ["Previous"]],
+  ["next", ["Next"]],
   ["skip", ["Hold for next statement", "Skip", "Skip these"]],
   ["trash", ["Delete", "Remove"]],
   [

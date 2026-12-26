@@ -1,10 +1,9 @@
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { useInstall } from "../app.js";
 import { FleetFilter } from "../fleet/groups.js";
 import { when } from "../time.js";
 import { useAsked } from "../ui/asked.js";
-import { readMore } from "../ui/more.js";
+import { Pager, usePages } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
 import { arrival, crew, routeName, STATUS, type Status } from "./model.js";
 import { useOwnTrips } from "./queries.js";
@@ -18,25 +17,21 @@ export function AllTrips() {
   const status = asked in STATUS ? (asked as Status) : undefined;
   const fleetId = params.get("fleet") ?? "";
   const order = params.get("order") === "oldest" ? "oldest" : "newest";
-  const trips = useInfiniteQuery({
+  const trips = usePages({
     queryKey: ["trips", "all", status ?? "", order, q, fleetId],
-    initialPageParam: "",
-    placeholderData: keepPreviousData,
-    queryFn: ({ pageParam, signal }) =>
+    read: (paging, options) =>
       client.trips.list(
         {
-          limit: 50,
           order,
           ...(status ? { status: [status] } : {}),
           ...(q ? { q } : {}),
           ...(fleetId ? { fleetId } : {}),
-          ...(pageParam ? { cursor: pageParam } : {}),
+          ...paging,
         },
-        { signal },
+        options,
       ),
-    getNextPageParam: (page) => page.nextCursor,
   });
-  const rows = trips.data?.pages.flatMap((page) => page.items) ?? [];
+  const { rows } = trips;
   return (
     <>
       <search className="filters">
@@ -69,7 +64,7 @@ export function AllTrips() {
           </select>
         </label>
       </search>
-      <Reading query={trips} what="Trips">
+      <Reading query={trips.query} what="Trips">
         <div className="card scroll">
           <table className="rows">
             <caption className="hidden">Trips</caption>
@@ -108,16 +103,7 @@ export function AllTrips() {
             </p>
           )}
         </div>
-        {trips.hasNextPage && (
-          <button
-            type="button"
-            className="button quiet"
-            disabled={trips.isFetchingNextPage}
-            onClick={() => readMore(trips)}
-          >
-            {trips.isFetchingNextPage ? "Loading…" : "Show more"}
-          </button>
-        )}
+        <Pager list={trips} what="trips" />
       </Reading>
     </>
   );

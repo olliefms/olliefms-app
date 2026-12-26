@@ -3,14 +3,12 @@ import { Link, NavLink, Route, Routes, useParams } from "react-router";
 import { NotFound, useTitle } from "../app.js";
 import { ago, dayFull, dayOf } from "../time.js";
 import { useCan, useNow, useTrucks } from "../trips/queries.js";
-import { useAsked } from "../ui/asked.js";
 import { Glyph } from "../ui/Glyph.js";
-import { readMore } from "../ui/more.js";
 import { Reading } from "../ui/Reading.js";
 import { useAllDrivers, useTrailers } from "../ui/units.js";
 import { QuickAction } from "./Actions.js";
+import { All, Flag, Units } from "./All.js";
 import { FleetForm } from "./FleetForm.js";
-import { FleetFilter, useFleetName } from "./groups.js";
 import {
   byNumber,
   CLASSED,
@@ -18,6 +16,7 @@ import {
   fleetPath,
   idle,
   type Kind,
+  LISTS,
   nameOf,
   type Thing,
   type Trailer,
@@ -26,10 +25,9 @@ import {
   truckSays,
 } from "./model.js";
 import { FleetLink, FleetPage } from "./pages.js";
-import { mayAdd, mayRead, mayWrite, usePlaceNames, useThing, useThings } from "./queries.js";
+import { mayAdd, mayRead, mayWrite, usePlaceNames, useThing } from "./queries.js";
 
 const KINDS: Kind[] = ["truck", "trailer", "driver"];
-const LISTS: Record<Kind, string> = { truck: "Trucks", trailer: "Trailers", driver: "Drivers" };
 /** How many of a list the first page shows before somebody asks for the rest. */
 const MOST = 12;
 
@@ -136,7 +134,7 @@ function Today() {
                           .filter(Boolean)
                           .join(", ")}
                         {"trailerIds" in unit ? (
-                          <Pulled ids={unit.trailerIds} units={units} after />
+                          <Pulled ids={unit.trailerIds} units={units} after="with " />
                         ) : unit.truckId ? (
                           `, on truck ${numbers.get(unit.truckId) ?? ""}`
                         ) : (
@@ -171,29 +169,52 @@ function Today() {
           )}
           {sees.trucks && (
             <section className="card list">
-              <h2>Assignments{found.working.length > 0 && `, ${found.working.length} trucks`}</h2>
-              <ul>
-                {found.working.sort(byNumber).map((truck) => (
-                  <li key={truck.id} className="lineup">
-                    <Link to={fleetPath("truck", truck.id)}>
-                      <strong>{truck.unitNumber}</strong>
-                    </Link>
-                    <span>
-                      {truck.driverIds.map((id, i) => (
-                        <span key={id}>
-                          {i > 0 && " and "}
-                          <FleetLink kind="driver" id={id} name={names.get(id) ?? "Driver"} />
-                        </span>
-                      ))}
-                    </span>
-                    <span className="muted">
-                      {truck.outOfService && "Out of service"}
-                      <Pulled ids={truck.trailerIds} units={units} after={truck.outOfService} />
-                      {!truck.outOfService && !truck.trailerIds.length && "No trailer"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <h2>Assignments{found.working.length > 0 && `, ${found.working.length}`}</h2>
+              {found.working.length > 0 && (
+                <Units
+                  title="Assignments"
+                  things={found.working.sort(byNumber)}
+                  columns={[
+                    {
+                      name: "Truck",
+                      cell: (truck) => (
+                        <>
+                          <Link to={fleetPath("truck", truck.id)}>{truck.unitNumber}</Link>
+                          {truck.outOfService && <Flag>Out of service</Flag>}
+                        </>
+                      ),
+                    },
+                    {
+                      name: "Driver",
+                      cell: (truck) =>
+                        truck.driverIds.map((id, i) => (
+                          <Fragment key={id}>
+                            {i > 0 && ", "}
+                            <FleetLink kind="driver" id={id} name={names.get(id) ?? "Driver"} />
+                          </Fragment>
+                        )),
+                    },
+                    {
+                      name: "Trailer",
+                      cell: (truck) =>
+                        truck.trailerIds.length ? (
+                          truck.trailerIds.map((id) => (
+                            <div key={id}>
+                              <FleetLink
+                                kind="trailer"
+                                id={id}
+                                name={units.get(id)?.unitNumber ?? "Trailer"}
+                              />
+                              {units.get(id)?.outOfService && <Flag>Out of service</Flag>}
+                            </div>
+                          ))
+                        ) : (
+                          <span className="muted">None</span>
+                        ),
+                    },
+                  ]}
+                />
+              )}
               {!found.working.length && <p className="muted">No assignments.</p>}
             </section>
           )}
@@ -204,12 +225,21 @@ function Today() {
 }
 
 /** The trailers a truck pulls, each leading to its own page. */
-function Pulled({ ids, units, after }: { ids: string[]; units: Map<string, Trailer>; after?: boolean }) {
+function Pulled({
+  ids,
+  units,
+  after,
+}: {
+  ids: string[];
+  units: Map<string, Trailer>;
+  after?: boolean | string;
+}) {
   return ids.map((id, i) => {
     const trailer = units.get(id);
     return (
       <Fragment key={id}>
         {(i > 0 || after) && ", "}
+        {i === 0 && after}
         <FleetLink kind="trailer" id={id} name={trailer ? nameOf("trailer", trailer) : "Trailer"} />
         {trailer?.outOfService && <span className="late"> out of service</span>}
       </Fragment>
@@ -268,104 +298,6 @@ function Rows(props: {
       )}
       {!things.length && <p className="muted">{empty}</p>}
     </section>
-  );
-}
-
-function All({ kind }: { kind: Kind }) {
-  const { params, q, set, box } = useAsked();
-  const archived = params.get("archived") === "true";
-  const fleetId = params.get("fleet") ?? "";
-  const fleetName = useFleetName();
-  const things = useThings(kind, { q, archived, fleetId });
-  const trucks = useTrucks(kind !== "truck");
-  const drivers = useAllDrivers();
-  const today = dayOf(useNow());
-  const numbers = new Map(trucks.data?.map(({ id, unitNumber }) => [id, unitNumber]));
-  const names = new Map(drivers.data?.map(({ id, name }) => [id, name]));
-  const rows = things.data?.pages.flatMap((page) => page.items) ?? [];
-  const row = (thing: Thing): [about: string, where: string, state: string] => {
-    if ("driverIds" in thing)
-      return [
-        truckSays(thing),
-        thing.driverIds.map((id) => names.get(id) ?? "Driver").join(" and ") || "No driver",
-        thing.outOfService ? "Out of service" : "",
-      ];
-    const number = thing.truckId && numbers.get(thing.truckId);
-    const where = number ? `Truck ${number}` : thing.truckId ? "Assigned truck" : "No truck";
-    if ("name" in thing)
-      return [
-        CLASSED[thing.classification],
-        where,
-        thing.terminatedOn
-          ? `${thing.terminatedOn <= today ? "Left" : "Leaves"} ${dayFull(thing.terminatedOn, today)}`
-          : "",
-      ];
-    return [
-      trailerSays(thing),
-      where,
-      thing.outOfService ? "Out of service" : thing.needsReview ? "Review" : "",
-    ];
-  };
-  return (
-    <>
-      <search className="filters">
-        <label className="field">
-          Search
-          <input
-            type="search"
-            maxLength={100}
-            placeholder={kind === "driver" ? "Name" : "Unit number"}
-            {...box}
-          />
-        </label>
-        <label className="field">
-          Show
-          <select value={archived ? "true" : ""} onChange={(e) => set("archived", e.target.value)}>
-            <option value="">Active</option>
-            <option value="true">Archived</option>
-          </select>
-        </label>
-        <FleetFilter value={fleetId} set={(id) => set("fleet", id)} />
-      </search>
-      <Reading query={things} what={LISTS[kind]}>
-        <section className="card list loads">
-          <ul>
-            {rows.map((thing) => {
-              const [about, where, state] = row(thing);
-              return (
-                <li key={thing.id} className="load">
-                  <span>
-                    <Link to={fleetPath(kind, thing.id)}>
-                      <strong>{"name" in thing ? thing.name : thing.unitNumber}</strong>
-                    </Link>
-                    <span className="muted">
-                      {[about, !fleetId && fleetName(thing)].filter(Boolean).join(", ")}
-                    </span>
-                  </span>
-                  <span className="muted">{!archived && where}</span>
-                  <span className="late">{state}</span>
-                </li>
-              );
-            })}
-          </ul>
-          {!rows.length && (
-            <p className="muted" role="status">
-              There are no such {LISTS[kind].toLowerCase()}.
-            </p>
-          )}
-        </section>
-        {things.hasNextPage && (
-          <button
-            type="button"
-            className="button quiet"
-            disabled={things.isFetchingNextPage}
-            onClick={() => readMore(things)}
-          >
-            {things.isFetchingNextPage ? "Loading…" : "Show more"}
-          </button>
-        )}
-      </Reading>
-    </>
   );
 }
 

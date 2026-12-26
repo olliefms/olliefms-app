@@ -1,8 +1,7 @@
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { useInstall } from "../app.js";
 import { useNow } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
-import { readMore } from "../ui/more.js";
+import { Pager, usePages } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
 import type { Load } from "./model.js";
 import { LoadRows } from "./Rows.js";
@@ -13,29 +12,26 @@ const STATUS: Record<NonNullable<Load["status"]>, string> = {
   cancelled: "Canceled",
 };
 
-/** Loads a page at a time, newest first. */
+/** Loads a page at a time, newest first. A customer's are one card among others. */
 export function useLoadPages(filter: { customerId?: string; q?: string; status?: string; order?: string }) {
   const { client } = useInstall().session;
   const status =
     filter.status && filter.status in STATUS ? (filter.status as keyof typeof STATUS) : undefined;
   const order = filter.order === "oldest" ? "oldest" : "newest";
-  return useInfiniteQuery({
+  return usePages({
     queryKey: ["loads", "all", filter.customerId ?? "", status ?? "", order, filter.q ?? ""],
-    initialPageParam: "",
-    placeholderData: keepPreviousData,
-    queryFn: ({ pageParam, signal }) =>
+    local: !!filter.customerId,
+    read: (paging, options) =>
       client.loads.list(
         {
-          limit: 50,
           order,
           ...(status ? { status: [status] } : {}),
           ...(filter.customerId ? { customerId: filter.customerId } : {}),
           ...(filter.q ? { q: filter.q } : {}),
-          ...(pageParam ? { cursor: pageParam } : {}),
+          ...paging,
         },
-        { signal },
+        options,
       ),
-    getNextPageParam: (page) => page.nextCursor,
   });
 }
 
@@ -47,24 +43,15 @@ export function LoadPages(props: {
   const { pages, title, customer } = props;
   const now = useNow();
   return (
-    <Reading query={pages} what="Loads">
+    <Reading query={pages.query} what="Loads">
       <LoadRows
         title={title}
-        loads={pages.data?.pages.flatMap((page) => page.items) ?? []}
+        loads={pages.rows}
         now={now}
         empty="No loads found."
         {...(customer === undefined ? {} : { customer })}
       />
-      {pages.hasNextPage && (
-        <button
-          type="button"
-          className="button quiet"
-          disabled={pages.isFetchingNextPage}
-          onClick={() => readMore(pages)}
-        >
-          {pages.isFetchingNextPage ? "Loading…" : "Show more"}
-        </button>
-      )}
+      <Pager list={pages} what="loads" />
     </Reading>
   );
 }

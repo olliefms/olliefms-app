@@ -7,6 +7,7 @@ import { useCan, useNow, useTrucks } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { Glyph } from "../ui/Glyph.js";
 import { NeedRow } from "../ui/NeedRow.js";
+import { Pager, usePiece } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
 import { useTrailers } from "../ui/units.js";
 import { AddWork, ItemActions, ReportDefect, UnitLink } from "./Actions.js";
@@ -313,6 +314,7 @@ function Units() {
   const shown = [...units.values()].filter(([first]) =>
     first ? unitName(unitOfDue(first)).toLowerCase().includes(words) : false,
   );
+  const list = usePiece(shown);
   return (
     <>
       <search className="filters">
@@ -324,7 +326,7 @@ function Units() {
       <Reading query={query} what="Due">
         {shown.length > 0 && (
           <div className="card list loads holders">
-            {shown.map(
+            {list.rows.map(
               (services) =>
                 services[0] && (
                   <section key={services[0].unitId}>
@@ -337,6 +339,7 @@ function Units() {
             )}
           </div>
         )}
+        <Pager list={list} what="units" />
         {!shown.length && (
           <p className="card muted">
             {units.size ? "No matching unit in a service plan." : "No units in a service plan."}
@@ -364,6 +367,7 @@ function Work() {
     ...(category ? { category } : {}),
     ...(status === "completed" ? { from: since } : {}),
   });
+  const list = usePiece(jobs.data?.jobs ?? []);
   return (
     <>
       <search className="filters">
@@ -402,7 +406,8 @@ function Work() {
       </search>
       <Reading query={jobs} what="Work">
         {jobs.data?.more && <p className="old">Showing the newest.</p>}
-        <JobRows title="Work" jobs={jobs.data?.jobs ?? []} today={today} empty="No jobs found." />
+        <JobRows title="Work" jobs={list.rows} today={today} empty="No jobs found." />
+        <Pager list={list} what="jobs" />
       </Reading>
     </>
   );

@@ -1,4 +1,3 @@
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { Link, Navigate, NavLink, Route, Routes } from "react-router";
 import { NotFound, useInstall, useMe, useTitle } from "../app.js";
 import { useTerminals } from "../fleet/queries.js";
@@ -7,8 +6,8 @@ import { addDays, dayFull, dayOf } from "../time.js";
 import { useCan, useHolds, useNow, useOn } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { Glyph } from "../ui/Glyph.js";
-import { readMore } from "../ui/more.js";
 import { NeedRow } from "../ui/NeedRow.js";
+import { Pager, usePages, usePiece } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
 import { ApproveById, Pay, Run } from "./Actions.js";
@@ -226,23 +225,19 @@ function Statements({ own = false }: { own?: boolean }) {
   const asked = params.get("status") ?? "";
   const status = asked in STATUS ? (asked as Statement["status"]) : undefined;
   const driverId = own ? "" : (params.get("driver") ?? "");
-  const pages = useInfiniteQuery({
+  const pages = usePages({
     queryKey: ["settlements", "pages", status ?? "", driverId],
-    initialPageParam: "",
-    placeholderData: keepPreviousData,
-    queryFn: ({ pageParam, signal }) =>
+    read: (paging, options) =>
       client.settlements.list(
         {
-          limit: 50,
           ...(status ? { status } : {}),
           ...(driverId ? { driverId } : {}),
-          ...(pageParam ? { cursor: pageParam } : {}),
+          ...paging,
         },
-        { signal },
+        options,
       ),
-    getNextPageParam: (page) => page.nextCursor,
   });
-  const statements = pages.data?.pages.flatMap((page) => page.items) ?? [];
+  const statements = pages.rows;
   return (
     <>
       {!own && (
@@ -271,28 +266,21 @@ function Statements({ own = false }: { own?: boolean }) {
           </label>
         </search>
       )}
-      <Reading query={pages} what="Statements">
-        {!statements.length && <p className="card muted">No statements found.</p>}
-        {byPayDate(statements).map(({ day, statements: theirs }) => (
-          <StatementRows
-            key={day}
-            title={`Pay date ${dayFull(day, today)}`}
-            statements={theirs}
-            today={today}
-            named={!own}
-            whole={!pages.hasNextPage}
-          />
-        ))}
-        {pages.hasNextPage && (
-          <button
-            type="button"
-            className="button quiet"
-            disabled={pages.isFetchingNextPage}
-            onClick={() => readMore(pages)}
-          >
-            {pages.isFetchingNextPage ? "Loading…" : "Show more"}
-          </button>
-        )}
+      <Reading query={pages.query} what="Statements">
+        <div>
+          {!statements.length && <p className="card muted">No statements found.</p>}
+          {byPayDate(statements).map(({ day, statements: theirs }) => (
+            <StatementRows
+              key={day}
+              title={`Pay date ${dayFull(day, today)}`}
+              statements={theirs}
+              today={today}
+              named={!own}
+              whole={pages.page === 1 && !pages.next}
+            />
+          ))}
+        </div>
+        <Pager list={pages} what="statements" />
       </Reading>
     </>
   );
@@ -303,6 +291,7 @@ function Drivers() {
   const { query, payees, everybody } = usePayees();
   const words = (params.get("q") ?? q).toLowerCase();
   const found = payees.filter(({ name }) => name.toLowerCase().includes(words));
+  const list = usePiece(found);
   return (
     <>
       <search className="filters">
@@ -317,13 +306,14 @@ function Drivers() {
           <h2>Drivers ({found.length})</h2>
           {!found.length && <p className="muted">No drivers found.</p>}
           <ul>
-            {found.map(({ id, name }) => (
+            {list.rows.map(({ id, name }) => (
               <li key={id}>
                 <Link to={`/driver-pay/drivers/${id}`}>{name}</Link>
               </li>
             ))}
           </ul>
         </section>
+        <Pager list={list} what="drivers" />
       </Reading>
     </>
   );

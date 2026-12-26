@@ -12,6 +12,7 @@ import { useBoxes } from "../ui/boxes.js";
 import { DAY, DayBox } from "../ui/DayBox.js";
 import { download } from "../ui/download.js";
 import { Glyph } from "../ui/Glyph.js";
+import { Pager, usePiece } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
 import { rowId, useRows } from "../ui/rows.js";
 import { say } from "../ui/Said.js";
@@ -390,6 +391,7 @@ function Entries() {
   };
   const query = useEntries(asked);
   const entries = query.data?.items ?? [];
+  const list = usePiece(entries);
   return (
     <>
       <search className="filters">
@@ -419,7 +421,7 @@ function Entries() {
           <h2>Entries</h2>
           {entries.length ? (
             <ul>
-              {entries.map((entry) => (
+              {list.rows.map((entry) => (
                 <li key={entry.id}>
                   <div className="split">
                     <h3>
@@ -440,6 +442,7 @@ function Entries() {
             <p className="muted">No entries found.</p>
           )}
         </section>
+        <Pager list={list} what="entries" />
       </Reading>
     </>
   );

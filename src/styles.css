@@ -1029,6 +1029,33 @@ div.old > :last-child {
   margin: 0;
 }
 /* Its tabs scroll where they don't fit, and don't widen the page. */
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 var(--gap);
+}
+.pager > p {
+  margin: 0 8px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.pager > .number {
+  font-weight: 400;
+}
+.pager > [aria-current] {
+  border-color: currentColor;
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+.card > .pager {
+  margin: var(--gap) 0 0;
+}
+@media (max-width: 760px) {
+  .pager > .number {
+    display: none;
+  }
+}
 .top > .actions {
   min-width: 0;
   max-width: 100%;
@@ -1386,6 +1413,31 @@ nav.actions {
   }
   .rows td:is(:last-child, :nth-child(odd)) {
     text-align: right;
+  }
+  /* With this many columns, whatever fits goes on a line, each with its name. */
+  .rows.units tr {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .rows.units :is(th, td, td:last-child) {
+    order: 0;
+    text-align: left;
+  }
+  .rows.units th {
+    width: 100%;
+  }
+  .rows.units td:empty {
+    display: none;
+  }
+}
+.units .flag {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+@media (min-width: 761px) {
+  .list .units {
+    min-width: 0;
   }
 }
 
@@ -2528,14 +2580,6 @@ dd.offer {
 /* The button stays beside words that need more lines than one. */
 .split.beside {
   flex-wrap: nowrap;
-}
-.lineup {
-  display: grid;
-  grid-template-columns: 90px minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: 2px 14px;
-}
-.lineup > * {
-  overflow-wrap: anywhere;
 }
 /* Every driver, truck or trailer in one table: which, then a line for each paper or service. */
 .holders > section {

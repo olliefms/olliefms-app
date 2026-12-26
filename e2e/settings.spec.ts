@@ -39,7 +39,7 @@ test("somebody new is added, chooses a password by their link, and signs in", as
   await page.keyboard.press("Escape");
   await expect(sheet(page).getByLabel("Link", { exact: true })).toHaveValue(link);
   await send(page, "Done");
-  await expect(row(page, `Dana Whitfield ${id}`)).toContainText("Dispatcher");
+  await expect(page.getByRole("row").filter({ hasText: `Dana Whitfield ${id}` })).toContainText("Dispatcher");
 
   const theirs = await browser.newContext();
   const tab = await theirs.newPage();
@@ -189,6 +189,7 @@ test("where an outside identity provider keeps the accounts, people can only be 
   await page.goto("/settings/people");
   await expect(page.getByText("Managed by your identity provider.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add user" })).toHaveCount(0);
+  await page.getByLabel("Search").fill(username);
   await press(page, new RegExp(`^Block access.*${username}`));
   await send(page, "Block access");
   await said(page, /Access blocked/);

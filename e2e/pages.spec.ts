@@ -13,7 +13,7 @@ test.beforeAll(async () => {
     );
 });
 
-const rows = (page: Page) => page.getByRole("listitem").filter({ hasText: `Paged ${tag}` });
+const rows = (page: Page) => page.getByRole("row").filter({ hasText: `Paged ${tag}` });
 const pager = (page: Page) => page.getByRole("navigation", { name: "Pages of customers" });
 
 /** A server that counts its lists and can start anywhere in them. */

@@ -260,9 +260,9 @@ test("a customer who is sent no invoices isn't emailed by default, and a void on
   await page.getByRole("button", { name: "Cancel" }).click();
   await meanwhile("POST", `invoices/${invoice.id}/void`, { reason: "Test" });
   await page.goto(`/billing/all?q=${invoice.invoiceNumber}`);
-  const list = group(page, /^Invoices shown/);
-  await expect(list.getByRole("listitem")).toContainText("Void");
-  await expect(list).not.toContainText("owed");
+  const row = page.getByRole("row").filter({ hasText: invoice.invoiceNumber });
+  await expect(row).toContainText("Void");
+  await expect(row.getByRole("cell").last()).toHaveText("$0.00");
 });
 
 test("payments that can't be read say so, and a day can be typed", async ({ page }) => {

@@ -55,7 +55,7 @@ const userColumns: Column<Account>[] = [
       </>
     ),
   },
-  { name: "Username", cell: ({ username }) => username },
+  { name: "Username", cell: ({ username, displayName }) => username !== displayName && username },
   { name: "Email", cell: ({ email }) => email },
   { name: "Roles", cell: ({ roles }) => roles.map(roleName).join(", ") || "No role" },
   { name: "Last seen", cell: ({ lastSeenAt }) => lastSeenAt && when(lastSeenAt) },
@@ -114,7 +114,12 @@ function Outside({ people }: { people: Principal[] }) {
   const { client } = useInstall().session;
   const may = useCan();
   const me = useMe();
-  const list = usePiece(people);
+  const { q, box } = useAsked();
+  const list = usePiece(
+    people.filter(({ displayName, email }) =>
+      `${displayName} ${email ?? ""}`.toLowerCase().includes(q.toLowerCase()),
+    ),
+  );
   const columns: Column<Principal>[] = [
     {
       name: "Name",
@@ -166,7 +171,13 @@ function Outside({ people }: { people: Principal[] }) {
   return (
     <>
       <p className="lead">Managed by your identity provider. You can block access here.</p>
-      <Table title="Users" columns={columns} rows={list.rows} empty="No users yet." />
+      <search className="filters">
+        <label className="field">
+          Search
+          <input type="search" maxLength={200} placeholder="Name or email" {...box} />
+        </label>
+      </search>
+      <Table title="Users" columns={columns} rows={list.rows} empty="No users found." />
       <Pager list={list} what="users" />
     </>
   );

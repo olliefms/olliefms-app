@@ -1423,9 +1423,12 @@ nav.actions {
     order: 0;
     text-align: left;
   }
-  .rows.units th {
+  .rows.units :is(th, th:last-child) {
     order: -1;
     width: 100%;
+  }
+  .rows.units td::before {
+    font-weight: 400;
   }
   .rows.units .acts {
     width: 100%;

@@ -73,11 +73,8 @@ test("asking for the next page isn't lost when something changes meanwhile", asy
   );
   await turn(page, "Next").click();
   await expect.poll(() => asked).toBe(1);
-  // The page hears of the change and reads the list again, from its start.
-  const again = page.waitForRequest((request) => {
-    const url = new URL(request.url());
-    return url.pathname === "/v1/events" && !url.searchParams.has("cursor");
-  });
+  // The page hears of the change, and reads the load again with everything about it.
+  const again = page.waitForResponse((answer) => new URL(answer.url()).pathname === `/v1/loads/${load}`);
   await meanwhile("PATCH", `loads/${load}`, { pieceCount: 153 });
   await again;
   changed.resolve();

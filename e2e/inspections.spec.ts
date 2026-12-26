@@ -75,7 +75,7 @@ test("the office finds a report, certifies what it lists, and a repair that didn
 
   await signIn(page, await someone("safety"), `/maintenance/trucks/${truck.id}`);
   await page.getByRole("link", { name: "Inspections", exact: true }).click();
-  const rows = page.getByRole("listitem").filter({ hasText: `Truck 9-${tag}` });
+  const rows = page.getByRole("row").filter({ hasText: `Truck 9-${tag}` });
   await expect(rows).toHaveCount(2);
   await expect(page.getByLabel("Truck, trailer or driver")).toHaveValue(`Truck 9-${tag}`);
   // The box keeps the keyboard and what is typed, and goes empty with the filter.

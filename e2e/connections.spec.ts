@@ -330,7 +330,7 @@ test("somebody who isn't an owner may be let export, keeps it when other access 
   await saved(["olliefms:company:export"]);
   await press(page, "Edit extra access");
   await sheet(page)
-    .getByRole("group", { name: "Terminals", exact: true })
+    .getByRole("group", { name: "Terminals and fleets", exact: true })
     .getByRole("checkbox", { name: "Edit" })
     .check();
   await expect.poll(async () => all.getByRole("checkbox", { name: "Export" }).isChecked()).toBe(true);

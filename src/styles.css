@@ -1104,7 +1104,7 @@ summary h2 {
 }
 .filters {
   display: grid;
-  grid-template-columns: minmax(220px, 420px) 200px 200px;
+  grid-template-columns: minmax(220px, 420px) repeat(3, minmax(0, 200px));
   gap: 0 12px;
 }
 .field input,

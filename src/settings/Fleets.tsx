@@ -1,11 +1,12 @@
 import type { Body } from "@olliefms/sdk";
 import { Fragment, useState } from "react";
 import { Link } from "react-router";
-import { useInstall, useTitle } from "../app.js";
+import { NotFound, useInstall, useTitle } from "../app.js";
 import { type FleetGroup, useFleets } from "../fleet/groups.js";
-import { type Kind, nameOf, type Thing } from "../fleet/model.js";
+import { type Driver, type Kind, nameOf, type Thing, works } from "../fleet/model.js";
 import { mayRead, mayWrite, useFleetSave } from "../fleet/queries.js";
-import { useSaveAbout } from "../save.js";
+import { openedOn, useSaveAbout } from "../save.js";
+import { dayOf } from "../time.js";
 import { useCan, useTrucks } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { useBoxes } from "../ui/boxes.js";
@@ -18,6 +19,7 @@ import { useAllDrivers, useTrailers } from "../ui/units.js";
 
 const READS = ["fleets"];
 const KINDS: Kind[] = ["driver", "truck", "trailer"];
+const TYPES: Record<Kind, string> = { driver: "Drivers", truck: "Trucks", trailer: "Trailers" };
 /** The server moves so many of a kind at once, and all of them or none. */
 const MOST = 200;
 const countSays = (count: number, kind: Kind) => `${count} ${kind}${count === 1 ? "" : "s"}`;
@@ -29,6 +31,7 @@ export function Fleets() {
   const { params, set } = useAsked();
   const all = params.get("archived") === "true";
   useTitle("Fleets");
+  if (query.data === null) return <NotFound />;
   const rows = (query.data ?? []).filter(({ archived }) => all || !archived);
   const fills = KINDS.some((kind) => may(mayWrite[kind]) && may(mayRead[kind]));
   return (
@@ -146,11 +149,15 @@ function FleetSheet({ fleet, close }: { fleet?: FleetGroup; close: () => void })
   const [was] = useState(fleet);
   const boxes = useBoxes({ name: was?.name ?? "", notes: was?.notes ?? "" });
   const { typed, changed } = boxes;
-  const save = useSaveAbout(READS, (body: Body<"fleets.update">, idempotencyKey) =>
-    was
-      ? client.fleets.update(was.id, body, { idempotencyKey })
-      : client.fleets.create(body as Body<"fleets.create">, { idempotencyKey }),
-  );
+  const [guard] = useState(() => openedOn("fleet"));
+  const save = useSaveAbout(READS, async (body: Body<"fleets.update">, idempotencyKey) => {
+    if (!was) return client.fleets.create(body as Body<"fleets.create">, { idempotencyKey });
+    await guard(idempotencyKey, async () => {
+      const { name, notes } = await client.fleets.get(was.id);
+      return name !== was.name || notes !== was.notes;
+    });
+    return client.fleets.update(was.id, body, { idempotencyKey });
+  });
   return (
     <Sheet
       title={was ? `Edit ${was.name}` : "Add fleet"}
@@ -200,13 +207,24 @@ function AddMembers({ fleet, close }: { fleet: FleetGroup; close: () => void }) 
     client.fleets.addMembers(fleet.id, body, { idempotencyKey }),
   );
   const names = new Map(fleets.data?.map(({ id, name }) => [id, name]));
-  const all = ((reads[kind].data ?? []) as Thing[]).filter(({ fleetId }) => fleetId !== fleet.id);
+  const today = dayOf(Date.now());
+  const from = (one: Kind) =>
+    ((reads[one].data ?? []) as Thing[]).filter(
+      (thing) => thing.fleetId !== fleet.id && (one !== "driver" || works(thing as Driver, today)),
+    );
   const words = q.trim().toLowerCase();
-  const shown = all
+  const shown = from(kind)
     .filter((thing) => nameOf(kind, thing).toLowerCase().includes(words))
     .sort((a, b) => nameOf(kind, a).localeCompare(nameOf(kind, b), undefined, { numeric: true }));
-  const count = KINDS.reduce((sum, one) => sum + picked[one].length, 0);
-  const over = KINDS.find((one) => picked[one].length > MOST);
+  // Whoever has gone from the list since they were ticked isn't sent.
+  const chosen = (one: Kind) => {
+    const there = new Set(from(one).map(({ id }) => id));
+    return picked[one].filter((id) => there.has(id));
+  };
+  const members = { driverIds: chosen("driver"), truckIds: chosen("truck"), trailerIds: chosen("trailer") };
+  const count = Object.values(members).reduce((sum, { length }) => sum + length, 0);
+  const over = Object.values(members).some(({ length }) => length > MOST);
+  const first = shown.slice(0, MOST).map(({ id }) => id);
   const turn = (ids: string[], on: boolean) =>
     setPicked((was) => ({
       ...was,
@@ -217,24 +235,16 @@ function AddMembers({ fleet, close }: { fleet: FleetGroup; close: () => void }) 
       title={`Add to ${fleet.name}`}
       submit={count ? `Add ${count}` : "Add"}
       busy={save.isPending}
-      problem={save.error?.message ?? (over && `At most ${MOST} ${over}s at once.`)}
+      problem={over ? `At most ${MOST} of a type at once.` : save.error?.message}
       close={close}
       onSubmit={() => {
-        if (!count) return close();
-        if (over) return;
-        save.mutate(
-          {
-            ...(picked.driver.length ? { driverIds: picked.driver } : {}),
-            ...(picked.truck.length ? { truckIds: picked.truck } : {}),
-            ...(picked.trailer.length ? { trailerIds: picked.trailer } : {}),
+        if (!count || over) return;
+        save.mutate(Object.fromEntries(Object.entries(members).filter(([, { length }]) => length)), {
+          onSuccess: ({ drivers, trucks, trailers }) => {
+            say(`${drivers + trucks + trailers} added to ${fleet.name}.`);
+            close();
           },
-          {
-            onSuccess: () => {
-              say(`${count} added to ${fleet.name}.`);
-              close();
-            },
-          },
-        );
+        });
       }}
     >
       <div className="pair">
@@ -243,7 +253,7 @@ function AddMembers({ fleet, close }: { fleet: FleetGroup; close: () => void }) 
           <select value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
             {kinds.map((one) => (
               <option key={one} value={one}>
-                {{ driver: "Drivers", truck: "Trucks", trailer: "Trailers" }[one]}
+                {TYPES[one]}
                 {picked[one].length > 0 && ` (${picked[one].length})`}
               </option>
             ))}
@@ -251,24 +261,26 @@ function AddMembers({ fleet, close }: { fleet: FleetGroup; close: () => void }) 
         </label>
         <label className="field">
           Search
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            // It searches as one types: Enter would send the form.
+            onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+          />
         </label>
       </div>
       <Reading query={reads[kind]} what="The list">
-        <div className="ticks many">
+        <fieldset className="ticks many">
+          <legend className="hidden">{TYPES[kind]}</legend>
           {shown.length > 1 && (
             <label>
               <input
                 type="checkbox"
-                checked={shown.every(({ id }) => picked[kind].includes(id))}
-                onChange={(e) =>
-                  turn(
-                    shown.map(({ id }) => id),
-                    e.target.checked,
-                  )
-                }
+                checked={first.every((id) => picked[kind].includes(id))}
+                onChange={(e) => turn(first, e.target.checked)}
               />
-              All {shown.length}
+              {shown.length > MOST ? `First ${MOST}` : `All ${shown.length}`}
             </label>
           )}
           {shown.map((thing) => (
@@ -285,7 +297,7 @@ function AddMembers({ fleet, close }: { fleet: FleetGroup; close: () => void }) 
             </label>
           ))}
           {!shown.length && <p className="muted">None.</p>}
-        </div>
+        </fieldset>
       </Reading>
     </Sheet>
   );

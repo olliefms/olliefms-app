@@ -296,10 +296,10 @@ type Linked = "driverId" | "truckId" | "trailerId" | "tripId" | "loadId";
 
 /** Records an expense, or changes one. A driver records only their own, without what the office decides. */
 export function ExpenseForm(props: { expense?: Expense; start?: Start; close: () => void }) {
-  const { terminals } = useFleetClock();
+  const { waits } = useFleetClock();
   // A day and a time mean nothing until it is known whose clock they are on.
-  return terminals.isLoading ? (
-    <ReadingSheet query={terminals} what="Expense" close={props.close}>
+  return waits ? (
+    <ReadingSheet query={waits} what="Expense" close={props.close}>
       {null}
     </ReadingSheet>
   ) : (
@@ -317,7 +317,7 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
   const go = useNavigate();
   const names = useNames();
   const clock = useFleetClock();
-  const [{ zone, today }] = useState(clock);
+  const [{ zone, today, known }] = useState(clock);
   const work = useNamedWork(expense ?? {});
   const [was] = useState<Draft | undefined>(() => expense && draftOf(expense, zone));
   const boxes = useBoxes(
@@ -342,7 +342,7 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
     if (leaves) draft.truckId = draft.trailerId = "";
     const body = bodyOf(draft, was, !own, zone);
     // Whoever isn't told the fleet's clock can be a day off it: left as it was, today is the server's.
-    if (!was && !clock.known && !boxes.changed("incurredOn")) delete body.incurredOn;
+    if (!was && !known && !boxes.changed("incurredOn")) delete body.incurredOn;
     return body;
   };
   const save = useExpenseSave(
@@ -487,7 +487,7 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
         {boxes.dollars("amount", "Amount, $", { required: true, most: MOST })}
       </div>
       <div className="pair">
-        {boxes.day("incurredOn", "Day", { required: true, max: clock.known ? today : "" })}
+        {boxes.day("incurredOn", "Day", { required: true, max: known ? today : "" })}
         <label className="field">
           {zone === here ? "Time" : <Zoned words="Time" zone={zone} />}
           <input type="time" value={now.time ?? ""} onChange={(e) => set("time", e.target.value)} />

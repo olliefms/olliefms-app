@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import { NotFound, useMe } from "../app.js";
 import type { Me } from "../auth/session.js";
+import { useTimeZone } from "../expenses/queries.js";
 import { ExportPage } from "../export/Export.js";
 import { seesExport } from "../export/model.js";
 import { can } from "../features/model.js";
@@ -131,6 +132,8 @@ const Flag = ({ children }: { children: string }) => (
 
 function TerminalsFlag() {
   const { data } = useTerminals();
+  // With a time zone of its own a company can do without.
+  if (useTimeZone().data?.source === "company") return null;
   return data && !data.some(({ archived }) => !archived) && <Flag>none yet</Flag>;
 }
 function EmailFlag() {

@@ -248,7 +248,7 @@ tablets. Nobody can give access they don't have themselves.
 Fleets are optional groups of drivers, trucks and trailers, apart from the terminal, which is a place. Whoever
 manages terminals adds them under Settings, Fleets, and **Add members** moves up to 200 of each kind at once. A
 fleet with members can't be archived. Lists of drivers, trucks, trailers and trips can be narrowed to one fleet; a
-trip counts by the fleet its driver, truck or trailer is in now. The company's own time zone is on the Terminals page: it
+trip counts by the fleet its truck or either driver is in now. The company's own time zone is on the Terminals page: it
 decides which day work near midnight falls on, so change it between quarters. Without one, the main terminal's
 counts. Both need server `bacd390` or later; see the server's guide,
 [Fleets](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/fleets.md).

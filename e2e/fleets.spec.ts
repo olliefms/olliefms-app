@@ -8,6 +8,19 @@ const said = (page: Page, words: string) =>
   expect(page.getByRole("status").filter({ hasText: words }).first()).toBeVisible();
 const row = (page: Page, words: string) => page.getByRole("listitem").filter({ hasText: words });
 const tag = () => crypto.randomUUID().slice(0, 8);
+/** A trip of a truck's own, with no load on it. */
+const plainTrip = async (truckId: string) => {
+  const yard = await meanwhile("POST", "facilities", {
+    name: `Yard ${tag()}`,
+    address: { line1: "1 Main St", city: "Waco", state: "TX", postalCode: "76701" },
+    timezone: "America/Chicago",
+  });
+  return meanwhile("POST", "trips", {
+    tripNumber: `TR-${tag()}`,
+    truckId,
+    stops: [{ kind: "waypoint", facilityId: yard.id }],
+  });
+};
 
 test("a fleet is added, filled, listed and archived once empty", async ({ page }) => {
   const name = `Reefers ${tag()}`;
@@ -65,11 +78,51 @@ test("a fleet is added, filled, listed and archived once empty", async ({ page }
 
 test("trips are narrowed to a fleet", async ({ page }) => {
   const fleet = await meanwhile("POST", "fleets", { name: `Flatbeds ${tag()}` });
+  const [mine, other] = [await equipment({ truck: { fleetId: fleet.id } }), await equipment()];
+  const [inside, outside] = [await plainTrip(mine.truck.id), await plainTrip(other.truck.id)];
   await signIn(page, await someone("fleet_manager"), "/trips/all");
-  const asked = page.waitForResponse((answer) => answer.url().includes(`fleetId=${fleet.id}`));
+  await expect(page.getByText(outside.tripNumber)).toBeVisible();
   await page.getByRole("combobox", { name: "Fleet" }).selectOption({ label: fleet.name });
-  await expect(page).toHaveURL(new RegExp(`fleet=${fleet.id}`));
-  expect((await asked).status()).toBe(200);
+  await expect(page.getByText(outside.tripNumber)).toHaveCount(0);
+  await expect(page.getByText(inside.tripNumber)).toBeVisible();
+});
+
+test("Enter in the members search sends nothing, and an archived fleet doesn't hold a truck back", async ({
+  page,
+}) => {
+  const fleet = await meanwhile("POST", "fleets", { name: `Tankers ${tag()}` });
+  const { truck } = await equipment({ truck: { fleetId: fleet.id } });
+  const { driver, tag: own } = await equipment();
+  await meanwhile("PATCH", `trucks/${truck.id}`, { archived: true });
+  await signIn(page, await someone("fleet_manager"), "/settings/fleets");
+  await button(page, `Add members to ${fleet.name}`).click();
+  await sheet(page).getByLabel("Search").fill(own);
+  await sheet(page).getByLabel(driver.name).check();
+  await sheet(page).getByLabel("Search").press("Enter");
+  await expect(sheet(page).getByRole("button", { name: "Add 1" })).toBeVisible();
+  expect((await meanwhile("GET", `fleets/${fleet.id}`)).drivers).toBe(0);
+
+  await meanwhile("PATCH", `fleets/${fleet.id}`, { archived: true });
+  await page.goto(`/fleet/trucks/${truck.id}`);
+  await button(page, "Restore").click();
+  await said(page, "restored, without its archived fleet");
+});
+
+test("a new expense starts on the company's own day, however late that is known", async ({ page }) => {
+  // Wherever it is another day than the UTC one, as long as the test runs.
+  const zone = Date.now() % 86_400_000 < 37_800_000 ? "Pacific/Pago_Pago" : "Pacific/Kiritimati";
+  await page.route("**/v1/settings/time-zone", async (route) => {
+    await new Promise((done) => setTimeout(done, 1500));
+    await route.fulfill({
+      json: { timeZone: zone, effectiveTimeZone: zone, source: "company" },
+      headers: { "access-control-allow-origin": "*" },
+    });
+  });
+  await signIn(page, await someone("fleet_manager"), "/expenses");
+  await button(page, "Add expense").click();
+  await expect(sheet(page).getByLabel("Day", { exact: true })).toHaveValue(
+    new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(new Date()),
+  );
 });
 
 test("a server from before fleets shows none, and its days go by the main terminal", async ({ page }) => {
@@ -79,7 +132,7 @@ test("a server from before fleets shows none, and its days go by the main termin
       route.fulfill({ status: 404, contentType: "application/problem+json", body: '{"title":"Not found"}' }),
     );
   await signIn(page, await someone("fleet_manager"), "/settings/terminals");
-  await expect(page.getByText("The main terminal's time zone sets the fleet's day.")).toBeVisible();
+  await expect(page.getByText(/^(The main terminal's time zone sets|Fleet days use UTC)/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Fleets", exact: true })).toHaveCount(0);
   await page.goto(`/fleet/trucks/${truck.id}/edit`);
   await expect(page.getByLabel("Unit number")).toHaveValue(truck.unitNumber);

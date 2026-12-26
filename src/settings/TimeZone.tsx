@@ -15,9 +15,17 @@ const FROM = { company: "", terminal: " (main terminal's)", default: " (default)
 /** The clock the company's days go by. */
 export function CompanyTimeZone() {
   const query = useTimeZone();
+  const terminals = useTerminals();
   const may = useCan();
   // A server from before it goes by the main terminal's.
-  if (query.data === null) return <p className="lead">The main terminal's time zone sets the fleet's day.</p>;
+  if (query.data === null)
+    return (
+      <p className="lead">
+        {terminals.data?.length === 0
+          ? "Fleet days use UTC until you add a terminal."
+          : "The main terminal's time zone sets the fleet's day."}
+      </p>
+    );
   const { data } = query;
   return (
     <Reading query={query} what="Time zone">
@@ -50,7 +58,8 @@ export function CompanyTimeZone() {
 
 function ZoneForm({ own, close }: { own: string | null; close: () => void }) {
   const { client } = useInstall().session;
-  const home = useTerminals().data?.find(({ isDefault }) => isDefault);
+  const terminals = useTerminals().data;
+  const home = terminals?.find(({ isDefault }) => isDefault);
   const boxes = useBoxes({ timeZone: own ?? "" });
   const zones = Object.fromEntries(ZONES) as Record<string, string>;
   if (own && !zones[own]) zones[own] = zoneName(own);
@@ -75,7 +84,11 @@ function ZoneForm({ own, close }: { own: string | null; close: () => void }) {
       }}
     >
       {boxes.choice("timeZone", "Time zone", {
-        "": home ? `Main terminal's: ${zoneName(home.timezone)}` : "Default: UTC",
+        "": home
+          ? `Main terminal's: ${zoneName(home.timezone)}`
+          : terminals
+            ? "Default: UTC"
+            : "Main terminal's",
         ...zones,
       })}
       <p className="muted">Change it between quarters: work near midnight moves to another day.</p>

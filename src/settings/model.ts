@@ -70,7 +70,7 @@ const AREAS: [name: string, label: string, more?: Record<string, string>][] = [
   ["blobs", "Documents"],
   ["ifta", "Fuel tax"],
   ["accounting", "Accounting"],
-  ["terminals", "Terminals"],
+  ["terminals", "Terminals and fleets"],
   ["devices", "Truck tablets"],
   ["events", "Audit history"],
   ["users", "Users and access"],

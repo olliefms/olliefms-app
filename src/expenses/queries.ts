@@ -115,8 +115,15 @@ export function useFleetClock() {
   const home = terminals.data?.find(({ isDefault }) => isDefault);
   const own = useTimeZone();
   const zone = own.data?.effectiveTimeZone ?? (terminals.data ? (home?.timezone ?? "UTC") : here);
-  const known = !!own.data || (!!terminals.data && !own.isLoading);
-  return { zone, known, terminals, today: dayOf(useNow(), zone) };
+  // The main terminal decides only where the server says nothing of a time zone of the company's own.
+  const known = !!own.data || (own.data === null && !!terminals.data);
+  return {
+    zone,
+    known,
+    /** The read still on its way that decides it. */
+    waits: own.isLoading ? own : terminals.isLoading && !own.data ? terminals : undefined,
+    today: dayOf(useNow(), zone),
+  };
 }
 
 /** Whether this person may record an expense, or change this one. A driver's own reach only their own. */

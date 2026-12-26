@@ -48,9 +48,10 @@ export function FleetFilter({ value, set }: { value: string; set: (id: string) =
       <select value={value} onChange={(e) => set(e.target.value)}>
         <option value="">Any</option>
         {value && !open.some(({ id }) => id === value) && <option value={value}>Selected</option>}
-        {open.map(({ id, name }) => (
+        {open.map(({ id, name, archived }) => (
           <option key={id} value={id}>
             {name}
+            {archived && ", archived"}
           </option>
         ))}
       </select>

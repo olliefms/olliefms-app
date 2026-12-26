@@ -125,6 +125,9 @@ export async function readTrips(queries: QueryClient, client: OllieClient, ids: 
   );
 }
 
+/** What can move the hour a company's day begins, and with it what is counted by the day. */
+const CLOCK = /^(terminal|company_time_zone)$/;
+
 /** Reads again whatever these changes touched, and nothing else. */
 export function readChanged(queries: QueryClient, client: OllieClient, changes: Change[]) {
   const trips = new Set<string>();
@@ -204,7 +207,7 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
     if (kind === "trailer") again(["trailers"]);
     // A fleet says how many are in it.
     if (/^(fleet|driver|truck|trailer)$/.test(kind)) again(["fleets"]);
-    if (/^(terminal|company_time_zone)$/.test(kind)) again(["settings", "time-zone"]);
+    if (CLOCK.test(kind)) for (const key of [["settings", "time-zone"], ["receivables"]]) again(key);
     // Trips carry the names of their truck, trailers and drivers.
     if (kind === "truck" || kind === "trailer" || kind === "driver") again(["trips"]);
     if (/^(maintenance|inspection)/.test(kind))
@@ -214,11 +217,11 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
     if (/^(settlement|pay_|escrow|per_diem|minimum_pay|driver_away)/.test(kind))
       for (const key of ["settlements", "pay"]) again([key]);
     // What a driver is paid for days away can be their terminal's, or the company's.
-    if (kind === "driver" || kind === "terminal")
+    if (kind === "driver" || CLOCK.test(kind))
       for (const what of ["perDiem", "minimum"]) again(["pay", what]);
     // A draft is worked out from these each time it is read. Trips change all day, so only the one
     // on screen is read again for them.
-    if (kind === "expense" || kind === "driver" || kind === "terminal") again(["settlements"]);
+    if (kind === "expense" || kind === "driver" || CLOCK.test(kind)) again(["settlements"]);
     if (kind === "trip" || kind === "load" || kind === "invoice") again(["settlements", "one"]);
   }
   for (const queryKey of stale.values()) queries.invalidateQueries({ queryKey });
@@ -252,7 +255,7 @@ export function gather(read: (changes: Change[]) => void, soon = 500, atMostEver
 const SLOW = 1_000;
 /** What the books are made of, and what is posted to them. */
 const BOOKED =
-  /^(accounting|ledger|vendor|bill|bank|invoice|payment|receivable|expense|settlement|pay_|escrow|factor|advance)/;
+  /^(accounting|company_time_zone|ledger|vendor|bill|bank|invoice|payment|receivable|expense|settlement|pay_|escrow|factor|advance)/;
 const text = (value: unknown) => (typeof value === "string" ? value : undefined);
 
 /** Keeps what is on screen up to date with what others change, for whoever may read the journal. */
@@ -283,7 +286,11 @@ export function useLive(me: Me) {
     // A fuel tax return is worked out from a quarter's miles and fuel each time it is read.
     const tax = gather(
       (changes) => {
-        if (changes.some(({ kind }) => /^(ifta|expense|truck$|terminal$|compliance)/.test(kind)))
+        if (
+          changes.some(({ kind }) =>
+            /^(ifta|expense|truck$|terminal$|company_time_zone$|compliance)/.test(kind),
+          )
+        )
           queries.invalidateQueries({ queryKey: ["ifta"] });
       },
       1_000,

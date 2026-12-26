@@ -128,7 +128,7 @@ export const importWarning = ({ options: { replace, discardChanges } }: Pick<Run
     replace &&
       discardChanges &&
       "Everything changed in its records since is lost, including changes made after this trial run.",
-    "This can't be undone, only replaced by another import until new records are added here.",
+    "This can't be undone. Another import can replace it, but only until new records are added here.",
     "Nobody is notified.",
   ]
     .filter(Boolean)

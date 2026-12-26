@@ -54,7 +54,7 @@ export function useHeld<T, R>(save: UseMutationResult<R, Error, T>) {
     held: !!sent,
     problem:
       sent && save.error
-        ? `${save.error instanceof OllieApiError ? save.error.message : "No response."} It may already be saved. Trying again here won't duplicate it. If you close this, check the list first.`
+        ? `${save.error instanceof OllieApiError ? save.error.message : "No response."} It may already be saved. Try again here: it won't be duplicated. If you close this, check the list first.`
         : save.error?.message,
     send: (body: T, onSuccess: (result: R) => void) => {
       const now = sent ?? { body };

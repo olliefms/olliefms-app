@@ -38,8 +38,7 @@ export function Features() {
                 <li key={name} className="load acts">
                   <span>
                     <strong>{label}</strong>
-                    {/* Only one that is newer than the app needs the server's explanation. */}
-                    {!FEATURE_WORDS[name] && <span className="muted">{summary}</span>}
+                    <span className="muted">{FEATURE_WORDS[name]?.about ?? summary}</span>
                   </span>
                   <span>
                     <span className={on ? undefined : "muted"}>

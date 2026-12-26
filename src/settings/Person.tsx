@@ -412,8 +412,7 @@ function ExtraForm({ account, close }: { account: Account; close: () => void }) 
           })}
           {area.can.some(({ scope }) => scope === people) && (
             <p className="muted">
-              Editing users includes creating sign-in links, so they could sign in as anyone with no more
-              access than theirs.
+              With sign-in links, they could sign in as anyone with no more access than theirs.
             </p>
           )}
         </fieldset>

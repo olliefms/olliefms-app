@@ -72,7 +72,7 @@ export const thenSays = (features: Feature[]): string[] =>
 export function whyNot(e: Error, asked: Feature[]): string {
   if (!(e instanceof OllieApiError)) return e.message;
   if (e.code === "feature-in-use")
-    return "Factoring is in use. Set factored customers to direct billing, then collect or reassign their open invoices.";
+    return "Factoring is in use. Set factored customers to direct billing, then collect their open invoices or remove the factor from them.";
   if (e.code === "feature-needed") {
     // Somebody else switched one meanwhile. The page has just been read again.
     const names = asked.map(({ name }) => featureSays(name));

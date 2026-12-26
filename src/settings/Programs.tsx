@@ -40,8 +40,8 @@ function removalSays(kind: Program["kind"], off: boolean) {
   if (kind !== "metadata")
     return "Permanent, and ends its sessions. Its records are kept. If it's in the server configuration, turn it off instead, or it returns at the next restart.";
   return off
-    ? "This unblocks it. It returns, turned on, at the next sign-in."
-    : "Ends its sessions. It returns at the next sign-in. To block it, turn it off instead.";
+    ? "This unblocks it. It returns, turned on, the next time someone signs in with it."
+    : "Ends its sessions. It returns the next time someone signs in with it. To block it, turn it off instead.";
 }
 const usedSays = ({ lastUsedAt }: Program) => (lastUsedAt ? `Last used ${when(lastUsedAt)}` : "Never used");
 const LOST = "Check the list first: if it was added, open it and create a new secret.";
@@ -399,8 +399,8 @@ function NewSecret({ program, close }: { program: Program; close: () => void }) 
       }
     >
       <p>
-        The old secret stops working immediately. If it was exposed, also turn the integration off for an
-        hour.
+        The old secret stops working immediately. If it was exposed, also turn the integration off for an hour
+        to end open connections.
       </p>
     </Sheet>
   );

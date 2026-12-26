@@ -85,7 +85,7 @@ export function CustomerFactoring({ id, name }: { id: string; name: string }) {
                 notice.factorId === buyer?.id ? (
                   <p className="late">
                     Released {dayFull(notice.releasedOn, today)}, but new invoices still remit to{" "}
-                    {notice.factorName}. Update it below.
+                    {notice.factorName}. Update the remit-to below.
                   </p>
                 ) : (
                   <p className="muted">Released {dayFull(notice.releasedOn, today)}. Remits to us again.</p>

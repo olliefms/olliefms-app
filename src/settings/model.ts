@@ -167,6 +167,7 @@ export interface Rule {
 export const RULES: { title: string; about?: string; feature?: string; rules: Record<string, Rule> }[] = [
   {
     title: "Arrivals and departures",
+    about: "Recorded automatically from truck positions.",
 
     rules: {
       GEOFENCE: {

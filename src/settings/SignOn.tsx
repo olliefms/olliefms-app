@@ -283,7 +283,8 @@ function Form({ state, close }: { state: State; close: () => void }) {
       )}
       {other && (
         <p className="old" role="status">
-          A new issuer or client ID unlinks {users(connected)} until they link again.{strands(state)}
+          A new issuer or client ID unlinks {users(connected)}. They link again by verified email, or by
+          signing in here once.{strands(state)}
         </p>
       )}
       <fieldset>
@@ -348,7 +349,7 @@ function Form({ state, close }: { state: State; close: () => void }) {
       )}
       {required && (!was?.required || Number(typed("recheckDays")) < was.recheckDays) && (
         <p className="old" role="status">
-          Users past this limit are signed out now.
+          Users who haven't signed in with it within this limit are signed out now.
         </p>
       )}
       {!!was && ((was.required && !required) || (was.enabled && !enabled)) && (

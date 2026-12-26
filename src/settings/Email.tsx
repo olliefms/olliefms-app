@@ -341,7 +341,7 @@ function Refusals() {
                     words={
                       reason === "unsubscribed"
                         ? "They unsubscribed. Continue only if they asked you to."
-                        : "Earlier emails aren't resent."
+                        : "Earlier emails aren't resent. If rejected again, it returns to this list."
                     }
                     done={`${address} can receive email again.`}
                     change={() => client.email.unsuppress(address)}

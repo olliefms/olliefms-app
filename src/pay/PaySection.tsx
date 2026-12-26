@@ -13,6 +13,7 @@ import { Opens } from "../ui/Sheets.js";
 import { ApproveById, Pay, Run } from "./Actions.js";
 import { Deductions, DriverPage, Escrows, RateFacts } from "./DriverPage.js";
 import { AddAdjustment, RatesForm, ScheduleForm } from "./Forms.js";
+import { CompanyMinimum } from "./MinimumPay.js";
 import { byPayDate, periodSays, STATUS, type Statement, scheduleSays, statementSays } from "./model.js";
 import { CompanyPerDiem, DaysAway, EditTerminalPerDiem, TerminalPerDiem } from "./PerDiem.js";
 import { stuck } from "./perDiem.js";
@@ -327,6 +328,7 @@ function Setup() {
         </section>
       </Reading>
       <CompanyPerDiem />
+      <CompanyMinimum />
       {terminals.isEnabled && (
         <Reading query={terminals} what="Terminals">
           {!open.length && <p className="muted">No terminals.</p>}

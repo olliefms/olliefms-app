@@ -309,6 +309,23 @@ It needs server commit `970dbe4` or later; with an older one the app shows none 
 version, and don't go back to an older one after. The rules, and what the IRS asks for, are in the server's guide:
 [Per diem](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/per-diem.md).
 
+### Minimum pay
+
+Driver pay, Rates sets the least a company driver earns in a pay period, before deductions: dollars, or miles with each missing one paid,
+per week or per pay period. A driver's pay page gives them a minimum of their own, or none; everybody who isn't a
+company driver has only one of their own. Reimbursements, per diem and, unless you say otherwise, bonuses come on top. It is off until you set it, and takes `pay:write`. It counts on pay periods that start on the
+day you set it or later, unless you choose an earlier first day, and changing a minimum
+in force counts on every statement not yet approved.
+
+A draft shows how the minimum was worked out. When pay is made up and too few days have a trip, it can't be approved
+until somebody with `driver-settlements:write` sets how many work days the driver missed, or 0. **More** in the form has the days per week,
+what days missed do, what counts, and whether a trip paid later takes back minimum pay for its days. That last one is
+on unless you change it: tell drivers first, and note that some states ask for their written agreement.
+
+It needs server commit `03b96b5` or later; with an older one the app shows none of it. Set it only once every copy of
+your server runs that version. The rules are in the server's guide:
+[Minimum pay](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/minimum-pay.md).
+
 ### Features
 
 Settings, Features turns off what your company doesn't use, such as fuel tax or driver pay, for somebody with

@@ -233,6 +233,8 @@ export interface Waits {
   amount: boolean;
   /** Trips paid by the mile whose last day isn't over. */
   notOver: string[];
+  /** Minimum pay waits for the days missed, or for a rate for missing miles. */
+  minimum: "days" | "rate" | undefined;
 }
 /** What keeps a draft from being approved. A server from before per diem says nothing about it. */
 export function waits(statement: Statement): Waits {
@@ -244,21 +246,31 @@ export function waits(statement: Statement): Waits {
     home: !!perDiem?.homeMissing && statement.lines.some(({ kind }) => kind === "trip_pay"),
     amount: !!perDiem?.termsIncomplete,
     notOver: perDiem?.tripsNotOver ?? [],
+    minimum:
+      statement.status !== "draft"
+        ? undefined
+        : statement.minimumPay?.rateMissing
+          ? "rate"
+          : statement.minimumPay?.needsReview
+            ? "days"
+            : undefined,
   };
 }
 export function stuck(statement: Statement): boolean {
-  const { trips, days, home, amount, notOver } = waits(statement);
-  return trips > 0 || days.length > 0 || home || amount || notOver.length > 0;
+  const { trips, days, home, amount, notOver, minimum } = waits(statement);
+  return trips > 0 || days.length > 0 || home || amount || notOver.length > 0 || !!minimum;
 }
 /** The first of them, as a statement's title. */
 export function waitsSay(statement: Statement): string | undefined {
-  const { trips, days, home, amount, notOver } = waits(statement);
+  const { trips, days, home, amount, notOver, minimum } = waits(statement);
   if (trips) return `Pay incomplete for ${trips} trip${trips === 1 ? "" : "s"}`;
   if (days.length) return `${days.length} day${days.length === 1 ? "" : "s"} away to review`;
   if (home) return "Per diem: no home location";
   if (amount) return "Per diem: no amount set";
   if (notOver.length)
     return `Per diem: ${notOver.length} trip${notOver.length === 1 ? "" : "s"} not over yet`;
+  if (minimum)
+    return minimum === "days" ? "Days missed not entered" : "Minimum pay: no rate for missing miles";
 }
 
 /** How the per diem on a line came to its amount, which the API leaves open. */
@@ -301,9 +313,7 @@ export function cappedBy(amount: number, detail: PerDiemDetail): string | undefi
       ? miles * amountPerMile
       : days.reduce((sum, day) => sum + (day.amount ?? 0), 0);
   if (whole - amount < 0.01) return undefined;
-  return amount < irsLimit
-    ? "Limited to the trip pay there is."
-    : "Limited to the IRS limit; the rest is trip pay.";
+  return amount < irsLimit ? "Capped at the trip pay." : "Capped at the IRS limit.";
 }
 
 export const isPerDiem = (detail: unknown): detail is PerDiemDetail =>

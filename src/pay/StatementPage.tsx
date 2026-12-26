@@ -6,6 +6,7 @@ import { dayFull, dayOf, when } from "../time.js";
 import { useCan, useNow } from "../trips/queries.js";
 import { Reading } from "../ui/Reading.js";
 import { FillIn, Hold, StatementActions, Totals, useFills } from "./Actions.js";
+import { MinimumWorkings } from "./MinimumPay.js";
 import {
   grouped,
   isTripPay,
@@ -77,7 +78,7 @@ function Detail({ statement }: { statement: Statement }) {
       </header>
       {milesMissing.length > 0 && (
         <p className="old">
-          Can't be approved: per diem is paid by the mile, and miles are missing on{" "}
+          Can't be approved: miles are missing on{" "}
           {milesMissing.map((line, i) => (
             <span key={line.tripId}>
               {i > 0 && ", "}
@@ -102,6 +103,7 @@ function Detail({ statement }: { statement: Statement }) {
             driver={{ id: statement.driverId, name: statement.driverName }}
             waiting={waits(statement).days}
           />
+          <MinimumWorkings statement={statement} />
           {!lines.length && (
             <section className="card">
               <p className="muted">No items.</p>
@@ -124,7 +126,7 @@ function Detail({ statement }: { statement: Statement }) {
                 {wages !== undefined && group.lines.some(isFromPay) && (
                   <li className="split">
                     <strong>
-                      Trip pay left, taxable
+                      Taxable trip pay
                       {group.lines.some(
                         (line) => line.kind === "trip_pay" && line.driverId !== statement.driverId,
                       ) && `, ${statement.driverName}`}
@@ -137,8 +139,7 @@ function Detail({ statement }: { statement: Statement }) {
           ))}
           {later > 0 && (
             <p className="muted">
-              {later === 1 ? "1 day away isn't" : `${later} days away aren't`} paid here: the trip isn't on
-              this statement, or it has no trip pay to take per diem from.
+              {later === 1 ? "1 day" : `${later} days`} away not paid on this statement.
             </p>
           )}
           {skipped.length > 0 && (
@@ -279,14 +280,10 @@ function PerDiemParts(props: {
   today: string;
 }) {
   const { detail, taxed, capped, today } = props;
-  const { days = [], trips = [], irsLimit } = detail;
+  const { days = [], trips = [] } = detail;
   return (
     <>
-      {!taxed && (
-        <p className="muted">
-          Tax-free. IRS limit {money(irsLimit)}. {capped}
-        </p>
-      )}
+      {!taxed && <p className="muted">Tax-free. {capped}</p>}
       {days.length + trips.length > 0 && (
         <details>
           <summary>{trips.length ? "Trips and days" : "Days"}</summary>

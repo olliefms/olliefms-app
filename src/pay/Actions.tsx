@@ -212,7 +212,7 @@ export function Totals({ statement }: { statement: Statement }) {
       </div>
       {taxFree > 0 && (
         <div>
-          <dt>Tax-free per diem in it</dt>
+          <dt>Tax-free per diem</dt>
           <dd>{money(taxFree)}</dd>
         </div>
       )}
@@ -258,6 +258,8 @@ function Approve({ statement: given, close }: { statement: Statement; close: () 
         if (e instanceof OllieApiError && e.code === "settlement-changed") throw new Error(CHANGED);
         if (e instanceof OllieApiError && e.code === "per-diem-review")
           throw new Error("Not approved: per diem needs review first. Close this to see what's missing.");
+        if (e instanceof OllieApiError && e.code === "minimum-pay-review")
+          throw new Error("Not approved: minimum pay needs review first. Close this to see what's missing.");
         throw e;
       });
   });

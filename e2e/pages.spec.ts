@@ -73,7 +73,8 @@ test("numbered pages open at once, and the last one ends the list", async ({ pag
   }
   await expect(pager(page)).toContainText(`101–${MANY} of ${MANY}`);
   await expect(rows(page)).toHaveCount(MANY - 100);
-  await expect(rows(page).last()).toContainText(nameOf(MANY));
+  // Made ten at a time, so the last ten come in any order.
+  await expect(rows(page).last()).toContainText(/ (10[1-9]|110)/);
   await expect(pager(page).getByRole("button", { name: "Next" })).toBeDisabled();
 });
 

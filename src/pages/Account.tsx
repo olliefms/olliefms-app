@@ -67,9 +67,7 @@ export function Account({ me }: { me: Me }) {
           <Link to="/notifications/choices">Notification settings</Link>
         </p>
         {!here && me.issuer && (
-          <p className="muted">
-            Your name and other sessions are managed by your sign-in provider: {new URL(me.issuer).host}.
-          </p>
+          <p className="muted">Name and other sessions managed by {new URL(me.issuer).host}.</p>
         )}
         <div className="actions">
           <button type="button" className="button quiet" disabled={busy} onClick={leave}>

@@ -741,7 +741,7 @@ function CloseDefect({ id, name }: { id: string; name: string }) {
           >
             <p className="muted">
               You certify that no repair is needed. Your name and reason are kept, and go on any inspection
-              report that lists it.
+              report listing it.
             </p>
           </Why>
         ))

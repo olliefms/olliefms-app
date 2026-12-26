@@ -174,10 +174,7 @@ function NotSetUp() {
   return (
     <section className="card">
       <h2>Fuel tax isn't set up</h2>
-      <p>
-        Trucks over 26,000 lb, or with three or more axles, that cross state lines need a quarterly IFTA
-        return. It is worked out from truck positions and fuel expenses.
-      </p>
+      <p>Quarterly IFTA returns, from truck positions and fuel expenses.</p>
       {may("ifta.profile.put") ? (
         <Opens main sheet={(close) => <SetUp close={close} />}>
           Set up

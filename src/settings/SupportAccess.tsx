@@ -13,9 +13,7 @@ export function SupportAccess() {
   return (
     <>
       <h1>Support access</h1>
-      <p className="lead">
-        Each time support opened this company's setup. That view has no loads, pay or documents.
-      </p>
+      <p className="lead">When support opened your setup. They can't see loads, pay or documents.</p>
       <Reading query={query} what="Support access">
         {query.data?.length ? (
           <section className="card" aria-label="Support access">

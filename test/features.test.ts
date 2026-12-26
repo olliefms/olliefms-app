@@ -138,7 +138,7 @@ it("explains why a switch was turned down", () => {
     });
   expect(whyNot(no("feature-in-use"), [])).toMatch(/direct billing/);
   expect(whyNot(no("feature-needed"), [feature("factoring")])).toMatch(
-    /^Factoring: a feature that goes with it/,
+    /^Factoring: a related feature was just changed/,
   );
 });
 

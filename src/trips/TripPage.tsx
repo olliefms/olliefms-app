@@ -267,9 +267,8 @@ export function Progress({ trip, plan, now }: { trip: Trip; plan: HoursPlan | un
         <details>
           <summary>About the estimates</summary>
           <p className="muted">
-            For planning, not a record of duty status. US property-carrier rules. Adverse driving conditions
-            and short-haul exceptions aren't included. A split rest counts only with its long part in a
-            sleeper berth.
+            For planning, not a record of duty status. US property-carrier rules, without adverse-driving or
+            short-haul exceptions. A split rest needs its long part in a sleeper berth.
           </p>
         </details>
       )}
@@ -371,7 +370,7 @@ function Before({ trip }: { trip: Trip }) {
                   title={`Link ${likely.tripNumber} as the previous trip?`}
                   submit="Link"
                   dismiss="Cancel"
-                  words={`${trip.tripNumber} then starts where ${likely.tripNumber} ends.${trip.status === "assigned" && isOpen(likely) ? ` ${trip.tripNumber} is dispatched automatically when ${likely.tripNumber} is delivered.` : ""}`}
+                  words={`${trip.tripNumber} then starts where ${likely.tripNumber} ends.${trip.status === "assigned" && isOpen(likely) ? ` It's dispatched when ${likely.tripNumber} is delivered.` : ""}`}
                   done={`${likely.tripNumber} linked.`}
                   change={async (idempotencyKey) => {
                     await unchanged(

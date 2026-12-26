@@ -645,8 +645,8 @@ export function EntryForm({ books }: { books: Books }) {
     <>
       <h1>New entry</h1>
       <p className="muted">
-        For loans, depreciation, draws, or opening balances dated{" "}
-        {dayFull(addDays(books.startsOn, -1), today)}. Entries can't be edited, only reversed.
+        Date opening balances {dayFull(addDays(books.startsOn, -1), today)}. Entries can't be edited, only
+        reversed.
       </p>
       <form className="form" onSubmit={send}>
         <fieldset className="card" disabled={!!sent}>
@@ -809,8 +809,8 @@ function RuleForm({ rule, books, close }: { rule: Rule; books: Books; close: () 
         <>
           {boxes.day("from", "From", books.closedThrough ? { min: addDays(books.closedThrough, 1) } : {})}
           <p className="muted">
-            Default: {books.closedThrough ? "the first open day" : "the beginning"}. Records posted from that
-            date are reposted.
+            Default: {books.closedThrough ? "the first open day" : "the beginning"}. Reposts records from that
+            date.
           </p>
         </>
       )}
@@ -855,7 +855,7 @@ function Closes({ books }: { books: Books }) {
                         <ReasonSheet
                           title={`Reopen ${monthName(one.through)}`}
                           submit="Reopen"
-                          words="Late changes move back into this month, so its reports can change. Months reopen latest first."
+                          words="Late changes move back into this month, so its reports can change."
                           done={`${monthName(one.through)} reopened.`}
                           change={(reason, idempotencyKey) =>
                             client.accounting.reopen({ reason }, { idempotencyKey })

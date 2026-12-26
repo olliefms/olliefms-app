@@ -346,7 +346,7 @@ function NewSecret({ hook, close }: { hook: Hook; close: () => void }) {
     >
       {older ? (
         <p className="old">
-          A new secret was created in the last 24 hours. Creating another stops the oldest one immediately.
+          Another was created in the last 24 hours. Creating one more stops the oldest immediately.
         </p>
       ) : (
         <p>The old secret works for 24 more hours.</p>

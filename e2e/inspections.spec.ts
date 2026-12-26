@@ -121,7 +121,7 @@ test("the office finds a report, certifies what it lists, and a repair that didn
   await expect(dialog).toContainText("You certify that the linked defects are repaired.");
   await dialog.getByRole("button", { name: "Record" }).click();
   await expect(leak).toContainText("Certified repaired");
-  const unread = page.getByText("Waiting for a driver to review");
+  const unread = page.getByText("Awaiting driver review");
   await expect(unread).toBeVisible();
   await expect(page.getByText("2 defects, certified")).toBeVisible();
 

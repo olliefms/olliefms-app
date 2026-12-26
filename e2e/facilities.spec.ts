@@ -150,7 +150,7 @@ test("a facility is added, and what drivers see of it reaches the stop", async (
   await page.getByRole("link", { name: "Edit" }).click();
   // Coordinates set by hand stay with a corrected address.
   await page.getByLabel("Address", { exact: true }).fill("9 Ice Road");
-  await expect(page.getByText(/The coordinates below stay as entered/)).toBeVisible();
+  await expect(page.getByText(/The coordinates below don.t change/)).toBeVisible();
   await page.getByLabel("Appointments").selectOption("Required");
   await page.getByRole("button", { name: "Save changes" }).click();
   await heading(page, name);

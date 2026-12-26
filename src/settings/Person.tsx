@@ -149,7 +149,7 @@ function Detail({ account }: { account: Account }) {
                       title={`Sign ${name} out everywhere?`}
                       submit="Sign out"
                       dismiss="Cancel"
-                      words="Ends all sessions within 15 minutes and cancels sign-in links. They can sign in again. If the password or a passkey is compromised, deactivate the account instead."
+                      words="Takes up to 15 minutes and cancels sign-in links. If a password or passkey was stolen, deactivate the account instead."
                       done={`${name} will be signed out everywhere within 15 minutes.`}
                       change={(idempotencyKey) => client.idp.users.signOut(account.id, { idempotencyKey })}
                       reads={READS}
@@ -228,7 +228,7 @@ function Passkeys({ account, change, mine }: { account: Account; change: boolean
                         title={`Remove passkey ${name}?`}
                         submit="Remove"
                         dismiss="Cancel"
-                        words={`It can no longer be used to sign in. Existing sessions continue. For a lost device, ${mine ? "sign out everywhere on your own account's page" : "sign them out everywhere"} too.`}
+                        words={`Existing sessions continue. For a lost device, ${mine ? "sign out everywhere on your own account's page" : "sign them out everywhere"} too.`}
                         done="Passkey removed."
                         change={() => client.users.deleteCredential(account.id, id)}
                         reads={READS}
@@ -273,7 +273,7 @@ function SignOnLink({ account, change, mine }: { account: Account; change: boole
                 title={mine ? "Unlink your account?" : `Unlink ${name}?`}
                 submit="Unlink"
                 dismiss="Cancel"
-                words={`Signs ${mine ? "you" : "them"} out everywhere within 15 minutes.${link.linkedBy === "email" ? " Whoever has this email address at your provider is linked again at their next sign-in, so correct a wrong address first." : ""}${stranded ? ` ${name} has no password or passkey, so may need a sign-in link.` : ""}`}
+                words={`Signs ${mine ? "you" : "them"} out everywhere within 15 minutes.${link.linkedBy === "email" ? " If the email address is wrong, correct it first, or it links again." : ""}${stranded ? ` ${name} has no password or passkey and may need a sign-in link.` : ""}`}
                 done={`${name} unlinked.`}
                 change={(idempotencyKey) =>
                   client.idp.users.disconnectCompanySignIn(account.id, { idempotencyKey })
@@ -412,8 +412,7 @@ function ExtraForm({ account, close }: { account: Account; close: () => void }) 
           })}
           {area.can.some(({ scope }) => scope === people) && (
             <p className="muted">
-              Edit access to users lets them create sign-in links for, and so sign in as, users with no more
-              access than theirs.
+              With sign-in links, they could sign in as anyone with no more access than theirs.
             </p>
           )}
         </fieldset>
@@ -456,7 +455,7 @@ export function LinkForm(props: { account: Account; first?: boolean; close: () =
               <Once
                 title={`${name}'s link`}
                 items={[["Link", url]]}
-                words={`Give this only to ${name}: anyone who opens it can access the account. Works once, until ${when(expiresAt)}. It won't be shown again.`}
+                words={`Give this only to ${name}: it opens their account. Works once, until ${when(expiresAt)}. Won't be shown again.`}
                 close={shut}
               />
             ));

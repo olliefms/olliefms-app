@@ -11,9 +11,9 @@ export const PAYS: Record<Pays, string> = { none: "Not paid", per_day: "Per day"
 /** How much of a day the first and the last one away are paid as. */
 export const SHARES: Record<string, string> = {
   0: "Not paid",
-  50: "Half a day",
-  75: "Three quarters (IRS)",
-  100: "Full day",
+  50: "50%",
+  75: "75% (IRS standard)",
+  100: "100%",
 };
 export const COUNTS: Record<"leaving" | "full" | "returning" | "none", string> = {
   leaving: "Day out",
@@ -112,14 +112,17 @@ export function effects(
   const choosing = was.driversChoose === "false" && now.driversChoose === "true";
   const everybody = was.driversChoose === "true" && now.driversChoose === "false";
   if (on && left)
-    return { loses: "Per diem not yet on an approved statement won't be paid. Approve it first.", notes: [] };
+    return {
+      loses: "Per diem not on an approved statement won't be paid. Approve the open statement first.",
+      notes: [],
+    };
   if (method === "none") return { notes: [] };
   const sent = fundingBody(was, now, method);
   return {
     ...(on && choosing
       ? {
           loses:
-            "Drivers who haven't joined lose per diem not yet on an approved statement. Approve statements first.",
+            "Drivers who haven't joined lose per diem not on an approved statement. Approve open statements first.",
         }
       : {}),
     notes: [

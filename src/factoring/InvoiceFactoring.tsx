@@ -136,7 +136,7 @@ function CameBack(props: { invoice: Invoice; factors: Factor[]; scheduleId: stri
           title={`Reassign ${invoice.invoiceNumber} to ${factorName}`}
           submit="Reassign"
           dismiss="Cancel"
-          words={`${factorName} still holds the invoice. It's reissued with ${factorName}'s remit-to. Resend it to the customer.`}
+          words={`The invoice is reissued with ${factorName}'s remit-to. Resend it to the customer.`}
           done={`${factorName} holds ${invoice.invoiceNumber} again.`}
           reads={BILLING_READS}
           change={(idempotencyKey) =>

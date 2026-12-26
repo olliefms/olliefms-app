@@ -156,7 +156,7 @@ test("a stop is skipped and put back, and skipping the last one left ends the tr
   await expect(fuelling.getByRole("button", { name: /^Skip/ })).toBeVisible({ timeout: 15_000 });
 
   await fuelling.getByRole("button", { name: /^Skip/ }).click();
-  await expect(page.getByRole("dialog")).not.toContainText("still needs this stop");
+  await expect(page.getByRole("dialog")).not.toContainText("still needs it");
   await press("Skip");
   await expect(fuelling).toContainText("Skipped");
   await fuelling.getByRole("button", { name: /^Restore/ }).click();
@@ -177,8 +177,8 @@ test("a stop is skipped and put back, and skipping the last one left ends the tr
     .getByRole("button", { name: /^Deliver/ })
     .click();
   await steps.last().getByRole("button", { name: /^Skip/ }).click();
-  await expect(page.getByRole("dialog")).toContainText(`Load ${load.loadNumber} still needs this stop`);
-  await expect(page.getByRole("dialog")).toContainText("is marked delivered");
+  await expect(page.getByRole("dialog")).toContainText(`load ${load.loadNumber} still needs it`);
+  await expect(page.getByRole("dialog")).toContainText("marks the trip delivered");
   await press("Skip");
   await expect(steps.last()).toContainText("Skipped");
   expect((await meanwhile("GET", `trips/${trip.id}`)).status).toBe("delivered");

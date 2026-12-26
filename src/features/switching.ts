@@ -56,11 +56,11 @@ export function leftIn(features: Feature[]): string[] {
 /** What else to know before turning one off, where it isn't plain from what it is. */
 const THEN: Record<string, string> = {
   compliance:
-    "Permits and insurance no longer hold back a dispatch. Licenses, medical cards, registrations and annual inspections still do.",
+    "Dispatch stops checking permits and insurance. It still checks licenses, medical cards, registrations and annual inspections.",
   maintenance:
-    "Overdue service no longer warns at dispatch. The law still requires maintenance records: keep them elsewhere.",
-  hours_of_service: "Dispatch no longer warns when a driver is short of hours.",
-  tracking: "Customers' links show tracking as paused, and work again when it's back on.",
+    "Dispatch stops warning of overdue service. The law still requires maintenance records: keep them elsewhere.",
+  hours_of_service: "Dispatch stops warning of short hours.",
+  tracking: "Customers' links show tracking as paused until it's back on.",
 };
 export const thenSays = (features: Feature[]): string[] =>
   features.flatMap(({ name, unfinished }) => [
@@ -76,7 +76,7 @@ export function whyNot(e: Error, asked: Feature[]): string {
   if (e.code === "feature-needed") {
     // Somebody else switched one meanwhile. The page has just been read again.
     const names = asked.map(({ name }) => featureSays(name));
-    return `${listOf(names)}: a feature that goes with ${names.length > 1 ? "them" : "it"} was just changed. Close this and try again.`;
+    return `${listOf(names)}: a related feature was just changed. Close this and try again.`;
   }
   return e.message;
 }

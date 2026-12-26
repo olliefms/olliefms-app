@@ -496,7 +496,7 @@ function Report1099() {
           <>
             {!shown.thresholdFinal && (
               <p className="old">
-                The amount for {year} is subject to inflation adjustment. Confirm before filing.
+                The {year} threshold may still be adjusted for inflation. Confirm before filing.
               </p>
             )}
             {missing.length > 0 && (
@@ -506,8 +506,7 @@ function Report1099() {
               title={`Paid in ${year}`}
               note={
                 <p className="muted">
-                  Forms are required from {money(shown.threshold)} a year. Totals only: the forms aren't filed
-                  for you.
+                  Required from {money(shown.threshold)} a year. The forms aren't filed for you.
                 </p>
               }
               head={["Name", "Paid", "Form due", "By card (excluded)", "Unbilled (excluded)"]}

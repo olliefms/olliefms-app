@@ -80,22 +80,22 @@ function Detail({ statement }: { statement: Statement }) {
       </header>
       {milesMissing.length > 0 && (
         <p className="old">
-          Can't be approved: miles are missing on{" "}
+          Can't be approved: miles missing on{" "}
           {milesMissing.map((line, i) => (
             <span key={line.tripId}>
               {i > 0 && ", "}
               <Link to={`/trips/${line.tripId}`}>{line.description}</Link>
             </span>
           ))}
-          . Enter them on the trip, or hold it for the next statement.
+          . Enter them on the trip, or hold it.
         </p>
       )}
       {waits(statement).trips > milesMissing.length && (
         <p className="old">
-          Can't be approved: trip pay is incomplete.{" "}
+          Can't be approved: trip pay incomplete.{" "}
           {fills
-            ? "Complete it, or hold the trip for the next statement."
-            : "A user with rate access must complete it, or hold the trip for the next statement."}
+            ? "Complete it, or hold the trip."
+            : "Someone with access to rates must complete it, or hold the trip."}
         </p>
       )}
       <PerDiemWaits statement={statement} />
@@ -251,22 +251,22 @@ function PerDiemWaits({ statement }: { statement: Statement }) {
     <>
       {days.length > 0 && (
         <p className="old">
-          Can't be approved: {days.length === 1 ? "a day" : `${days.length} days`} away can't be told for
-          sure. Confirm or correct {days.length === 1 ? "it" : "them"}.
+          Can't be approved: {days.length === 1 ? "a day" : `${days.length} days`} away uncertain. Confirm or
+          correct {days.length === 1 ? "it" : "them"}.
         </p>
       )}
       {home && (
         <p className="old">
-          Can't be approved: there is no home location on the map to count days away from. Give the terminal a
-          location whose address can be found, or set where the driver keeps the truck. {pay}
+          Can't be approved: no home location on the map. Check the terminal's location and its address, or
+          set where the driver keeps the truck. {pay}
         </p>
       )}
       {amount && <p className="old">Can't be approved: per diem has no amount or first day. {pay}</p>}
       {notOver.length > 0 && (
         <p className="old">
           Can't be approved until tomorrow, when today's days away are known
-          {names.length > 0 && `: ${names.map(({ description }) => description).join(", ")}`}. Or hold the
-          trip for the next statement.
+          {names.length > 0 && `: ${names.map(({ description }) => description).join(", ")}`}. Or hold{" "}
+          {notOver.length === 1 ? "the trip" : "them"}.
         </p>
       )}
     </>

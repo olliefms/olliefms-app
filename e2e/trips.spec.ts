@@ -388,7 +388,7 @@ test("an entered rest that the truck was driven through is said, and can be put 
   const card = page
     .locator(".card")
     .filter({ has: page.getByRole("heading", { name: "Hours", exact: true }) });
-  await expect(card).toContainText(/Entered as resting since .*, but the truck was driven after that\./);
+  await expect(card).toContainText(/Truck driven after rest began/);
   await expect(card).toContainText(/\(35h\), counted as a 34-hour restart\./);
   await card.getByRole("button", { name: "Enter hours" }).click();
   const form = page.getByRole("dialog");

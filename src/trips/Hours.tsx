@@ -172,8 +172,8 @@ export function DriverHours({ driver }: { driver: { id: string; name: string } }
       {left && estimate && <p className="muted">Estimated. Truck seen {ago(estimate.seenAt, now)}.</p>}
       {restBroken && entered?.restingSince && (
         <p className="old">
-          Entered as resting since <Recorded at={entered.restingSince} now={now} />, but the truck was driven
-          after that. Rest counted from <Recorded at={entered.asOf} now={now} />.
+          Truck driven after rest began <Recorded at={entered.restingSince} now={now} />. Rest counted from{" "}
+          <Recorded at={entered.asOf} now={now} />.
         </p>
       )}
       {estimate?.rests.map(({ from, to }) => (

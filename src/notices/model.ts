@@ -7,6 +7,8 @@ export type Choice = Result<"notifications.settings">["items"][number];
 /** Where the server's own paths are in this app. What isn't here has no page, and opens the list instead. */
 const PLACES: [RegExp, string][] = [
   [/^\/(trips|expenses)\/([\w-]+)$/, "/$1/$2"],
+  [/^\/bonuses$/, "/driver-pay/bonuses"],
+  [/^\/drivers\/([\w-]+)\/bonuses$/, "/driver-pay/drivers/$1"],
   [/^\/(drivers|trucks|trailers)\/([\w-]+)$/, "/fleet/$1/$2"],
   [/^\/facilities\/([\w-]+)$/, "/facilities/$1"],
   [/^\/compliance\/records\/([\w-]+)$/, "/compliance/records/$1"],
@@ -81,6 +83,8 @@ const TYPES: [string, Record<string, string>][] = [
       "expense.reviewed": "Expense reviewed",
       "settlement.approved": "Pay statement ready",
       "settlement.pay_due": "Leased driver pay due",
+      "bonus.review_ready": "Bonuses to review",
+      "bonus.approved": "Bonus approved",
       "escrow.interest_due": "Escrow interest due",
       "escrow.return_due": "Escrow return due",
       "ifta.due": "Fuel tax return due",
@@ -98,6 +102,7 @@ const TELLS: Record<string, string> = {
   "expense.": "expenses",
   "settlement.": "driver_pay",
   "escrow.": "driver_pay",
+  "bonus.": "driver_pay",
   "ifta.": "ifta",
   "facility_tip.": "driver_tips",
 };

@@ -220,7 +220,7 @@ test("per diem out of a fixed total comes off the trips' pay and is added back",
   await signIn(page, await someone("billing"), `/driver-pay/statements/${draft.id}`);
   await heading(page, "Needs approval");
   const trips = card(page, "Trips");
-  await expect(trips).toContainText("Trip pay taken out as per diem");
+  await expect(trips).toContainText("Less per diem");
   await expect(trips).toContainText(`-$${fromPay.toFixed(2)}`);
   await expect(trips).toContainText(`Taxable trip pay$${(271.8 - fromPay).toFixed(2)}`);
   await expect(card(page, "Additions")).toContainText(`$${fromPay.toFixed(2)}`);

@@ -94,7 +94,7 @@ export function useSchedule() {
 }
 
 /** A server from before per diem has no such page. */
-const none = (e: unknown): null => {
+export const none = (e: unknown): null => {
   if (e instanceof OllieApiError && e.status === 404) return null;
   throw e;
 };
@@ -134,6 +134,46 @@ export function useMinimum(driverId?: string, wanted = true) {
     queryKey: ["pay", "minimum", driverId ?? ""],
     enabled: wanted && may(driverId ? "drivers.minimumPay.get" : "settings.minimumPay.get"),
     queryFn: () => readMinimum(client, driverId).catch(none),
+  });
+}
+
+/** The company's bonus programs; null on a server from before bonuses. */
+export function useBonusPrograms() {
+  const { client } = useInstall().session;
+  const allowed = useCan()("bonusPrograms.list");
+  return useQuery({
+    queryKey: ["pay", "bonuses", "programs"],
+    enabled: allowed,
+    refetchInterval: useEvery(),
+    queryFn: async () => {
+      const page = await client.bonusPrograms.list().catch(none);
+      return page?.items ?? null;
+    },
+  });
+}
+/** What waits for the office: bonuses worked out, those that lack something, and those a record changed. */
+export function useBonusReview() {
+  const { client } = useInstall().session;
+  const allowed = useCan()("bonusAwards.review");
+  return useQuery({
+    queryKey: ["pay", "bonuses", "review"],
+    enabled: allowed,
+    refetchInterval: useEvery(),
+    queryFn: async () => {
+      const page = await client.bonusAwards.review().catch(none);
+      return page?.items ?? null;
+    },
+  });
+}
+/** Where a driver stands in every program they are in; null on a server from before bonuses. */
+export function useDriverBonuses(driverId: string) {
+  const { client } = useInstall().session;
+  const allowed = useCan()("drivers.bonuses");
+  return useQuery({
+    queryKey: ["pay", "bonuses", "driver", driverId],
+    enabled: allowed && !!driverId,
+    refetchInterval: useEvery(),
+    queryFn: () => client.drivers.bonuses(driverId).catch(none),
   });
 }
 

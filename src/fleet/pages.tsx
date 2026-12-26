@@ -38,6 +38,7 @@ import {
   truckSays,
 } from "./model.js";
 import { mayRead, usePlaceNames, useTerminals, useThing } from "./queries.js";
+import { Referral } from "./Referral.js";
 
 const Row = ({ name, children }: { name: string; children: ReactNode }) =>
   children || children === 0 ? (
@@ -455,6 +456,7 @@ export function AboutDriver({ driver, own = false }: { driver: Driver; own?: boo
           <Row name="Home terminal">{home}</Row>
           <Row name="Fleet">{fleetName(driver)}</Row>
           <Row name="Hired">{driver.hiredOn && dayFull(driver.hiredOn, today)}</Row>
+          {!own && <Referral driver={driver} />}
           <Row name="Date of birth">{driver.dateOfBirth && dayFull(driver.dateOfBirth, today)}</Row>
           <Row name="Address">
             {address &&

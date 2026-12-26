@@ -120,7 +120,7 @@ test("a draft waits for the days missed, and they lower the minimum", async ({ p
   await press(page, "Save");
   await heading(page, "Needs approval");
   await expect(workings).toContainText("Minimum$600.00Counted$271.80Short$328.20Days missed2 of 5");
-  await expect(card(page, "Additions")).toContainText("Minimum pay of $600.00, 2 days not available");
+  await expect(card(page, "Additions")).toContainText("Minimum pay top-up$328.20");
   await press(page, "Approve");
   await press(page, "Approve");
   await heading(page, "Pay date today");

@@ -4,6 +4,7 @@ import { useNavigate } from "react-router";
 import { useInstall, useOnline, useTitle } from "../app.js";
 import { openedOn } from "../save.js";
 import { useOn } from "../trips/queries.js";
+import { useFleets } from "./groups.js";
 import {
   type Box,
   begun,
@@ -75,6 +76,8 @@ export function FleetForm({ kind, thing: given }: { kind: Kind; thing?: Thing })
     .filter(({ boxes }) => boxes.length);
   const home = now.terminalId ?? "";
   const bases = (terminals.data ?? []).filter((t) => !t.archived || t.id === home);
+  const group = now.fleetId ?? "";
+  const fleets = (useFleets().data ?? []).filter((one) => !one.archived || one.id === group);
   return (
     <>
       <h1>{title}</h1>
@@ -90,6 +93,21 @@ export function FleetForm({ kind, thing: given }: { kind: Kind; thing?: Thing })
                   <option key={id} value={id}>
                     {name}
                     {archived && ", no longer used"}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {(fleets.length > 0 || group) && shown.has("fleetId") && (
+            <label className="field">
+              Fleet
+              <select value={group} onChange={(e) => set("fleetId", e.target.value)}>
+                <option value="">None</option>
+                {group && !fleets.some(({ id }) => id === group) && <option value={group}>Current</option>}
+                {fleets.map(({ id, name, archived }) => (
+                  <option key={id} value={id}>
+                    {name}
+                    {archived && ", archived"}
                   </option>
                 ))}
               </select>

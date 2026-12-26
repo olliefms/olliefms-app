@@ -1,4 +1,4 @@
-import { type Query, reach } from "@olliefms/sdk";
+import { OllieApiError, type Query, reach } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useInstall, useMe } from "../app.js";
@@ -90,15 +90,40 @@ export const READS = ["expenses", "settlements", "maintenance", "loads", "docume
 export const useExpenseSave = <T, R>(change: (input: T, idempotencyKey: string) => Promise<R>) =>
   useSaveAbout(READS, change);
 
+/** The company's time zone, and where it comes from. Null on a server from before it had one of its own. */
+export function useTimeZone() {
+  const { client } = useInstall().session;
+  const allowed = useCan()("settings.timeZone.get");
+  return useQuery({
+    queryKey: ["settings", "time-zone"],
+    enabled: allowed,
+    staleTime: 5 * MINUTE,
+    queryFn: () =>
+      client.settings.timeZone.get().catch((e) => {
+        if (e instanceof OllieApiError && e.status === 404) return null;
+        throw e;
+      }),
+  });
+}
+
 /**
- * The clock the fleet's days go by: its default terminal's, as the server has it. Somebody who isn't
- * told of terminals, such as a driver, goes by their own.
+ * The clock the fleet's days go by: the company's own, else its default terminal's, as the server has it.
+ * Somebody who isn't told of either, such as a driver, goes by their own.
  */
 export function useFleetClock() {
   const terminals = useTerminals();
   const home = terminals.data?.find(({ isDefault }) => isDefault);
-  const zone = terminals.data ? (home?.timezone ?? "UTC") : here;
-  return { zone, known: !!terminals.data, terminals, today: dayOf(useNow(), zone) };
+  const own = useTimeZone();
+  const zone = own.data?.effectiveTimeZone ?? (terminals.data ? (home?.timezone ?? "UTC") : here);
+  // The main terminal decides only where the server says nothing of a time zone of the company's own.
+  const known = !!own.data || (own.data === null && !!terminals.data);
+  return {
+    zone,
+    known,
+    /** The read still on its way that decides it. */
+    waits: own.isLoading ? own : terminals.isLoading && !own.data ? terminals : undefined,
+    today: dayOf(useNow(), zone),
+  };
 }
 
 /** Whether this person may record an expense, or change this one. A driver's own reach only their own. */

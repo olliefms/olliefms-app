@@ -10,6 +10,7 @@ import { Reading } from "../ui/Reading.js";
 import { useAllDrivers, useTrailers } from "../ui/units.js";
 import { QuickAction } from "./Actions.js";
 import { FleetForm } from "./FleetForm.js";
+import { FleetFilter, useFleetName } from "./groups.js";
 import {
   byNumber,
   CLASSED,
@@ -273,7 +274,9 @@ function Rows(props: {
 function All({ kind }: { kind: Kind }) {
   const { params, q, set, box } = useAsked();
   const archived = params.get("archived") === "true";
-  const things = useThings(kind, { q, archived });
+  const fleetId = params.get("fleet") ?? "";
+  const fleetName = useFleetName();
+  const things = useThings(kind, { q, archived, fleetId });
   const trucks = useTrucks(kind !== "truck");
   const drivers = useAllDrivers();
   const today = dayOf(useNow());
@@ -322,6 +325,7 @@ function All({ kind }: { kind: Kind }) {
             <option value="true">Archived</option>
           </select>
         </label>
+        <FleetFilter value={fleetId} set={(id) => set("fleet", id)} />
       </search>
       <Reading query={things} what={LISTS[kind]}>
         <section className="card list loads">
@@ -334,7 +338,9 @@ function All({ kind }: { kind: Kind }) {
                     <Link to={fleetPath(kind, thing.id)}>
                       <strong>{"name" in thing ? thing.name : thing.unitNumber}</strong>
                     </Link>
-                    <span className="muted">{about}</span>
+                    <span className="muted">
+                      {[about, !fleetId && fleetName(thing)].filter(Boolean).join(", ")}
+                    </span>
                   </span>
                   <span className="muted">{!archived && where}</span>
                   <span className="late">{state}</span>

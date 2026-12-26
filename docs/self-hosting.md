@@ -245,6 +245,14 @@ and how long tracking links work. Each fleet setting follows the server's enviro
 its own value, and an empty box goes back to the server's. Fleet managers add people, terminals and truck
 tablets. Nobody can give access they don't have themselves.
 
+Fleets are optional groups of drivers, trucks and trailers, apart from the terminal, which is a place. Whoever
+manages terminals adds them under Settings, Fleets, and **Add members** moves up to 200 of each kind at once. A
+fleet with members can't be archived. Lists of drivers, trucks, trailers and trips can be narrowed to one fleet; a
+trip counts by the fleet its truck or either driver is in now. The company's own time zone is on the Terminals page: it
+decides which day work near midnight falls on, so change it between quarters. Without one, the main terminal's
+counts. Both need server `bacd390` or later; see the server's guide,
+[Fleets](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/fleets.md).
+
 Under Single sign-on the same person links the company's own sign-in server (Authentik, Google Workspace, Microsoft
 Entra, Okta or another OpenID Connect provider) and can require it. The page shows the redirect address to register
 there. It needs server `680918e` or later; see the server's guide,

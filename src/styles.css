@@ -1104,7 +1104,7 @@ summary h2 {
 }
 .filters {
   display: grid;
-  grid-template-columns: minmax(220px, 420px) 200px 200px;
+  grid-template-columns: minmax(220px, 420px) repeat(3, minmax(0, 200px));
   gap: 0 12px;
 }
 .field input,
@@ -2588,6 +2588,10 @@ dd.offer {
   align-items: center;
   gap: 10px;
   min-height: 34px;
+}
+.ticks.many {
+  max-height: 40vh;
+  overflow-y: auto;
 }
 .pair > .ticks {
   grid-column: 1 / -1;

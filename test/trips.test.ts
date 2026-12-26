@@ -306,6 +306,19 @@ describe("a change made elsewhere", () => {
     const open = () => queries.getQueryData<OpenTrips>(["trips", "open"])?.trips.map((t) => t.id);
     return { queries, a, b, get, invalidated, read, open };
   };
+  it("reads what is counted by the day again when the company's time zone changes", async () => {
+    const { read, invalidated } = setUp();
+    await read({ kind: "company_time_zone", entity: "company_time_zone" }, { kind: "fleet", entity: "f1" });
+    expect(invalidated.mock.calls.map(([q]) => q?.queryKey)).toEqual(
+      expect.arrayContaining([
+        ["settings", "time-zone"],
+        ["settlements"],
+        ["receivables"],
+        ["pay", "perDiem"],
+        ["fleets"],
+      ]),
+    );
+  });
   it("reads the one trip it touched, and takes a closed one off the list", async () => {
     const { a, b, get, read, open, invalidated } = setUp();
     await read({ kind: "load", entity: "l1" });

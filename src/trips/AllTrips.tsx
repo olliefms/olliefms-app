@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { useInstall } from "../app.js";
+import { FleetFilter } from "../fleet/groups.js";
 import { when } from "../time.js";
 import { useAsked } from "../ui/asked.js";
 import { readMore } from "../ui/more.js";
@@ -15,9 +16,10 @@ export function AllTrips() {
   const { params, q, set, box } = useAsked();
   const asked = params.get("status") ?? "";
   const status = asked in STATUS ? (asked as Status) : undefined;
+  const fleetId = params.get("fleet") ?? "";
   const order = params.get("order") === "oldest" ? "oldest" : "newest";
   const trips = useInfiniteQuery({
-    queryKey: ["trips", "all", status ?? "", order, q],
+    queryKey: ["trips", "all", status ?? "", order, q, fleetId],
     initialPageParam: "",
     placeholderData: keepPreviousData,
     queryFn: ({ pageParam, signal }) =>
@@ -27,6 +29,7 @@ export function AllTrips() {
           order,
           ...(status ? { status: [status] } : {}),
           ...(q ? { q } : {}),
+          ...(fleetId ? { fleetId } : {}),
           ...(pageParam ? { cursor: pageParam } : {}),
         },
         { signal },
@@ -57,6 +60,7 @@ export function AllTrips() {
             ))}
           </select>
         </label>
+        <FleetFilter value={fleetId} set={(id) => set("fleet", id)} />
         <label className="field">
           Order
           <select value={order} onChange={(e) => set("order", e.target.value === "oldest" ? "oldest" : "")}>

@@ -20,6 +20,7 @@ import { dial } from "../ui/phone.js";
 import { Reading } from "../ui/Reading.js";
 import { useAllDrivers, useTrailers } from "../ui/units.js";
 import { FleetActions } from "./Actions.js";
+import { useFleetName } from "./groups.js";
 import {
   CLASSED,
   type Driver,
@@ -349,6 +350,7 @@ function AboutUnit({ kind, unit }: { kind: "truck" | "trailer"; unit: Truck | Tr
   const me = useMe();
   const today = dayOf(useNow());
   const home = useHome(unit.terminalId);
+  const fleetName = useFleetName();
   const truck = kind === "truck" ? (unit as Truck) : undefined;
   return (
     <section className="card">
@@ -360,6 +362,7 @@ function AboutUnit({ kind, unit }: { kind: "truck" | "trailer"; unit: Truck | Tr
             .join(", ")}
         </Row>
         <Row name="Home terminal">{home}</Row>
+        <Row name="Fleet">{fleetName(unit)}</Row>
         <Row name="Year and make">{!truck && [unit.year, unit.make].filter(Boolean).join(" ")}</Row>
         <Row name="VIN">{unit.vin}</Row>
         <Row name="Plate">{[unit.plate, unit.plateState].filter(Boolean).join(", ")}</Row>
@@ -413,6 +416,7 @@ export function AboutDriver({ driver, own = false }: { driver: Driver; own?: boo
   const me = useMe();
   const today = dayOf(useNow());
   const home = useHome(driver.terminalId);
+  const fleetName = useFleetName();
   const address = driver.mailingAddress;
   const contact = driver.emergencyContact;
   return (
@@ -449,6 +453,7 @@ export function AboutDriver({ driver, own = false }: { driver: Driver; own?: boo
         <h2>Details</h2>
         <dl className="facts">
           <Row name="Home terminal">{home}</Row>
+          <Row name="Fleet">{fleetName(driver)}</Row>
           <Row name="Hired">{driver.hiredOn && dayFull(driver.hiredOn, today)}</Row>
           <Row name="Date of birth">{driver.dateOfBirth && dayFull(driver.dateOfBirth, today)}</Row>
           <Row name="Address">

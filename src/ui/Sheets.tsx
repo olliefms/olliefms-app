@@ -1,7 +1,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import { useOnline } from "../app.js";
-import { useTerminals } from "../fleet/queries.js";
+import { useFleetClock } from "../expenses/queries.js";
 import { Glyph } from "./Glyph.js";
 
 type Make = (close: () => void) => ReactNode;
@@ -18,9 +18,9 @@ export function Sheets({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState<{ make: Make; key: number }>();
   const [viewed, setViewed] = useState<{ make: Make; key: number }>();
   const { pathname } = useLocation();
-  // A form starts from today, and whose today that is comes with the terminals. Asked for here, it is
-  // nearly always known before anybody opens one.
-  const { isLoading } = useTerminals();
+  // A form starts from today, and whose today that is has to be read. Asked for here, it is nearly
+  // always known before anybody opens one.
+  const { waits } = useFleetClock();
   const close = useCallback(() => setOpen(undefined), []);
   const put = useCallback(() => setViewed(undefined), []);
   const show = useCallback((make: Make) => setOpen({ make, key: Date.now() }), []);
@@ -34,7 +34,7 @@ export function Sheets({ children }: { children: ReactNode }) {
     <Show value={show}>
       <View value={view}>
         {children}
-        {open && !isLoading && <div key={open.key}>{open.make(close)}</div>}
+        {open && !waits && <div key={open.key}>{open.make(close)}</div>}
         {viewed && <div key={viewed.key}>{viewed.make(put)}</div>}
       </View>
     </Show>

@@ -11,6 +11,7 @@ import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
 import { useSheets } from "../ui/Sheets.js";
 import { useAllDrivers, useTrailers } from "../ui/units.js";
+import { useFleets } from "./groups.js";
 import {
   byNumber,
   type Driver,
@@ -506,6 +507,7 @@ export function FleetActions({ kind, thing }: { kind: Kind; thing: Thing }) {
   );
   const change = may(mayWrite[kind]);
   const seats = may("trucks.setRoster") && may("drivers.list") && may("trucks.list");
+  const gone = !!useFleets().data?.find(({ id }) => id === thing.fleetId)?.archived;
   // The button pressed goes with what it was for, so what came of it is said, and has the keyboard.
   const tell = (body: object, what: string) =>
     patch.mutate(body, { onSuccess: () => say(`${nameOf(kind, thing)} ${what}.`) });
@@ -523,7 +525,16 @@ export function FleetActions({ kind, thing }: { kind: Kind; thing: Thing }) {
   if (thing.archived)
     return (
       <div className="actions">
-        {change && button("Restore", () => tell({ archived: false }, "restored"), false)}
+        {change &&
+          button(
+            "Restore",
+            // The server takes nobody back into an archived fleet.
+            () =>
+              gone
+                ? tell({ archived: false, fleetId: null }, "restored, without its archived fleet")
+                : tell({ archived: false }, "restored"),
+            false,
+          )}
         <Problem error={patch.error} />
       </div>
     );

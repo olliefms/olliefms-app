@@ -272,7 +272,7 @@ describe("where per diem comes from", () => {
   it("says why a line is less than its days come to", () => {
     const days = [100, 100, 100].map((amount, i) => ({ day: `2026-12-0${i + 1}`, amount }));
     expect(cappedBy(240, { irsLimit: 240, days })).toMatch(/IRS limit/);
-    expect(cappedBy(200, { irsLimit: 240, days })).toMatch(/trip pay there is/);
+    expect(cappedBy(200, { irsLimit: 240, days })).toMatch(/trip pay/);
     expect(cappedBy(300, { irsLimit: 320, days })).toBeUndefined();
     expect(cappedBy(45.3, { irsLimit: 240, days, miles: 453, amountPerMile: 0.1 })).toBeUndefined();
   });

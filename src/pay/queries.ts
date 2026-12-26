@@ -124,6 +124,19 @@ export function usePerDiem(level: Level | undefined) {
   });
 }
 
+export const readMinimum = (client: OllieClient, driverId?: string) =>
+  driverId ? client.drivers.minimumPay.get(driverId) : client.settings.minimumPay.get();
+/** The minimum of the company or a driver; null where the server has none to give. */
+export function useMinimum(driverId?: string, wanted = true) {
+  const { client } = useInstall().session;
+  const may = useCan();
+  return useQuery({
+    queryKey: ["pay", "minimum", driverId ?? ""],
+    enabled: wanted && may(driverId ? "drivers.minimumPay.get" : "settings.minimumPay.get"),
+    queryFn: () => readMinimum(client, driverId).catch(none),
+  });
+}
+
 /** A driver's days away between two days, both in it; null where the server doesn't count them. */
 export function useDaysAway(driverId: string, from: string, to: string, enabled = true) {
   const { client } = useInstall().session;

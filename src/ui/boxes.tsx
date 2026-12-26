@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-type Draft = Record<string, string>;
+export type Draft = Record<string, string>;
 
 const MOST = 9_999_999.99;
 

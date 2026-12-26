@@ -81,7 +81,7 @@ test("a terminal's per diem is set, and a driver's own amount beside it", async 
 
 test("the company's terms are sent whole, and nothing of a first day nobody chose", async ({ page }) => {
   await signIn(page, await someone("fleet_manager"), "/driver-pay/rates");
-  let sent: unknown;
+  let sent: Record<string, unknown> = {};
   // Kept from the server: it would pay every other test's drivers per diem.
   await page.route(/\/v1\/settings\/per-diem$/, async (route) => {
     if (route.request().method() !== "PUT") return route.fallback();
@@ -102,6 +102,144 @@ test("the company's terms are sent whole, and nothing of a first day nobody chos
     leavingShare: 75,
     returningShare: 75,
   });
+
+  await card(page, "Company per diem").getByRole("button", { name: "Edit" }).click();
+  const sheet = inSheet(page);
+  await expect(sheet.getByLabel("Trip pay")).toHaveCount(0);
+  await sheet.getByRole("combobox", { name: "Paid", exact: true }).selectOption({ label: "Per day" });
+  await sheet.getByLabel("Full day, $").fill("80");
+  await sheet.getByLabel("Trip pay").selectOption({ label: "Same total, part per diem" });
+  await expect(sheet).toContainText("The IRS can treat all of this per diem as wages");
+  await sheet.getByLabel("Paid to").selectOption({ label: "Only drivers who join" });
+  sent = {};
+  await press(page, "Save changes");
+  // Nothing goes out until the risk is accepted.
+  await expect(sheet).toBeVisible();
+  expect(sent).toEqual({});
+  await sheet.getByLabel("The company accepts this tax risk").check();
+  await press(page, "Save changes");
+  await expect(sheet).toHaveCount(0);
+  expect(sent).toMatchObject({ funding: "from_total", acceptTaxRisk: true, driversChoose: true });
+
+  await card(page, "Company per diem").getByRole("button", { name: "Edit" }).click();
+  await sheet.getByRole("combobox", { name: "Paid", exact: true }).selectOption({ label: "Per day" });
+  await sheet.getByLabel("Full day, $").fill("80");
+  await sheet.getByLabel("Trip pay").selectOption({ label: "Same total, part per diem" });
+  await sheet.getByLabel("The company accepts this tax risk").check();
+  await sheet.getByLabel("Trip pay").selectOption({ label: "Lower rates, per diem on top" });
+  await sheet.getByLabel("Trips pay, % of rates").fill("80");
+  await expect(sheet).toContainText("$0.60 a mile becomes $0.48");
+  await press(page, "Save changes");
+  await expect(sheet).toHaveCount(0);
+  expect(sent).toMatchObject({ funding: "lower_rate", wagePercent: 80 });
+  expect(sent).not.toHaveProperty("acceptTaxRisk");
+  expect(sent).not.toHaveProperty("driversChoose");
+});
+
+test("a server that pays per diem only on top of pay offers no other way", async ({ page }) => {
+  await page.route(/\/v1\/settings\/per-diem$/, async (route) => {
+    const answer = await route.fetch();
+    const { own, effective } = await answer.json();
+    for (const terms of [own, effective])
+      for (const name of ["funding", "wagePercent", "driversChoose", "joined"]) delete terms[name];
+    return route.fulfill({ response: answer, json: { own, effective: { ...effective, method: "per_day" } } });
+  });
+  await signIn(page, await someone("fleet_manager"), "/driver-pay/rates");
+  await expect(card(page, "Company per diem")).toContainText("Per day, no amount set");
+  await expect(card(page, "Company per diem")).not.toContainText("Trip pay");
+  await card(page, "Company per diem").getByRole("button", { name: "Edit" }).click();
+  await inSheet(page).getByRole("combobox", { name: "Paid" }).selectOption({ label: "Per day" });
+  await expect(inSheet(page).getByLabel("Home radius, miles")).toBeVisible();
+  await expect(inSheet(page).getByLabel(/^(Trip pay|Paid to)$/)).toHaveCount(0);
+});
+
+test("a driver joins per diem where drivers choose, and leaves it again", async ({ page }) => {
+  const { id: facilityId } = await home();
+  const base = await terminal({ facilityId });
+  await meanwhile("PUT", `terminals/${base.id}/per-diem`, {
+    method: "per_day",
+    dailyAmount: 80,
+    driversChoose: true,
+  });
+  const driver = await meanwhile("POST", "drivers", {
+    name: `Kim ${base.name}`,
+    terminalId: base.id,
+    classification: "company",
+  });
+  await signIn(page, await someone("fleet_manager"), `/driver-pay/drivers/${driver.id}`);
+  const theirs = card(page, "Per diem");
+  await expect(theirs).toContainText("Not joined");
+  await press(page, "Edit per diem");
+  await expect(inSheet(page).getByLabel("Full day, $")).toHaveCount(0);
+  await inSheet(page).getByLabel("Joined per diem").check();
+  await expect(inSheet(page).getByLabel("Full day, $")).toBeVisible();
+  await press(page, "Save changes");
+  await expect(theirs).toContainText("$80.00 per day (default)");
+  expect((await meanwhile("GET", `drivers/${driver.id}/per-diem`)).effective).toMatchObject({
+    method: "per_day",
+    startsOn: day(0),
+  });
+  await press(page, "Edit per diem");
+  // What was typed before leaving isn't saved unseen.
+  await inSheet(page)
+    .getByRole("combobox", { name: "Paid", exact: true })
+    .selectOption({ label: "Per mile" });
+  await inSheet(page).getByLabel("Joined per diem").uncheck();
+  await expect(inSheet(page)).toContainText("Per diem not yet on an approved statement won't be paid.");
+  await press(page, "Save changes");
+  await expect(theirs).toContainText("Not joined");
+  expect((await meanwhile("GET", `drivers/${driver.id}/per-diem`)).own).toMatchObject({
+    joined: false,
+    method: null,
+  });
+});
+
+/** A driver back from three nights out on a trip sent under these terms, every day away confirmed. */
+async function sentUnder(perDiem: object) {
+  const { id: facilityId } = await home();
+  const made = await drove(BY_THE_MILE, {
+    nights: 3,
+    terminal: { facilityId },
+    perDiem: { method: "per_day", dailyAmount: 40, startsOn: day(-9), ...perDiem },
+  });
+  const draft = await meanwhile("POST", "settlements", { driverId: made.driver.id });
+  const waiting: string[] = draft.perDiem.daysToReview;
+  await meanwhile("POST", `drivers/${made.driver.id}/days-away/corrections`, {
+    from: waiting[0],
+    to: waiting.at(-1),
+    counts: "as_found",
+  });
+  return meanwhile("GET", `settlements/${draft.id}`);
+}
+
+test("per diem out of a fixed total comes off the trips' pay and is added back", async ({ page }) => {
+  const draft = await sentUnder({ funding: "from_total", acceptTaxRisk: true });
+  const { fromPay } = draft.perDiem;
+  expect(fromPay).toBeGreaterThan(0);
+  expect(draft.netPay).toBe(271.8);
+  await signIn(page, await someone("billing"), `/driver-pay/statements/${draft.id}`);
+  await heading(page, "Needs approval");
+  const trips = card(page, "Trips");
+  await expect(trips).toContainText("Trip pay taken out as per diem");
+  await expect(trips).toContainText(`-$${fromPay.toFixed(2)}`);
+  await expect(trips).toContainText(`Trip pay left, taxable$${(271.8 - fromPay).toFixed(2)}`);
+  await expect(card(page, "Additions")).toContainText(`$${fromPay.toFixed(2)}`);
+  await expect(card(page, "Deductions")).toHaveCount(0);
+  await expect(button(page, /^Hold for next statement.*er diem/)).toHaveCount(1);
+  const sent = page.waitForRequest(/\/approve$/);
+  await press(page, "Approve");
+  await press(page, "Approve");
+  expect((await sent).postDataJSON()).toMatchObject({ perDiemTaxFree: fromPay });
+  await heading(page, "Pay date today");
+  await expect(trips).toContainText("Trip pay left, taxable");
+});
+
+test("a trip sent at a lower rate says what part of the rate it pays", async ({ page }) => {
+  const draft = await sentUnder({ funding: "lower_rate", wagePercent: 80 });
+  await signIn(page, await someone("billing"), `/driver-pay/statements/${draft.id}`);
+  await heading(page, "Needs approval");
+  await expect(card(page, "Trips")).toContainText("453 loaded miles at $0.60 × 80%$217.44");
+  await expect(card(page, "Additions")).toContainText("Per diem, ");
 });
 
 test("unclear days away hold a statement up until they are confirmed or corrected", async ({ page }) => {

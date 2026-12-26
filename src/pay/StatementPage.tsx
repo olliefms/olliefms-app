@@ -19,7 +19,17 @@ import {
   statementSays,
 } from "./model.js";
 import { DaysToReview } from "./PerDiem.js";
-import { countSays, isPerDiem, lackMiles, type PerDiemDetail, waits } from "./perDiem.js";
+import {
+  cappedBy,
+  countSays,
+  isFromPay,
+  isPerDiem,
+  lackMiles,
+  type PerDiemDetail,
+  partner,
+  wagesLeft,
+  waits,
+} from "./perDiem.js";
 import { useOwnOnly, useStatement } from "./queries.js";
 
 export function StatementPage() {
@@ -47,6 +57,9 @@ function Detail({ statement }: { statement: Statement }) {
   const { status, lines, skipped, held = [], escrow, id } = statement;
   const says = statementSays(statement, today);
   const milesMissing = lackMiles(statement);
+  const wages = wagesLeft(statement);
+  // The server says it of drafts only, and one from before 3516255 not at all.
+  const later = statement.perDiem?.daysWaiting?.length ?? 0;
   useTitle(nameSays(statement));
   return (
     <>
@@ -100,7 +113,7 @@ function Detail({ statement }: { statement: Statement }) {
               <ul>
                 {group.lines.map((line, i) => (
                   <OneLine
-                    key={line.itemKey ? `${line.itemKey} ${line.kind}` : i}
+                    key={line.itemKey ? keyOf(line, group.lines) : i}
                     id={id}
                     line={line}
                     among={group.lines}
@@ -108,9 +121,26 @@ function Detail({ statement }: { statement: Statement }) {
                     draft={status === "draft"}
                   />
                 ))}
+                {wages !== undefined && group.lines.some(isFromPay) && (
+                  <li className="split">
+                    <strong>
+                      Trip pay left, taxable
+                      {group.lines.some(
+                        (line) => line.kind === "trip_pay" && line.driverId !== statement.driverId,
+                      ) && `, ${statement.driverName}`}
+                    </strong>
+                    <span className="amount">{money(wages)}</span>
+                  </li>
+                )}
               </ul>
             </section>
           ))}
+          {later > 0 && (
+            <p className="muted">
+              {later === 1 ? "1 day away isn't" : `${later} days away aren't`} paid here: the trip isn't on
+              this statement, or it has no trip pay to take per diem from.
+            </p>
+          )}
           {skipped.length > 0 && (
             <section className="card list">
               <h2>Not deducted (insufficient pay)</h2>
@@ -130,7 +160,7 @@ function Detail({ statement }: { statement: Statement }) {
               <ul>
                 {held.map((line, i) => (
                   <OneLine
-                    key={line.itemKey ? `${line.itemKey} ${line.kind}` : i}
+                    key={line.itemKey ? keyOf(line, held) : i}
                     id={id}
                     line={line}
                     among={held}
@@ -241,11 +271,22 @@ function PerDiemWaits({ statement }: { statement: Statement }) {
 }
 
 /** The days or trips per diem was paid for. */
-function PerDiemParts({ detail, taxed, today }: { detail: PerDiemDetail; taxed: boolean; today: string }) {
+function PerDiemParts(props: {
+  detail: PerDiemDetail;
+  taxed: boolean;
+  /** Why it is less than its days or miles come to. */
+  capped?: string | undefined;
+  today: string;
+}) {
+  const { detail, taxed, capped, today } = props;
   const { days = [], trips = [], irsLimit } = detail;
   return (
     <>
-      {!taxed && <p className="muted">Tax-free. IRS limit {money(irsLimit)}.</p>}
+      {!taxed && (
+        <p className="muted">
+          Tax-free. IRS limit {money(irsLimit)}. {capped}
+        </p>
+      )}
       {days.length + trips.length > 0 && (
         <details>
           <summary>{trips.length ? "Trips and days" : "Days"}</summary>
@@ -278,6 +319,11 @@ function PerDiemParts({ detail, taxed, today }: { detail: PerDiemDetail; taxed: 
   );
 }
 
+const PER_DIEM = ["per_diem", "per_diem_excess"];
+/** Trips sent two ways have two lines of per diem, under one key. */
+const keyOf = (line: Line, among: Line[]): string =>
+  `${line.itemKey} ${line.kind} ${among.filter((one) => one.itemKey === line.itemKey && one.kind === line.kind).indexOf(line)}`;
+
 function OneLine(props: {
   id: string;
   line: Line;
@@ -289,7 +335,12 @@ function OneLine(props: {
 }) {
   const { id, line, among, today, draft, held = false } = props;
   // Where none of it is tax-free, the taxable part is all there is to show the trips on.
-  const alone = line.kind === "per_diem_excess" && !among.some(({ kind }) => kind === "per_diem");
+  const alone = line.kind === "per_diem_excess" && !partner(line, among);
+  // All of a driver's per diem is held at once, so one line has the button for the rest.
+  const follows =
+    isFromPay(line) ||
+    (PER_DIEM.includes(line.kind) && among.find(({ kind }) => PER_DIEM.includes(kind)) !== line);
+  const several = among.filter(({ kind }) => kind === "per_diem").length > 1;
   const may = useCan();
   const me = useMe();
   const { amount, due, description, tripId, detail, occurredOn } = line;
@@ -310,7 +361,12 @@ function OneLine(props: {
         {due !== null && amount !== null && due > -amount && `. ${money(due)} was due`}
       </p>
       {(line.kind === "per_diem" || alone) && isPerDiem(detail) && (
-        <PerDiemParts detail={detail} taxed={alone} today={today} />
+        <PerDiemParts
+          detail={detail}
+          taxed={alone}
+          capped={amount !== null && !partner(line, among) ? cappedBy(amount, detail) : undefined}
+          today={today}
+        />
       )}
       {pay && (
         <ul className="parts">
@@ -330,8 +386,14 @@ function OneLine(props: {
       {draft && (
         <div className="actions">
           {amount === null && !held && <FillIn line={line} />}
-          {/* It goes with the tax-free part, which has the button. */}
-          {(line.kind !== "per_diem_excess" || alone) && <Hold id={id} line={line} held={held} />}
+          {!follows && (
+            <Hold
+              id={id}
+              line={line}
+              name={several && line.kind === "per_diem" ? "All per diem" : description}
+              held={held}
+            />
+          )}
         </div>
       )}
     </li>

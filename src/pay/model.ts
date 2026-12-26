@@ -2,7 +2,7 @@ import type { Result } from "@olliefms/sdk";
 import { money } from "../loads/model.js";
 import { dayFull } from "../time.js";
 import type { Tone } from "../trips/model.js";
-import { waitsSay } from "./perDiem.js";
+import { isFromPay, waitsSay } from "./perDiem.js";
 
 export type Statement = Result<"settlements.get">;
 export type Line = Statement["lines"][number];
@@ -114,10 +114,12 @@ export const isTripPay = (detail: Line["detail"]): detail is Line["detail"] & Tr
 
 /** What a trip's pay is made of, one row for each part that counts. */
 export function parts(pay: TripPay): { label: string; amount: number | null }[] {
-  const rate = (name: Rate) => {
+  const rate = (name: Rate, cut = "") => {
     const value = pay.rates[name]?.value;
-    return typeof value === "number" ? ` at ${rateSays(name, value)}` : ", no rate set";
+    return typeof value === "number" ? ` at ${rateSays(name, value)}${cut}` : ", no rate set";
   };
+  // Beside per diem a trip can pay part of its rates. Stops, detention and TONU are always paid whole.
+  const lower = typeof pay.wagePercent === "number" ? ` × ${NUMBER.format(pay.wagePercent)}%` : "";
   const miles = (count: number | null) => (count === null ? "Miles not entered" : NUMBER.format(count));
   const rows: { label: string; amount: number | null }[] = [];
   const add = (label: string, amount: number | null) => {
@@ -126,20 +128,20 @@ export function parts(pay: TripPay): { label: string; amount: number | null }[] 
   add(
     pay.loaded.miles === null
       ? "Loaded miles not entered"
-      : `${miles(pay.loaded.miles)} loaded miles${rate("loadedRatePerMile")}`,
+      : `${miles(pay.loaded.miles)} loaded miles${rate("loadedRatePerMile", lower)}`,
     pay.loaded.amount,
   );
   add(
     pay.deadhead.miles === null
       ? "Empty miles not entered"
-      : `${miles(pay.deadhead.miles)} empty miles${rate("deadheadRatePerMile")}`,
+      : `${miles(pay.deadhead.miles)} empty miles${rate("deadheadRatePerMile", lower)}`,
     pay.deadhead.amount,
   );
-  add(`The trip${rate("flatPerTrip")}`, pay.flat.amount);
+  add(`The trip${rate("flatPerTrip", lower)}`, pay.flat.amount);
   add(
     pay.hourly.hours === null
       ? "Hours missing"
-      : `${NUMBER.format(pay.hourly.hours)} hours${rate("hourlyRate")}`,
+      : `${NUMBER.format(pay.hourly.hours)} hours${rate("hourlyRate", lower)}`,
     pay.hourly.amount,
   );
   add(
@@ -153,7 +155,7 @@ export function parts(pay: TripPay): { label: string; amount: number | null }[] 
     pay.detention.amount,
   );
   add(`TONU${pay.tonu.amount === null ? ", no rate set" : ""}`, pay.tonu.amount);
-  if (pay.method === "percent") add("Percentage of loads", pay.percent.amount);
+  if (pay.method === "percent") add(`Percentage of loads${lower}`, pay.percent.amount);
   return rows;
 }
 
@@ -238,16 +240,13 @@ export function lacks(pay: TripPay): Lacks {
 
 /** A statement's lines under the headings a driver looks for them by. */
 export function grouped(lines: Line[]) {
+  // Pay that became per diem goes with the trips it was earned on, so the additions add it back.
+  const trips = lines.filter((line) => line.kind === "trip_pay" || isFromPay(line));
+  const rest = lines.filter((line) => !trips.includes(line));
   return [
-    { title: "Trips", lines: lines.filter(({ kind }) => kind === "trip_pay") },
-    {
-      title: "Additions",
-      lines: lines.filter(({ kind, amount }) => kind !== "trip_pay" && (amount ?? 0) >= 0),
-    },
-    {
-      title: "Deductions",
-      lines: lines.filter(({ kind, amount }) => kind !== "trip_pay" && (amount ?? 0) < 0),
-    },
+    { title: "Trips", lines: trips },
+    { title: "Additions", lines: rest.filter(({ amount }) => (amount ?? 0) >= 0) },
+    { title: "Deductions", lines: rest.filter(({ amount }) => (amount ?? 0) < 0) },
   ].filter((group) => group.lines.length);
 }
 
@@ -292,6 +291,7 @@ export const sameSums = (a: Statement, b: Statement): boolean =>
   a.netPay === b.netPay &&
   a.earnings === b.earnings &&
   a.deductions === b.deductions &&
+  (a.perDiem?.taxFree ?? 0) === (b.perDiem?.taxFree ?? 0) &&
   a.payDate === b.payDate;
 
 /** Statements under the day they are paid, the latest first. */

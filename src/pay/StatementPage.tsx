@@ -6,6 +6,7 @@ import { dayFull, dayOf, when } from "../time.js";
 import { useCan, useNow } from "../trips/queries.js";
 import { Reading } from "../ui/Reading.js";
 import { FillIn, Hold, StatementActions, Totals, useFills } from "./Actions.js";
+import { MinimumWorkings } from "./MinimumPay.js";
 import {
   grouped,
   isTripPay,
@@ -77,7 +78,7 @@ function Detail({ statement }: { statement: Statement }) {
       </header>
       {milesMissing.length > 0 && (
         <p className="old">
-          Can't be approved: per diem is paid by the mile, and miles are missing on{" "}
+          Can't be approved: miles are missing on{" "}
           {milesMissing.map((line, i) => (
             <span key={line.tripId}>
               {i > 0 && ", "}
@@ -102,6 +103,7 @@ function Detail({ statement }: { statement: Statement }) {
             driver={{ id: statement.driverId, name: statement.driverName }}
             waiting={waits(statement).days}
           />
+          <MinimumWorkings statement={statement} />
           {!lines.length && (
             <section className="card">
               <p className="muted">No items.</p>

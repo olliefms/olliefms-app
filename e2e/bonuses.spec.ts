@@ -192,7 +192,7 @@ test("an ended program opens on its last period, and folded limits say what is w
   await expect(grace).toBeFocused();
 });
 
-test("late paperwork is excused, and counted again", async ({ page }) => {
+test("late paperwork is excused and counted again, and the program deleted", async ({ page }) => {
   const { driver, trip } = await drove(BY_THE_MILE);
   const made = await program([driver.id], {
     category: "performance",
@@ -215,7 +215,16 @@ test("late paperwork is excused, and counted again", async ({ page }) => {
   await said(page, "Excused.");
   await expect(results.locator(".amount").first()).toHaveText("$100.00", LIVE);
   await expect(results).toContainText("Excused: Shipper kept it");
-  await expect(results.getByRole("button", { name: /^Count again/ })).toBeVisible();
+  await results.getByRole("button", { name: /^Count again/ }).click();
+  await press(page, "Count again");
+  await said(page, "Counted again.");
+  await expect(results.locator(".amount").first()).toHaveText("$0.00", LIVE);
+
+  await press(page, "Delete");
+  await inSheet(page).getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "deleted." })).toBeVisible();
+  await expect(page).toHaveURL(/\/driver-pay\/bonuses$/);
+  await expect(page.getByRole("link", { name: made.name })).toHaveCount(0, LIVE);
 });
 
 test("a driver sees their own bonuses, and nobody decides anything there", async ({ page }) => {

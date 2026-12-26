@@ -38,6 +38,24 @@ export function useAllDrivers() {
   });
 }
 
+/** Those who left too: records keep their names. */
+export function useEveryDriver() {
+  const { client } = useInstall().session;
+  const allowed = useCan()("drivers.list");
+  return useQuery({
+    queryKey: ["drivers", "everyone"],
+    enabled: allowed,
+    staleTime: 5 * MINUTE,
+    refetchInterval: useEvery(),
+    queryFn: async ({ signal }) => {
+      const drivers = [];
+      for await (const driver of client.drivers.listAll({ limit: 200, archived: "any" }, { signal }))
+        drivers.push(driver);
+      return drivers;
+    },
+  });
+}
+
 type Kind = "truck" | "trailer" | "driver";
 
 /** Finds trucks, trailers and drivers by part of a name. An id says which kind it is: "truck:…". */

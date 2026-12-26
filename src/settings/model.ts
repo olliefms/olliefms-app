@@ -65,7 +65,7 @@ const AREAS: [name: string, label: string, more?: Record<string, string>][] = [
   ["driver-settlements", "Driver statements"],
   ["expenses", "Expenses", { review: "review" }],
   ["maintenance", "Maintenance"],
-  ["compliance", "Compliance records"],
+  ["compliance", "Compliance and safety"],
   ["scale-tickets", "Scale tickets"],
   ["blobs", "Documents"],
   ["ifta", "Fuel tax"],

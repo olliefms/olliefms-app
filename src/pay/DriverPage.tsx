@@ -12,6 +12,7 @@ import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
 import { StartOne } from "./Actions.js";
+import { DriverBonuses } from "./Bonuses.js";
 import { AddAdjustment, DeductionForm, deductionSays, EscrowEntry, EscrowForm, RatesForm } from "./Forms.js";
 import { DriverMinimum } from "./MinimumPay.js";
 import { type Escrow, METHODS, RATES, type Rates, rateSays, TAKES, USED } from "./model.js";
@@ -113,6 +114,7 @@ function Pay({ driver, profile }: { driver: Person; profile?: Driver }) {
               empty="None pending."
             />
           </Reading>
+          <DriverBonuses driver={driver} />
           <DriverDays driver={driver} paid={!profile || (profile.classification === "company" && !through)} />
         </div>
         <div>

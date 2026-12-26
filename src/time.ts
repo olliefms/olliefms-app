@@ -44,6 +44,8 @@ export const dayOf = (at: string | number, timeZone = here): string =>
 export const addDays = (day: string, count: number): string =>
   new Date(Date.parse(`${day}T12:00:00Z`) + count * DAY).toISOString().slice(0, 10);
 
+/** The later of two days. */
+export const later = (a: string, b: string): string => (a < b ? b : a);
 /** The moment a day starts on the reader's clock. */
 export const midnight = (day: string): number => momentOf(day, "00:00", here);
 

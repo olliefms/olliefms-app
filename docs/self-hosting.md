@@ -334,6 +334,33 @@ It needs server commit `03b96b5` or later; with an older one the app shows none 
 your server runs that version. The rules are in the server's guide:
 [Minimum pay](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/minimum-pay.md).
 
+### Bonuses
+
+**Driver pay, Bonuses** needs a server with bonus programs (server PR 221). On an older one it doesn't show.
+
+- **Add program** (`pay:write`): what drivers have to meet, what it pays, and who is in it. **Try** works it out on
+  past months and saves nothing; it also needs `driver-settlements:read`. Changed rules count from the next period.
+- **Bonuses to review** (`driver-settlements:read`, and `driver-settlements:write` to decide): approve or decline
+  several at once. Another amount, or a decline, needs a reason, which the driver reads. An approved bonus goes on
+  the driver's next statement. One that lacks something says what, and one whose records changed after the decision
+  comes back to the list.
+- **Excuse**, in a bonus's details, leaves a late stop or late paperwork out of the count.
+- Drivers see their own bonuses under **Pay**.
+
+Bonuses go with the **Driver pay** feature. These don't, and are always on for people with `compliance:read`
+(`compliance:write` to change them):
+
+- **Compliance, Safety**: accidents, roadside inspections, violations and complaints, each with what the company
+  found. An accident counts against a driver only once it is judged preventable. Judge the driving, never the
+  reporting (29 CFR 1904.35).
+- **Compliance, Scores**: each driver's fuel economy, idling, speeding, hard braking and safety score by month,
+  typed in here or sent by a script. A bonus that uses one waits until the month has it.
+
+Who referred a driver is set on the driver's page under **Equipment & drivers** (`drivers:write`).
+
+The rules are in the server's
+[Driver bonuses](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/bonuses.md).
+
 ### Features
 
 Settings, Features turns off what your company doesn't use, such as fuel tax or driver pay, for somebody with

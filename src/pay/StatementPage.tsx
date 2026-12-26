@@ -6,6 +6,8 @@ import { dayFull, dayOf, when } from "../time.js";
 import { useCan, useNow } from "../trips/queries.js";
 import { Reading } from "../ui/Reading.js";
 import { FillIn, Hold, StatementActions, Totals, useFills } from "./Actions.js";
+import { Workings } from "./Bonuses.js";
+import { isBonus } from "./bonuses.js";
 import { MinimumWorkings } from "./MinimumPay.js";
 import {
   grouped,
@@ -364,6 +366,16 @@ function OneLine(props: {
           capped={amount !== null && !partner(line, among) ? cappedBy(amount, detail) : undefined}
           today={today}
         />
+      )}
+      {isBonus(detail) && (
+        <details>
+          <summary>
+            Details<span className="hidden"> {description}</span>
+          </summary>
+          {detail.bonus.reason && <p>{detail.bonus.reason}</p>}
+          {/* As it was decided: what is excused now changes nothing here. */}
+          <Workings result={detail.bonus.result} today={today} settled />
+        </details>
       )}
       {pay && (
         <ul className="parts">

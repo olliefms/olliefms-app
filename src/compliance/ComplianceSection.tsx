@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useParams, useSearchParams } from "react-router";
 import { NotFound, useTitle } from "../app.js";
 import { type Item, useAttention } from "../attention/attention.js";
@@ -27,32 +28,62 @@ import {
 import { useHoldings, useRecords } from "./queries.js";
 import { EditRecord, NewRecord } from "./RecordForm.js";
 import { RecordPage } from "./RecordPage.js";
+import { AddSafetyRecord, Safety, ScoresView, useSafetyRecords } from "./Safety.js";
 
-const VIEWS = { today: "Expiring", holders: "By driver or truck", all: "All records" };
+const VIEWS = {
+  today: "Expiring",
+  holders: "By driver or truck",
+  all: "All records",
+  safety: "Safety",
+  scores: "Scores",
+};
 
 function Views({ view }: { view: keyof typeof VIEWS }) {
   useTitle(view === "today" ? "Compliance" : `Compliance, ${VIEWS[view].toLowerCase()}`);
   const may = useCan();
+  const safety = useSafetyRecords();
+  // On a phone the views run off the side, and the one on screen has to be in sight.
+  const reads = !!safety.data;
+  const tabs = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (view && reads)
+      tabs.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [view, reads]);
+  const about = view === "safety" || view === "scores";
+  if (about && safety.data === null) return <NotFound />;
   return (
     <>
       <header className="top">
         <h1>Compliance</h1>
         <div className="actions">
-          <nav className="views" aria-label="Views">
+          <nav ref={tabs} className="views" aria-label="Views">
             <NavLink to="/compliance" end>
               {VIEWS.today}
             </NavLink>
             <NavLink to="/compliance/holders">{VIEWS.holders}</NavLink>
             {may("compliance.records.list") && <NavLink to="/compliance/all">{VIEWS.all}</NavLink>}
+            {safety.data && <NavLink to="/compliance/safety">{VIEWS.safety}</NavLink>}
+            {safety.data && <NavLink to="/compliance/scores">{VIEWS.scores}</NavLink>}
           </nav>
-          {may("compliance.records.create") && (
+          {view === "safety" && may("safetyRecords.create") && <AddSafetyRecord />}
+          {!about && may("compliance.records.create") && (
             <Link className="button" to="/compliance/new">
               <Glyph>Add record</Glyph>
             </Link>
           )}
         </div>
       </header>
-      {view === "today" ? <Today /> : view === "holders" ? <Holders /> : <All />}
+      {view === "today" ? (
+        <Today />
+      ) : view === "holders" ? (
+        <Holders />
+      ) : view === "all" ? (
+        <All />
+      ) : view === "safety" ? (
+        <Safety />
+      ) : (
+        <ScoresView />
+      )}
     </>
   );
 }
@@ -482,6 +513,8 @@ export function ComplianceSection() {
       <Route index element={<Views view="today" />} />
       <Route path="holders" element={<Views view="holders" />} />
       <Route path="all" element={<Views view="all" />} />
+      {may("safetyRecords.list") && <Route path="safety" element={<Views view="safety" />} />}
+      {may("driverMeasures.list") && <Route path="scores" element={<Views view="scores" />} />}
       {may("compliance.records.create") && <Route path="new" element={<NewRecord />} />}
       <Route path="records" element={<Navigate to="/compliance/all" replace />} />
       <Route path="records/:id" element={<RecordPage />} />

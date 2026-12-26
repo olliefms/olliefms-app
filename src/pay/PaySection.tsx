@@ -1,30 +1,47 @@
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
-import { Link, NavLink, Route, Routes } from "react-router";
+import { Link, Navigate, NavLink, Route, Routes } from "react-router";
 import { NotFound, useInstall, useMe, useTitle } from "../app.js";
 import { useTerminals } from "../fleet/queries.js";
 import { money } from "../loads/model.js";
 import { addDays, dayFull, dayOf } from "../time.js";
 import { useCan, useHolds, useNow, useOn } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
+import { Glyph } from "../ui/Glyph.js";
 import { readMore } from "../ui/more.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
 import { ApproveById, Pay, Run } from "./Actions.js";
+import { BonusesView, DriverBonuses, ProgramPage } from "./Bonuses.js";
+import { BonusFormPage } from "./BonusForm.js";
 import { Deductions, DriverPage, Escrows, RateFacts } from "./DriverPage.js";
 import { AddAdjustment, RatesForm, ScheduleForm } from "./Forms.js";
 import { CompanyMinimum } from "./MinimumPay.js";
 import { byPayDate, periodSays, STATUS, type Statement, scheduleSays, statementSays } from "./model.js";
 import { CompanyPerDiem, DaysAway, EditTerminalPerDiem, TerminalPerDiem } from "./PerDiem.js";
 import { stuck } from "./perDiem.js";
-import { useAdjustments, useOwnOnly, usePayees, useSchedule, useStatements } from "./queries.js";
+import {
+  useAdjustments,
+  useBonusPrograms,
+  useOwnOnly,
+  usePayees,
+  useSchedule,
+  useStatements,
+} from "./queries.js";
 import { AdjustmentRows, StatementRows } from "./Rows.js";
 import { StatementPage } from "./StatementPage.js";
 
-const VIEWS = { today: "Today", statements: "Statements", drivers: "Drivers", rates: "Rates" };
+const VIEWS = {
+  today: "Today",
+  statements: "Statements",
+  drivers: "Drivers",
+  bonuses: "Bonuses",
+  rates: "Rates",
+};
 
 function Views({ view }: { view: keyof typeof VIEWS }) {
   const may = useCan();
+  const bonuses = useBonusPrograms();
   useTitle(view === "today" ? "Driver pay" : `Driver pay, ${VIEWS[view].toLowerCase()}`);
   return (
     <>
@@ -37,9 +54,15 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
             </NavLink>
             <NavLink to="/driver-pay/statements">{VIEWS.statements}</NavLink>
             <NavLink to="/driver-pay/drivers">{VIEWS.drivers}</NavLink>
+            {bonuses.data && <NavLink to="/driver-pay/bonuses">{VIEWS.bonuses}</NavLink>}
             <NavLink to="/driver-pay/rates">{VIEWS.rates}</NavLink>
           </nav>
-          {may("settlements.run") && view !== "rates" && (
+          {view === "bonuses" && may("bonusPrograms.create") && (
+            <Link className="button" to="/driver-pay/bonuses/new">
+              <Glyph>Add program</Glyph>
+            </Link>
+          )}
+          {may("settlements.run") && view !== "rates" && view !== "bonuses" && (
             <Opens main sheet={(close) => <Run close={close} />}>
               Start statements
             </Opens>
@@ -52,6 +75,8 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
         <Statements />
       ) : view === "drivers" ? (
         <Drivers />
+      ) : view === "bonuses" ? (
+        <BonusesView />
       ) : (
         <Setup />
       )}
@@ -381,6 +406,7 @@ function Mine() {
         <div className="trip">
           <div>
             <Statements own />
+            <DriverBonuses driver={me} />
             <DaysAway driver={me} />
           </div>
           <div>
@@ -401,11 +427,17 @@ export function PaySection() {
     <Routes>
       <Route index element={own ? <Mine /> : <Views view="today" />} />
       <Route path="statements/:id" element={<StatementPage />} />
+      {/* A notice leads to the driver's page, which for a driver is their own pay. */}
+      {own && <Route path="drivers/:id" element={<Navigate to="/driver-pay" replace />} />}
       {!own && (
         <>
           <Route path="statements" element={<Views view="statements" />} />
           <Route path="drivers" element={<Views view="drivers" />} />
           <Route path="drivers/:id" element={<DriverPage />} />
+          <Route path="bonuses" element={<Views view="bonuses" />} />
+          <Route path="bonuses/new" element={<BonusFormPage />} />
+          <Route path="bonuses/:id" element={<ProgramPage />} />
+          <Route path="bonuses/:id/edit" element={<BonusFormPage />} />
           <Route path="rates" element={<Views view="rates" />} />
         </>
       )}

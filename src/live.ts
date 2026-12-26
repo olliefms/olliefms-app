@@ -194,7 +194,7 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
       ])
         again(key);
     if (kind === "driver")
-      for (const key of [entity, "own", "all", "payees", "date", "list"]) again(["drivers", key]);
+      for (const key of [entity, "own", "all", "everyone", "payees", "date", "list"]) again(["drivers", key]);
     // A paper or a permit doesn't say which trip or load it was filed under.
     if (/^(trip|load)$/.test(kind)) again(["history", entity]);
     else if (trip) again(["history", trip]);
@@ -214,11 +214,18 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
       for (const key of ["maintenance", "trucks", "trailers"]) again([key]);
     // An expense can name a job or a load, and what those cost is worked out from it.
     if (kind === "expense") for (const key of [["expenses"], ["maintenance"], ["loads", "one"]]) again(key);
-    if (/^(settlement|pay_|escrow|per_diem|minimum_pay|driver_away)/.test(kind))
+    if (/^(safety_record|driver_measure)/.test(kind)) for (const key of ["safety", "pay"]) again([key]);
+    if (kind === "driver_referral")
+      for (const key of [
+        ["drivers", "referral"],
+        ["pay", "bonuses"],
+      ])
+        again(key);
+    if (/^(settlement|pay_|escrow|per_diem|minimum_pay|driver_away|bonus)/.test(kind))
       for (const key of ["settlements", "pay"]) again([key]);
     // What a driver is paid for days away can be their terminal's, or the company's.
     if (kind === "driver" || CLOCK.test(kind))
-      for (const what of ["perDiem", "minimum"]) again(["pay", what]);
+      for (const what of ["perDiem", "minimum", "bonuses"]) again(["pay", what]);
     // A draft is worked out from these each time it is read. Trips change all day, so only the one
     // on screen is read again for them.
     if (kind === "expense" || kind === "driver" || CLOCK.test(kind)) again(["settlements"]);

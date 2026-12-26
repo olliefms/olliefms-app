@@ -2593,6 +2593,14 @@ dd.offer {
   max-height: 40vh;
   overflow-y: auto;
 }
+.form > .card > .ticks.many {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0 12px;
+}
+.form > .card > .ticks.many > legend {
+  grid-column: 1 / -1;
+}
 .pair > .ticks {
   grid-column: 1 / -1;
 }
@@ -3958,4 +3966,95 @@ fieldset.held {
 
 .remark + .remark {
   margin-top: 0.75rem;
+}
+
+/* Bonus programs: a line of boxes that can be taken out, and what an extra pays by steps. */
+.rule {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0 12px;
+}
+.rule > .button {
+  margin-bottom: var(--after);
+}
+.rule + .button + details,
+.pair + fieldset,
+fieldset + .button + details {
+  margin-top: 12px;
+}
+.ticks.many + .pair {
+  margin-top: 8px;
+}
+/* What a bonus came to, folded away, and what can be done about it on the same line. */
+.folds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 4px 12px;
+}
+.folds > details {
+  flex: 1;
+  min-width: 200px;
+}
+.folds > details[open] {
+  flex-basis: 100%;
+}
+.folds > .actions {
+  margin: 0 0 0 auto;
+}
+.picks {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Each driver's scores in a month: a row of boxes on a computer, a short list on a phone. */
+.scores :is(th, td) {
+  padding: 4px 12px 4px 0;
+  vertical-align: middle;
+}
+.scores + .actions,
+.wide:has(.scores) + .actions {
+  margin-top: 12px;
+}
+.scores input {
+  width: 100%;
+  max-width: 120px;
+  min-height: var(--row);
+  padding: 4px 8px;
+  border: 1px solid var(--control);
+  border-radius: calc(var(--radius) / 2);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+@media (max-width: 720px) {
+  .scores thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .scores :is(tbody, tr, th, td) {
+    display: block;
+  }
+  .scores tr {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .scores :is(th, td) {
+    padding: 4px 0;
+    border: 0;
+  }
+  .scores td {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 120px;
+    align-items: center;
+  }
+  .scores td::before {
+    content: attr(data-label);
+    color: var(--text-muted);
+  }
 }

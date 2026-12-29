@@ -26,7 +26,7 @@ import {
   truckSays,
 } from "./model.js";
 import { FleetLink, FleetPage } from "./pages.js";
-import { mayAdd, mayRead, mayWrite, usePlaceNames, useThing } from "./queries.js";
+import { mayAdd, mayRead, mayWrite, useDropped, useThing } from "./queries.js";
 
 const KINDS: Kind[] = ["truck", "trailer", "driver"];
 /** How many of a list the first page shows before somebody asks for the rest. */
@@ -250,9 +250,9 @@ function Pulled({
 
 /** Where a trailer behind no truck was left, and when. */
 function Dropped({ trailer, today }: { trailer: Trailer; today: string }) {
-  const places = usePlaceNames([trailer.droppedFacilityId]);
+  const place = useDropped([trailer]).get(trailer.id);
   return trailer.droppedAt
-    ? `${places.get(trailer.droppedFacilityId ?? "") ?? "Location unknown"}, since ${dayFull(dayOf(trailer.droppedAt), today)}`
+    ? `${place ?? "Location unknown"}, since ${dayFull(dayOf(trailer.droppedAt), today)}`
     : "Never hooked";
 }
 

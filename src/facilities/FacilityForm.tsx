@@ -70,7 +70,7 @@ export function FacilityForm({ facility }: { facility?: Facility }) {
       return client.facilities.update(facility.id, body, { idempotencyKey });
     },
     () => {
-      for (const key of ["facilities", "find", "tips", "trips", "loads"])
+      for (const key of ["facilities", "find", "tips", "trips", "loads", "trailers"])
         queries.invalidateQueries({ queryKey: [key] });
     },
   );

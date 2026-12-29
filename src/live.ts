@@ -188,6 +188,8 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
       for (const key of [
         ["facilities"],
         ["find", "facilities"],
+        // They name the place they were left.
+        ["trailers"],
         ["tips"],
         ["trips", "one"],
         ["loads", "one"],

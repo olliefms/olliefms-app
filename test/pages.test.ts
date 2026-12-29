@@ -50,6 +50,18 @@ describe("one page of a list", () => {
     expect(await readPage(read, 3, 10, signal, before)).toMatchObject({ at: 3, items: all(30).slice(20) });
   });
 
+  it("keeps the order asked for on every page", async () => {
+    const counts = server(23, true);
+    await readPage(counts.read, 90, 10, signal, undefined, "-dueOn");
+    expect(counts.asked).toEqual([
+      { limit: 10, sort: "-dueOn", total: "true", offset: 890 },
+      { limit: 10, sort: "-dueOn", total: "true", offset: 20 },
+    ]);
+    const old = server(23, false);
+    await readPage(old.read, 3, 10, signal, undefined, "-dueOn");
+    expect(old.asked.map((one) => (one as { sort?: string }).sort)).toEqual(["-dueOn", "-dueOn", "-dueOn"]);
+  });
+
   it("can be empty and still lead on", async () => {
     const read = async ({ cursor }: Paging) =>
       cursor === "a"

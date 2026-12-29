@@ -344,6 +344,12 @@ function AllInvoices() {
   const status = asked in STATUS ? (asked as Invoice["status"]) : undefined;
   const pages = usePages({
     queryKey: ["invoices", "all", status ?? "", q],
+    // The server refuses an order made from money somebody isn't shown.
+    sorts: [
+      ...["invoiceNumber", "customerName", "invoicedOn", "dueOn"],
+      ...(useHolds()("rates:read") ? ["balance"] : []),
+    ],
+    usual: "-invoicedOn",
     read: (paging, options) =>
       client.invoices.list(
         {
@@ -359,9 +365,10 @@ function AllInvoices() {
   const columns: Column<Invoice>[] = [
     {
       name: "Invoice",
+      sort: "invoiceNumber",
       cell: ({ id, invoiceNumber }) => <Link to={`/billing/invoices/${id}`}>{invoiceNumber}</Link>,
     },
-    { name: "Customer", cell: ({ billTo }) => billTo.name },
+    { name: "Customer", sort: "customerName", cell: ({ billTo }) => billTo.name },
     {
       name: "Load",
       cell: ({ loads }) =>
@@ -377,8 +384,8 @@ function AllInvoices() {
           ),
         ),
     },
-    { name: "Date", cell: ({ invoicedOn }) => dayFull(invoicedOn, today) },
-    { name: "Due", cell: ({ dueOn }) => dayFull(dueOn, today) },
+    { name: "Date", sort: "invoicedOn", cell: ({ invoicedOn }) => dayFull(invoicedOn, today) },
+    { name: "Due", sort: "dueOn", cell: ({ dueOn }) => dayFull(dueOn, today) },
     {
       name: "Sent",
       cell: (invoice) =>
@@ -393,6 +400,7 @@ function AllInvoices() {
           { name: "Total", amount: true, cell: ({ total }: Invoice) => total !== undefined && money(total) },
           {
             name: "Balance",
+            sort: "balance",
             amount: true,
             cell: (invoice: Invoice) =>
               invoice.balance !== undefined && money(isOwed(invoice) ? invoice.balance : 0),
@@ -421,9 +429,10 @@ function AllInvoices() {
       </search>
       <Paged list={pages} what="Invoices">
         <Table
-          title="Invoices, oldest first"
+          title="Invoices"
           columns={columns}
           rows={pages.rows}
+          sorting={pages.sorting}
           empty="No invoices found."
         />
       </Paged>

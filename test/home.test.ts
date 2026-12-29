@@ -155,3 +155,57 @@ it("knows the periods it offers, and shortens numbers", () => {
   expect(periodOf(null).days).toBe(28);
   expect([950, 12_400, 1_250_000].map(short)).toEqual(["950", "12.4K", "1.3M"]);
 });
+
+it("says each thing that waits for the office in its own words, and leads to it", () => {
+  const office = (kind: string, section: string, facts: object, related: object[] = [], label = "Dan") =>
+    ({
+      ...item(kind, "today", 1, facts),
+      section,
+      subject: { type: "x", id: "s1", label },
+      related,
+    }) as unknown as Item;
+  const said = (one: Item) => {
+    const { to, title, tone, facts } = lineOf(one, new Map(), "2026-03-10", 0);
+    return [to, title, tone, facts.filter(Boolean).join(" ")];
+  };
+  const period = { periodStart: "2026-03-01", periodEnd: "2026-03-07" };
+  expect(said(office("settlement_to_approve", "driver_pay", { ...period, dueOn: "2026-03-08" }))).toEqual([
+    "/driver-pay/statements/s1",
+    "Dan: pay statement to review",
+    "bad",
+    expect.stringMatching(/^.*Mar 1.* to .*Mar 7.*\. Pay date was .*Mar 8.*\.$/),
+  ]);
+  expect(
+    said(office("settlement_to_pay", "driver_pay", { ...period, dueOn: "2026-03-10", cost: 900 })),
+  ).toEqual([
+    "/driver-pay/statements/s1",
+    "Dan: pay statement to pay, $900.00",
+    "watch",
+    expect.stringContaining("Pay date "),
+  ]);
+  const bonus = office(
+    "bonus_to_review",
+    "driver_pay",
+    { ...period, cost: 50 },
+    [{ type: "driver", label: "Eve" }],
+    "Safe",
+  );
+  expect(said(bonus).slice(0, 2)).toEqual(["/driver-pay/bonuses", "Eve: bonus to review, $50.00"]);
+  expect(
+    said(
+      office("bill_due", "accounting", { vendor: "Joe's", dueOn: "2026-03-08", cost: 60 }, [], "J-1"),
+    ).slice(0, 3),
+  ).toEqual(["/accounting/bills/s1", "Joe's bill late, $60.00", "bad"]);
+  expect(said(office("bank_lines_to_match", "accounting", { lines: 1 }, [], "Checking")).slice(0, 2)).toEqual(
+    ["/accounting/bank/s1", "Checking, 1 line"],
+  );
+  expect(said(office("trailer_to_check", "equipment", {}, [], "T9")).slice(0, 2)).toEqual([
+    "/fleet/trailers/s1",
+    "Trailer T9 added by a driver",
+  ]);
+  expect(said(office("tip_to_review", "facilities", { topic: "hazard" }, [], "Dock"))[0]).toBe("/facilities");
+  // Every kind the server has is called by its name.
+  const kinds: Item["kind"][] = ["trip_dispatch_due", "invoice_unsent", "bill_due", "tip_to_review"];
+  for (const kind of kinds)
+    expect(togetherSays({ kind, section: "trips", count: 2, more: false })).not.toContain("others");
+});

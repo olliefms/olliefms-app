@@ -102,6 +102,12 @@ export function billingWords(
           .filter(Boolean)
           .join(" "),
       };
+    case "invoice_unsent":
+      return {
+        title: `${subject.label} not sent${sum(facts.balance)}`,
+        tone: "watch",
+        more: facts.dueOn ? `Due ${dayFull(facts.dueOn, today)}.` : "",
+      };
     case "invoice_overdue": {
       const late = facts.dueOn ? daysBetween(facts.dueOn, today) : 0;
       return {

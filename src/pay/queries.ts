@@ -294,7 +294,7 @@ export function usePayees() {
 }
 
 /** What to read again after a change about pay. */
-export const PAY = ["settlements", "pay"];
+export const PAY = ["settlements", "pay", "attention"];
 export const usePaySave = <T, R>(
   change: (input: T, idempotencyKey: string) => Promise<R>,
   more: string[] = [],

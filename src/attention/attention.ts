@@ -11,9 +11,18 @@ import { type HoursPlan, headline, isOpen, place, type Tone, type Trip } from ".
 export type Item = Result<"attention.list">["items"][number];
 type SectionId = Item["section"];
 
-const MOST = 500;
-/** As many as the server lists: this one is said as a count and a sum, never row by row. */
-const MOST_EXPENSES = 1000;
+/** Sections shown row by row. The others are said as a count and a sum, so as many are read as the server lists. */
+const ROWS = new Set<SectionId>(["trips", "loads", "maintenance", "compliance"]);
+const mostOf = (section: SectionId) => (ROWS.has(section) ? 500 : 3000);
+
+/** The menu's name for a section of the list, where it has another. */
+const MENU: Partial<Record<SectionId, string>> = {
+  driver_pay: "driver-pay",
+  fuel_tax: "fuel-tax",
+  equipment: "fleet",
+};
+export const menuId = (section: SectionId): string => MENU[section] ?? section;
+
 /** The server asks not to be asked every few seconds; changes bring it sooner (live.ts). */
 const EVERY = 2 * MINUTE;
 
@@ -27,7 +36,7 @@ export function useAttention(section: SectionId, enabled = true) {
       const items: Item[] = [];
       for await (const item of client.attention.listAll({ section, limit: 200 }, { signal })) {
         items.push(item);
-        if (items.length === (section === "expenses" ? MOST_EXPENSES : MOST)) break;
+        if (items.length === mostOf(section)) break;
       }
       return items;
     },
@@ -68,7 +77,7 @@ export const listed = (queries: QueryClient) =>
     .join(" ");
 
 /**
- * How many things wait in each section, for the menu. A list on screen loses what is over at once, before
+ * How many things wait in each section, by its name in the menu. A list on screen loses what is over at once, before
  * the server counts again, so the menu goes by the list and never disagrees with the page beside it.
  */
 export function useCounts(): Map<string, number> {
@@ -84,7 +93,7 @@ export function useCounts(): Map<string, number> {
       const [section = "", total] = one.split(":");
       counts.set(section, Number(total));
     }
-    return counts;
+    return new Map([...counts].map(([section, total]) => [menuId(section as SectionId), total]));
   }, [data, shown]);
 }
 
@@ -230,6 +239,10 @@ export function tripWords(
         facts.missing?.length ? `No ${facts.missing.join(" or ")} yet for ${where}` : `Unassigned, ${where}`,
         "watch",
       );
+    case "trip_dispatch_due": {
+      const due = facts.eta ?? facts.appointmentStart;
+      return say("Not dispatched", "watch", due ? `Due at ${where} ${when(due, stop?.timezone, now)}.` : "");
+    }
     case "trip_unconfirmed":
       return say(
         `${item.related[0]?.label ?? "The driver"} hasn't confirmed ${UNCONFIRMED[facts.toConfirm ?? "changed"]}`,
@@ -262,6 +275,7 @@ export function stillTrue(item: Item, trip: Trip): boolean {
     return trip.status !== "cancelled" && (trip.loadedMiles === null || trip.deadheadMiles === null);
   if (!isOpen(trip)) return false;
   if (item.kind === "trip_unassigned") return trip.status === "planned";
+  if (item.kind === "trip_dispatch_due") return trip.status === "assigned";
   const stop = trip.stops?.find((s) => s.id === item.facts.stopId);
   if (!stop) return true;
   if (stop.skipped || stop.actualDeparture) return false;

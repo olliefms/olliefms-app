@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, NavLink, Route, Routes } from "react-router";
 import { NotFound, useTitle } from "../app.js";
-import { useAttention } from "../attention/attention.js";
+import { useAttention, useNewerAttention } from "../attention/attention.js";
 import { useRecords } from "../compliance/queries.js";
 import { useFleetClock } from "../expenses/queries.js";
 import { TAXED } from "../fleet/model.js";
@@ -71,7 +71,10 @@ function Today() {
   const current = useReturn(now);
   const before = useReturn(last);
   const profile = useProfile();
-  const attention = useAttention("compliance");
+  // A server from before fuel tax had a list of its own keeps it with compliance.
+  const own = useNewerAttention("fuel_tax", true);
+  const older = useAttention("compliance", !own);
+  const attention = own ?? older;
   const records = useRecords();
   const may = useCan();
   // Older ones nobody filed are known only to the server, which tells whoever can file them.

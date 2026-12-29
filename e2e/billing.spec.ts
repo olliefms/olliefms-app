@@ -251,8 +251,8 @@ test("a customer who is sent no invoices isn't emailed by default, and a void on
   });
   const invoice = await own.invoice("NONE", 777);
   await signIn(page, await someone("billing"), "/billing");
-  await expect(group(page, /^Not sent yet/)).toBeVisible();
-  await expect(group(page, /^Not sent yet/).getByText(own.name)).toHaveCount(0);
+  await expect(group(page, /needs? attention$/)).toBeVisible();
+  await expect(page.getByRole("main").getByText(own.name)).toHaveCount(0);
   await page.goto(`/billing/invoices/${invoice.id}`);
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByText("This customer isn't sent invoices.")).toBeVisible();

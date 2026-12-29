@@ -107,12 +107,15 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
 }
 
 const SOON = 7;
+/** The most invoices to send that are listed before somebody asks for the rest. */
+const FEW = 10;
 
 const OnlyNewest = () => <p className="old">Showing the newest payments.</p>;
 
 function Today() {
   const now = useNow();
   const today = dayOf(now);
+  const [allUnsent, setAllUnsent] = useState(false);
   const attention = useAttention("billing");
   const owed = useOwed();
   const credit = usePayments({ unapplied: "true" });
@@ -122,6 +125,11 @@ function Today() {
   // The factor is sent its invoices with a schedule, and some customers are sent none at all.
   const unsent = invoices.filter((invoice) => !invoice.lastSentAt && !invoice.factorId);
   const never = useNeverSent(unsent.map((invoice) => invoice.customerId));
+  // A newer server lists each of these among what needs attention.
+  const told = new Set(items.map(({ subject }) => subject.id));
+  const waiting = unsent.filter((invoice) => !never.has(invoice.customerId));
+  const more = items.filter(({ kind }) => kind === "invoice_unsent").slice(FEW);
+  const hidden = new Set(allUnsent || more.length <= 1 ? [] : more);
   return (
     <div className="today even">
       <div>
@@ -136,6 +144,7 @@ function Today() {
           <Reading query={attention} what="Needs attention">
             <ul>
               {items.map((item) => {
+                if (hidden.has(item)) return null;
                 const { title, tone, more } = billingWords(item, today, now);
                 const customer = item.related.find(({ type }) => type === "customer")?.label;
                 return (
@@ -155,6 +164,11 @@ function Today() {
                 );
               })}
             </ul>
+            {hidden.size > 0 && (
+              <button type="button" className="button quiet" onClick={() => setAllUnsent(true)}>
+                Show {hidden.size} more unsent
+              </button>
+            )}
           </Reading>
         </section>
         <Together items={items} />
@@ -166,9 +180,9 @@ function Today() {
             {owed.data?.more && <p className="old">Not all invoices are shown.</p>}
             <InvoiceRows
               title="Not sent yet"
-              invoices={unsent.filter((invoice) => !never.has(invoice.customerId))}
+              invoices={waiting.filter(({ id }) => !told.has(id))}
               today={today}
-              empty="All open invoices are sent."
+              {...(!waiting.length && { empty: "All open invoices are sent." })}
             />
             <InvoiceRows
               title={`Due in the next ${SOON} days`}

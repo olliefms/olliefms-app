@@ -65,7 +65,7 @@ const facilityColumns = (today: string): Column<Facility>[] => [
   },
   { name: "Tags", cell: ({ tags }) => tags.join(", ") },
 ];
-const READS = ["facilities", "find", "tips", "trips", "loads", "trailers"];
+const READS = ["facilities", "find", "tips", "attention", "trips", "loads", "trailers"];
 
 function List() {
   const { client } = useInstall().session;

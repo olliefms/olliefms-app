@@ -183,7 +183,7 @@ function toHeading() {
   heading?.focus({ preventScroll: true });
 }
 
-const READS = ["tips"];
+const READS = ["tips", "attention"];
 
 function TipActions({ tip, title, on }: { tip: Tip; title: string; on: On | undefined }) {
   const { client } = useInstall().session;

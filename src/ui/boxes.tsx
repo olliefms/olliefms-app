@@ -42,7 +42,7 @@ export function useBoxes(first: Draft) {
   const dollars = (
     name: string,
     label: string,
-    more: { required?: boolean; zero?: boolean; most?: number } = {},
+    more: { required?: boolean; zero?: boolean; signed?: boolean; most?: number } = {},
   ) => (
     <label className="field">
       {label}
@@ -50,7 +50,7 @@ export function useBoxes(first: Draft) {
         type="number"
         inputMode="decimal"
         required={more.required}
-        min={more.zero ? 0 : 0.01}
+        min={more.signed ? -MOST : more.zero ? 0 : 0.01}
         max={more.most ?? MOST}
         step="0.01"
         value={now[name] ?? ""}

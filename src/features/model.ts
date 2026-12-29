@@ -14,6 +14,10 @@ export const FEATURE_WORDS: Record<string, { label: string; about: string }> = {
     label: "Receivables",
     about: "Customer payments, adjustments, collections, aging, statements",
   },
+  carrier_statements: {
+    label: "Carrier statements",
+    about: "Pay statements from a carrier you're leased to",
+  },
   factoring: { label: "Factoring", about: "Factoring companies, schedules, reserves" },
   expenses: { label: "Expenses", about: "Fuel, tolls, repairs and their approval" },
   driver_pay: { label: "Driver pay", about: "Pay statements, deductions, escrow, per diem, bonuses" },
@@ -55,6 +59,7 @@ export const can = (me: Asker, ...operations: OperationId[]): boolean =>
 const PAGES: [start: string, feature: string][] = [
   ["/billing/payments", "receivables"],
   ["/billing/factoring", "factoring"],
+  ["/billing/carrier", "carrier_statements"],
   ["/billing", "invoicing"],
   ["/driver-pay", "driver_pay"],
   ["/expenses", "expenses"],

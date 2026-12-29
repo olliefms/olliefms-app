@@ -1,0 +1,145 @@
+import { expect, it } from "vitest";
+import {
+  type Check,
+  checkSays,
+  choices,
+  freshLine,
+  type Line,
+  lineIn,
+  NO_LOAD,
+  nextAfter,
+  offBy,
+  rowOf,
+  type Statement,
+  sameLine,
+  savedRow,
+  statusSays,
+} from "../src/billing/carrier.js";
+
+const line = (more: Partial<Line>): Line => ({
+  id: "l1",
+  kind: "deduction",
+  category: "fuel",
+  categorySource: "guessed",
+  description: "Fuel 0412",
+  amount: -300,
+  occurredOn: null,
+  freightBill: null,
+  loadId: null,
+  loadNumber: null,
+  truckId: null,
+  gross: null,
+  percent: null,
+  originalBalance: null,
+  remainingBalance: null,
+  expenses: [],
+  ...more,
+});
+
+it("leaves to the server what nobody chose", () => {
+  expect(lineIn(rowOf(line({})))).toEqual({ description: "Fuel 0412", amount: -300, kind: "deduction" });
+  // What it was read as goes with its amount.
+  expect(lineIn({ ...rowOf(line({})), amount: "300" })).toEqual({ description: "Fuel 0412", amount: 300 });
+  expect(lineIn(rowOf(line({ categorySource: "given" })))).toEqual({
+    description: "Fuel 0412",
+    amount: -300,
+    kind: "deduction",
+    category: "fuel",
+  });
+  // A cost given back is above zero, which only its kind says.
+  expect(lineIn(rowOf(line({ amount: 20 })))).toMatchObject({ amount: 20, kind: "deduction" });
+  const typed = { ...freshLine(), description: " Haul ", amount: "1250.1", freightBill: " 77 " };
+  expect(lineIn(typed)).toEqual({ description: "Haul", amount: 1250.1, freightBill: "77" });
+  expect(lineIn({ ...typed, load: NO_LOAD })).toMatchObject({ loadId: null });
+});
+
+it("sends a saved line back as it is, without the expenses the statement makes", () => {
+  const saved = line({
+    loadId: "a",
+    loadNumber: "L-1",
+    gross: 1000,
+    percent: 65,
+    expenses: [
+      { expenseId: "mine", amount: 100, made: false },
+      { expenseId: "made", amount: 200, made: true },
+    ],
+  });
+  expect(sameLine(saved)).toEqual({
+    description: "Fuel 0412",
+    amount: -300,
+    kind: "deduction",
+    loadId: "a",
+    gross: 1000,
+    percent: 65,
+    expenseIds: ["mine"],
+  });
+});
+
+it("keeps a saved line without a load as it is", () => {
+  const saved = line({ freightBill: "77" });
+  expect(savedRow(saved)).toMatchObject({ load: NO_LOAD, held: true });
+  expect(lineIn(savedRow(saved))).toMatchObject({ freightBill: "77", loadId: null });
+  expect(savedRow(line({}))).toMatchObject({ load: undefined, held: false });
+});
+
+it("keeps the choices made for other loads", () => {
+  const load = (loadId: string, chosen: boolean) => ({
+    loadId,
+    chosen,
+    treatment: "settle",
+    reason: "other",
+    note: "Agreed",
+  });
+  const unclear = { ...load("d", true), treatment: null };
+  const statement = {
+    checks: [],
+    loads: [load("a", true), load("b", false), load("c", true), unclear],
+  } as unknown as Statement;
+  expect(choices(statement, { loadId: "c", treatment: "extra" })).toEqual([
+    { loadId: "a", treatment: "settle", reason: "other", note: "Agreed" },
+    { loadId: "d", treatment: "settle", reason: "other", note: "Agreed" },
+    { loadId: "c", treatment: "extra" },
+  ]);
+});
+
+it("adds up in whole cents", () => {
+  expect(offBy({ opening: "-50.1", closing: "", net: "950" }, ["1250.1", "-250", ""])).toBe(0);
+  expect(offBy({ opening: "", closing: "", net: "0.3" }, ["0.1", "0.1"])).toBe(-0.1);
+});
+
+it("starts the next one where the last ended", () => {
+  expect(nextAfter({ periodEnd: "2026-12-26", closingBalance: -40 })).toEqual({
+    periodEnd: "2027-01-02",
+    openingBalance: "-40",
+  });
+  expect(nextAfter({ periodEnd: "2026-12-26", closingBalance: 0 }).openingBalance).toBe("");
+});
+
+it("says how a statement stands", () => {
+  const says = (more: object) =>
+    statusSays({ status: "recorded", paidOn: null, netPay: 10, historyOnly: false, ...more }, "2026-12-29")
+      .title;
+  expect(says({ status: "draft", historyOnly: true })).toBe("Draft");
+  expect(says({})).toBe("Not paid");
+  expect(says({ netPay: 0 })).toBe("Recorded");
+  expect(says({ paidOn: "2026-12-29" })).toMatch(/^Paid /);
+  expect(says({ historyOnly: true })).toBe("History only");
+});
+
+it("has words for each check, with which way it is off", () => {
+  const statement = {
+    lines: [line({})],
+    loads: [{ loadId: "a", loadNumber: "L-1" }],
+  } as unknown as Statement;
+  const says = (more: Partial<Check>) =>
+    checkSays(
+      { blocks: false, lineId: null, loadId: null, amount: null, expenseIds: [], ...more } as Check,
+      statement,
+    );
+  expect(says({ code: "does_not_add_up", amount: -5 })).toBe(
+    "The lines come to $5.00 less than the net pay and balances.",
+  );
+  expect(says({ code: "paid_short", loadId: "a", amount: -20 })).toBe("L-1 is $20.00 short.");
+  expect(says({ code: "expense_maybe_counted", lineId: "l1", amount: 300 })).toContain("“Fuel 0412”");
+  expect(says({ code: "newer_than_this" as Check["code"], loadId: "a" })).toBe("L-1 needs a look.");
+});

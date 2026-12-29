@@ -62,7 +62,7 @@ test("roles, more access, and an account turned off and on", async ({ page }) =>
   const { id } = await accountOf(username);
   await signIn(page, await someone("owner"), `/settings/people/${id}`);
   const line = (label: string) => page.locator(".facts > div").filter({ hasText: label });
-  await expect(line("Customer payments")).toContainText("View, edit");
+  await expect(line("Payments and carrier statements")).toContainText("View, edit");
   await press(page, "Edit extra access");
   const drivers = sheet(page).getByRole("group", { name: "Drivers", exact: true });
   await drivers.getByRole("checkbox", { name: "Edit" }).check();

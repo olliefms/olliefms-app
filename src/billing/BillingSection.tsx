@@ -19,6 +19,9 @@ import { Reading } from "../ui/Reading.js";
 import { type Column, Flag, listed, Say, Table } from "../ui/Table.js";
 import { ItemActions } from "./Actions.js";
 import { BillSeveral } from "./BillSeveral.js";
+import { EditCarrierStatement, NewCarrierStatement } from "./CarrierForm.js";
+import { CarrierPage } from "./CarrierPage.js";
+import { CarrierStatements } from "./CarrierStatements.js";
 import { InvoicePage } from "./InvoicePage.js";
 import {
   billingWords,
@@ -40,6 +43,8 @@ const VIEWS = {
   month: "Month",
   all: "All invoices",
   payments: "Payments",
+  carrier: "Carrier statements",
+  carrierLoads: "Carrier statements",
   factoring: "Factoring",
 };
 
@@ -51,6 +56,7 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
   useEffect(() => {
     tabs.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [view]);
+  const carrier = view === "carrier" || view === "carrierLoads";
   useTitle(view === "today" ? "Billing" : `Billing, ${VIEWS[view].toLowerCase()}`);
   return (
     <>
@@ -68,9 +74,15 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
               </>
             )}
             {may("payments.list") && <NavLink to="/billing/payments">{VIEWS.payments}</NavLink>}
+            {may("carrierStatements.list") && <NavLink to="/billing/carrier">{VIEWS.carrier}</NavLink>}
             {may("factors.list") && <NavLink to="/billing/factoring">{VIEWS.factoring}</NavLink>}
           </nav>
-          {view !== "factoring" && may("payments.create") && may("customers.list") && (
+          {carrier && may("carrierStatements.create") && may("customers.list") && (
+            <Link className="button" to="/billing/carrier/new">
+              <Glyph>Enter statement</Glyph>
+            </Link>
+          )}
+          {!carrier && view !== "factoring" && may("payments.create") && may("customers.list") && (
             <Link className="button" to="/billing/payments/new">
               <Glyph>Record payment</Glyph>
             </Link>
@@ -85,6 +97,8 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
         <AllInvoices />
       ) : view === "factoring" ? (
         <FactoringPage />
+      ) : carrier ? (
+        <CarrierStatements show={view === "carrier" ? "statements" : "loads"} />
       ) : (
         <Payments />
       )}
@@ -537,6 +551,17 @@ export function BillingSection() {
           <Route path="factoring/factors" element={<Navigate to="/billing/factoring" replace />} />
           {may("factors.create") && <Route path="factoring/factors/new" element={<FactorForm />} />}
           {may("factors.update") && <Route path="factoring/factors/:id/edit" element={<EditFactor />} />}
+        </>
+      )}
+      {may("carrierStatements.list") && (
+        <>
+          <Route path="carrier" element={<Views view="carrier" />} />
+          <Route path="carrier/loads" element={<Views view="carrierLoads" />} />
+          <Route path="carrier/:id" element={<CarrierPage />} />
+          {may("carrierStatements.create") && <Route path="carrier/new" element={<NewCarrierStatement />} />}
+          {may("carrierStatements.update") && (
+            <Route path="carrier/:id/edit" element={<EditCarrierStatement />} />
+          )}
         </>
       )}
       {may("payments.list") && (

@@ -28,6 +28,7 @@ const KINDS: Record<string, [string, string]> = {
   load_ready_to_invoice: ["load ready to invoice", "loads ready to invoice"],
   invoice_overdue: ["overdue invoice", "overdue invoices"],
   invoice_short_paid: ["short-paid invoice", "short-paid invoices"],
+  load_not_on_statement: ["load not on a carrier statement", "loads not on a carrier statement"],
   maintenance_overdue: ["overdue service", "overdue services"],
   maintenance_due_soon: ["service due soon", "services due soon"],
   defect_open: ["open defect", "open defects"],

@@ -27,6 +27,7 @@ export function useRows<T extends { key: string }>(first: T[] | (() => T[]), aro
       setRows(next);
       setFocus({ row: rows[i]?.key });
     },
+    replace: (all: T[]) => setRows(all),
     remove: (key: string) => {
       const i = rows.findIndex((row) => row.key === key);
       setFocus({ row: (rows[i - 1] ?? rows[i + 1])?.key });

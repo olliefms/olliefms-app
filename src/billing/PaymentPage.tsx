@@ -72,6 +72,11 @@ function Detail({ payment }: { payment: Payment }) {
           <p className="muted">
             {METHODS[payment.method]}
             {payment.reference && ` ${payment.reference}`}, {dayFull(payment.receivedOn, today)}
+            {payment.carrierStatementId && (
+              <>
+                , <Link to={`/billing/carrier/${payment.carrierStatementId}`}>carrier statement</Link>
+              </>
+            )}
           </p>
           <h1 className="record">{title}</h1>
         </div>
@@ -91,7 +96,14 @@ function Detail({ payment }: { payment: Payment }) {
               disabled={!online}
               onClick={() =>
                 show((close) =>
-                  refunds.length ? (
+                  payment.carrierStatementId ? (
+                    <Refusal title="This payment is part of a carrier statement" close={close}>
+                      <p>
+                        <Link to={`/billing/carrier/${payment.carrierStatementId}`}>Void the statement</Link>{" "}
+                        instead.
+                      </p>
+                    </Refusal>
+                  ) : refunds.length ? (
                     <Refusal title="This payment can't be voided yet" close={close}>
                       <p>Part of it was refunded. Undo the refund first.</p>
                     </Refusal>

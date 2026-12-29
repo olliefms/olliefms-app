@@ -41,7 +41,7 @@ import {
   spanSays,
   understood,
 } from "./bonuses.js";
-import { useBonusPrograms, usePaySave } from "./queries.js";
+import { useBonusPrograms, usePayPlans, usePaySave } from "./queries.js";
 
 /** What a new program starts from: the commonest one. */
 const FIRST = () => ({
@@ -153,6 +153,10 @@ function Who({ draft, set }: { draft: RulesDraft; set: SetRules }) {
   const allFleets = useFleets().data ?? [];
   const fleets = allFleets.filter(({ id, archived }) => !archived || draft.fleets.includes(id));
   const unseen = draft.fleets.filter((id) => !allFleets.some((one) => one.id === id)).length;
+  const chosenPlans = draft.payPlanIds ?? [];
+  const plans = (usePayPlans().data ?? []).filter(
+    ({ id, archived }) => !archived || chosenPlans.includes(id),
+  );
   const drivers = useEveryDriver();
   const { today } = useFleetClock();
   const [q, setQ] = useState("");
@@ -188,6 +192,24 @@ function Who({ draft, set }: { draft: RulesDraft; set: SetRules }) {
                 type="checkbox"
                 checked={draft.fleets.includes(id)}
                 onChange={(e) => set((was) => ({ fleets: turn(was.fleets, id, e.target.checked) }))}
+              />
+              {name}
+              {archived && " (archived)"}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {plans.length > 0 && (
+        <fieldset className="ticks many">
+          <legend>Limit to pay plans</legend>
+          {plans.map(({ id, name, archived }) => (
+            <label key={id}>
+              <input
+                type="checkbox"
+                checked={chosenPlans.includes(id)}
+                onChange={(e) =>
+                  set((was) => ({ payPlanIds: turn(was.payPlanIds ?? [], id, e.target.checked) }))
+                }
               />
               {name}
               {archived && " (archived)"}

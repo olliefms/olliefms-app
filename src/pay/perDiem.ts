@@ -92,9 +92,11 @@ export function fundingBody(was: TermsDraft, now: TermsDraft, method: Pays) {
   const changed = (name: string) => method !== "none" && (now[name] ?? "") !== (was[name] ?? "");
   const lower = now.funding === "lower_rate";
   return {
-    ...(changed("funding") ? { funding: now.funding as Funding } : {}),
+    ...(changed("funding") ? { funding: (now.funding || null) as Funding | null } : {}),
     ...(lower && changed("wagePercent") ? { wagePercent: Number(now.wagePercent) } : {}),
-    ...(changed("driversChoose") ? { driversChoose: now.driversChoose === "true" } : {}),
+    ...(changed("driversChoose")
+      ? { driversChoose: now.driversChoose ? now.driversChoose === "true" : null }
+      : {}),
   };
 }
 

@@ -225,9 +225,11 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
         again(key);
     if (/^(settlement|pay_|escrow|per_diem|minimum_pay|driver_away|bonus)/.test(kind))
       for (const key of ["settlements", "pay"]) again([key]);
-    // What a driver is paid for days away can be their terminal's, or the company's.
+    // What a driver is paid for days away can be their plan's, their terminal's, or the company's.
     if (kind === "driver" || CLOCK.test(kind))
-      for (const what of ["perDiem", "minimum", "bonuses"]) again(["pay", what]);
+      for (const what of ["perDiem", "minimum", "bonuses", "plans"]) again(["pay", what]);
+    // A fleet can name the plan that pays its drivers.
+    if (kind === "fleet") for (const what of ["perDiem", "minimum", "plans"]) again(["pay", what]);
     // A draft is worked out from these each time it is read. Trips change all day, so only the one
     // on screen is read again for them.
     if (kind === "expense" || kind === "driver" || CLOCK.test(kind)) again(["settlements"]);

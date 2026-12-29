@@ -5,6 +5,8 @@ import { NotFound, useInstall, useTitle } from "../app.js";
 import { type FleetGroup, useFleets } from "../fleet/groups.js";
 import { type Driver, type Kind, nameOf, type Thing, works } from "../fleet/model.js";
 import { mayRead, mayWrite, useFleetSave } from "../fleet/queries.js";
+import { PayEffect, PlanChoice, useSetsPlans } from "../pay/Plans.js";
+import { usePayPlans } from "../pay/queries.js";
 import { openedOn, useSaveAbout } from "../save.js";
 import { dayOf } from "../time.js";
 import { useCan, useTrucks } from "../trips/queries.js";
@@ -147,14 +149,16 @@ function Archive({ fleet }: { fleet: FleetGroup }) {
 function FleetSheet({ fleet, close }: { fleet?: FleetGroup; close: () => void }) {
   const { client } = useInstall().session;
   const [was] = useState(fleet);
-  const boxes = useBoxes({ name: was?.name ?? "", notes: was?.notes ?? "" });
+  const boxes = useBoxes({ name: was?.name ?? "", notes: was?.notes ?? "", payPlanId: was?.payPlanId ?? "" });
+  const plans = usePayPlans().data;
+  const sets = useSetsPlans() && !!plans?.length;
   const { typed, changed } = boxes;
   const [guard] = useState(() => openedOn("fleet"));
-  const save = useSaveAbout(READS, async (body: Body<"fleets.update">, idempotencyKey) => {
+  const save = useSaveAbout([...READS, "pay"], async (body: Body<"fleets.update">, idempotencyKey) => {
     if (!was) return client.fleets.create(body as Body<"fleets.create">, { idempotencyKey });
     await guard(idempotencyKey, async () => {
-      const { name, notes } = await client.fleets.get(was.id);
-      return name !== was.name || notes !== was.notes;
+      const { name, notes, payPlanId } = await client.fleets.get(was.id);
+      return name !== was.name || notes !== was.notes || payPlanId !== was.payPlanId;
     });
     return client.fleets.update(was.id, body, { idempotencyKey });
   });
@@ -169,6 +173,7 @@ function FleetSheet({ fleet, close }: { fleet?: FleetGroup; close: () => void })
         const body: Body<"fleets.update"> = {
           ...(changed("name") ? { name: typed("name") } : {}),
           ...(changed("notes") ? { notes: typed("notes") || null } : {}),
+          ...(changed("payPlanId") ? { payPlanId: typed("payPlanId") || null } : {}),
         };
         if (!Object.keys(body).length) return close();
         save.mutate(body, {
@@ -189,6 +194,19 @@ function FleetSheet({ fleet, close }: { fleet?: FleetGroup; close: () => void })
           onChange={(e) => boxes.set("notes", e.target.value)}
         />
       </label>
+      {sets && (
+        <>
+          <PlanChoice
+            plans={plans}
+            value={typed("payPlanId")}
+            set={(id) => boxes.set("payPlanId", id)}
+            otherwise={`${plans.find(({ isDefault }) => isDefault)?.name ?? "none"} (company's)`}
+          />
+          {was && changed("payPlanId") && (
+            <PayEffect change={{ fleetId: was.id, payPlanId: typed("payPlanId") || null }} />
+          )}
+        </>
+      )}
     </Sheet>
   );
 }

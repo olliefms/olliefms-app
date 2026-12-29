@@ -45,7 +45,15 @@ import {
   understood,
   type Worked,
 } from "./bonuses.js";
-import { PAY, useBonusPrograms, useBonusReview, useDriverBonuses, usePayees, usePaySave } from "./queries.js";
+import {
+  PAY,
+  useBonusPrograms,
+  useBonusReview,
+  useDriverBonuses,
+  usePayees,
+  usePayPlans,
+  usePaySave,
+} from "./queries.js";
 
 /** The server decides so many at once, and all of them or none. */
 const MOST = 200;
@@ -534,7 +542,9 @@ function ReviewList({ today }: { today: string }) {
 function useNamesOf() {
   const fleets = useFleets().data;
   const { payees } = usePayees();
+  const plans = usePayPlans().data;
   return {
+    plan: (id: string) => plans?.find((one) => one.id === id)?.name ?? "Pay plan",
     fleet: (id: string) => fleets?.find((one) => one.id === id)?.name ?? "Fleet",
     driver: (id: string) => payees.find((one) => one.id === id)?.name ?? "Driver",
   };

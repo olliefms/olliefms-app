@@ -132,7 +132,7 @@ export function eventSays(event: EventRule): string {
 /** What a program asks and pays, a name and a value to a line. */
 export function ruleLines(
   rules: Rules,
-  names: { fleet: (id: string) => string; driver: (id: string) => string },
+  names: { fleet: (id: string) => string; plan: (id: string) => string; driver: (id: string) => string },
 ): [name: string, value: string][] {
   const { who, musts, base, extras, maxAmount, event } = rules;
   const list = (ids: string[], name: (id: string) => string) =>
@@ -140,7 +140,7 @@ export function ruleLines(
   return [
     ["For", who.classifications ? who.classifications.map((one) => CLASSED[one]).join(", ") : "Any driver"],
     ...(who.fleetIds ? [["Fleets", list(who.fleetIds, names.fleet)] as [string, string]] : []),
-    ...(who.payPlanIds ? [["Pay plans", `${who.payPlanIds.length} chosen`] as [string, string]] : []),
+    ...(who.payPlanIds ? [["Pay plans", list(who.payPlanIds, names.plan)] as [string, string]] : []),
     ...(who.driverIds ? [["Drivers", list(who.driverIds, names.driver)] as [string, string]] : []),
     ...(who.minDaysEmployed
       ? [["Employed", `${days(who.minDaysEmployed)} or more`] as [string, string]]
@@ -394,7 +394,9 @@ export function rulesFrom(draft: RulesDraft, period: Period): Rules {
         : ALL_CLASSED.filter((one) => draft.classifications.includes(one)),
       driverIds: draft.drivers,
       fleetIds: draft.fleets.length ? draft.fleets : null,
-      ...(draft.payPlanIds === undefined ? {} : { payPlanIds: draft.payPlanIds }),
+      ...(draft.payPlanIds === undefined
+        ? {}
+        : { payPlanIds: draft.payPlanIds?.length ? draft.payPlanIds : null }),
       minDaysEmployed: count(draft.minDaysEmployed),
     },
     musts: timed ? draft.musts.map(({ measure, goal }) => ({ measure, goal: Number(goal) })) : [],

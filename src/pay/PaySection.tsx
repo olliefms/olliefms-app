@@ -1,5 +1,6 @@
 import { Link, Navigate, NavLink, Route, Routes } from "react-router";
 import { NotFound, useInstall, useMe, useTitle } from "../app.js";
+import { useFleets } from "../fleet/groups.js";
 import { useTerminals } from "../fleet/queries.js";
 import { money } from "../loads/model.js";
 import { addDays, dayFull, dayOf } from "../time.js";
@@ -10,23 +11,28 @@ import { NeedRow } from "../ui/NeedRow.js";
 import { Paged, Pager, usePages, usePiece } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
+import { PlainTable } from "../ui/Table.js";
 import { ApproveById, Pay, Run } from "./Actions.js";
 import { BonusesView, DriverBonuses, ProgramPage } from "./Bonuses.js";
 import { BonusFormPage } from "./BonusForm.js";
-import { Deductions, DriverPage, Escrows, RateFacts } from "./DriverPage.js";
+import { Deductions, DriverPage, Escrows } from "./DriverPage.js";
 import { AddAdjustment, RatesForm, ScheduleForm } from "./Forms.js";
 import { CompanyMinimum } from "./MinimumPay.js";
 import { byPayDate, periodSays, STATUS, type Statement, scheduleSays, statementSays } from "./model.js";
 import { CompanyPerDiem, DaysAway, EditTerminalPerDiem, TerminalPerDiem } from "./PerDiem.js";
+import { OfferPlans, PlanPage, PlanTable } from "./Plans.js";
 import { stuck } from "./perDiem.js";
+import { planOf } from "./plans.js";
 import {
   useAdjustments,
   useBonusPrograms,
   useOwnOnly,
   usePayees,
+  usePayPlans,
   useSchedule,
   useStatements,
 } from "./queries.js";
+import { RateFacts } from "./RateFacts.js";
 import { AdjustmentRows, StatementRows } from "./Rows.js";
 import { StatementPage } from "./StatementPage.js";
 
@@ -92,6 +98,7 @@ function Today() {
   const drafts = useStatements("draft");
   const approved = useStatements("approved");
   const adjustments = useAdjustments();
+  const planned = !!usePayPlans().data?.length;
   const schedule = useSchedule();
   const { payees } = usePayees();
   const names = new Map(payees.map(({ id, name }) => [id, name]));
@@ -192,7 +199,7 @@ function Today() {
             <h2>No pay schedule</h2>
             <p>
               Required to create statements. <Link to="/driver-pay/rates">Set a schedule</Link> for the
-              company or each terminal.
+              company or each {planned ? "pay plan" : "terminal"}.
             </p>
           </section>
         )}
@@ -291,6 +298,8 @@ function Drivers() {
   const words = (params.get("q") ?? q).toLowerCase();
   const found = payees.filter(({ name }) => name.toLowerCase().includes(words));
   const list = usePiece(found);
+  const plans = usePayPlans().data;
+  const fleets = useFleets().data;
   return (
     <>
       <search className="filters">
@@ -304,13 +313,27 @@ function Drivers() {
         <section className="card list">
           <h2>Drivers ({found.length})</h2>
           {!found.length && <p className="muted">No drivers found.</p>}
-          <ul>
-            {list.rows.map(({ id, name }) => (
-              <li key={id}>
-                <Link to={`/driver-pay/drivers/${id}`}>{name}</Link>
-              </li>
-            ))}
-          </ul>
+          {plans?.length ? (
+            <PlainTable
+              title="Drivers"
+              rows={list.rows}
+              columns={[
+                {
+                  name: "Driver",
+                  cell: ({ id, name }) => <Link to={`/driver-pay/drivers/${id}`}>{name}</Link>,
+                },
+                { name: "Pay plan", cell: (driver) => planOf(driver, fleets, plans)?.name },
+              ]}
+            />
+          ) : (
+            <ul>
+              {list.rows.map(({ id, name }) => (
+                <li key={id}>
+                  <Link to={`/driver-pay/drivers/${id}`}>{name}</Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
         <Pager list={list} what="drivers" />
       </Reading>
@@ -325,9 +348,16 @@ function Setup() {
   const on = useOn();
   const schedule = useSchedule();
   const terminals = useTerminals();
+  const plans = usePayPlans();
+  const planned = !!plans.data?.length;
   const open = (terminals.data ?? []).filter(({ archived }) => !archived);
   return (
     <>
+      {plans.isEnabled && (
+        <Reading query={plans} what="Pay plans">
+          {plans.data && (planned ? <PlanTable plans={plans.data} /> : <OfferPlans />)}
+        </Reading>
+      )}
       <Reading query={schedule} what="Pay schedule">
         <section className="card">
           <h2>Company pay schedule</h2>
@@ -343,7 +373,7 @@ function Setup() {
       </Reading>
       <CompanyPerDiem />
       <CompanyMinimum />
-      {terminals.isEnabled && (
+      {terminals.isEnabled && !plans.isLoading && !planned && (
         <Reading query={terminals} what="Terminals">
           {!open.length && <p className="muted">No terminals.</p>}
           {open.map((terminal) => (
@@ -365,7 +395,11 @@ function Setup() {
                   <Opens
                     about={` of ${terminal.name}`}
                     sheet={(close) => (
-                      <ScheduleForm schedule={terminal.paySchedule} terminal={terminal} close={close} />
+                      <ScheduleForm
+                        schedule={terminal.paySchedule}
+                        of={{ kind: "terminal", id: terminal.id, name: terminal.name }}
+                        close={close}
+                      />
                     )}
                   >
                     Edit schedule
@@ -427,6 +461,7 @@ export function PaySection() {
           <Route path="bonuses/new" element={<BonusFormPage />} />
           <Route path="bonuses/:id" element={<ProgramPage />} />
           <Route path="bonuses/:id/edit" element={<BonusFormPage />} />
+          <Route path="plans/:id" element={<PlanPage />} />
           <Route path="rates" element={<Views view="rates" />} />
         </>
       )}

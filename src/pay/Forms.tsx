@@ -30,6 +30,7 @@ import {
   TAKES,
   USED,
 } from "./model.js";
+import type { PayPlan } from "./plans.js";
 import { useEscrows, usePayees, usePaySave } from "./queries.js";
 
 export type Terminal = NonNullable<ReturnType<typeof useTerminals>["data"]>[number];
@@ -434,45 +435,52 @@ export function EscrowEntry({ escrow, close }: { escrow: Escrow; close: () => vo
 const RATE_NAMES = Object.keys(RATES) as Rate[];
 const ratesDraft = (rates: Rates | undefined): Draft => asDraft(rates ?? {}, ["payMethod", ...RATE_NAMES]);
 
-/** The rates a driver, or everyone at a terminal, is paid by. */
-export function RatesForm(
-  props: { close: () => void } & (
-    | { driver: Driver; terminal: Terminal | undefined }
-    | { driver?: undefined; terminal: Terminal }
-  ),
-) {
-  const { close, terminal, driver } = props;
+/** The rates a driver, or everyone on a pay plan or at a terminal, is paid by. */
+export function RatesForm(props: {
+  close: () => void;
+  driver?: Driver;
+  /** What lies under a driver's own rates, and whose it is. */
+  under?: Rates | undefined;
+  whose?: "terminal" | "plan";
+  terminal?: Terminal;
+  plan?: PayPlan;
+}) {
+  const { close, terminal, driver, plan, under, whose = "terminal" } = props;
   const { client } = useInstall().session;
   const { payees } = usePayees();
-  const [given] = useState(driver ?? terminal);
-  const first = (from: Driver | Terminal): Draft => ({
+  const [given] = useState(driver ?? plan ?? terminal);
+  const first = (from: Driver | Terminal | PayPlan): Draft => ({
     ...ratesDraft(from.payRates),
     through: ("settlesThroughDriverId" in from && from.settlesThroughDriverId) || "",
   });
   const boxes = useBoxes(given ? first(given) : {});
   const { now, set, typed, changed } = boxes;
-  const [guard] = useState(() => openedOn(driver ? "driver" : "terminal"));
+  const [guard] = useState(() => openedOn(driver ? "driver" : plan ? "pay plan" : "terminal"));
   const save = usePaySave(
     async (
       body: { payRates?: Body<"drivers.update">["payRates"]; settlesThroughDriverId?: string | null },
       idempotencyKey,
     ) => {
       if (!given) return;
-      const read = () => (driver ? client.drivers.get(given.id) : client.terminals.get(given.id));
+      const read = () =>
+        driver
+          ? client.drivers.get(given.id)
+          : plan
+            ? client.payPlans.get(given.id)
+            : client.terminals.get(given.id);
       await guard(idempotencyKey, async () => {
         const theirs = first(await read());
         return Object.keys(theirs).some((name) => changed(name) && theirs[name] !== boxes.was[name]);
       });
       if (driver) await client.drivers.update(given.id, body, { idempotencyKey });
+      else if (plan) await client.payPlans.update(given.id, body, { idempotencyKey });
       else await client.terminals.update(given.id, body, { idempotencyKey });
     },
     ["drivers", "terminals", "trips"],
   );
   if (!given) return null;
-  // Under a driver's own rates lie the terminal's.
-  const under = driver ? terminal?.payRates : undefined;
   const method = (now.payMethod || under?.payMethod || "per_mile") as Method;
-  const name = driver ? driver.name : terminal.name;
+  const { name } = given;
   return (
     <Sheet
       title={`Pay rates: ${name}`}
@@ -501,14 +509,14 @@ export function RatesForm(
     >
       <p className="muted">
         Applies to trips dispatched from now on.
-        {driver && " Blank uses the terminal's rate."}
+        {driver && ` Blank uses the ${whose}'s rate.`}
       </p>
       <label className="field">
         Paid
         <select value={now.payMethod ?? ""} onChange={(e) => set("payMethod", e.target.value)}>
           <option value="">
             {under?.payMethod
-              ? `Terminal default: ${METHODS[under.payMethod].toLowerCase()}`
+              ? `${whose === "plan" ? "Plan" : "Terminal"} default: ${METHODS[under.payMethod].toLowerCase()}`
               : "Per mile (default)"}
           </option>
           {Object.entries(METHODS).map(([value, words]) => (
@@ -532,7 +540,11 @@ export function RatesForm(
                 min={0}
                 max={most}
                 step={unit === "minutes" ? 1 : 0.0001}
-                placeholder={typeof theirs === "number" ? `Terminal: ${rateSays(rate, theirs)}` : ""}
+                placeholder={
+                  typeof theirs === "number"
+                    ? `${whose === "plan" ? "Plan" : "Terminal"}: ${rateSays(rate, theirs)}`
+                    : ""
+                }
                 value={now[rate] ?? ""}
                 onChange={(e) => set(rate, e.target.value)}
               />
@@ -562,9 +574,13 @@ export function RatesForm(
   );
 }
 
-/** How often statements are made and when they are paid: the company's, or one terminal's own. */
-export function ScheduleForm(props: { schedule: Schedule | null; terminal?: Terminal; close: () => void }) {
-  const { terminal, close } = props;
+/** How often statements are made and when they are paid: the company's, or a pay plan's or terminal's own. */
+export function ScheduleForm(props: {
+  schedule: Schedule | null;
+  of?: { kind: "terminal" | "plan"; id: string; name: string };
+  close: () => void;
+}) {
+  const { of, close } = props;
   const { client } = useInstall().session;
   const [given] = useState(props.schedule);
   const first = (schedule: Schedule | null): Draft => ({
@@ -579,19 +595,22 @@ export function ScheduleForm(props: { schedule: Schedule | null; terminal?: Term
   const save = usePaySave(
     async (paySchedule: Schedule | null, idempotencyKey) => {
       await guard(idempotencyKey, async () => {
-        const theirs = terminal
-          ? (await client.terminals.get(terminal.id)).paySchedule
-          : (await client.settings.paySchedule.get()).paySchedule;
+        const { paySchedule: theirs } = !of
+          ? await client.settings.paySchedule.get()
+          : of.kind === "plan"
+            ? await client.payPlans.get(of.id)
+            : await client.terminals.get(of.id);
         return JSON.stringify(first(theirs)) !== JSON.stringify(boxes.was);
       });
-      if (terminal) await client.terminals.update(terminal.id, { paySchedule }, { idempotencyKey });
+      if (of?.kind === "plan") await client.payPlans.update(of.id, { paySchedule }, { idempotencyKey });
+      else if (of) await client.terminals.update(of.id, { paySchedule }, { idempotencyKey });
       else await client.settings.paySchedule.put({ paySchedule }, { idempotencyKey });
     },
     ["terminals"],
   );
   return (
     <Sheet
-      title={terminal ? `Pay schedule: ${terminal.name}` : "Company pay schedule"}
+      title={of ? `Pay schedule: ${of.name}` : "Company pay schedule"}
       submit="Save changes"
       busy={save.isPending}
       problem={save.error?.message}
@@ -617,7 +636,7 @@ export function ScheduleForm(props: { schedule: Schedule | null; terminal?: Term
       <label className="field">
         Frequency
         <select value={now.frequency} onChange={(e) => boxes.set("frequency", e.target.value)}>
-          <option value="">{terminal ? "Company schedule" : "No schedule"}</option>
+          <option value="">{of ? "Company schedule" : "No schedule"}</option>
           {Object.entries(PERIODS).map(([value, words]) => (
             <option key={value} value={value}>
               {words}

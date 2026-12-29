@@ -39,7 +39,16 @@ import {
   termsSay,
   uncounted,
 } from "./perDiem.js";
-import { COMPANY, type Level, readTerms, useDaysAway, usePaySave, usePerDiem } from "./queries.js";
+import {
+  COMPANY,
+  type Level,
+  readTerms,
+  useDaysAway,
+  useDriverPay,
+  usePayPlans,
+  usePaySave,
+  usePerDiem,
+} from "./queries.js";
 
 type Person = { id: string; name: string };
 type Base = NonNullable<ReturnType<typeof useTerminals>["data"]>[number];
@@ -134,10 +143,11 @@ function TermFacts(props: {
 
 const WRITES = {
   company: "settings.perDiem.put",
+  plan: "payPlans.perDiem.put",
   terminal: "terminals.perDiem.put",
   driver: "drivers.perDiem.put",
 } as const;
-/** Changes the terms of the company, a terminal or a driver. */
+/** Changes the terms of the company, a pay plan, a terminal or a driver. */
 function TermsForm(props: {
   level: Level;
   name: string;
@@ -154,6 +164,8 @@ function TermsForm(props: {
   const [given] = useState(props.terms);
   const [above] = useState(() => inherited(props.terms, props.above));
   const company = level.kind === "company";
+  // Terminals can have funding of their own too, but it is set for plans, which take their place.
+  const mayFund = company || level.kind === "plan";
   const off = given.effective.method === "none";
   const first = (terms: Terms) => {
     const { own } = terms;
@@ -186,17 +198,18 @@ function TermsForm(props: {
       async () => JSON.stringify(first(await readTerms(client, level))) !== JSON.stringify(was),
     );
     const body = termsBody(was, sent.terms, sent.method);
-    if (level.kind === "company")
-      return client.settings.perDiem.put(
-        {
-          ...body,
-          ...(hasFunding(given) ? fundingBody(was, sent.terms, sent.method) : {}),
-          ...(sent.acceptTaxRisk ? { acceptTaxRisk: true } : {}),
-        },
-        { idempotencyKey },
-      );
+    if (mayFund) {
+      const all = {
+        ...body,
+        ...(hasFunding(given) ? fundingBody(was, sent.terms, sent.method) : {}),
+        ...(sent.acceptTaxRisk ? { acceptTaxRisk: true } : {}),
+      };
+      return company
+        ? client.settings.perDiem.put(all, { idempotencyKey })
+        : client.payPlans.perDiem.put(level.id, all, { idempotencyKey });
+    }
     if (level.kind === "terminal") return client.terminals.perDiem.put(level.id, body, { idempotencyKey });
-    // How much of the first and last day is paid goes by the terminal, not by the driver.
+    // How much of the first and last day is paid goes by the plan or terminal, not by the driver.
     const { leavingShare: _, returningShare: __, ...theirs } = body;
     return client.drivers.perDiem.put(
       level.id,
@@ -212,11 +225,11 @@ function TermsForm(props: {
   const chooses = level.kind === "driver" && !homeOnly && choosesFor(given, props.above);
   const out = chooses && now.joined !== "true";
   const method = (out ? "none" : now.method || above.method || "none") as Pays;
-  const funds = company && method !== "none" && hasFunding(given);
+  const funds = mayFund && method !== "none" && hasFunding(given);
   // The server asks for it when it wasn't so before.
   const { loses, notes } = effects(was, now, homeOnly ? "none" : method, {
     on: !off,
-    funding: company ? (now.funding as Funding) : given.effective.funding,
+    funding: mayFund ? ((now.funding || above.funding) as Funding) : given.effective.funding,
   });
   const risks = funds && now.funding === "from_total" && was.funding !== "from_total";
   const percent = Number(now.wagePercent);
@@ -357,6 +370,11 @@ function TermsForm(props: {
                   setAccepts(false);
                 }}
               >
+                {!company && (
+                  <option value="">
+                    Company{above.funding && `: ${FUNDINGS[above.funding].toLowerCase()}`}
+                  </option>
+                )}
                 {Object.entries(FUNDINGS).map(([value, words]) => (
                   <option key={value} value={value}>
                     {words}
@@ -382,6 +400,9 @@ function TermsForm(props: {
             <label className="field">
               Paid to
               <select value={now.driversChoose} onChange={(e) => set("driversChoose", e.target.value)}>
+                {!company && (
+                  <option value="">Company: {above.driversChoose ? "only drivers who join" : "all"}</option>
+                )}
                 <option value="false">All company drivers</option>
                 <option value="true">Only drivers who join</option>
               </select>
@@ -448,7 +469,7 @@ function EditTerms(props: Omit<Parameters<typeof TermsForm>[0], "close"> & { wor
   );
 }
 
-/** What the company pays for days away, unless a terminal or a driver has terms of their own. */
+/** What the company pays for days away, unless a pay plan, a terminal or a driver has terms of their own. */
 export function CompanyPerDiem() {
   const query = usePerDiem(COMPANY);
   // Left out where the server has no per diem, or this person may not see rates.
@@ -510,19 +531,60 @@ export function EditTerminalPerDiem({ terminal }: { terminal: Base }) {
   );
 }
 
+export function PlanPerDiem({ plan }: { plan: Person }) {
+  const level: Level = { kind: "plan", id: plan.id };
+  const query = usePerDiem(level);
+  const company = usePerDiem(COMPANY);
+  const above = company.data?.effective;
+  if (!query.isEnabled || query.data === null) return null;
+  return (
+    <Reading query={query} what="Per diem">
+      {query.data && (
+        <section className="card">
+          <h2>Per diem</h2>
+          <TermFacts level={level} terms={query.data} above={above} />
+          <div className="actions">
+            {!company.isLoading && (
+              <EditTerms
+                level={level}
+                name={plan.name}
+                terms={query.data}
+                above={above}
+                words="Edit per diem"
+              />
+            )}
+          </div>
+        </section>
+      )}
+    </Reading>
+  );
+}
+
 /** A driver's per diem, and whether they can have any. */
 export function DriverPerDiem({ driver }: { driver: Driver }) {
   const level: Level = { kind: "driver", id: driver.id };
   const query = usePerDiem(level);
   const { data } = query;
   const terminals = useTerminals();
+  const plans = usePayPlans();
+  const planned = !!plans.data?.length;
+  const pay = useDriverPay(driver.id, planned);
+  const plan = pay.data?.payPlan;
   // Somebody without a terminal goes by the main one.
   const base = terminals.data?.find(({ id, isDefault }) =>
     driver.terminalId ? id === driver.terminalId : isDefault,
   );
   // A terminal this person can't be shown has terms nobody here knows, which aren't the company's.
-  const unknown = !base && (!!driver.terminalId || !terminals.data);
-  const above = usePerDiem(unknown ? undefined : base ? { kind: "terminal", id: base.id } : COMPANY);
+  const unknown = planned ? !plan : !plans.isLoading && !base && (!!driver.terminalId || !terminals.data);
+  const above = usePerDiem(
+    unknown || plans.isLoading
+      ? undefined
+      : plan
+        ? { kind: "plan", id: plan.id }
+        : base
+          ? { kind: "terminal", id: base.id }
+          : COMPANY,
+  );
   const place = usePlaceNames([data?.own.homeFacilityId ?? null]).get(data?.own.homeFacilityId ?? "");
   if (query.error && !data)
     return (
@@ -543,7 +605,7 @@ export function DriverPerDiem({ driver }: { driver: Driver }) {
       {why && <p>{why}</p>}
       <TermFacts level={level} terms={data} place={place} above={above.data?.effective} homeOnly={!!why} />
       <div className="actions">
-        {!terminals.isLoading && !above.isLoading && (
+        {!terminals.isLoading && !plans.isLoading && !pay.isLoading && !above.isLoading && (
           <EditTerms
             level={level}
             name={driver.name}

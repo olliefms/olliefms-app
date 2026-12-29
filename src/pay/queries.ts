@@ -2,10 +2,12 @@ import { OllieApiError, type OllieClient, reach } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useInstall, useMe } from "../app.js";
+import type { Driver } from "../fleet/model.js";
 import { useSaveAbout } from "../save.js";
 import { useCan, useEvery } from "../trips/queries.js";
 import type { Adjustment, Statement } from "./model.js";
 import type { Away } from "./perDiem.js";
+import type { PayPlan } from "./plans.js";
 
 /** More than this and the page says that it shows only some. */
 const MOST = 1000;
@@ -99,21 +101,24 @@ export const none = (e: unknown): null => {
   throw e;
 };
 
-export type Level = { kind: "company" | "terminal" | "driver"; id: string };
+export type Level = { kind: "company" | "plan" | "terminal" | "driver"; id: string };
 export const COMPANY: Level = { kind: "company", id: "" };
 const READS = {
   company: "settings.perDiem.get",
+  plan: "payPlans.perDiem.get",
   terminal: "terminals.perDiem.get",
   driver: "drivers.perDiem.get",
 } as const;
 export const readTerms = (client: OllieClient, { kind, id }: Level) =>
   kind === "company"
     ? client.settings.perDiem.get()
-    : kind === "terminal"
-      ? client.terminals.perDiem.get(id)
-      : client.drivers.perDiem.get(id);
+    : kind === "plan"
+      ? client.payPlans.perDiem.get(id)
+      : kind === "terminal"
+        ? client.terminals.perDiem.get(id)
+        : client.drivers.perDiem.get(id);
 
-/** The per diem terms of the company, a terminal or a driver; null where the server has none to give. */
+/** The per diem terms of the company, a pay plan, a terminal or a driver; null where the server has none to give. */
 export function usePerDiem(level: Level | undefined) {
   const { client } = useInstall().session;
   const may = useCan();
@@ -124,16 +129,60 @@ export function usePerDiem(level: Level | undefined) {
   });
 }
 
-export const readMinimum = (client: OllieClient, driverId?: string) =>
-  driverId ? client.drivers.minimumPay.get(driverId) : client.settings.minimumPay.get();
-/** The minimum of the company or a driver; null where the server has none to give. */
-export function useMinimum(driverId?: string, wanted = true) {
+/** Terminals have no minimum of their own. */
+export type MinimumLevel = Level & { kind: "company" | "plan" | "driver" };
+const MINIMUM_READS = {
+  company: "settings.minimumPay.get",
+  plan: "payPlans.minimumPay.get",
+  driver: "drivers.minimumPay.get",
+} as const;
+export const readMinimum = (client: OllieClient, { kind, id }: MinimumLevel) =>
+  kind === "company"
+    ? client.settings.minimumPay.get()
+    : kind === "plan"
+      ? client.payPlans.minimumPay.get(id)
+      : client.drivers.minimumPay.get(id);
+/** The minimum of the company, a pay plan or a driver; null where the server has none to give. */
+export function useMinimum(level: MinimumLevel, wanted = true) {
   const { client } = useInstall().session;
   const may = useCan();
   return useQuery({
-    queryKey: ["pay", "minimum", driverId ?? ""],
-    enabled: wanted && may(driverId ? "drivers.minimumPay.get" : "settings.minimumPay.get"),
-    queryFn: () => readMinimum(client, driverId).catch(none),
+    queryKey: ["pay", "minimum", level.kind, level.id],
+    enabled: wanted && may(MINIMUM_READS[level.kind]),
+    queryFn: () => readMinimum(client, level).catch(none),
+  });
+}
+
+/**
+ * The company's pay plans, archived ones too. None while it still pays by terminal; null on a server from before
+ * them.
+ */
+export function usePayPlans() {
+  const { client } = useInstall().session;
+  const allowed = useCan()("payPlans.list");
+  return useQuery({
+    queryKey: ["pay", "plans", "list"],
+    enabled: allowed,
+    queryFn: async ({ signal }) => {
+      const plans: PayPlan[] = [];
+      try {
+        for await (const plan of client.payPlans.listAll({ archived: "any", limit: 200 }, { signal }))
+          plans.push(plan);
+      } catch (e) {
+        return none(e);
+      }
+      return plans;
+    },
+  });
+}
+/** How a driver is paid, with the plan that says so; null on a server from before pay plans. */
+export function useDriverPay(driverId: string, wanted = true) {
+  const { client } = useInstall().session;
+  const allowed = useCan()("drivers.pay");
+  return useQuery({
+    queryKey: ["pay", "plans", "of", driverId],
+    enabled: allowed && wanted && !!driverId,
+    queryFn: () => client.drivers.pay(driverId).catch(none),
   });
 }
 
@@ -190,6 +239,8 @@ export function useDaysAway(driverId: string, from: string, to: string, enabled 
   });
 }
 
+type Payee = { id: string; name: string } & Partial<Pick<Driver, "payPlanId" | "fleetId">>;
+
 /**
  * The people who are paid, by id. Whoever keeps the pay need not be shown the drivers themselves,
  * and then these are the ones with a statement lately.
@@ -203,12 +254,12 @@ export function usePayees() {
     enabled: may("drivers.list"),
     refetchInterval: useEvery(),
     queryFn: async ({ signal }) => {
-      const drivers: { id: string; name: string }[] = [];
-      for await (const { id, name, archived } of client.drivers.listAll(
+      const drivers: Payee[] = [];
+      for await (const { id, name, archived, payPlanId, fleetId } of client.drivers.listAll(
         { archived: "any", limit: 200 },
         { signal },
       ))
-        drivers.push({ id, name: archived ? `${name} (archived)` : name });
+        drivers.push({ id, name: archived ? `${name} (archived)` : name, payPlanId, fleetId });
       return drivers;
     },
   });
@@ -224,14 +275,13 @@ export function usePayees() {
         read += 1;
         if (read === MOST) break;
       }
-      return [...names].map(([id, name]) => ({ id, name }));
+      return [...names].map(([id, name]): Payee => ({ id, name }));
     },
   });
   const query = may("drivers.list") ? all : named;
   const { data } = query;
   const payees = useMemo(
-    () =>
-      (data ?? []).map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, "en")),
+    () => [...(data ?? [])].sort((a: Payee, b: Payee) => a.name.localeCompare(b.name, "en")),
     [data],
   );
   return { query, payees, everybody: may("drivers.list") };

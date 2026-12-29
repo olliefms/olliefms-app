@@ -215,7 +215,10 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
     if (/^(maintenance|inspection)/.test(kind))
       for (const key of ["maintenance", "trucks", "trailers"]) again([key]);
     // An expense can name a job or a load, and what those cost is worked out from it.
-    if (kind === "expense") for (const key of [["expenses"], ["maintenance"], ["loads", "one"]]) again(key);
+    if (kind === "expense")
+      for (const key of [["expenses"], ["maintenance"], ["loads", "one"], ["tolls"]]) again(key);
+    // Tolls find their truck by its plate, its transponder and who was in it.
+    if (/^(toll_|truck$|trailer$)/.test(kind)) again(["tolls"]);
     if (/^(safety_record|driver_measure)/.test(kind)) for (const key of ["safety", "pay"]) again([key]);
     if (kind === "driver_referral")
       for (const key of [

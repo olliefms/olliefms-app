@@ -1494,6 +1494,12 @@ nav.actions {
   .units :is(td.amount, .acts) {
     white-space: nowrap;
   }
+  .units .acts > .actions {
+    justify-content: flex-end;
+  }
+  .units tr:has(> .acts .button) > :is(th, td) {
+    vertical-align: middle;
+  }
 }
 @media (min-width: 761px) {
   .list .units {
@@ -1502,6 +1508,22 @@ nav.actions {
   .trip > div > .card > .units {
     min-width: 560px;
   }
+  .trip > div:nth-child(2) > .card > .units {
+    min-width: 0;
+  }
+}
+.views.below + .actions {
+  margin-bottom: var(--gap);
+}
+.toll-ready {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap);
+}
+.toll-ready p {
+  margin: 0;
 }
 
 /* One trip */

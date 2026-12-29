@@ -4,6 +4,7 @@ import { NotFound, useTitle } from "../app.js";
 import { fleetPath } from "../fleet/model.js";
 import { money } from "../loads/model.js";
 import { clock, dayFull } from "../time.js";
+import { TollsOf } from "../tolls/Under.js";
 import { useCan, useHolds, useOn } from "../trips/queries.js";
 import { NamedDocuments } from "../ui/Documents.js";
 import { Fact, FactGroup, FactGroups } from "../ui/Facts.js";
@@ -118,6 +119,7 @@ function Detail({ expense }: { expense: Expense }) {
             </FactGroups>
             {expense.notes && <p className="notes">{expense.notes}</p>}
           </section>
+          <TollsOf expense={expense} />
         </div>
         <div>
           {review && (

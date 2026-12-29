@@ -39,6 +39,7 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
   apart from the office's notes. `src/tips/`: what drivers tell each other about a facility; who wrote or reported
   a tip shows only to the office, and is never kept in the browser.
 - `src/billing/`: invoices, sending them, and payments. Sums are worked out in cents (`cents`), never in dollars. `remittance.ts` reads a pasted list of what a customer paid. `carrier.ts` and `Carrier*.tsx` are the statements a carrier sends a company leased to it: the server works out what each line is and what recording does.
+- `src/tolls/`: tolls plaza by plaza, under Expenses. `file.ts` reads only a file's headings, so that somebody can say which column holds what; the server reads the file. Expenses are created only from the list that was shown (`Book.tsx`). A server without tolls answers 404 and the tab stays away (`useAccounts` gives null).
 - `src/factoring/`: factors, the schedules of invoices sold to them, and their ledgers. The server checks each deposit to the cent; the app only shows what the terms come to.
 - `src/fleet/`: trucks, trailers and drivers. `model.ts` lists each form's boxes by the server's field name;
   `changes` turns what was typed into a patch. Seats and hitches are replaced whole, so check them first.

@@ -507,7 +507,10 @@ export function FleetActions({ kind, thing }: { kind: Kind; thing: Thing }) {
   );
   const change = may(mayWrite[kind]);
   const seats = may("trucks.setRoster") && may("drivers.list") && may("trucks.list");
-  const gone = !!useFleets().data?.find(({ id }) => id === thing.fleetId)?.archived;
+  const fleets = useFleets();
+  const gone = !!fleets.data?.find(({ id }) => id === thing.fleetId)?.archived;
+  // Whether its fleet is archived has to be known before it is restored into it.
+  const unsure = !!thing.archived && !!thing.fleetId && fleets.isLoading;
   // The button pressed goes with what it was for, so what came of it is said, and has the keyboard.
   const tell = (body: object, what: string) =>
     patch.mutate(body, { onSuccess: () => say(`${nameOf(kind, thing)} ${what}.`) });
@@ -515,7 +518,7 @@ export function FleetActions({ kind, thing }: { kind: Kind; thing: Thing }) {
     <button
       type="button"
       className={`button${quiet ? " quiet" : ""}`}
-      disabled={!online || patch.isPending}
+      disabled={!online || patch.isPending || unsure}
       onClick={act}
     >
       <Glyph>{words}</Glyph>

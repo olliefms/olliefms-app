@@ -103,6 +103,11 @@ test("Enter in the members search sends nothing, and an archived fleet doesn't h
   expect((await meanwhile("GET", `fleets/${fleet.id}`)).drivers).toBe(0);
 
   await meanwhile("PATCH", `fleets/${fleet.id}`, { archived: true });
+  // Pressed as soon as it can be, however late the fleets are known.
+  await page.route("**/v1/fleets?**", async (route) => {
+    await new Promise((done) => setTimeout(done, 1500));
+    await route.continue();
+  });
   await page.goto(`/fleet/trucks/${truck.id}`);
   await button(page, "Restore").click();
   await said(page, "restored, without its archived fleet");

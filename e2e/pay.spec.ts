@@ -396,3 +396,18 @@ test("a dispatcher is shown no pay", async ({ page }) => {
   await signIn(page, await someone("dispatcher"), "/driver-pay");
   await heading(page, "No access");
 });
+
+test("a server from before pay plans pays by terminal, and offers no switch", async ({ page }) => {
+  const yard = await terminal();
+  await page.route("**/v1/pay-plans?**", (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: "application/problem+json",
+      headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({ type: "not-found", title: "Not found", status: 404 }),
+    }),
+  );
+  await signIn(page, await someone("owner"), "/driver-pay/rates");
+  await expect(page.getByRole("heading", { name: yard.name })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Switch to pay plans" })).toHaveCount(0);
+});

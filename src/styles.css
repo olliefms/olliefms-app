@@ -4080,6 +4080,17 @@ fieldset.held {
 .rule > .button {
   margin-bottom: var(--after);
 }
+.rule:has(> :nth-child(4)) {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+}
+@media (max-width: 760px) {
+  .rule:has(> :nth-child(4)) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .rule > :first-child:nth-last-child(4) {
+    grid-column: 1 / -1;
+  }
+}
 .rule + .button + details,
 .pair + fieldset,
 fieldset + .button + details {

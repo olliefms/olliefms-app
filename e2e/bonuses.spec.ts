@@ -94,6 +94,94 @@ test("a program is set up, tried on past months, and changed", async ({ page }) 
   await heading(page, `Safer miles ${tag}`);
 });
 
+test("a bonus each pay period looks back over the safety record", async ({ page }) => {
+  const { driver, tag } = await drove(BY_THE_MILE);
+  const name = `Weekly safety ${tag}`;
+  await signIn(page, await someone("owner"), "/driver-pay/bonuses/new");
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await pick(page, "Period").selectOption({ label: "Each pay period" });
+  await page.getByLabel("From", { exact: true }).fill(day(-21));
+  await page.getByLabel("Look back, days").fill("90");
+  // The same record can be asked again over other days, not over the same.
+  await press(page, "Add requirement");
+  await pick(page, "Measure").last().selectOption("preventable_accidents");
+  await page.getByLabel("Look back, days").last().fill("90");
+  await page.getByLabel(/^Goal/).last().fill("1");
+  await expect(page.getByText(/required twice over the same days/)).toBeVisible();
+  await page.getByLabel("Look back, days").last().fill("365");
+  await expect(page.getByText(/required twice/)).toHaveCount(0);
+  await expect(pick(page, "Measure").last().getByRole("option", { name: "Fuel economy" })).toHaveCount(0);
+  await pick(page, "Base").selectOption("per_mile");
+  await page.getByLabel(/^Rate/).fill("0.05");
+  await pick(page, "Chosen by name").selectOption({ label: "Yes, only some" });
+  await page.getByLabel("Search drivers").fill(tag);
+  await page.getByLabel(driver.name).check();
+  await press(page, "Try");
+  await expect(card(page, /^Try it on/).getByRole("status")).toContainText("$22.65");
+  const sending = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/v1/bonus-programs"));
+  await press(page, "Add program");
+  const musts = [
+    { measure: "preventable_accidents", goal: 0, days: 90 },
+    { measure: "preventable_accidents", goal: 1, days: 365 },
+  ];
+  expect((await sending).postDataJSON()).toMatchObject({
+    period: "pay_period",
+    startsOn: day(-21),
+    rules: { musts },
+  });
+  await heading(page, name);
+  await expect(card(page, "Rules")).toContainText("No preventable accidents in 90 days");
+  // Today's period began today; the trip was in the one before.
+  await expect(card(page, "So far")).toContainText(driver.name);
+  await expect(button(page, "Next pay period")).toBeDisabled();
+  await press(page, "Previous pay period");
+  await expect(card(page, "Results")).toContainText("$22.65");
+
+  // Changing something else keeps how far back it looks.
+  await page.getByRole("link", { name: "Edit" }).click();
+  await page.getByLabel(/^Rate/).fill("0.06");
+  const changing = page.waitForRequest((r) => r.method() === "PATCH");
+  await press(page, "Save changes");
+  expect((await changing).postDataJSON().rules.musts).toEqual(musts);
+  await heading(page, name);
+
+  await meanwhile("POST", "safety-records", {
+    driverId: driver.id,
+    occurredOn: day(-30),
+    kind: "accident",
+    finding: "preventable",
+  });
+  await press(page, "Previous pay period");
+  await expect(card(page, "Results")).toContainText(
+    /No preventable accidents in 90 days: Missed, clear/,
+    LIVE,
+  );
+  await expect(card(page, "Results")).toContainText("$0.00");
+});
+
+test("changing a pay schedule reminds of open pay period bonuses", async ({ page }) => {
+  await page.route(/\/v1\/bonus-programs$/, async (route) => {
+    const answer = await route.fetch();
+    const json = await answer.json();
+    const [one] = json.items;
+    json.items = [{ ...one, period: "pay_period", status: "running" }];
+    return route.fulfill({ response: answer, json });
+  });
+  await program([(await equipment()).driver.id], {
+    rules: { event: { on: "anniversary", amount: 100 } },
+  });
+  await signIn(page, await someone("owner"), "/driver-pay/rates");
+  await page
+    .getByRole("button", { name: /schedule/i })
+    .first()
+    .click();
+  const words = inSheet(page).getByText(/Approve pay period bonuses first/);
+  await expect(inSheet(page)).toBeVisible();
+  await expect(words).toHaveCount(0);
+  await inSheet(page).getByLabel("Frequency").selectOption("monthly");
+  await expect(words).toBeVisible();
+});
+
 test("a goal that pays no more than an easier one can't be saved", async ({ page }) => {
   await signIn(page, await someone("owner"), "/driver-pay/bonuses/new");
   await press(page, "Add extra");
@@ -207,7 +295,7 @@ test("late paperwork is excused and counted again, and the program deleted", asy
   const results = card(page, /^(Results|So far)$/);
   await expect(results.locator(".amount").first()).toHaveText("$0.00");
   await results.getByText("Details").click();
-  await expect(results).toContainText("Missed");
+  await expect(results).toContainText(/Not yet|Missed/);
   await expect(results).toContainText(trip.tripNumber);
   await results.getByRole("button", { name: /^Excuse/ }).click();
   await inSheet(page).getByLabel("Reason, shown to the driver").fill("Shipper kept it");

@@ -15,9 +15,20 @@ import { StartOne } from "./Actions.js";
 import { DriverBonuses } from "./Bonuses.js";
 import { AddAdjustment, DeductionForm, deductionSays, EscrowEntry, EscrowForm, RatesForm } from "./Forms.js";
 import { DriverMinimum } from "./MinimumPay.js";
-import { type Escrow, METHODS, RATES, type Rates, rateSays, TAKES, USED } from "./model.js";
+import { type Escrow, TAKES } from "./model.js";
 import { DriverDays, DriverPerDiem } from "./PerDiem.js";
-import { PAY, useAdjustments, useDeductions, useEscrows, usePayees, usePaySave } from "./queries.js";
+import { DriverPlan } from "./Plans.js";
+import {
+  PAY,
+  useAdjustments,
+  useDeductions,
+  useDriverPay,
+  useEscrows,
+  usePayees,
+  usePayPlans,
+  usePaySave,
+} from "./queries.js";
+import { RateFacts } from "./RateFacts.js";
 import { AdjustmentRows, StatementRows } from "./Rows.js";
 
 type Person = { id: string; name: string };
@@ -118,6 +129,7 @@ function Pay({ driver, profile }: { driver: Person; profile?: Driver }) {
           <DriverDays driver={driver} paid={!profile || (profile.classification === "company" && !through)} />
         </div>
         <div>
+          {profile && <DriverPlan driver={profile} />}
           {profile && <DriverRates driver={profile} />}
           {profile && <DriverPerDiem driver={profile} />}
           {profile && <DriverMinimum driver={profile} />}
@@ -129,60 +141,42 @@ function Pay({ driver, profile }: { driver: Person; profile?: Driver }) {
   );
 }
 
-/** Rates as they count, each with where it comes from when it isn't one's own. */
-export function RateFacts({ own, under }: { own: Rates; under?: Rates | undefined }) {
-  const method = own.payMethod ?? under?.payMethod ?? "per_mile";
-  return (
-    <dl className="facts">
-      <div>
-        <dt>Paid</dt>
-        <dd>
-          {METHODS[method]}
-          {own.payMethod === null && under?.payMethod && " (terminal's)"}
-        </dd>
-      </div>
-      {USED[method].map((rate) => {
-        const value = own[rate] ?? under?.[rate];
-        return (
-          <div key={rate}>
-            <dt>{RATES[rate].label}</dt>
-            <dd>
-              {typeof value === "number" ? rateSays(rate, value) : "Not set"}
-              {own[rate] === null && typeof value === "number" && " (terminal's)"}
-            </dd>
-          </div>
-        );
-      })}
-    </dl>
-  );
-}
-
 function DriverRates({ driver }: { driver: Driver }) {
   const on = useOn();
   const may = useCan();
   const holds = useHolds();
   const terminals = useTerminals();
+  const plans = usePayPlans();
+  const planned = !!plans.data?.length;
+  const pay = useDriverPay(driver.id, planned);
   if (!driver.payRates) return null;
   const terminal = terminals.data?.find(({ id }) => id === driver.terminalId);
-  // What a driver has no rate of their own for is the terminal's, so without those nothing here is sure.
-  if (driver.terminalId && !terminal)
+  const plan = plans.data?.find(({ id }) => id === pay.data?.payPlan?.id);
+  const whose = planned ? "plan" : "terminal";
+  const under = planned ? plan?.payRates : terminal?.payRates;
+  // What a driver has no rate of their own for is the plan's or terminal's, so without those nothing here is sure.
+  const waits = plans.isLoading || (planned ? pay.isLoading : terminals.isLoading);
+  const unsure = (plans.error && !plans.data) || (planned ? !plan : !!driver.terminalId && !terminal);
+  if (waits || unsure)
     return (
       <section className="card">
         <h2>Rates</h2>
-        {terminals.isLoading ? (
+        {waits ? (
           <p className="muted">Loading…</p>
         ) : (
-          <p className="old">{driver.name}'s rates are unavailable: terminal rates couldn't be loaded.</p>
+          <p className="old">
+            {driver.name}'s rates are unavailable: {whose} rates couldn't be loaded.
+          </p>
         )}
       </section>
     );
   return (
     <section className="card">
       <h2>Rates</h2>
-      <RateFacts own={driver.payRates} under={terminal?.payRates} />
+      <RateFacts own={driver.payRates} under={under} whose={whose} />
       {may("drivers.update") && holds("pay:write") && on("driver_pay") && (
         <div className="actions">
-          <Opens sheet={(close) => <RatesForm driver={driver} terminal={terminal} close={close} />}>
+          <Opens sheet={(close) => <RatesForm driver={driver} under={under} whose={whose} close={close} />}>
             Edit rates
           </Opens>
         </div>

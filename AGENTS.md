@@ -45,6 +45,8 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
 - `src/pay/`: drivers' statements, adjustments, regular deductions, escrow, rates and the pay schedule. A draft is
   worked out by the server at each read, so approving sends the four sums that were shown. How a
   trip is paid is shown here and never on the trip. `lacks` says what a trip's pay still needs.
+  `usePayPlans` is null on a server from before pay plans and empty while a company pays by terminal: show terminal
+  pay only then. A company switches once, for good, so its browser tests are in `e2e/pay-plans.alone.ts`.
 - `src/expenses/`: what the company and its drivers spend, its review, and totals. `payChange` says what a review
   does to a driver's pay, before it is made. `lookalikes` points out an expense that may be entered twice.
   Days and times are on the fleet's clock (`useFleetClock`). A rejected expense goes back for review by a

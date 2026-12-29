@@ -127,6 +127,9 @@ export function useFleetSave<T, R>(change: (input: T, idempotencyKey: string) =>
       "attention",
       "compliance",
       "permit-book",
+      // A fleet can name the plan that pays its drivers.
+      "pay",
+      "settlements",
     ])
       queries.invalidateQueries({ queryKey: [key] });
   };

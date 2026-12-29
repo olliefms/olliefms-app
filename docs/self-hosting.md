@@ -281,10 +281,37 @@ typed ones are far from the road's, and for the empty miles driven on a trip can
 none in. Settings, Fleet rules can change this, as can `MILES_FILL` on the server: see its guide,
 [Calculated miles](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/computed-miles.md).
 
+### Pay plans
+
+A pay plan holds how a group of drivers is paid: rates, pay schedule, per diem and minimum pay, whatever terminal
+they work from. A driver's plan is their own, else their fleet's, else the company default. A driver's own rates and
+terms still come before the plan's, and a schedule, per diem or minimum a plan leaves
+out is the company's, under Driver pay, Rates. A rate it leaves out isn't paid.
+
+Until you use them, drivers are paid by terminal, as before. **Switch to pay plans**, under Driver pay, Rates, makes
+each terminal's pay settings a plan and puts its drivers on it. The app first checks that nobody's pay changes.
+**This can't be undone**: terminals keep no pay settings afterwards, and the company's time zone is set to the main
+terminal's. Records from OllieFMS v2 can't be imported afterwards, so bring those in first. Choose a plan for drivers
+who had no terminal. Making a first plan through the API switches too.
+
+Then, under Driver pay, Rates:
+
+- **Add pay plan** starts from another plan or from a blank one. Archive one once no driver or fleet is on it and it
+  isn't the default.
+- Put drivers on a plan from its page or from their own pay page, and a fleet under Settings, Fleets. Before you
+  save, the app lists whose pay changes and how.
+- New rates count for trips dispatched from then on, a new schedule for new statements. A minimum counts for every
+  statement not yet approved. Approve open statements before moving a driver to a plan without per diem: days not yet
+  approved are lost.
+
+Changing plans takes `pay:write`, and a plan's schedule also `driver-settlements:write`. It needs server commit
+`b8d1460` or later; with an older one the app pays by terminal as before. Once a company has switched, don't go back
+to an older server. The server's guide: [Pay plans](https://github.com/olliefms/olliefms-server/blob/main/docs/operations/pay-plans.md).
+
 ### Per diem
 
-Driver pay, Rates sets meal money for days away from home, for the company and for each terminal; a driver's own is
-on their pay page. It is paid per day or per mile, is off until you turn it on, and takes `pay:write`. Before
+Driver pay, Rates sets meal money for days away from home, for the company and for each terminal (each pay plan, once
+you use those); a driver's own is on their pay page. It is paid per day or per mile, is off until you turn it on, and takes `pay:write`. Before
 turning it on, give each terminal its location under Settings, Terminals: days are counted from there, or from
 where a driver keeps the truck. Only company drivers on a statement of their own are paid it.
 
@@ -344,6 +371,13 @@ your server runs that version. The rules are in the server's guide:
   several at once. Another amount, or a decline, needs a reason, which the driver reads. An approved bonus goes on
   the driver's next statement. One that lacks something says what, and one whose records changed after the decision
   comes back to the list.
+- **Each pay period** pays by each driver's own pay schedule, for example every week. **Look back, days** counts
+  accidents and other safety records over more than the period, such as none in 90 days. A driver who misses it sees
+  the day they are clear again. Both need server commit `18da7cd` or later on every copy of your server; an older one
+  refuses them.
+- Approve the last periods before you change a pay schedule or move a driver to another fleet or pay plan: open ones
+  are worked out again by how things are then. A driver who joins also gets earlier periods to review: decline those
+  from before the move.
 - **Excuse**, in a bonus's details, leaves a late stop or late paperwork out of the count.
 - Drivers see their own bonuses under **Pay**.
 
@@ -419,7 +453,8 @@ to an hour. The export needs server commit `f07a1b4` or later. See the server's 
 
 ### Bringing records in from OllieFMS v2
 
-An owner moves a company from v2 under Settings, Import from v2, in three steps:
+An owner moves a company from v2 under Settings, Import from v2, in three steps. Do it before switching to
+[pay plans](#pay-plans): afterwards the import is refused.
 
 1. **Send the export.** Create a key there, and run the server's `olliefms-v2-export` where v2's data is, with the
    command the page shows. The key only allows importing. It can replace the company's records, so keep it private.

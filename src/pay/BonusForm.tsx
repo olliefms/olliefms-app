@@ -20,13 +20,16 @@ import {
   asked,
   BASES,
   type Basis,
+  byCalendar,
   CATEGORIES,
+  type Calendar,
   draftOf,
   EVENTS,
   type EventRule,
   lacks,
   MEASURES,
   type Measure,
+  measuredIn,
   missingSays,
   NEW_RULES,
   nextKey,
@@ -34,19 +37,21 @@ import {
   type Period,
   type Program,
   periodOf,
+  RECORDED,
   type RulesDraft,
   rulesFrom,
   rulesOf,
+  SHORTEST,
   type StepRow,
   spanSays,
   understood,
 } from "./bonuses.js";
-import { useBonusPrograms, usePaySave } from "./queries.js";
+import { useBonusPrograms, usePayPlans, usePaySave } from "./queries.js";
 
 /** What a new program starts from: the commonest one. */
 const FIRST = () => ({
   ...draftOf(NEW_RULES),
-  musts: [{ key: nextKey(), measure: "preventable_accidents" as const, goal: "0" }],
+  musts: [{ key: nextKey(), measure: "preventable_accidents" as const, goal: "0", days: "" }],
 });
 
 function Count(props: {
@@ -153,6 +158,10 @@ function Who({ draft, set }: { draft: RulesDraft; set: SetRules }) {
   const allFleets = useFleets().data ?? [];
   const fleets = allFleets.filter(({ id, archived }) => !archived || draft.fleets.includes(id));
   const unseen = draft.fleets.filter((id) => !allFleets.some((one) => one.id === id)).length;
+  const chosenPlans = draft.payPlanIds ?? [];
+  const plans = (usePayPlans().data ?? []).filter(
+    ({ id, archived }) => !archived || chosenPlans.includes(id),
+  );
   const drivers = useEveryDriver();
   const { today } = useFleetClock();
   const [q, setQ] = useState("");
@@ -188,6 +197,24 @@ function Who({ draft, set }: { draft: RulesDraft; set: SetRules }) {
                 type="checkbox"
                 checked={draft.fleets.includes(id)}
                 onChange={(e) => set((was) => ({ fleets: turn(was.fleets, id, e.target.checked) }))}
+              />
+              {name}
+              {archived && " (archived)"}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {plans.length > 0 && (
+        <fieldset className="ticks many">
+          <legend>Limit to pay plans</legend>
+          {plans.map(({ id, name, archived }) => (
+            <label key={id}>
+              <input
+                type="checkbox"
+                checked={chosenPlans.includes(id)}
+                onChange={(e) =>
+                  set((was) => ({ payPlanIds: turn(was.payPlanIds ?? [], id, e.target.checked) }))
+                }
               />
               {name}
               {archived && " (archived)"}
@@ -259,12 +286,17 @@ const swap = <T extends { key: number }>(all: T[], key: number, change: Partial<
 const without = <T extends { key: number }>(all: T[], key: number): T[] =>
   all.filter((one) => one.key !== key);
 
-function Goals({ draft, set }: { draft: RulesDraft; set: SetRules }) {
+function Goals({ period, draft, set }: { period: Period; draft: RulesDraft; set: SetRules }) {
   const { musts, extras, basis } = draft;
   // The server takes each measure once among the requirements, and once among the extras.
   const free = (used: { measure: Measure }[], own?: Measure) =>
-    measures.filter(([one]) => one === own || !used.some(({ measure }) => measure === one));
+    measures.filter(
+      ([one]) => one === own || (measuredIn(one, period) && !used.some(({ measure }) => measure === one)),
+    );
   const first = (used: { measure: Measure }[]) => free(used)[0]?.[0] ?? "miles";
+  // What the safety record counts can be required again over other days: none in 90, one in 365.
+  const required = (own?: Measure) =>
+    measures.filter(([one]) => RECORDED.has(one) || free(musts, own).some(([other]) => other === one));
   return (
     <>
       <fieldset className="card">
@@ -279,7 +311,7 @@ function Goals({ draft, set }: { draft: RulesDraft; set: SetRules }) {
             <Choose
               label="Measure"
               value={must.measure}
-              options={free(musts, must.measure)}
+              options={required(must.measure)}
               set={(measure) => set((was) => ({ musts: swap(was.musts, must.key, { measure }) }))}
             />
             <Count
@@ -289,13 +321,24 @@ function Goals({ draft, set }: { draft: RulesDraft; set: SetRules }) {
               value={must.goal}
               set={(goal) => set((was) => ({ musts: swap(was.musts, must.key, { goal }) }))}
             />
+            {RECORDED.has(must.measure) && (
+              <Count
+                label="Look back, days"
+                min={period === "event" ? 1 : SHORTEST[period]}
+                max={1096}
+                optional
+                blank="This period"
+                value={must.days}
+                set={(days) => set((was) => ({ musts: swap(was.musts, must.key, { days }) }))}
+              />
+            )}
           </Line>
         ))}
-        {free(musts).length > 0 && (
+        {musts.length < 20 && (
           <More
             act={() =>
               set((was) => ({
-                musts: [...was.musts, { key: nextKey(), measure: first(was.musts), goal: "" }],
+                musts: [...was.musts, { key: nextKey(), measure: first(was.musts), goal: "", days: "" }],
               }))
             }
           >
@@ -527,23 +570,26 @@ function Tried({ period, draft }: { period: Period; draft: RulesDraft }) {
   const online = useOnline();
   const { today } = useFleetClock();
   const [shown, setShown] = useState<string>();
-  const last = period === "event" ? undefined : periodOf(period, today, -1);
-  const from =
-    period === "event"
-      ? addDays(today, -365)
-      : periodOf(period, today, { month: -3, quarter: -2, year: -1 }[period]).from;
-  const to = last?.to ?? today;
+  const calendar = byCalendar(period);
+  const from = calendar
+    ? periodOf(period, today, { month: -3, quarter: -2, year: -1 }[period]).from
+    : addDays(today, period === "event" ? -365 : -62);
+  const to = calendar ? periodOf(period, today, -1).to : period === "event" ? today : addDays(today, -1);
   const lack = lacks(draft, period);
   const now = JSON.stringify([period, rulesFrom(draft, period)]);
   const trial = useMutation({
     mutationFn: (body: Body<"bonusPrograms.preview">) => client.bonusPrograms.preview(body),
   });
   const { data } = trial;
+  // The pay period that still runs says little yet.
+  const over = (data?.periods ?? []).filter((one) => period !== "pay_period" || one.to < today);
+  const total = over.reduce((sum, one) => sum + Math.round(one.total * 100), 0) / 100;
+  const waiting = over.flatMap(({ items }) => items).filter(({ result }) => result.amount === null).length;
   const stale = shown !== now;
   return (
     <section className="card">
       <div className="split">
-        <h2>Try it on {spanSays({ from, to }, today)}</h2>
+        <h2>Try it on {period === "pay_period" ? "past pay periods" : spanSays({ from, to }, today)}</h2>
         <button
           type="button"
           className="button quiet"
@@ -571,11 +617,12 @@ function Tried({ period, draft }: { period: Period; draft: RulesDraft }) {
         <div role="status">
           {stale && <p className="old">The rules have changed since.</p>}
           <p>
-            <strong>{money(data.total)}</strong>
-            {data.waiting > 0 && `, ${data.waiting} left out for missing records`}
+            <strong>{money(total)}</strong>
+            {waiting > 0 && `, ${waiting} left out for missing records`}
           </p>
-          {data.periods.map((one) => (
-            <details key={one.from}>
+          {!over.length && <p className="muted">No finished period.</p>}
+          {over.map((one) => (
+            <details key={`${one.from} ${one.to}`}>
               <summary>
                 {spanSays(one, today)}: {money(one.total)}
               </summary>
@@ -601,14 +648,14 @@ function Tried({ period, draft }: { period: Period; draft: RulesDraft }) {
 }
 
 /** The periods a program can begin with, and the last days it can end on. */
-const starts = (period: Exclude<Period, "event">, today: string) => {
+const starts = (period: Calendar, today: string) => {
   const back = { month: 12, quarter: 4, year: 1 }[period];
   const ahead = { month: 6, quarter: 3, year: 1 }[period];
   return Array.from({ length: back + ahead + 1 }, (_, i) => periodOf(period, today, i - back)).filter(
     ({ from }) => from >= addDays(today, -400),
   );
 };
-const ends = (period: Exclude<Period, "event">, from: string) =>
+const ends = (period: Calendar, from: string) =>
   Array.from({ length: { month: 24, quarter: 12, year: 5 }[period] }, (_, i) => periodOf(period, from, i));
 
 function Form({ program: given }: { program?: Program }) {
@@ -683,14 +730,14 @@ function Form({ program: given }: { program?: Program }) {
   };
   const from = typed("startsOn");
   const last = typed("endsOn");
-  const stops = period === "event" ? [] : ends(period, later(from, today)).filter(({ to }) => to !== last);
+  const stops = byCalendar(period) ? ends(period, later(from, today)).filter(({ to }) => to !== last) : [];
   return (
     <>
       <h1>{title}</h1>
       {program && (
         <p className="muted">
           {begun
-            ? `Changed rules count from ${period === "event" ? "tomorrow" : `the next ${period}`}.`
+            ? `Changed rules count from ${period === "event" ? "tomorrow" : `the next ${period.replace("_", " ")}`}.`
             : "Changes count from the start."}
         </p>
       )}
@@ -707,13 +754,13 @@ function Form({ program: given }: { program?: Program }) {
                 options={Object.entries(PERIODS) as [Period, string][]}
                 set={(next) => {
                   setPeriod(next);
-                  boxes.set("startsOn", next === "event" ? today : periodOf(next, today, 1).from);
+                  boxes.set("startsOn", byCalendar(next) ? periodOf(next, today, 1).from : today);
                   boxes.set("endsOn", "");
                 }}
               />
             )}
             {!program &&
-              (period === "event" ? (
+              (!byCalendar(period) ? (
                 boxes.day("startsOn", "From", { required: true, min: addDays(today, -400) })
               ) : (
                 <Choose
@@ -726,7 +773,7 @@ function Form({ program: given }: { program?: Program }) {
                   }}
                 />
               ))}
-            {period === "event" ? (
+            {!byCalendar(period) ? (
               boxes.day("endsOn", "Last day (blank: none)", {
                 ...(last === program?.endsOn ? {} : { min: later(from, today) }),
               })
@@ -745,6 +792,11 @@ function Form({ program: given }: { program?: Program }) {
               />
             )}
           </div>
+          {period === "pay_period" && (
+            <p className="muted">
+              By each driver's pay schedule. A period cut short by these dates pays its share of set amounts.
+            </p>
+          )}
           <label className="field">
             Description for drivers
             <textarea
@@ -755,7 +807,11 @@ function Form({ program: given }: { program?: Program }) {
             />
           </label>
         </fieldset>
-        {period === "event" ? <EventPay draft={draft} set={set} /> : <Goals draft={draft} set={set} />}
+        {period === "event" ? (
+          <EventPay draft={draft} set={set} />
+        ) : (
+          <Goals period={period} draft={draft} set={set} />
+        )}
         <Who draft={draft} set={set} />
         {may("bonusPrograms.preview") && <Tried key={period} period={period} draft={draft} />}
         {lack && <p className="old">{lack}</p>}

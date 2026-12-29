@@ -6,7 +6,7 @@ import { NotFound, useInstall, useTitle } from "../app.js";
 import { useFleetClock } from "../expenses/queries.js";
 import { useFleets } from "../fleet/groups.js";
 import { money } from "../loads/model.js";
-import { dayFull } from "../time.js";
+import { addDays, dayFull, days, later } from "../time.js";
 import { useCan, useEvery } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { useBoxes } from "../ui/boxes.js";
@@ -20,6 +20,7 @@ import {
   type Award,
   amountOf,
   CATEGORIES,
+  cameTo,
   excusable,
   forSays,
   goalSays,
@@ -28,7 +29,9 @@ import {
   itemSays,
   type Measure,
   measureOf,
+  missed,
   missingSays,
+  mustSays,
   noteSays,
   PERIODS,
   type Program,
@@ -45,7 +48,15 @@ import {
   understood,
   type Worked,
 } from "./bonuses.js";
-import { PAY, useBonusPrograms, useBonusReview, useDriverBonuses, usePayees, usePaySave } from "./queries.js";
+import {
+  PAY,
+  useBonusPrograms,
+  useBonusReview,
+  useDriverBonuses,
+  usePayees,
+  usePayPlans,
+  usePaySave,
+} from "./queries.js";
 
 /** The server decides so many at once, and all of them or none. */
 const MOST = 200;
@@ -172,11 +183,17 @@ function Items(props: { measure: Measure; items: Item[]; today: string; settled:
 }
 
 /** What was asked, what came of it, and what counted against the driver. Settled, it is only to be read. */
-export function Workings(props: { result: Worked; today: string; settled?: boolean }) {
-  const { result, today, settled = false } = props;
+export function Workings(props: {
+  result: Worked;
+  today: string;
+  settled?: boolean;
+  /** The period still runs, and a goal can yet be reached. */
+  running?: boolean;
+}) {
+  const { result, today, settled = false, running = false } = props;
   const may = useCan();
   const { musts, base, extras, measured, waiting } = result;
-  const cameTo = (measure: Measure) => measured.find((one) => one.measure === measure);
+  const done = !running && !waiting.length;
   const note = noteSays(result);
   // Whatever only sorts out how much is paid stands with what is paid.
   const shown = measured.filter(({ against, excused }) => against.length || excused.length);
@@ -203,14 +220,14 @@ export function Workings(props: { result: Worked; today: string; settled?: boole
             <dd>{result.amount === null ? "Pending" : money(result.amount)}</dd>
           </div>
         )}
-        {musts.map(({ measure, goal, met }) => {
-          const now = cameTo(measure);
+        {musts.map((must) => {
+          const { measure, goal, days } = must;
+          const now = cameTo(result, measure, days ?? null);
           return (
-            <div key={measure}>
-              <dt>{goalSays(measure, goal)}</dt>
-              <dd className={met ? undefined : "say tone-bad"}>
-                {met ? "Met" : "Missed"}
-                {now && now.value !== null && goal > 0 && `: ${resultSays(now)}`}
+            <div key={`${measure} ${days}`}>
+              <dt>{goalSays(measure, goal, days)}</dt>
+              <dd className={missed(must, done) ? "say tone-bad" : undefined}>
+                {mustSays(must, now, done, today)}
               </dd>
             </div>
           );
@@ -222,7 +239,7 @@ export function Workings(props: { result: Worked; today: string; settled?: boole
           </div>
         )}
         {extras.map(({ measure, goal, part, next }) => {
-          const now = cameTo(measure);
+          const now = cameTo(result, measure);
           return (
             <div key={measure}>
               <dt>
@@ -244,10 +261,13 @@ export function Workings(props: { result: Worked; today: string; settled?: boole
           );
         })}
       </dl>
-      {shown.map(({ measure, against, excused }) => (
-        <div key={measure}>
+      {shown.map(({ measure, days: back, against, excused }) => (
+        <div key={`${measure} ${back}`}>
           <p>
-            <strong>{measureOf(measure).label}</strong>
+            <strong>
+              {measureOf(measure).label}
+              {back && `, ${days(back)}`}
+            </strong>
           </p>
           <Items measure={measure} items={[...against, ...excused]} today={today} settled={settled} />
         </div>
@@ -259,7 +279,8 @@ export function Workings(props: { result: Worked; today: string; settled?: boole
 // ---- review ----
 
 /** Another amount than was worked out, or none, with the reason the driver reads. */
-function DecideOne({ one, decline, close }: { one: Review; decline: boolean; close: () => void }) {
+function DecideOne(props: { one: Review; span: string; decline: boolean; close: () => void }) {
+  const { one, span, decline, close } = props;
   const [item] = useState(() => itemOf(one));
   const boxes = useBoxes({ amount: item.seen === null ? "" : String(item.seen), reason: "" });
   const save = useDecide();
@@ -267,7 +288,7 @@ function DecideOne({ one, decline, close }: { one: Review; decline: boolean; clo
   const other = decline || amount !== item.seen;
   return (
     <Sheet
-      title={`${decline ? "Decline" : "Approve"}: ${one.driverName}, ${one.programName}`}
+      title={`${decline ? "Decline" : "Approve"}: ${one.driverName}, ${one.programName}, ${span}`}
       submit={decline ? "Decline" : "Approve"}
       busy={save.isPending}
       problem={save.error?.message}
@@ -299,11 +320,16 @@ function DecideOne({ one, decline, close }: { one: Review; decline: boolean; clo
   );
 }
 
-function DecideMany({ chosen, decline, close }: { chosen: Review[]; decline: boolean; close: () => void }) {
+function DecideMany(props: { chosen: Review[]; today: string; decline: boolean; close: () => void }) {
+  const { chosen, today, decline, close } = props;
   // As they were shown when this was opened: the server refuses what has come to something else.
   const [items] = useState(() => chosen.map(itemOf));
   const [names] = useState(() =>
-    chosen.map((one) => ({ id: idOf(one), name: one.driverName, seen: amountOf(one) })),
+    chosen.map((one) => ({
+      id: idOf(one),
+      name: `${one.driverName}, ${spanSays(one, today)}`,
+      seen: amountOf(one),
+    })),
   );
   const total = items.reduce((sum, { seen }) => sum + (seen ?? 0), 0);
   const boxes = useBoxes({ reason: "" });
@@ -399,7 +425,8 @@ function ReviewList({ today }: { today: string }) {
           {all.map((one) => {
             const { driverId, driverName, programName, status, result, award } = one;
             const id = idOf(one);
-            const about = ` ${driverName}, ${programName}`;
+            const span = spanSays(one, today);
+            const about = ` ${driverName}, ${programName}, ${span}`;
             const amount = amountOf(one);
             const pick = decides && status === "to_review" && open.includes(one);
             return (
@@ -429,7 +456,7 @@ function ReviewList({ today }: { today: string }) {
                   </span>
                 </div>
                 <p className="muted">
-                  {programName}, {spanSays(one, today)}
+                  {programName}, {span}
                   {status === "waiting" && result?.waiting[0] && (
                     <span className="say tone-warn">
                       {" "}
@@ -461,7 +488,7 @@ function ReviewList({ today }: { today: string }) {
                             about={about}
                             sheet={(close) => (
                               <Sure
-                                title={`Keep the decision for ${driverName}?`}
+                                title={`Keep the decision for ${driverName}, ${span}?`}
                                 submit="Keep"
                                 dismiss="Cancel"
                                 words={`${money(award.amount)} stands.`}
@@ -478,9 +505,7 @@ function ReviewList({ today }: { today: string }) {
                           </Opens>
                           <Opens
                             about={about}
-                            sheet={(close) => (
-                              <Undo award={award} about={`${driverName}, ${programName}`} close={close} />
-                            )}
+                            sheet={(close) => <Undo award={award} about={about.trim()} close={close} />}
                           >
                             Undo
                           </Opens>
@@ -489,13 +514,15 @@ function ReviewList({ today }: { today: string }) {
                         <>
                           <Opens
                             about={about}
-                            sheet={(close) => <DecideOne one={one} decline={false} close={close} />}
+                            sheet={(close) => (
+                              <DecideOne one={one} span={span} decline={false} close={close} />
+                            )}
                           >
                             {status === "waiting" ? "Enter amount" : "Edit amount"}
                           </Opens>
                           <Opens
                             about={about}
-                            sheet={(close) => <DecideOne one={one} decline close={close} />}
+                            sheet={(close) => <DecideOne one={one} span={span} decline close={close} />}
                           >
                             Decline
                           </Opens>
@@ -512,10 +539,15 @@ function ReviewList({ today }: { today: string }) {
           <div className="actions">
             {chosen.length ? (
               <>
-                <Opens main sheet={(close) => <DecideMany chosen={chosen} decline={false} close={close} />}>
+                <Opens
+                  main
+                  sheet={(close) => (
+                    <DecideMany chosen={chosen} today={today} decline={false} close={close} />
+                  )}
+                >
                   {`Approve chosen (${chosen.length})`}
                 </Opens>
-                <Opens sheet={(close) => <DecideMany chosen={chosen} decline close={close} />}>
+                <Opens sheet={(close) => <DecideMany chosen={chosen} today={today} decline close={close} />}>
                   {`Decline chosen (${chosen.length})`}
                 </Opens>
               </>
@@ -534,7 +566,9 @@ function ReviewList({ today }: { today: string }) {
 function useNamesOf() {
   const fleets = useFleets().data;
   const { payees } = usePayees();
+  const plans = usePayPlans().data;
   return {
+    plan: (id: string) => plans?.find((one) => one.id === id)?.name ?? "Pay plan",
     fleet: (id: string) => fleets?.find((one) => one.id === id)?.name ?? "Fleet",
     driver: (id: string) => payees.find((one) => one.id === id)?.name ?? "Driver",
   };
@@ -656,10 +690,15 @@ function OneProgram({ program }: { program: Program }) {
             <h2>Rules</h2>
             {description && <p className="notes">{description}</p>}
             <RuleFacts lines={ruleLines(rulesOf(program), names)} />
+            {period === "pay_period" && status === "running" && (
+              <p className="muted">Each pay period keeps the rules it began with.</p>
+            )}
           </section>
           {next && (
             <section className="card">
-              <h2>From {dayFull(next.from, today)}</h2>
+              <h2>
+                {period === "pay_period" ? "Pay periods from" : "From"} {dayFull(next.from, today)}
+              </h2>
               <RuleFacts lines={ruleLines(rulesOf(next), names)} />
             </section>
           )}
@@ -674,10 +713,11 @@ const DECIDED = { approved: "Approved", declined: "Declined" };
 function Results({ program, today }: { program: Program; today: string }) {
   const { client } = useInstall().session;
   const { params, set } = useAsked();
-  const { id, period } = program;
-  const spans = spansOf(program, today);
+  const { id, period, startsOn, endsOn } = program;
+  const spans = period === "pay_period" ? [] : spansOf({ ...program, period }, today);
   // The server's own choice is today's period, which an ended program has nothing in.
-  const on = params.get("on") || (spans[0]?.from ?? "");
+  const newest = endsOn && endsOn < today ? endsOn : later(startsOn, today);
+  const on = params.get("on") || (spans[0]?.from ?? newest);
   const query = useQuery({
     queryKey: ["pay", "bonuses", "results", id, on],
     placeholderData: keepPreviousData,
@@ -702,6 +742,31 @@ function Results({ program, today }: { program: Program; today: string }) {
                   ))}
                 </select>
               </label>
+            ) : period === "pay_period" ? (
+              // Each begins where the last one ended, as only the server knows.
+              <span className="actions">
+                <span className="muted">{spanSays(data, today)}</span>
+                <span className="actions">
+                  <button
+                    type="button"
+                    className="button quiet"
+                    disabled={query.isPlaceholderData || data.from <= startsOn}
+                    onClick={() => set("on", addDays(data.from, -1))}
+                  >
+                    <Glyph>Previous</Glyph>
+                    <span className="hidden"> pay period</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="button quiet"
+                    disabled={query.isPlaceholderData || data.to >= newest}
+                    onClick={() => set("on", addDays(data.to, 1))}
+                  >
+                    <Glyph>Next</Glyph>
+                    <span className="hidden"> pay period</span>
+                  </button>
+                </span>
+              </span>
             ) : (
               <span className="muted">{spanSays(data, today)}</span>
             )}
@@ -719,17 +784,27 @@ function Results({ program, today }: { program: Program; today: string }) {
                 </div>
                 <p className="muted">
                   {[
-                    period === "event" && spanSays(span, today),
+                    (period === "event" || span.from !== data.from || span.to !== data.to) &&
+                      spanSays(span, today),
                     award ? DECIDED[award.decision] : result.waiting[0] && missingSays(result.waiting[0]),
                   ]
                     .filter(Boolean)
                     .join(", ")}
+                  {result.musts
+                    .filter((must) => missed(must, span.to < today && !result.waiting.length))
+                    .map((must) => (
+                      <span key={`${must.measure} ${must.days}`} className="say tone-bad">
+                        {" "}
+                        {goalSays(must.measure, must.goal, must.days)}:{" "}
+                        {mustSays(must, cameTo(result, must.measure, must.days), true, today)}
+                      </span>
+                    ))}
                 </p>
                 <details>
                   <summary>
                     Details<span className="hidden"> {driverName}</span>
                   </summary>
-                  <Workings result={result} today={today} />
+                  <Workings result={result} today={today} running={span.to >= today} />
                 </details>
               </li>
             ))}
@@ -808,7 +883,7 @@ export function DriverBonuses({ driver }: { driver: { id: string; name: string }
                 amount={money(one.result.amount ?? one.result.soFar)}
               >
                 {one.program.description && <p className="notes">{one.program.description}</p>}
-                <Workings result={one.result} today={today} />
+                <Workings result={one.result} today={today} running />
               </Row>
             ))}
             {data.waiting.map((one) => (
@@ -860,7 +935,11 @@ export function DriverBonuses({ driver }: { driver: { id: string; name: string }
                         <Opens
                           about={` ${one.programName}, ${spanSays(one, today)}`}
                           sheet={(close) => (
-                            <Undo award={one} about={`${driver.name}, ${one.programName}`} close={close} />
+                            <Undo
+                              award={one}
+                              about={`${driver.name}, ${one.programName}, ${spanSays(one, today)}`}
+                              close={close}
+                            />
                           )}
                         >
                           Undo

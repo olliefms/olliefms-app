@@ -92,32 +92,50 @@ export function fundingBody(was: TermsDraft, now: TermsDraft, method: Pays) {
   const changed = (name: string) => method !== "none" && (now[name] ?? "") !== (was[name] ?? "");
   const lower = now.funding === "lower_rate";
   return {
-    ...(changed("funding") ? { funding: now.funding as Funding } : {}),
+    ...(changed("funding") ? { funding: (now.funding || null) as Funding | null } : {}),
     ...(lower && changed("wagePercent") ? { wagePercent: Number(now.wagePercent) } : {}),
-    ...(changed("driversChoose") ? { driversChoose: now.driversChoose === "true" } : {}),
+    // The server takes each from where it is set: a percent left here would count for the company's way.
+    ...(!now.funding && was.funding && method !== "none" ? { wagePercent: null } : {}),
+    ...(changed("driversChoose")
+      ? { driversChoose: now.driversChoose ? now.driversChoose === "true" : null }
+      : {}),
   };
 }
 
 /**
  * What saving the form changes for pay that is under way, where that can't be seen from its boxes. `on` is
- * whether per diem was paid before, `funding` how it is paid once saved.
+ * whether per diem was paid before, `funding` how it is paid once saved, `above` what counts for an empty box.
  */
 export function effects(
   was: TermsDraft,
   now: TermsDraft,
   method: Pays,
-  { on, funding }: { on: boolean; funding: Funding | undefined },
+  {
+    on,
+    funding,
+    above,
+  }: {
+    on: boolean;
+    funding: Funding | undefined;
+    above?: Partial<Terms["effective"]> | undefined;
+  },
 ): { loses?: string; notes: string[] } {
   const left = was.joined === "true" && now.joined !== "true";
-  const choosing = was.driversChoose === "false" && now.driversChoose === "true";
-  const everybody = was.driversChoose === "true" && now.driversChoose === "false";
-  if (on && left)
+  const chooses = (draft: TermsDraft) => (draft.driversChoose || String(!!above?.driversChoose)) === "true";
+  const choosing = !chooses(was) && chooses(now);
+  const everybody = chooses(was) && !chooses(now);
+  const trips = (draft: TermsDraft) => {
+    const way = draft.funding || above?.funding;
+    return way === "lower_rate"
+      ? `${Number((draft.funding && draft.wagePercent) || above?.wagePercent)}`
+      : way;
+  };
+  if (on && (left || method === "none"))
     return {
-      loses: "Per diem not on an approved statement won't be paid. Approve the open statement first.",
+      loses: "Per diem not on an approved statement won't be paid. Approve open statements first.",
       notes: [],
     };
   if (method === "none") return { notes: [] };
-  const sent = fundingBody(was, now, method);
   return {
     ...(on && choosing
       ? {
@@ -127,7 +145,7 @@ export function effects(
       : {}),
     notes: [
       on && everybody && now.startsOn === was.startsOn && "Drivers who hadn't joined are paid from today.",
-      on && (sent.funding || sent.wagePercent) && "Trip pay changes for trips dispatched from now on.",
+      on && trips(was) !== trips(now) && "Trip pay changes for trips dispatched from now on.",
       !on && funding === "lower_rate" && "Trips already dispatched keep full rates, without per diem.",
       !on && funding === "from_total" && "Includes trips not yet on an approved statement.",
     ].filter((note) => typeof note === "string"),

@@ -25,9 +25,16 @@ import {
   valueSays,
 } from "./minimumPay.js";
 import type { Statement } from "./model.js";
-import { readMinimum, useMinimum, usePaySave } from "./queries.js";
+import {
+  type MinimumLevel,
+  readMinimum,
+  useDriverPay,
+  useMinimum,
+  usePaidBy,
+  usePaySave,
+} from "./queries.js";
 
-function Facts({ terms: { own, effective: now }, driver }: { terms: MinimumTerms; driver: boolean }) {
+function Facts({ terms: { own, effective: now }, company }: { terms: MinimumTerms; company: boolean }) {
   const today = dayOf(useNow());
   return (
     <dl className="facts">
@@ -35,7 +42,7 @@ function Facts({ terms: { own, effective: now }, driver }: { terms: MinimumTerms
         <dt>Minimum</dt>
         <dd>
           {minimumSays(now)}
-          {driver && !own && " (default)"}
+          {!company && !own && " (default)"}
         </dd>
       </div>
       {now && now.basis !== "none" && (
@@ -73,17 +80,19 @@ function Facts({ terms: { own, effective: now }, driver }: { terms: MinimumTerms
 }
 
 function TermsForm(props: {
-  driver?: { id: string; name: string } | undefined;
+  level: MinimumLevel;
+  /** Whose it is, where not the company's. */
+  name?: string;
   terms: MinimumTerms;
-  /** What a driver without terms of their own has. */
+  /** What a driver or a plan without terms of its own has. */
   otherwise?: string | undefined;
   /** The company's terms, which one left out so far starts from. */
   above?: Minimum | null | undefined;
   close: () => void;
 }) {
-  const { driver, otherwise, above, close } = props;
+  const { level, name, otherwise, above, close } = props;
   const { client } = useInstall().session;
-  const company = !driver;
+  const company = level.kind === "company";
   const [given] = useState(props.terms);
   const [draft] = useState(() => (terms: MinimumTerms) => minimumDraft(terms, company, above));
   const boxes = useBoxes(draft(given));
@@ -92,14 +101,13 @@ function TermsForm(props: {
   const save = usePaySave(async (body: ReturnType<typeof minimumBody>, idempotencyKey) => {
     await guard(
       idempotencyKey,
-      async () => JSON.stringify(draft(await readMinimum(client, driver?.id))) !== JSON.stringify(was),
+      async () => JSON.stringify(draft(await readMinimum(client, level))) !== JSON.stringify(was),
     );
     const key = { idempotencyKey };
-    if (driver)
-      return body
-        ? client.drivers.minimumPay.put(driver.id, body, key)
-        : client.drivers.minimumPay.delete(driver.id, key);
-    return body ? client.settings.minimumPay.put(body, key) : client.settings.minimumPay.delete(key);
+    if (company)
+      return body ? client.settings.minimumPay.put(body, key) : client.settings.minimumPay.delete(key);
+    const { minimumPay } = level.kind === "plan" ? client.payPlans : client.drivers;
+    return body ? minimumPay.put(level.id, body, key) : minimumPay.delete(level.id, key);
   });
   const { effective } = given;
   const on = !!effective && effective.basis !== "none";
@@ -137,7 +145,7 @@ function TermsForm(props: {
   );
   return (
     <Sheet
-      title={driver ? `Minimum pay: ${driver.name}` : "Company minimum pay"}
+      title={name ? `Minimum pay: ${name}` : "Company minimum pay"}
       submit="Save changes"
       busy={save.isPending}
       problem={save.error?.message}
@@ -145,7 +153,7 @@ function TermsForm(props: {
       onSubmit={() =>
         save.mutate(minimumBody(was, now, company), {
           onSuccess: () => {
-            say(driver ? `Minimum pay saved for ${driver.name}.` : "Minimum pay saved.");
+            say(name ? `Minimum pay saved for ${name}.` : "Minimum pay saved.");
             close();
           },
         })
@@ -153,10 +161,10 @@ function TermsForm(props: {
     >
       <p className="muted">
         {on ? "Applies to every statement not yet approved." : "Applies to new pay periods."}
-        {company && " Company drivers only."}
+        {level.kind !== "driver" && " Company drivers only."}
       </p>
       {choice("basis", "Minimum", {
-        ...(driver ? { "": otherwise ? `Default: ${otherwise}` : "Default" } : {}),
+        ...(!company ? { "": otherwise ? `Default: ${otherwise}` : "Default" } : {}),
         none: "None",
         pay: "Dollars",
         miles: "Miles",
@@ -215,10 +223,11 @@ function TermsForm(props: {
   );
 }
 
+const COMPANY_MINIMUM: MinimumLevel = { kind: "company", id: "" };
 /** The least the company's drivers are paid. */
 export function CompanyMinimum() {
   const may = useCan();
-  const query = useMinimum();
+  const query = useMinimum(COMPANY_MINIMUM);
   // Left out where the server has none, or this person may not see rates.
   if (!query.isEnabled || query.data === null) return null;
   return (
@@ -226,12 +235,14 @@ export function CompanyMinimum() {
       {query.data && (
         <section className="card">
           <h2>Company minimum pay</h2>
-          <Facts terms={query.data} driver={false} />
+          <Facts terms={query.data} company />
           {may("settings.minimumPay.put") && (
             <div className="actions">
               <Opens
                 about=" of company minimum pay"
-                sheet={(close) => query.data && <TermsForm terms={query.data} close={close} />}
+                sheet={(close) =>
+                  query.data && <TermsForm level={COMPANY_MINIMUM} terms={query.data} close={close} />
+                }
               >
                 Edit
               </Opens>
@@ -243,32 +254,41 @@ export function CompanyMinimum() {
   );
 }
 
-export function DriverMinimum({ driver }: { driver: Driver }) {
+/** The minimum of a plan or a driver, over the one that counts without theirs. */
+function MinimumCard(props: {
+  level: MinimumLevel;
+  name: string;
+  /** Null: nothing counts without one of their own. */
+  above: MinimumLevel | null | undefined;
+  /** Where terms of their own start from, though nothing counts without them. */
+  start?: MinimumLevel;
+}) {
+  const { level, name, above, start } = props;
   const may = useCan();
-  const query = useMinimum(driver.id);
-  const hired = driver.classification === "company";
-  const company = useMinimum(undefined, hired);
-  // The company's may not have been readable, and then nobody can say what it is.
-  const above = query.data?.own ? (hired ? company.data?.effective : null) : query.data?.effective;
-  const defaultSays = above === undefined ? undefined : minimumSays(above).toLowerCase();
-  // Whoever settles through another is paid on that driver's statement, where no minimum of theirs counts.
-  if (!query.isEnabled || query.data === null || driver.settlesThroughDriverId) return null;
+  const query = useMinimum(level);
+  const under = useMinimum(above ?? start ?? COMPANY_MINIMUM, !!(above ?? start));
+  // The one above may not have been readable, and then nobody can say what it is.
+  const counts = query.data?.own ? (above === null ? null : under.data?.effective) : query.data?.effective;
+  const defaultSays = counts === undefined ? undefined : minimumSays(counts).toLowerCase();
+  const writes = may(level.kind === "plan" ? "payPlans.minimumPay.put" : "drivers.minimumPay.put");
+  if (!query.isEnabled || query.data === null) return null;
   return (
     <Reading query={query} what="Minimum pay">
       {query.data && (
         <section className="card">
           <h2>Minimum pay</h2>
-          <Facts terms={query.data} driver />
-          {may("drivers.minimumPay.put") && !company.isLoading && (
+          <Facts terms={query.data} company={false} />
+          {writes && !under.isLoading && (
             <div className="actions">
               <Opens
                 sheet={(close) =>
                   query.data && (
                     <TermsForm
-                      driver={driver}
+                      level={level}
+                      name={name}
                       terms={query.data}
                       otherwise={defaultSays}
-                      above={company.data?.effective}
+                      above={under.data?.effective}
                       close={close}
                     />
                   )
@@ -284,10 +304,36 @@ export function DriverMinimum({ driver }: { driver: Driver }) {
   );
 }
 
+export const PlanMinimum = ({ plan }: { plan: { id: string; name: string } }) => (
+  <MinimumCard level={{ kind: "plan", id: plan.id }} name={plan.name} above={COMPANY_MINIMUM} />
+);
+
+export function DriverMinimum({ driver }: { driver: Driver }) {
+  const paid = usePaidBy();
+  const pay = useDriverPay(driver.id, paid.by === "plans");
+  // Whoever settles through another is paid on that driver's statement, where no minimum of theirs counts.
+  if (driver.settlesThroughDriverId || paid.isLoading || pay.isLoading) return null;
+  const plan = pay.data?.payPlan;
+  const level: MinimumLevel | undefined = plan
+    ? { kind: "plan", id: plan.id }
+    : paid.by === "terminals"
+      ? COMPANY_MINIMUM
+      : undefined;
+  const hired = driver.classification === "company";
+  return (
+    <MinimumCard
+      level={{ kind: "driver", id: driver.id }}
+      name={driver.name}
+      above={hired ? level : null}
+      {...(level ? { start: level } : {})}
+    />
+  );
+}
+
 // ---- on a draft ----
 
 function DaysMissed({ statement: given, close }: { statement: Statement; close: () => void }) {
-  const terms = useMinimum(given.driverId).data?.effective;
+  const terms = useMinimum({ kind: "driver", id: given.driverId }).data?.effective;
   const { client } = useInstall().session;
   const [statement] = useState(given);
   const was = statement.minimumPayDaysMissed ?? null;
@@ -344,7 +390,9 @@ export function MinimumWorkings({ statement }: { statement: Statement }) {
   const may = useCan();
   const today = dayOf(useNow());
   const lacks = !!statement.minimumPay?.rateMissing;
-  const own = !!useMinimum(statement.driverId, lacks).data?.own;
+  const terms = useMinimum({ kind: "driver", id: statement.driverId }, lacks).data;
+  // A plan's is found by way of the driver's page.
+  const own = !!terms?.own || terms?.effective?.from === "plan";
   const worked = statement.status === "draft" ? statement.minimumPay : null;
   if (!worked) return null;
   const { basis, daysMissed, daysWithoutTrip: idle, tripsToCome: later } = worked;

@@ -161,9 +161,9 @@ export function trucksNow(trucks: { id: string; outOfService: boolean }[], trips
   for (const { id, outOfService } of trucks) {
     const its = byTruck.get(id) ?? [];
     const under = its.filter(running);
-    if (under.some((trip) => isAt(currentStop(trip)))) counts.stopped++;
+    if (outOfService) counts.out++;
+    else if (under.some((trip) => isAt(currentStop(trip)))) counts.stopped++;
     else if (under.length) counts.moving++;
-    else if (outOfService) counts.out++;
     else if (its.length) counts.planned++;
     else counts.free++;
   }
@@ -186,6 +186,12 @@ export function ratios({ work, revenue, spending }: Part) {
 }
 
 const MOST = 500;
+
+/** A share as a percentage. Only all of something is 100%, and only none of it 0%. */
+export function share(value: number): string {
+  const percent = Math.round(value * 100);
+  return `${value > 0 && value < 1 ? Math.min(99, Math.max(1, percent)) : percent}%`;
+}
 
 /** How a figure changed, in the fewest words. Nothing where there is nothing to compare with. */
 export function changed(

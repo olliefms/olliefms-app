@@ -101,6 +101,10 @@ test("shows how the company did beside the days before, and says what is missing
   await expect(performance.getByRole("region", { name: "Top customers" })).toContainText("80%");
   expect(await wide(page)).toBeLessThanOrEqual(0);
 
+  // Without a pointer to put on the bars.
+  await performance.getByText("Figures", { exact: true }).first().press("Enter");
+  await expect(performance.getByRole("table", { name: "Revenue by week" })).toContainText("$1,500");
+
   await performance.getByRole("link", { name: "7 days" }).click();
   await expect(page).toHaveURL(/days=7/);
   await expect(performance.getByRole("link", { name: "7 days" })).toHaveAttribute("aria-current", "page");
@@ -132,7 +136,8 @@ test("shows no money to somebody who may not see rates, and no Home to a driver"
 }, info) => {
   await signIn(page, await someone(["trips:read", "stops:read", "loads:read"]));
   await heading(page, "Home");
-  await expect(page.getByRole("heading", { name: "Performance" })).toBeVisible();
+  const performance = page.getByRole("region", { name: "Performance" });
+  await expect(performance).toContainText(/Trips completed|Nothing recorded/);
   await expect(page.getByText(/Revenue|owed to you|\$/)).toHaveCount(0);
 
   const theirs = await (await browser.newContext(info.project.use)).newPage();

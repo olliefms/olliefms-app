@@ -39,14 +39,7 @@ export const SECTIONS: Section[] = [
     first: true,
     bar: true,
     fleet: true,
-    needs: [
-      "trips.list",
-      "loads.list",
-      "trucks.list",
-      "maintenance.list",
-      "compliance.records.list",
-      "invoices.create",
-    ],
+    needs: ["trips.list", "loads.list", "maintenance.list", "compliance.records.list", "invoices.create"],
   },
   { id: "trips", label: "Trips", icon: "truck", group: "Operations", bar: true, needs: ["trips.list"] },
   {
@@ -167,16 +160,23 @@ const each = (me: Asker): Section[] =>
       : section,
   );
 
-/** The same, with those that are only switched off: their old records still open. */
-export const sectionsWithPast = ({ features, ...me }: Asker): Section[] => sectionsFor(me);
+/** The same, with those that are only switched off: their old records still open. Home has none of its own. */
+export function sectionsWithPast({ features, ...me }: Asker): Section[] {
+  const now = sectionsFor({ ...me, ...(features && { features }) });
+  return sectionsFor(me).filter(({ first }) => !first || now.some((section) => section.first));
+}
 
 export const keepSection = (section: Section) => localStorage.setItem(LAST_SECTION_KEY, section.id);
 
-/** Where the app opens: Home, and for somebody without one the section last used, else the first they have. */
-export function homeSection(me: Asker): Section | undefined {
-  const theirs = sectionsFor(me);
-  const home = theirs.find(({ first }) => first);
-  if (home) return home;
+/**
+ * Where the app opens: Home, and for somebody without one the section last used, else the first they have.
+ * With no connection it is never Home, nearly all of which has to be asked for.
+ */
+export function homeSection(me: Asker, online = true): Section | undefined {
+  const all = sectionsFor(me);
+  const home = all.find(({ first }) => first);
+  if (home && online) return home;
+  const theirs = all.filter((section) => section !== home);
   const last = localStorage.getItem(LAST_SECTION_KEY);
   return theirs.find((section) => section.id === last) ?? barOf(theirs)[0];
 }

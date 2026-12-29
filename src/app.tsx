@@ -260,7 +260,7 @@ function Pages({ signInProblem, signInNow }: { signInProblem?: string; signInNow
 function SignedIn({ me, stale, retry }: { me: Me; stale: boolean; retry: () => void }) {
   const theirs = sectionsFor(me);
   const readable = sectionsWithPast(me);
-  const home = homeSection(me);
+  const home = homeSection(me, navigator.onLine);
   const { session } = useInstall();
   const queries = useQueryClient();
   useEffect(() => keepCopy(queries, session.signInId), [queries, session]);

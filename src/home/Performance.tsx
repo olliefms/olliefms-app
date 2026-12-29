@@ -10,10 +10,19 @@ import { useCan } from "../trips/queries.js";
 import { Reading } from "../ui/Reading.js";
 import { type Column, PlainTable } from "../ui/Table.js";
 import { Bars } from "./Bars.js";
-import { changed, type Figures, type Part, PERIODS, type Period, periodOf, ratios, short } from "./model.js";
+import {
+  changed,
+  type Figures,
+  type Part,
+  PERIODS,
+  type Period,
+  periodOf,
+  ratios,
+  share,
+  short,
+} from "./model.js";
 
 const count = (value: number) => Math.round(value).toLocaleString("en-US");
-const share = (value: number) => `${Math.round(value * 100)}%`;
 const dollars = (value: number) => (value >= 1_000 ? `$${count(value)}` : money(value));
 const plural = (n: number, one: string, several = `${one}s`) => `${count(n)} ${n === 1 ? one : several}`;
 
@@ -26,7 +35,9 @@ const spanOf = ({ from, to }: { from: string; to: string }) =>
 function useFigures(period: Period, enabled: boolean) {
   const { client } = useInstall().session;
   const { today, waits } = useFleetClock();
+  // Both ends, as the reader's day can be another than the company's.
   const from = addDays(today, -period.days);
+  const to = addDays(today, -1);
   return useQuery({
     queryKey: ["performance", from, period.every],
     enabled: enabled && !waits,
@@ -35,7 +46,7 @@ function useFigures(period: Period, enabled: boolean) {
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }): Promise<Figures | null> => {
       try {
-        return await client.performance.get({ from, every: period.every }, { signal });
+        return await client.performance.get({ from, to, every: period.every }, { signal });
       } catch (e) {
         if (e instanceof OllieApiError && e.status === 404) return null;
         throw e;
@@ -53,6 +64,9 @@ export function Performance() {
   const period = periodOf(params.get("days"));
   const query = useFigures(period, allowed);
   if (!allowed || query.data === null) return null;
+  // Each group of figures needs scopes of its own, and the server answers with any of them.
+  const { work, revenue, spending } = query.data?.current ?? {};
+  if (query.data && !work && !revenue && !spending) return null;
   return (
     <section className="home-performance" aria-labelledby="performance">
       <div className="split home-heading">
@@ -80,21 +94,24 @@ export function Performance() {
 
 function All({ figures, waiting }: { figures: Figures; waiting: boolean }) {
   const { current, previous, trucks, customers } = figures;
-  const { work, revenue, spending } = current;
-  if (!work && !revenue && !spending) return null;
   const nothing = ![current, previous].some(
-    (part) => part.work?.trips || part.revenue?.loads || part.spending?.total || part.work?.pickups.of,
+    (part) =>
+      part.work?.trips ||
+      part.revenue?.loads ||
+      part.spending?.total ||
+      part.work?.pickups.of ||
+      part.work?.deliveries.of,
   );
-  if (nothing) return <p className="card muted">Nothing delivered since {date(previous.from)}.</p>;
+  if (nothing) return <p className="card muted">Nothing recorded since {date(previous.from)}.</p>;
   return (
     <div className="home-figures" aria-busy={waiting}>
       <Tiles current={current} previous={previous} />
-      <Missing current={current} />
+      <Missing current={current} previous={previous} />
       <Charts series={figures.series} />
       {(trucks || customers) && (
         <div className="home-pair">
           {trucks && <Trucks trucks={trucks} />}
-          {customers && <Customers customers={customers} total={revenue?.total ?? 0} />}
+          {customers && <Customers customers={customers} total={current.revenue?.total ?? 0} />}
         </div>
       )}
     </div>
@@ -112,7 +129,7 @@ function Tiles({ current, previous }: { current: Part; previous: Part }) {
       now.aMile === undefined ? undefined : money(now.aMile),
       changed(now.aMile, then.aMile),
     ],
-    ["Loads delivered", revenue && count(revenue.loads), changed(revenue?.loads, previous.revenue?.loads)],
+    ["Loads", revenue && count(revenue.loads), changed(revenue?.loads, previous.revenue?.loads)],
     [
       "Trips completed",
       !revenue && work ? count(work.trips) : undefined,
@@ -177,15 +194,25 @@ function Change({ change }: { change: ReturnType<typeof changed> }) {
 }
 
 /** What the figures lack: they are too low, or a rate per mile too high, by as much. */
-function Missing({ current: { work, revenue } }: { current: Part }) {
-  const loads = revenue?.loadsWithoutRevenue ?? 0;
-  const trips = work?.tripsWithoutMiles ?? 0;
-  const says = [
-    loads > 0 && `${plural(loads, "load")} with no charges`,
-    trips > 0 && `${plural(trips, "trip")} with miles missing`,
-  ].filter(Boolean);
-  if (!says.length) return null;
-  return <p className="old">Not complete: {says.join(", ")}.</p>;
+function Missing({ current, previous }: { current: Part; previous: Part }) {
+  const lacks = ({ work, revenue }: Part) => {
+    const loads = revenue?.loadsWithoutRevenue ?? 0;
+    const trips = work?.tripsWithoutMiles ?? 0;
+    return [
+      loads > 0 && `${plural(loads, "load")} with no charges`,
+      trips > 0 && `${plural(trips, "trip")} with miles missing`,
+    ]
+      .filter(Boolean)
+      .join(", ");
+  };
+  const now = lacks(current);
+  const before = lacks(previous);
+  if (!now && !before) return null;
+  return (
+    <p className="old">
+      Not complete: {[now, before && `${before} in ${spanOf(previous)}`].filter(Boolean).join("; ")}.
+    </p>
+  );
 }
 
 function Charts({ series }: { series: Part[] }) {
@@ -208,7 +235,16 @@ function Charts({ series }: { series: Part[] }) {
           values: [part.revenue.total],
           says: `${spanOf(part)}: ${dollars(part.revenue.total)}, ${plural(part.revenue.loads, "load")}`,
         }))}
-      />,
+      >
+        <Numbers
+          title={`Revenue by ${step}`}
+          rows={earns}
+          columns={[
+            { name: "Loads", amount: true, cell: ({ revenue }) => count(revenue.loads) },
+            { name: "Revenue", amount: true, cell: ({ revenue }) => dollars(revenue.total) },
+          ]}
+        />
+      </Bars>,
     );
   if (works.some(({ work }) => work.loadedMiles + work.emptyMiles > 0))
     charts.push(
@@ -223,7 +259,16 @@ function Charts({ series }: { series: Part[] }) {
           values: [part.work.loadedMiles, part.work.emptyMiles],
           says: `${spanOf(part)}: ${count(part.work.loadedMiles)} loaded, ${count(part.work.emptyMiles)} empty`,
         }))}
-      />,
+      >
+        <Numbers
+          title={`Miles by ${step}`}
+          rows={works}
+          columns={[
+            { name: "Loaded", amount: true, cell: ({ work }) => count(work.loadedMiles) },
+            { name: "Empty", amount: true, cell: ({ work }) => count(work.emptyMiles) },
+          ]}
+        />
+      </Bars>,
     );
   if (!charts.length) return null;
   return (
@@ -235,6 +280,21 @@ function Charts({ series }: { series: Part[] }) {
         </div>
       ))}
     </div>
+  );
+}
+
+/** What the bars show, for whoever can't point at them. */
+function Numbers<T extends Part>(props: { title: string; rows: T[]; columns: Column<T & { id: string }>[] }) {
+  const { title, rows, columns } = props;
+  return (
+    <details className="home-details">
+      <summary>Figures</summary>
+      <PlainTable
+        title={title}
+        columns={[{ name: "Days", cell: spanOf }, ...columns]}
+        rows={rows.map((row) => ({ ...row, id: row.from }))}
+      />
+    </details>
   );
 }
 
@@ -273,10 +333,10 @@ function Trucks({ trucks }: { trucks: TruckRow[] }) {
       {worked.length > 0 && (
         <PlainTable title="Trucks" columns={columns} rows={all ? worked : worked.slice(0, FIRST)} />
       )}
-      {!all && worked.length > FIRST && (
+      {!all && Math.max(worked.length, idle.length) > FIRST && (
         <p>
           <button type="button" className="link" onClick={() => setAll(true)}>
-            Show all {worked.length}
+            Show all {trucks.length}
           </button>
         </p>
       )}

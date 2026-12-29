@@ -5,6 +5,7 @@ import {
   type Part,
   periodOf,
   ratios,
+  share,
   short,
   sorted,
   togetherSays,
@@ -64,11 +65,11 @@ it("counts each truck once, by the trip it is on", () => {
       trip("a", "planned"),
       trip("b", "in_transit", true),
       trip("c", "assigned"),
-      // Out of service, but still finishing its trip.
+      // Out of service, though its trip isn't over.
       trip("f", "dispatched"),
       trip("sold", "in_transit"),
     ]),
-  ).toEqual({ moving: 2, stopped: 1, planned: 1, free: 1, out: 1 });
+  ).toEqual({ moving: 1, stopped: 1, planned: 1, free: 1, out: 2 });
 });
 
 it("works out rates only from what is there", () => {
@@ -102,6 +103,10 @@ it("says how a figure changed, and nothing where there was none before", () => {
   expect(changed(undefined, 5)).toBeUndefined();
   expect(changed(0.96, 0.95, true)).toEqual({ up: true, by: "1 pt" });
   expect(changed(0.5, 0, true)).toEqual({ up: true, by: "50 pts" });
+});
+
+it("rounds a share to all or nothing only where it is", () => {
+  expect([0, 0.001, 0.5, 0.995, 1].map(share)).toEqual(["0%", "1%", "50%", "99%", "100%"]);
 });
 
 it("knows the periods it offers, and shortens numbers", () => {

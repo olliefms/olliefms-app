@@ -4340,6 +4340,9 @@ fieldset + .button + details {
 .home-pair .rows {
   min-width: 0;
 }
+.home-details {
+  margin-top: 8px;
+}
 .home-chart {
   margin: 0;
 }

@@ -1,13 +1,14 @@
-import { useMemo } from "react";
+import { reach } from "@olliefms/sdk";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { useMe, useTitle } from "../app.js";
+import { useMe, useOnline, useTitle } from "../app.js";
 import { type Item, stillTrue, tabletStill, tabletWords, useAttention } from "../attention/attention.js";
 import { Aging } from "../billing/BillingSection.js";
 import { money } from "../loads/model.js";
 import { sectionsFor } from "../sections.js";
 import { dayOf } from "../time.js";
 import type { Trip } from "../trips/model.js";
-import { useCan, useNow, useOpenTrips, useTrucks } from "../trips/queries.js";
+import { useCan, useNow, useOpenTrips, useOwnTrips, useSeesStops, useTrucks } from "../trips/queries.js";
 import { Icon } from "../ui/Icon.js";
 import { Reading } from "../ui/Reading.js";
 import { lineOf, sorted, togetherSays, trucksNow } from "./model.js";
@@ -16,17 +17,23 @@ import { Performance } from "./Performance.js";
 /** Everything that needs somebody, whatever section it is in, and how the company is doing. */
 export function HomePage() {
   useTitle("Home");
+  // Opened with no connection, only what the browser keeps can be here. What was read before it went stays.
+  const online = useOnline();
+  const [asks, setAsks] = useState(online);
+  useEffect(() => {
+    if (online) setAsks(true);
+  }, [online]);
   return (
     <>
       <h1>Home</h1>
       <div className="today home-now">
         <Needs />
         <div>
-          <TrucksNow />
-          <Aging />
+          {asks && <TrucksNow />}
+          {asks && <Aging />}
         </div>
       </div>
-      <Performance />
+      {asks && <Performance />}
     </>
   );
 }
@@ -34,11 +41,19 @@ export function HomePage() {
 /** The sections whose lists come together here, in the order they are read. */
 const LISTS = ["trips", "loads", "maintenance", "compliance", "billing"] as const;
 
-/** Each section's own list, for those this person has. What one shows, its section shows too. */
+/**
+ * Each section's own list, for those this person has. What one shows, its section shows too. A person's own trips
+ * are no fleet's, and fuel tax returns are among compliance, also for somebody who sees nothing else of it.
+ */
 function useAll(trips: Map<string, Trip>) {
   const me = useMe();
   const now = useNow();
-  const has = useMemo(() => new Set(sectionsFor(me).map(({ id }) => id)), [me]);
+  const has = useMemo(() => {
+    const ids = new Set(sectionsFor(me).map(({ id }) => id));
+    if (reach(me, "trips.list") === "own") ids.delete("trips");
+    if (ids.has("fuel-tax")) ids.add("compliance");
+    return ids;
+  }, [me]);
   // Always the same five, so always as many hooks.
   const lists = LISTS.map((section) => ({
     section,
@@ -80,6 +95,8 @@ function Needs() {
   const today = dayOf(now);
   if (!lists.length) return null;
   const read = lists.filter(({ query }) => query.data);
+  const failed = lists.filter(({ query }) => query.error);
+  const unread = lists.filter(({ query }) => !query.data && !query.error);
   const { now: urgent, rest } = sorted(items);
   const lines = urgent.map((item) => ({ item, ...lineOf(item, trips, today, now) }));
   // What is late already comes before what is about to be.
@@ -93,14 +110,28 @@ function Needs() {
             ? "Needs attention"
             : "Nothing needs attention"}
       </h2>
-      {/* One that can't be read says so, beside those that can. */}
-      {lists
-        .filter(({ query }) => !query.data || query.error)
-        .map(({ section, query }) => (
-          <Reading key={section} query={query} what={LABELS[section]}>
-            {null}
-          </Reading>
-        ))}
+      {/* What can't be read is said once, beside what can. */}
+      {failed.length > 0 ? (
+        <Reading
+          query={{
+            data: failed.every(({ query }) => query.data) || undefined,
+            error: failed[0]?.query.error ?? null,
+            dataUpdatedAt: Math.min(...failed.map(({ query }) => query.dataUpdatedAt)),
+            refetch: () => failed.map(({ query }) => query.refetch()),
+          }}
+          what={failed
+            .map(({ section }, i) => (i ? LABELS[section].toLowerCase() : LABELS[section]))
+            .join(", ")}
+        >
+          {null}
+        </Reading>
+      ) : (
+        unread.length > 0 && (
+          <p className="muted" role="status">
+            Reading what needs attention…
+          </p>
+        )
+      )}
       <ul>
         {lines.map(({ item, to, title, tone, facts }) => {
           return (
@@ -116,7 +147,9 @@ function Needs() {
           <li key={some.kind} className="home-need home-rest">
             <Icon name={ICONS[some.section as keyof typeof ICONS]} />
             <p>
-              <Link to={`/${some.section}`}>{togetherSays(some)}</Link>{" "}
+              <Link to={some.kind === "ifta_return_due" ? "/fuel-tax" : `/${some.section}`}>
+                {togetherSays(some)}
+              </Link>{" "}
               {some.amount ? <span className="muted">{money(some.amount)}</span> : null}
             </p>
           </li>
@@ -128,16 +161,20 @@ function Needs() {
 
 function TrucksNow() {
   const may = useCan();
-  const allowed = may("trucks.list") && may("trips.list");
+  // With only their own trips read, the other trucks would all seem to stand idle.
+  const own = useOwnTrips();
+  const stops = useSeesStops();
+  const allowed = may("trucks.list") && may("trips.list") && !own;
   const trucks = useTrucks(allowed);
   const open = useOpenTrips(allowed);
-  if (!allowed) return null;
+  // Of a fleet with more trips than are read at once, nobody can tell here which trucks are free.
+  if (!allowed || open.data?.more) return null;
   const counts = trucks.data && open.data && trucksNow(trucks.data, open.data.trips);
   const maps = may("positions.latest");
   const shops = may("maintenance.list");
   const rows: [string, number, string | false][] = counts
     ? [
-        ["On the road", counts.moving, maps && "/map"],
+        [stops ? "On the road" : "On a trip", counts.moving, maps && "/map"],
         ["At a stop", counts.stopped, maps && "/map"],
         ["Trip planned", counts.planned, "/trips/week"],
         ["No trip", counts.free, "/trips/week"],

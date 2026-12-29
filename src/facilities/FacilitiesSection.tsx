@@ -229,7 +229,6 @@ function Detail({ facility }: { facility: Facility }) {
                 </Fact>
               </FactGroup>
               <FactGroup>
-                {" "}
                 <div>
                   <dt>{timezone ? <Zoned words="Hours" zone={timezone} /> : "Hours"}</dt>
                   <dd>{hours?.length ? hours.map((line) => <div key={line}>{line}</div>) : "Not known"}</dd>

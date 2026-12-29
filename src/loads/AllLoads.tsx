@@ -75,7 +75,12 @@ export function LoadPages(props: {
       cell: ({ id, loadNumber, customerRef }) => (
         <>
           <Link to={`/loads/${id}`}>{loadNumber}</Link>
-          {!customer && customerRef && <span className="under">{customerRef}</span>}
+          {!customer && customerRef && (
+            <span className="under">
+              <span className="hidden">Reference </span>
+              {customerRef}
+            </span>
+          )}
         </>
       ),
     },
@@ -106,7 +111,12 @@ export function LoadPages(props: {
         return (
           <>
             <Say title={tone === "bad" || tone === "good" ? says : PHASE[phaseOf(load)]} tone={tone} />
-            {!customer && <span className="under">{trips(load)}</span>}
+            {!customer && tripsOf(load).length > 0 && (
+              <span className="under">
+                <span className="hidden">Trip </span>
+                {trips(load)}
+              </span>
+            )}
           </>
         );
       },

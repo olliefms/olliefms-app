@@ -172,7 +172,7 @@ function Detail({ account }: { account: Account }) {
               <p>
                 {off
                   ? "Restores sign-in with the same roles."
-                  : "Active. Deactivating signs them out and blocks sign-in."}
+                  : "Active. Deactivating signs them out and blocks sign-in. You can reactivate later."}
               </p>
               <div className="actions">
                 <Opens

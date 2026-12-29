@@ -66,14 +66,18 @@ function Detail({ load }: { load: Load }) {
   const now = useNow();
   const phase = phaseOf(load);
   const route = loadRoute(load);
+  const { customer } = load;
+  const opens = useCan()("customers.get");
   useTitle(`${load.loadNumber}, ${route}`);
   return (
     <Clocks zones={zonesOf(load.stops)}>
       <header className="top">
         <div>
           <p className="muted">
-            <span className="record">{`${load.loadNumber}${load.customer ? ", " : ". "}`}</span>
-            {load.customer && `${load.customer.name}. `}
+            <span className="record">{`${load.loadNumber}${customer ? ", " : ". "}`}</span>
+            {customer &&
+              (opens ? <Link to={`/customers/${customer.id}`}>{customer.name}</Link> : customer.name)}
+            {customer && ". "}
             {PHASE[phase]}.
           </p>
           <h1>
@@ -253,19 +257,13 @@ function LoadMap({ load }: { load: Load }) {
   );
 }
 
-/** Whose load it is, and what is hauled. */
+/** What was ordered, and what is hauled. */
 function Freight({ load }: { load: Load }) {
-  const opens = useCan()("customers.get");
-  const { customer } = load;
   return (
     <section className="card">
       <h2>Details</h2>
       <FactGroups>
         <FactGroup title="Order">
-          <Fact name="Customer">
-            {customer &&
-              (opens ? <Link to={`/customers/${customer.id}`}>{customer.name}</Link> : customer.name)}
-          </Fact>
           <Fact name="Reference">{load.customerRef}</Fact>
           <Fact name="Loaded miles">
             {((load.miles !== null && load.miles !== undefined) || load.suggestedMiles) && (

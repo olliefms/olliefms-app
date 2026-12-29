@@ -1492,9 +1492,11 @@ nav.actions {
   }
 }
 @media (min-width: 761px) {
-  .trip > div > .card > .units,
   .list .units {
     min-width: 0;
+  }
+  .trip > div > .card > .units {
+    min-width: 560px;
   }
 }
 
@@ -3376,7 +3378,8 @@ fieldset.held {
 .pair > div:has(> h3:first-child + p.muted:last-child) > * {
   margin: 0;
 }
-.card:has(> h2:first-child + dl:empty:last-child) {
+.card:has(> h2:first-child + dl:empty:last-child),
+.card:has(> h2:first-child + .fact-groups:last-child:not(:has(dd))) {
   display: none;
 }
 /* In a narrow list a record is its name and sum, and under them how it stands. */

@@ -87,7 +87,7 @@ function TermFacts(props: {
     <dl className="facts">
       {!homeOnly && (
         <div>
-          <dt>{level.kind === "terminal" ? "Per diem" : "Amount"}</dt>
+          <dt>{level.kind === "terminal" || out || now.method === "none" ? "Per diem" : "Amount"}</dt>
           <dd>
             {out ? "Not joined" : termsSay(now)}
             {!out && (now.method === "none" ? theirs("method") : theirs(amount))}

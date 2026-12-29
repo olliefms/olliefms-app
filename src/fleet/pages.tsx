@@ -289,7 +289,11 @@ export function Reach({ driver, children }: { driver: Driver; children?: ReactNo
           {driver.phone ? <a href={dial(driver.phone)}>{driver.phone}</a> : "Not entered"}
         </Fact>
         <Fact name="Email">
-          {driver.email && <a href={`mailto:${encodeURIComponent(driver.email)}`}>{driver.email}</a>}
+          {driver.email ? (
+            <a href={`mailto:${encodeURIComponent(driver.email)}`}>{driver.email}</a>
+          ) : (
+            "Not entered"
+          )}
         </Fact>
       </FactGroup>
       <FactGroup>

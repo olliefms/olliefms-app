@@ -436,10 +436,19 @@ test("a driver between trips sees their own hours", async ({ page }) => {
   await expect(card).toContainText(/Drive time left4h (20|19)m/);
 });
 
-test("the menu counts what waits, and the page lists as many", async ({ page }) => {
+test("the menu counts what waits, and the page lists as many", async ({ page }, info) => {
   await signIn(page, await someone("dispatcher"), "/trips");
   const count = page.getByRole("link", { name: /^Trips \d+\+? to look at$/ }).filter({ visible: true });
   await expect(count).toBeVisible();
+  // It stands level with its name, or on the icon where the menu lies along the bottom.
+  if (info.project.name === "desktop") {
+    const middle = async (part: Locator) => {
+      const { y, height } = (await part.boundingBox()) ?? { y: Number.NaN, height: 0 };
+      return y + height / 2;
+    };
+    const off = (await middle(count.locator(".count"))) - (await middle(count.locator(".name")));
+    expect(Math.abs(off)).toBeLessThan(1.5);
+  }
   // The menu's number, less than 100 in a world this size, is the page's.
   const needs = page.getByRole("heading", { name: /^\d+ needs? attention$/ });
   await expect(needs).toBeVisible();

@@ -175,6 +175,12 @@ export function usePayPlans() {
     },
   });
 }
+/** Whether plans or terminals say how drivers are paid; neither while that can't be read. */
+export function usePaidBy() {
+  const { data, isLoading } = usePayPlans();
+  const by = data === undefined ? undefined : data?.length ? ("plans" as const) : ("terminals" as const);
+  return { by, isLoading };
+}
 /** How a driver is paid, with the plan that says so; null on a server from before pay plans. */
 export function useDriverPay(driverId: string, wanted = true) {
   const { client } = useInstall().session;

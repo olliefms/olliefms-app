@@ -3,7 +3,7 @@ import type { FleetGroup } from "../fleet/groups.js";
 import type { Driver } from "../fleet/model.js";
 import { minimumSays } from "./minimumPay.js";
 import { METHODS, RATES, type Rates, rateSays, type Schedule, scheduleSays, USED } from "./model.js";
-import { termsSay } from "./perDiem.js";
+import { fundingSays, termsSay } from "./perDiem.js";
 
 export type PayPlan = Result<"payPlans.get">;
 export type Preview = Body<"payPlans.preview">;
@@ -16,6 +16,8 @@ export function planOf(
   fleets: FleetGroup[] | null | undefined,
   plans: PayPlan[] | null | undefined,
 ): PayPlan | undefined {
+  // Who may not see it is sent none, which isn't the same as null.
+  if (driver.payPlanId === undefined) return undefined;
   const fleet = driver.fleetId ? fleets?.find(({ id }) => id === driver.fleetId) : undefined;
   // Without their fleet nobody can say that it has no plan.
   if (!driver.payPlanId && driver.fleetId && !fleet) return undefined;
@@ -39,6 +41,10 @@ export const paysWhen = (schedule: Schedule | null): string =>
 const changed = (label: string, was: string, now: string) =>
   was === now ? label : `${label}: ${was} → ${now}`;
 
+/** What trips pay beside per diem. */
+const tripsPay = ({ perDiem }: Sums): string =>
+  !perDiem || perDiem.method === "none" || perDiem.funding === "on_top" ? "Full rates" : fundingSays(perDiem);
+
 /** What a change does to one driver's pay, a line for each part of it. */
 export function effectSays({ changed: parts, before, after }: Effect): string[] {
   const rates = () => {
@@ -59,7 +65,15 @@ export function effectSays({ changed: parts, before, after }: Effect): string[] 
   const says = {
     payRates: rates,
     paySchedule: () => [changed("Pay schedule", paysWhen(before.paySchedule), paysWhen(after.paySchedule))],
-    perDiem: () => [changed("Per diem", termsSay(before.perDiem ?? {}), termsSay(after.perDiem ?? {}))],
+    perDiem: () => {
+      const [was, now] = [termsSay(before.perDiem ?? {}), termsSay(after.perDiem ?? {})];
+      const [tripsWere, tripsAre] = [tripsPay(before), tripsPay(after)];
+      return [
+        ...(was !== now ? [changed("Per diem", was, now)] : []),
+        ...(tripsWere !== tripsAre ? [changed("Trip pay", tripsWere, tripsAre)] : []),
+        ...(was === now && tripsWere === tripsAre ? ["Per diem terms"] : []),
+      ];
+    },
     minimumPay: () => [changed("Minimum pay", minimumSays(before.minimumPay), minimumSays(after.minimumPay))],
   };
   return parts.flatMap((part) => says[part]());

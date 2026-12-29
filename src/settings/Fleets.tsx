@@ -5,7 +5,7 @@ import { NotFound, useInstall, useTitle } from "../app.js";
 import { type FleetGroup, useFleets } from "../fleet/groups.js";
 import { type Driver, type Kind, nameOf, type Thing, works } from "../fleet/model.js";
 import { mayRead, mayWrite, useFleetSave } from "../fleet/queries.js";
-import { PayEffect, PlanChoice, useSetsPlans } from "../pay/Plans.js";
+import { FleetPayEffect, PayEffect, PlanChoice, useSetsPlans } from "../pay/Plans.js";
 import { usePayPlans } from "../pay/queries.js";
 import { openedOn, useSaveAbout } from "../save.js";
 import { dayOf } from "../time.js";
@@ -154,14 +154,17 @@ function FleetSheet({ fleet, close }: { fleet?: FleetGroup; close: () => void })
   const sets = useSetsPlans() && !!plans?.length;
   const { typed, changed } = boxes;
   const [guard] = useState(() => openedOn("fleet"));
-  const save = useSaveAbout([...READS, "pay"], async (body: Body<"fleets.update">, idempotencyKey) => {
-    if (!was) return client.fleets.create(body as Body<"fleets.create">, { idempotencyKey });
-    await guard(idempotencyKey, async () => {
-      const { name, notes, payPlanId } = await client.fleets.get(was.id);
-      return name !== was.name || notes !== was.notes || payPlanId !== was.payPlanId;
-    });
-    return client.fleets.update(was.id, body, { idempotencyKey });
-  });
+  const save = useSaveAbout(
+    [...READS, "pay", "settlements"],
+    async (body: Body<"fleets.update">, idempotencyKey) => {
+      if (!was) return client.fleets.create(body as Body<"fleets.create">, { idempotencyKey });
+      await guard(idempotencyKey, async () => {
+        const { name, notes, payPlanId } = await client.fleets.get(was.id);
+        return name !== was.name || notes !== was.notes || payPlanId !== was.payPlanId;
+      });
+      return client.fleets.update(was.id, body, { idempotencyKey });
+    },
+  );
   return (
     <Sheet
       title={was ? `Edit ${was.name}` : "Add fleet"}
@@ -317,6 +320,10 @@ function AddMembers({ fleet, close }: { fleet: FleetGroup; close: () => void }) 
           {!shown.length && <p className="muted">None.</p>}
         </fieldset>
       </Reading>
+      <FleetPayEffect
+        drivers={(reads.driver.data ?? []).filter(({ id }) => members.driverIds.includes(id))}
+        fleetId={fleet.id}
+      />
     </Sheet>
   );
 }

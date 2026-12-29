@@ -27,6 +27,7 @@ import {
   useAdjustments,
   useBonusPrograms,
   useOwnOnly,
+  usePaidBy,
   usePayees,
   usePayPlans,
   useSchedule,
@@ -98,7 +99,7 @@ function Today() {
   const drafts = useStatements("draft");
   const approved = useStatements("approved");
   const adjustments = useAdjustments();
-  const planned = !!usePayPlans().data?.length;
+  const { by } = usePaidBy();
   const schedule = useSchedule();
   const { payees } = usePayees();
   const names = new Map(payees.map(({ id, name }) => [id, name]));
@@ -199,7 +200,7 @@ function Today() {
             <h2>No pay schedule</h2>
             <p>
               Required to create statements. <Link to="/driver-pay/rates">Set a schedule</Link> for the
-              company or each {planned ? "pay plan" : "terminal"}.
+              company{by === "plans" ? " or each pay plan" : by === "terminals" ? " or each terminal" : ""}.
             </p>
           </section>
         )}
@@ -349,13 +350,13 @@ function Setup() {
   const schedule = useSchedule();
   const terminals = useTerminals();
   const plans = usePayPlans();
-  const planned = !!plans.data?.length;
+  const { by } = usePaidBy();
   const open = (terminals.data ?? []).filter(({ archived }) => !archived);
   return (
     <>
       {plans.isEnabled && (
         <Reading query={plans} what="Pay plans">
-          {plans.data && (planned ? <PlanTable plans={plans.data} /> : <OfferPlans />)}
+          {plans.data && (by === "plans" ? <PlanTable plans={plans.data} /> : <OfferPlans />)}
         </Reading>
       )}
       <Reading query={schedule} what="Pay schedule">
@@ -373,7 +374,7 @@ function Setup() {
       </Reading>
       <CompanyPerDiem />
       <CompanyMinimum />
-      {terminals.isEnabled && !plans.isLoading && !planned && (
+      {terminals.isEnabled && by === "terminals" && (
         <Reading query={terminals} what="Terminals">
           {!open.length && <p className="muted">No terminals.</p>}
           {open.map((terminal) => (

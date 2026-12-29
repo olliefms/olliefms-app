@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fundingBody, hasFunding, termsDraft } from "../src/pay/perDiem.js";
+import { effects, fundingBody, hasFunding, termsDraft } from "../src/pay/perDiem.js";
 import { type Effect, effectSays, losesDays, type PayPlan, paidSays, planOf } from "../src/pay/plans.js";
 
 const plan = (id: string, more: Partial<PayPlan> = {}) =>
@@ -26,6 +26,8 @@ describe("pay plans", () => {
     expect(planOf({ payPlanId: null, fleetId: "f1" }, fleets, plans)?.id).toBe("reefer");
     expect(planOf({ payPlanId: null, fleetId: "f2" }, fleets, plans)?.id).toBe("company");
     expect(planOf({ payPlanId: null, fleetId: null }, fleets, plans)?.id).toBe("company");
+    // Whoever may not see a driver's plan is sent none.
+    expect(planOf({ fleetId: null }, fleets, plans)).toBeUndefined();
     // Nobody can tell without the fleet, which may name another.
     expect(planOf({ payPlanId: null, fleetId: "f9" }, fleets, plans)).toBeUndefined();
     expect(planOf({ payPlanId: null, fleetId: "f1" }, undefined, plans)).toBeUndefined();
@@ -56,10 +58,40 @@ describe("pay plans", () => {
   });
 
   it("warn when days away would go unpaid", () => {
-    const on = { perDiem: { method: "per_day", dailyAmount: 80 } };
+    const on = { perDiem: { method: "per_day", dailyAmount: 80, funding: "on_top" } };
+    const lower = { perDiem: { ...on.perDiem, funding: "lower_rate", wagePercent: 80 } };
+    expect(effectSays(effect(["perDiem"], {}, lower))).toEqual([
+      "Per diem: Not paid → $80.00 per day",
+      "Trip pay: Full rates → 80% of rates, per diem on top",
+    ]);
+    expect(effectSays(effect(["perDiem"], on, { perDiem: { ...on.perDiem, homeMiles: 50 } }))).toEqual([
+      "Per diem terms",
+    ]);
     expect(losesDays([effect(["perDiem"], on, {})])).toBe(true);
     expect(losesDays([effect(["perDiem"], {}, on)])).toBe(false);
     expect(effectSays(effect(["perDiem"], on, {}))).toEqual(["Per diem: $80.00 per day → Not paid"]);
+  });
+
+  it("warns about boxes left to the company as about its own", () => {
+    const empty = { method: "", funding: "", wagePercent: "", driversChoose: "", joined: "", startsOn: "" };
+    const of = (from: object, now: object, above: object, method: "per_day" | "none" = "per_day") =>
+      effects({ ...empty, ...from }, { ...empty, ...from, ...now }, method, {
+        on: true,
+        funding: "on_top",
+        above,
+      });
+    const alone = { funding: "on_top", driversChoose: false } as const;
+    expect(of({}, { driversChoose: "true" }, alone).loses).toMatch(/haven't joined lose/);
+    expect(of({}, {}, alone)).toEqual({ notes: [] });
+    expect(of({ driversChoose: "false" }, { driversChoose: "" }, { driversChoose: true }).loses).toMatch(
+      /lose/,
+    );
+    expect(of({ driversChoose: "true" }, { driversChoose: "" }, alone).notes[0]).toMatch(/from today/);
+    const own = { funding: "lower_rate", wagePercent: "80" };
+    const ninety = { funding: "lower_rate", wagePercent: 90 } as const;
+    expect(of(own, { funding: "" }, ninety).notes[0]).toMatch(/Trip pay changes/);
+    expect(of(own, { funding: "" }, { ...ninety, wagePercent: 80 }).notes).toEqual([]);
+    expect(of({}, { method: "none" }, alone, "none").loses).toMatch(/won't be paid/);
   });
 
   it("can take the funding back to the company's", () => {
@@ -71,6 +103,8 @@ describe("pay plans", () => {
     const was = termsDraft(terms);
     expect(fundingBody(was, { ...was, funding: "", driversChoose: "" }, "per_day")).toMatchObject({
       funding: null,
+      // Or the plan's percent would count for the company's way.
+      wagePercent: null,
       driversChoose: null,
     });
   });

@@ -510,6 +510,7 @@ export function RatesForm(props: {
       <p className="muted">
         Applies to trips dispatched from now on.
         {driver && ` Blank uses the ${whose}'s rate.`}
+        {plan && " Blank rates aren't paid."}
       </p>
       <label className="field">
         Paid

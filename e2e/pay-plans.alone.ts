@@ -116,6 +116,7 @@ test("a fleet names the plan that pays its drivers, and the default pays the res
   await sheet(page).getByLabel("Pay plan").selectOption({ label: plan.name });
   await expect(sheet(page).getByText("Pay changes for 1 driver:")).toBeVisible();
   await save(page);
+  await said(page, `Reefers ${tag} saved.`);
   await page.goto(`/driver-pay/drivers/${driver.id}`);
   await expect(card(page, "Pay plan")).toContainText(`${plan.name} (fleet's)`);
   await page.goto(`/driver-pay/drivers?q=${driver.name}`);
@@ -129,7 +130,58 @@ test("a fleet names the plan that pays its drivers, and the default pays the res
   await expect(page.getByText("Company default: pays drivers without a plan.")).toBeVisible();
 });
 
+test("moving a driver to another fleet says what it does to their pay", async ({ page }) => {
+  const local = await meanwhile("POST", "pay-plans", {
+    name: `Local ${tag}`,
+    payRates: { payMethod: "hourly", hourlyRate: 28 },
+  });
+  const fleet = await meanwhile("POST", "fleets", { name: `Locals ${tag}`, payPlanId: local.id });
+  await signIn(page, await someone("owner"), `/fleet/drivers/${driver.id}/edit`);
+  await page.getByRole("combobox", { name: "Fleet", exact: true }).selectOption({ label: fleet.name });
+  await expect(page.getByText("Paid: Per mile, $0.80 → Hourly, $28.00")).toBeVisible();
+  await page.goto("/settings/fleets");
+  await button(page, `Add members to ${fleet.name}`).click();
+  await sheet(page).getByLabel("Search").fill(driver.name);
+  await sheet(page).getByRole("checkbox", { name: driver.name }).check();
+  await expect(sheet(page).getByText("Paid: Per mile, $0.80 → Hourly, $28.00")).toBeVisible();
+});
+
+test("one driver refused doesn't hide that the others were added", async ({ page }) => {
+  const plan = await meanwhile("POST", "pay-plans", { name: `Solo ${tag}`, payRates: BY_THE_MILE });
+  const made = [await equipment(), await equipment()].map((one) => one.driver);
+  await page.route(`**/v1/drivers/${made[0].id}`, (route) =>
+    route.request().method() === "PATCH"
+      ? route.fulfill({
+          status: 409,
+          contentType: "application/problem+json",
+          headers: { "access-control-allow-origin": "*" },
+          body: JSON.stringify({ type: "conflict", title: "Conflict", status: 409, detail: "Not now." }),
+        })
+      : route.continue(),
+  );
+  await signIn(page, await someone("owner"), `/driver-pay/plans/${plan.id}`);
+  await press(page, "Add drivers");
+  for (const { name } of made) {
+    await sheet(page).getByLabel("Search").fill(name);
+    await sheet(page).getByLabel(name).check();
+  }
+  await sheet(page).getByRole("button", { name: "Add 2", exact: true }).click();
+  await expect(sheet(page).getByRole("alert")).toContainText(`1 of 2 added. ${made[0].name}`);
+  await expect(card(page, "Drivers (1)")).toContainText(made[1].name);
+});
+
+test("while pay plans can't be read, no terminal's pay is shown in their place", async ({ page }) => {
+  await page.route("**/v1/pay-plans?**", (route) => route.abort());
+  await signIn(page, await someone("owner"), "/driver-pay/rates");
+  await expect(page.getByRole("heading", { name: "Company pay schedule" })).toBeVisible();
+  // It asks a few times first.
+  await expect(page.getByText(/Pay plans can't be shown/)).toBeVisible({ timeout: 20_000 });
+  await expect(card(page, yard.name)).toHaveCount(0);
+});
+
 test("a dispatcher can't open a pay plan", async ({ page }) => {
-  await signIn(page, await someone("dispatcher"), "/driver-pay/rates");
-  await expect(page.getByRole("button", { name: "Add pay plan" })).toHaveCount(0);
+  const [plan] = (await meanwhile("GET", "pay-plans")).items;
+  await signIn(page, await someone("dispatcher"), `/driver-pay/plans/${plan.id}`);
+  await expect(page.getByRole("heading", { level: 1, name: "No access" })).toBeVisible();
+  await expect(page.getByText(plan.name)).toHaveCount(0);
 });

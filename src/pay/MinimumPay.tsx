@@ -30,7 +30,7 @@ import {
   readMinimum,
   useDriverPay,
   useMinimum,
-  usePayPlans,
+  usePaidBy,
   usePaySave,
 } from "./queries.js";
 
@@ -309,17 +309,16 @@ export const PlanMinimum = ({ plan }: { plan: { id: string; name: string } }) =>
 );
 
 export function DriverMinimum({ driver }: { driver: Driver }) {
-  const plans = usePayPlans();
-  const planned = !!plans.data?.length;
-  const pay = useDriverPay(driver.id, planned);
+  const paid = usePaidBy();
+  const pay = useDriverPay(driver.id, paid.by === "plans");
   // Whoever settles through another is paid on that driver's statement, where no minimum of theirs counts.
-  if (driver.settlesThroughDriverId || plans.isLoading || pay.isLoading) return null;
+  if (driver.settlesThroughDriverId || paid.isLoading || pay.isLoading) return null;
   const plan = pay.data?.payPlan;
   const level: MinimumLevel | undefined = plan
     ? { kind: "plan", id: plan.id }
-    : planned
-      ? undefined
-      : COMPANY_MINIMUM;
+    : paid.by === "terminals"
+      ? COMPANY_MINIMUM
+      : undefined;
   const hired = driver.classification === "company";
   return (
     <MinimumCard

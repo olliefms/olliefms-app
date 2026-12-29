@@ -1,6 +1,6 @@
 import { type Body, OllieApiError } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { NotFound, useInstall, useTitle } from "../app.js";
 import { useFleets } from "../fleet/groups.js";
@@ -38,26 +38,39 @@ export function useSetsPlans(): boolean {
   return holds("pay:write") && holds("pay:read") && on("driver_pay");
 }
 
-/** Who would be paid differently, asked of the server before anything is saved. */
-export function PayEffect({ change }: { change: Preview | undefined }) {
+/** Who would be paid differently by a change, asked of the server before anything is saved. */
+function useEffectOf(change: Preview | undefined) {
   const { client } = useInstall().session;
   const may = useCan();
   const reads = useHolds()("pay:read");
+  // The server tries the whole change out each time, so it is asked once somebody stops picking.
+  const asked = JSON.stringify(change ?? null);
+  const [settled, setSettled] = useState(asked);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(asked), 500);
+    return () => clearTimeout(timer);
+  }, [asked]);
   const query = useQuery({
-    queryKey: ["pay", "preview", change],
-    enabled: !!change && reads && may("payPlans.preview"),
+    queryKey: ["pay", "preview", settled],
+    enabled: !!change && settled !== "null" && reads && may("payPlans.preview"),
     gcTime: 0,
-    queryFn: () => (change ? client.payPlans.preview(change) : null),
+    queryFn: ({ signal }) => client.payPlans.preview(JSON.parse(settled) as Preview, { signal }),
   });
+  return { query, checking: asked !== settled || query.isFetching };
+}
+
+/** Who would be paid differently, by name. */
+export function PayEffect({ change }: { change: Preview | undefined }) {
+  const { query, checking } = useEffectOf(change);
   const { data, error } = query;
-  if (!query.isEnabled) return null;
+  if (!change) return null;
   // The server also names those who only get the same pay from another plan.
   const effects = (data?.drivers ?? []).filter(({ changed }) => changed.length);
   return (
     <div role="status">
-      {error && !data ? (
+      {error && !checking && !data ? (
         <p className="old">Can't tell whose pay changes. {error.message}</p>
-      ) : !data ? (
+      ) : checking || !data ? (
         <p className="muted">Checking whose pay changes…</p>
       ) : !effects.length ? (
         <p className="muted">No driver's pay changes.</p>
@@ -114,6 +127,17 @@ export function PlanChoice(props: {
       </select>
     </label>
   );
+}
+
+/** What moving drivers to a fleet, or out of one, does to their pay: only for those with no plan of their own. */
+export function FleetPayEffect({ drivers: moved, fleetId }: { drivers: Driver[]; fleetId: string }) {
+  const sets = useSetsPlans();
+  const fleets = useFleets().data;
+  const plans = usePayPlans().data;
+  const to = planOf({ payPlanId: null, fleetId: fleetId || null }, fleets, plans);
+  const driverIds = moved.filter(({ payPlanId }) => payPlanId === null).map(({ id }) => id);
+  if (!sets || !plans?.length || !to || !driverIds.length || driverIds.length > MOST) return null;
+  return <PayEffect change={{ driverIds, payPlanId: to.id }} />;
 }
 
 // ---- a driver's plan ----
@@ -264,10 +288,12 @@ function NewPlan({ plans, close }: { plans: PayPlan[]; close: () => void }) {
   );
 }
 
+const FROM_TERMINALS: Preview = { fromTerminals: true };
 /** Takes the company from pay by terminal to pay plans, which can't be taken back. */
 function Switch({ close }: { close: () => void }) {
   const { client } = useInstall().session;
   const [sure, setSure] = useState(false);
+  const { query, checking } = useEffectOf(FROM_TERMINALS);
   const save = usePaySave(
     (_: null, idempotencyKey) => client.payPlans.moveFromTerminals({ idempotencyKey }),
     ["drivers", "terminals", "settings"],
@@ -277,6 +303,7 @@ function Switch({ close }: { close: () => void }) {
       title="Switch to pay plans?"
       submit="Switch"
       dismiss="Cancel"
+      waiting={checking || !query.data}
       busy={save.isPending}
       problem={save.error?.message}
       close={close}
@@ -297,7 +324,10 @@ function Switch({ close }: { close: () => void }) {
         Each terminal's pay settings become a plan, and its drivers go on it. Later, moving a driver to
         another terminal won't change their pay.
       </p>
-      <PayEffect change={{ fromTerminals: true }} />
+      <p className="old">
+        If you're moving from OllieFMS v2, import its records first: it isn't possible afterwards.
+      </p>
+      <PayEffect change={FROM_TERMINALS} />
       <label>
         <input type="checkbox" required checked={sure} onChange={(e) => setSure(e.target.checked)} />I
         understand this can't be undone
@@ -462,8 +492,28 @@ function AddDrivers({ plan, plans, close }: { plan: PayPlan; plans: PayPlan[]; c
   const chosen = picked.filter((id) => off.some((driver) => driver.id === id));
   const save = usePaySave(
     async (ids: string[], idempotencyKey) => {
-      for (const [i, id] of ids.entries())
-        await client.drivers.update(id, { payPlanId: plan.id }, { idempotencyKey: `${idempotencyKey}-${i}` });
+      const failed: string[] = [];
+      for (const id of ids) {
+        try {
+          await client.drivers.update(
+            id,
+            { payPlanId: plan.id },
+            { idempotencyKey: `${idempotencyKey}-${id.slice(-12)}` },
+          );
+        } catch (e) {
+          const name = all.data?.find((driver) => driver.id === id)?.name ?? "Driver";
+          failed.push(`${name}: ${e instanceof Error ? e.message : "not saved."}`);
+          // One refused says nothing of the others, but a server that doesn't answer won't for them either.
+          if (!(e instanceof OllieApiError && e.status < 500 && e.status !== 429)) {
+            const at = ids.indexOf(id) + 1 - failed.length;
+            throw new Error(`${at} of ${ids.length} added. ${failed[0]}`);
+          }
+        }
+      }
+      if (failed.length)
+        throw new Error(
+          `${ids.length - failed.length} of ${ids.length} added. ${failed.slice(0, 3).join(" ")}`,
+        );
     },
     ["drivers"],
   );
@@ -527,23 +577,32 @@ function PlanDrivers({ plan, plans }: { plan: PayPlan; plans: PayPlan[] }) {
   const { client } = useInstall().session;
   const may = useCan();
   const sets = useSetsPlans();
+  const fleets = useFleets().data;
   const pages = usePages({
+    enabled: may("drivers.list"),
     queryKey: ["pay", "plans", "drivers", plan.id],
     local: true,
     size: 25,
     read: (paging, options) => client.drivers.list({ payPlanId: plan.id, ...paging }, options),
   });
   const { rows } = pages;
+  if (!may("drivers.list")) return null;
   return (
     <section className="card list">
       <h2>Drivers ({plan.drivers})</h2>
       <Paged list={pages} what="Drivers">
         {rows.length ? (
           <ul>
-            {rows.map(({ id, name, payPlanId }) => (
+            {rows.map(({ id, name, payPlanId, fleetId }) => (
               <li key={id} className="split">
                 <Link to={`/driver-pay/drivers/${id}`}>{name}</Link>
-                {payPlanId !== plan.id && <span className="muted">By default</span>}
+                {payPlanId !== plan.id && (
+                  <span className="muted">
+                    {fleets?.some((one) => one.id === fleetId && one.payPlanId === plan.id)
+                      ? "Fleet's"
+                      : "Company's"}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

@@ -45,7 +45,7 @@ import {
   readTerms,
   useDaysAway,
   useDriverPay,
-  usePayPlans,
+  usePaidBy,
   usePaySave,
   usePerDiem,
 } from "./queries.js";
@@ -228,7 +228,8 @@ function TermsForm(props: {
   const funds = mayFund && method !== "none" && hasFunding(given);
   // The server asks for it when it wasn't so before.
   const { loses, notes } = effects(was, now, homeOnly ? "none" : method, {
-    on: !off,
+    on: !off && !homeOnly,
+    above,
     funding: mayFund ? ((now.funding || above.funding) as Funding) : given.effective.funding,
   });
   const risks = funds && now.funding === "from_total" && was.funding !== "from_total";
@@ -566,18 +567,17 @@ export function DriverPerDiem({ driver }: { driver: Driver }) {
   const query = usePerDiem(level);
   const { data } = query;
   const terminals = useTerminals();
-  const plans = usePayPlans();
-  const planned = !!plans.data?.length;
-  const pay = useDriverPay(driver.id, planned);
+  const paid = usePaidBy();
+  const pay = useDriverPay(driver.id, paid.by === "plans");
   const plan = pay.data?.payPlan;
   // Somebody without a terminal goes by the main one.
   const base = terminals.data?.find(({ id, isDefault }) =>
     driver.terminalId ? id === driver.terminalId : isDefault,
   );
   // A terminal this person can't be shown has terms nobody here knows, which aren't the company's.
-  const unknown = planned ? !plan : !plans.isLoading && !base && (!!driver.terminalId || !terminals.data);
+  const unknown = paid.by === "terminals" ? !base && (!!driver.terminalId || !terminals.data) : !plan;
   const above = usePerDiem(
-    unknown || plans.isLoading
+    unknown
       ? undefined
       : plan
         ? { kind: "plan", id: plan.id }
@@ -605,7 +605,7 @@ export function DriverPerDiem({ driver }: { driver: Driver }) {
       {why && <p>{why}</p>}
       <TermFacts level={level} terms={data} place={place} above={above.data?.effective} homeOnly={!!why} />
       <div className="actions">
-        {!terminals.isLoading && !plans.isLoading && !pay.isLoading && !above.isLoading && (
+        {!terminals.isLoading && !paid.isLoading && !pay.isLoading && !above.isLoading && (
           <EditTerms
             level={level}
             name={driver.name}

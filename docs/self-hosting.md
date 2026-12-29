@@ -285,12 +285,14 @@ none in. Settings, Fleet rules can change this, as can `MILES_FILL` on the serve
 
 A pay plan holds how a group of drivers is paid: rates, pay schedule, per diem and minimum pay, whatever terminal
 they work from. A driver's plan is their own, else their fleet's, else the company default. A driver's own rates and
-terms still come before the plan's, and what a plan leaves out is the company's, under Driver pay, Rates.
+terms still come before the plan's, and a schedule, per diem or minimum a plan leaves
+out is the company's, under Driver pay, Rates. A rate it leaves out isn't paid.
 
 Until you use them, drivers are paid by terminal, as before. **Switch to pay plans**, under Driver pay, Rates, makes
 each terminal's pay settings a plan and puts its drivers on it. The app first checks that nobody's pay changes.
 **This can't be undone**: terminals keep no pay settings afterwards, and the company's time zone is set to the main
-terminal's. Choose a plan for drivers who had no terminal. Making a first plan through the API switches too.
+terminal's. Records from OllieFMS v2 can't be imported afterwards, so bring those in first. Choose a plan for drivers
+who had no terminal. Making a first plan through the API switches too.
 
 Then, under Driver pay, Rates:
 
@@ -444,7 +446,8 @@ to an hour. The export needs server commit `f07a1b4` or later. See the server's 
 
 ### Bringing records in from OllieFMS v2
 
-An owner moves a company from v2 under Settings, Import from v2, in three steps:
+An owner moves a company from v2 under Settings, Import from v2, in three steps. Do it before switching to
+[pay plans](#pay-plans): afterwards the import is refused.
 
 1. **Send the export.** Create a key there, and run the server's `olliefms-v2-export` where v2's data is, with the
    command the page shows. The key only allows importing. It can replace the company's records, so keep it private.

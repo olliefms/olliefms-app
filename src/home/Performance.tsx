@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router";
 import { useInstall, useMe } from "../app.js";
 import { useFleetClock } from "../expenses/queries.js";
 import { money } from "../loads/model.js";
+import { tooSlow } from "../problem.js";
 import { addDays, MINUTE } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { Reading } from "../ui/Reading.js";
@@ -38,13 +39,15 @@ function useFigures(period: Period, enabled: boolean) {
   // Both ends, as the reader's day can be another than the company's.
   const from = addDays(today, -period.days);
   const to = addDays(today, -1);
-  return useQuery({
+  return useQuery<Figures | null>({
     queryKey: ["performance", from, period.every],
     enabled: enabled && !waits,
     // Whole days that are over change only when a record is corrected, and adding them up is work for the server.
     staleTime: 10 * MINUTE,
     placeholderData: keepPreviousData,
-    queryFn: async ({ signal }): Promise<Figures | null> => {
+    // What is too much to add up isn't asked for again until a person does.
+    refetchOnWindowFocus: ({ state }) => !tooSlow(state.error),
+    queryFn: async ({ signal }) => {
       try {
         return await client.performance.get({ from, to, every: period.every }, { signal });
       } catch (e) {

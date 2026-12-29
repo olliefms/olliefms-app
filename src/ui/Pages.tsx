@@ -1,9 +1,11 @@
 import { type QueryKey, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
+import { tooSlow } from "../problem.js";
 import { MINUTE } from "../time.js";
 import { Glyph } from "./Glyph.js";
 import { Reading } from "./Reading.js";
+import { say } from "./Said.js";
 
 const SIZE = 50;
 
@@ -37,6 +39,8 @@ export async function readPage<T>(
   /** The page before, if it is at hand: where the server doesn't count, this one starts after it. */
   before?: Answer<T> & { at: number },
   sort = "",
+  /** Whether counting this list is worth a try, and what is done when it took too long. */
+  count = { can: true, stop: () => {} },
 ) {
   const by: object = sort ? { sort } : {};
   if (before?.nextCursor && before.total === undefined && before.at === page - 1) {
@@ -44,18 +48,39 @@ export async function readPage<T>(
     // With nothing after it any more, the page before is the last.
     if (answer.items.length || answer.nextCursor) return { ...answer, at: page };
   }
-  const skipTo = (to: number) =>
-    read({ limit, ...by, total: "true", ...(to > 1 ? { offset: (to - 1) * limit } : {}) } as Paging, {
-      signal,
-    });
-  let answer = await skipTo(page);
+  const skipTo = (to: number, counted: boolean) =>
+    read(
+      {
+        limit,
+        ...by,
+        ...(counted ? { total: "true" } : {}),
+        ...(to > 1 ? { offset: (to - 1) * limit } : {}),
+      } as Paging,
+      { signal },
+    );
+  /** Without the count a long list may still be read in time. A server that stops one knows the offset. */
+  const uncounted = async () => {
+    const answer = await skipTo(page, false);
+    if (page === 1 || answer.items.length || answer.nextCursor) return { ...answer, at: page };
+    // Past its end, and nothing says where that is.
+    return { ...(await skipTo(1, false)), at: 1 };
+  };
+  if (!count.can) return uncounted();
+  let answer: Answer<T>;
+  try {
+    answer = await skipTo(page, true);
+  } catch (e) {
+    if (!tooSlow(e)) throw e;
+    count.stop();
+    return uncounted();
+  }
   let at = 1;
   if (answer.total === undefined)
     for (; at < page && answer.nextCursor; at += 1)
       answer = await read({ limit, cursor: answer.nextCursor, ...by } as Paging, { signal });
   else {
     at = Math.min(page, lastOf(answer.total, limit));
-    if (at < page) answer = await skipTo(at);
+    if (at < page) answer = { ...(await skipTo(at, false)), total: answer.total };
   }
   // The last page can have lost its records. One in the middle can be empty and still lead on.
   if (at > 1 && !answer.items.length && !answer.nextCursor && at === page) at -= 1;
@@ -168,22 +193,39 @@ export function usePages<T>(props: {
   const mine = JSON.stringify(props.queryKey);
   const [page, open] = usePage(of, local);
   const queries = useQueryClient();
+  // Kept for every page and order of this list, until the cache forgets it some minutes later.
+  const uncounted = ["too long to count", mine];
   const query = useQuery<Answer<T> & { at: number }>({
     queryKey: [...queryKey, page],
     enabled,
     // What was kept for this page can be another one's, from when the list was shorter.
     staleTime: ({ state }) => (state.data && state.data.at !== page ? 0 : MINUTE / 2),
     queryFn: ({ signal }) =>
-      readPage(read, page, size, signal, queries.getQueryData([...queryKey, page - 1]), sort),
-    refetchInterval:
-      typeof refetchInterval === "function"
-        ? ({ state }) => refetchInterval(state.data?.items ?? [])
-        : refetchInterval,
+      readPage(read, page, size, signal, queries.getQueryData([...queryKey, page - 1]), sort, {
+        can: !queries.getQueryData(uncounted),
+        stop: () => queries.setQueryData(uncounted, true),
+      }),
+    // What is too much to read isn't asked for again until a person does.
+    refetchOnWindowFocus: ({ state }) => state.data !== undefined || !tooSlow(state.error),
+    refetchInterval: ({ state }) =>
+      state.data === undefined && tooSlow(state.error)
+        ? false
+        : typeof refetchInterval === "function"
+          ? refetchInterval(state.data?.items ?? [])
+          : refetchInterval,
     // Another record's list is never shown in place of this one's.
     placeholderData: (was, before) =>
       !local || JSON.stringify(before?.queryKey.slice(0, props.queryKey.length)) === mine ? was : undefined,
   });
   const { data, isFetching, isPlaceholderData } = query;
+  // The headings go with a list that can't be read, so the order that was too much goes back by itself. A list
+  // that is on screen stays as it is.
+  const undo = asked !== "" && data === undefined && tooSlow(query.error);
+  useEffect(() => {
+    if (!undo) return;
+    setSort("");
+    say("Too many records to sort that way.", true);
+  });
   const rows = data?.items ?? [];
   const total = data?.total;
   // The records of the last page can go while it is open, or the address can name one there never was.
@@ -199,8 +241,15 @@ export function usePages<T>(props: {
     queryKey: ["server sorts"],
     enabled: enabled && !usual && sorts.length > 0,
     staleTime: Number.POSITIVE_INFINITY,
-    queryFn: async ({ signal }) =>
-      (await read({ limit: 1, sort: sorts[0] } as Paging, { signal })).sort !== undefined,
+    queryFn: async ({ signal }) => {
+      try {
+        return (await read({ limit: 1, sort: sorts[0] } as Paging, { signal })).sort !== undefined;
+      } catch (e) {
+        // One that stops at a list too long to sort does sort.
+        if (tooSlow(e)) return true;
+        throw e;
+      }
+    },
   });
   const can = sorts.length > 0 && (usual ? data?.sort !== undefined : sorted.data === true);
   const sorting = can ? { by: data?.sort ?? "", fields: sorts, usual, set: setSort } : undefined;

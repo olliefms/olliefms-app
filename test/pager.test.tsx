@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
+
+import { OllieApiError } from "@olliefms/sdk";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { Paged, type Paging, usePages } from "../src/ui/Pages.js";
+import { Said } from "../src/ui/Said.js";
 import { Table } from "../src/ui/Table.js";
 
 afterEach(cleanup);
@@ -191,4 +194,54 @@ it("offers no order that the server or this person's access doesn't have", async
   sorting(false, { usual: "name" });
   await waitFor(() => expect(names()).toEqual(["b", "c", "a"]));
   expect(screen.queryByRole("button", { name: "Name" })).toBeNull();
+});
+
+const slow = () =>
+  new OllieApiError("names.list", 422, { type: "https://olliefms.org/problems/list-too-slow" });
+
+/** Names on a server that stops a list at what `stops` says. */
+function long(stops: (asked: { sort?: string; total?: string }) => boolean, at: string) {
+  const read = vi.fn(async (paging: Paging) => {
+    const { sort, offset = 0 } = paging as Paging & { sort?: string; offset?: number };
+    if (stops(paging as { sort?: string; total?: string })) throw slow();
+    const items = offset < 150 ? [{ id: `at ${offset} by ${sort ?? "none"}` }] : [];
+    return { items, nextCursor: offset < 100 ? "x" : null, ...(sort ? { sort } : {}) };
+  });
+  const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queries}>
+      <MemoryRouter initialEntries={[at]}>
+        <Said />
+        <Sorted read={read as unknown as Names["read"]} />
+        <Address />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return { read, queries };
+}
+
+it("goes back to the usual order where sorting takes too long, and still offers to sort", async () => {
+  long(({ sort }) => !!sort, "/?sort=name");
+  await screen.findByText("Too many records to sort that way.");
+  await screen.findByText("at 0 by none");
+  expect(address()).toBe("");
+  expect(button("Name")).toBeTruthy();
+});
+
+it("keeps a sorted list on screen when reading it again takes too long", async () => {
+  let busy = false;
+  const { queries } = long(() => busy, "/?sort=name");
+  await screen.findByText("at 0 by name");
+  busy = true;
+  await queries.invalidateQueries();
+  await screen.findByText("at 0 by name");
+  expect(address()).toBe("?sort=name");
+});
+
+it("counts a list only once where that takes too long, and leaves its end in one step", async () => {
+  const { read } = long(({ total }) => !!total, "/?page=5000");
+  await screen.findByText("at 0 by none");
+  await waitFor(() => expect(address()).toBe(""));
+  expect(read.mock.calls.filter(([asked]) => "total" in asked)).toHaveLength(1);
+  expect(read.mock.calls.length).toBeLessThan(6);
 });

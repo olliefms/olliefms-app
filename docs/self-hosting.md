@@ -371,6 +371,12 @@ your server runs that version. The rules are in the server's guide:
   several at once. Another amount, or a decline, needs a reason, which the driver reads. An approved bonus goes on
   the driver's next statement. One that lacks something says what, and one whose records changed after the decision
   comes back to the list.
+- **Each pay period** pays by each driver's own pay schedule, for example every week. **Look back, days** counts
+  accidents and other safety records over more than the period, such as none in 90 days. A driver who misses it sees
+  the day they are clear again. Both need server commit `18da7cd` or later on every copy of your server; an older one
+  refuses them.
+- Approve the last periods before you change a pay schedule or move a driver to another fleet or pay plan: open ones
+  are worked out again by how things are then.
 - **Excuse**, in a bonus's details, leaves a late stop or late paperwork out of the count.
 - Drivers see their own bonuses under **Pay**.
 

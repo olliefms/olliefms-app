@@ -5,14 +5,17 @@ import {
   goalSays,
   isBonus,
   lacks,
+  mustSays,
   NEW_RULES,
   nextKey,
+  noteSays,
   periodOf,
   resultSays,
   rulesFrom,
   spanSays,
   spansOf,
   understood,
+  type Worked,
 } from "../src/pay/bonuses.js";
 
 const step = (goal: string, rate: string) => ({ key: nextKey(), goal, rate });
@@ -45,6 +48,30 @@ describe("bonus rules", () => {
       maxAmount: 1000,
     };
     expect(rulesFrom(draftOf(rules), "quarter")).toEqual(rules);
+  });
+  it("keep how far back a requirement looks", () => {
+    const musts = [
+      { measure: "preventable_accidents" as const, goal: 0, days: 90 },
+      { measure: "preventable_accidents" as const, goal: 1, days: 365 },
+      { measure: "miles" as const, goal: 1000, days: null },
+    ];
+    const rules = { ...NEW_RULES, base: { basis: "per_mile" as const, rate: 0.05 }, musts };
+    expect(understood(rules)).toBe(true);
+    // An older server refuses days, so none are sent where none are asked.
+    expect(rulesFrom(draftOf(rules), "pay_period").musts).toEqual([
+      musts[0],
+      musts[1],
+      { measure: "miles", goal: 1000 },
+    ]);
+    expect(goalSays("preventable_accidents", 0, 90)).toBe("No preventable accidents in 90 days");
+    expect(lacks(draftOf(rules), "pay_period")).toBeUndefined();
+    const twice = { ...rules, musts: [musts[0], musts[0]] as typeof musts };
+    expect(lacks(draftOf(twice), "pay_period")).toMatch(/twice/);
+  });
+  it("can't use monthly scores in a pay period", () => {
+    const draft = draftOf({ ...NEW_RULES, musts: [{ measure: "fuel_mpg", goal: 7 }] });
+    expect(lacks(draft, "month")).toBeUndefined();
+    expect(lacks(draft, "pay_period")).toMatch(/by the month/);
   });
   it("pay more for a harder goal, whichever way the measure counts", () => {
     expect(lacks(extra("on_time_percent", ["95", "10"], ["98", "20"]), "month")).toBeUndefined();
@@ -123,12 +150,30 @@ describe("bonus words", () => {
     expect(goalSays("preventable_accidents", 0)).toBe("No preventable accidents");
     expect(goalSays("on_time_percent", 95)).toBe("On time 95% or more");
     expect(
-      resultSays({ measure: "on_time_percent", value: 96, good: 24, of: 25, against: [], excused: [] }),
+      resultSays({
+        measure: "on_time_percent",
+        days: null,
+        value: 96,
+        good: 24,
+        of: 25,
+        against: [],
+        excused: [],
+      }),
     ).toBe("96% (24 of 25)");
     expect(forSays({ on: "anniversary", day: "2026-12-01", about: "1" })).toBe("Work anniversary, 1 year");
     expect(forSays({ on: "clean_inspection", day: "2026-12-01", about: "0a" })).toBe(
       "Clean roadside inspection",
     );
+  });
+  it("say from when a driver is clear again, and that a period was cut", () => {
+    const must = { measure: "preventable_accidents" as const, goal: 0, days: 90, met: false };
+    expect(mustSays({ ...must, clearOn: "2026-12-30" }, "2026-12-01")).toBe("Missed, clear Wed, Dec 30");
+    expect(mustSays({ ...must, clearOn: null }, "2026-12-01")).toBe("Missed");
+    expect(noteSays({ cut: { days: 3, of: 7 }, capped: false } as Worked)).toBe(
+      "Set amounts are for 3 of 7 days.",
+    );
+    // From a server that knows of neither.
+    expect(noteSays({ capped: false } as Worked)).toBeUndefined();
   });
   it("tell a bonus from other lines", () => {
     expect(isBonus(null)).toBe(false);

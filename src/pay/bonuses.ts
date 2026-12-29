@@ -30,7 +30,8 @@ export interface Rules {
     payPlanIds?: string[] | null;
     minDaysEmployed: number | null;
   };
-  musts: { measure: Measure; goal: number }[];
+  /** `days`: counted over so many days up to the period's last, not over the period. An older server has none. */
+  musts: { measure: Measure; goal: number; days?: number | null }[];
   base: { basis: Basis; rate: number } | null;
   extras: { measure: Measure; basis: Basis; steps: { goal: number; rate: number }[] }[];
   maxAmount: number | null;
@@ -52,6 +53,7 @@ export const CATEGORIES: Record<Program["category"], string> = {
   other: "Other",
 };
 export const PERIODS: Record<Period, string> = {
+  pay_period: "Each pay period",
   month: "Monthly",
   quarter: "Quarterly",
   year: "Yearly",
@@ -89,6 +91,24 @@ export const MEASURES: Record<Measure, { label: string; unit: Unit; most?: true 
   hard_braking_events: { label: "Hard braking", unit: "", most: true },
   safety_score: { label: "Safety score", unit: "" },
 };
+/** What the safety record counts: only these can look back further than the period. */
+export const RECORDED: ReadonlySet<Measure> = new Set<Measure>([
+  "preventable_accidents",
+  "violations",
+  "failed_inspections",
+  "complaints",
+  "clean_inspections",
+]);
+/** Scores typed in by the month say nothing of a pay period. */
+const MONTHLY: ReadonlySet<Measure> = new Set<Measure>([
+  "fuel_mpg",
+  "idle_percent",
+  "speeding_events",
+  "hard_braking_events",
+  "safety_score",
+]);
+export const measuredIn = (measure: Measure, period: Period) =>
+  period !== "pay_period" || !MONTHLY.has(measure);
 /** A measure by its name, also one that only a newer server knows. */
 export const measureOf = (measure: Measure): { label: string; unit: Unit; most?: true } =>
   MEASURES[measure] ?? { label: wordsOf(measure), unit: "" };
@@ -100,12 +120,14 @@ export const valueSays = (measure: Measure, value: number | null): string => {
   const { unit } = measureOf(measure);
   return `${plain(value)}${unit === "%" ? "%" : unit && ` ${unit}`}`;
 };
-export const goalSays = (measure: Measure, goal: number): string =>
-  measureOf(measure).most
-    ? goal === 0
-      ? `No ${measureOf(measure).label.toLowerCase()}`
-      : `${measureOf(measure).label} ${valueSays(measure, goal)} or less`
-    : `${measureOf(measure).label} ${valueSays(measure, goal)} or more`;
+export const goalSays = (measure: Measure, goal: number, back?: number | null): string =>
+  `${
+    measureOf(measure).most
+      ? goal === 0
+        ? `No ${measureOf(measure).label.toLowerCase()}`
+        : `${measureOf(measure).label} ${valueSays(measure, goal)} or less`
+      : `${measureOf(measure).label} ${valueSays(measure, goal)} or more`
+  }${back ? ` in ${days(back)}` : ""}`;
 /** A rate a mile can be a fraction of a cent. */
 const perMile = (rate: number) =>
   `$${rate.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
@@ -148,7 +170,7 @@ export function ruleLines(
     ...(event ? [[eventOf(event.on), eventSays(event)] as [string, string]] : []),
     ...(musts.length
       ? [
-          ["Required", musts.map(({ measure, goal }) => goalSays(measure, goal)).join("; ")] as [
+          ["Required", musts.map(({ measure, goal, days }) => goalSays(measure, goal, days)).join("; ")] as [
             string,
             string,
           ],
@@ -168,11 +190,14 @@ export function ruleLines(
 
 // ---- periods ----
 
-const MONTHS: Record<Exclude<Period, "event">, number> = { month: 1, quarter: 3, year: 12 };
+/** Periods everybody shares. A pay period is each driver's own, which only the server can tell. */
+export type Calendar = Exclude<Period, "event" | "pay_period">;
+export const byCalendar = (period: Period): period is Calendar => period in MONTHS;
+const MONTHS: Record<Calendar, number> = { month: 1, quarter: 3, year: 12 };
 const firstOf = (year: number, month: number): string =>
   new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
 /** The first and last day of the calendar period a day is in, or of one so many after it. */
-export function periodOf(period: Exclude<Period, "event">, day: string, after = 0) {
+export function periodOf(period: Calendar, day: string, after = 0) {
   const months = MONTHS[period];
   const year = Number(day.slice(0, 4));
   const month = Math.floor((Number(day.slice(5, 7)) - 1) / months) * months + after * months;
@@ -252,9 +277,23 @@ export function forSays(event: NonNullable<Worked["event"]>): string {
 export function noteSays(result: Worked): string | undefined {
   if (result.notEmployed) return "No longer employed on the last day.";
   if (result.noTrips) return "No trips.";
-  if (result.capped) return "Capped at the program's most.";
-  return undefined;
+  const { cut } = result;
+  return (
+    [
+      cut && `Set amounts are for ${cut.days} of ${days(cut.of)}.`,
+      result.capped && "Capped at the program's most.",
+    ]
+      .filter(Boolean)
+      .join(" ") || undefined
+  );
 }
+type Must = Worked["musts"][number];
+/** How a driver stands on what is required, and from when one missed over many days no longer counts. */
+export const mustSays = ({ met, clearOn }: Must, today: string): string =>
+  met ? "Met" : `Missed${clearOn ? `, clear ${dayFull(clearOn, today)}` : ""}`;
+/** A thing can be measured over the period and over many days, each by itself. */
+export const cameTo = ({ measured }: Worked, measure: Measure, back: number | null = null) =>
+  measured.find((one) => one.measure === measure && (one.days ?? null) === back);
 
 export const toReview = (all: Review[]) => all.filter(({ status }) => status === "to_review");
 export const idOf = ({ programId, driverId, key }: Pick<Review, "programId" | "driverId" | "key">) =>
@@ -268,6 +307,8 @@ export interface MustRow {
   key: number;
   measure: Measure;
   goal: string;
+  /** Blank: over the period. */
+  days: string;
 }
 export interface StepRow {
   key: number;
@@ -329,7 +370,12 @@ export function draftOf({ who, musts, base, extras, event, ...rules }: Rules): R
     fleets: who.fleetIds ?? [],
     payPlanIds: who.payPlanIds,
     minDaysEmployed: text(who.minDaysEmployed),
-    musts: musts.map(({ measure, goal }) => ({ key: nextKey(), measure, goal: text(goal) })),
+    musts: musts.map(({ measure, goal, days }) => ({
+      key: nextKey(),
+      measure,
+      goal: text(goal),
+      days: text(days),
+    })),
     basis: base?.basis ?? "",
     rate: base?.rate ? text(base.rate) : "",
     extras: extras.map(({ measure, basis, steps }) => ({
@@ -363,6 +409,8 @@ export function understood(rules: Rules): boolean {
       : value && typeof value === "object"
         ? Object.fromEntries(
             Object.entries(value)
+              // A server that knows of days says null where there are none; the form leaves them out.
+              .filter(([name, one]) => name !== "days" || one !== null)
               .toSorted(([a], [b]) => a.localeCompare(b))
               .map(([name, one]) => [
                 name,
@@ -399,7 +447,14 @@ export function rulesFrom(draft: RulesDraft, period: Period): Rules {
         : { payPlanIds: draft.payPlanIds?.length ? draft.payPlanIds : null }),
       minDaysEmployed: count(draft.minDaysEmployed),
     },
-    musts: timed ? draft.musts.map(({ measure, goal }) => ({ measure, goal: Number(goal) })) : [],
+    musts: timed
+      ? draft.musts.map(({ measure, goal, days }) => ({
+          measure,
+          goal: Number(goal),
+          // Left out when blank: an older server refuses what it doesn't know.
+          ...(days.trim() && RECORDED.has(measure) ? { days: Number(days) } : {}),
+        }))
+      : [],
     base: timed && draft.basis ? { basis: draft.basis, rate: Number(draft.rate) } : null,
     extras: timed
       ? draft.extras.map(({ measure, basis, steps }) => ({
@@ -414,9 +469,9 @@ export function rulesFrom(draft: RulesDraft, period: Period): Rules {
     event: timed ? null : event,
   };
 }
-/** The periods a program has had, the newest first; one paid by the event is listed by the year. */
+/** The calendar periods a program has had, the newest first; one paid by the event is listed by the year. */
 export function spansOf(
-  { period, startsOn, endsOn }: Pick<Program, "period" | "startsOn" | "endsOn">,
+  { period, startsOn, endsOn }: { period: Calendar | "event"; startsOn: string; endsOn: string | null },
   today: string,
 ): { from: string; to: string }[] {
   const by = period === "event" ? "year" : period;
@@ -437,6 +492,11 @@ export function lacks(draft: RulesDraft, period: Period): string | undefined {
       return levels ? "Each level can be added once." : "Installments need different days.";
     return undefined;
   }
+  const monthly = [...draft.musts, ...draft.extras].find(({ measure }) => !measuredIn(measure, period));
+  if (monthly) return `${measureOf(monthly.measure).label} is scored by the month, not the pay period.`;
+  const required = draft.musts.map(({ measure, days }) => `${measure} ${Number(days)}`);
+  const again = draft.musts.find((_, i) => required.indexOf(required[i] as string) !== i);
+  if (again) return `${measureOf(again.measure).label}: required twice over the same days.`;
   for (const { measure, steps } of draft.extras) {
     if (steps.some(({ goal, rate }) => !goal.trim() || !rate.trim())) continue;
     const harder = MEASURES[measure].most ? -1 : 1;

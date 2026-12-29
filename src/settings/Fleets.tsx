@@ -5,6 +5,7 @@ import { NotFound, useInstall, useTitle } from "../app.js";
 import { type FleetGroup, useFleets } from "../fleet/groups.js";
 import { type Driver, type Kind, nameOf, type Thing, works } from "../fleet/model.js";
 import { mayRead, mayWrite, useFleetSave } from "../fleet/queries.js";
+import { OpenBonuses } from "../pay/OpenBonuses.js";
 import { FleetPayEffect, PayEffect, PlanChoice, useSetsPlans } from "../pay/Plans.js";
 import { usePayPlans } from "../pay/queries.js";
 import { openedOn, useSaveAbout } from "../save.js";
@@ -324,6 +325,7 @@ function AddMembers({ fleet, close }: { fleet: FleetGroup; close: () => void }) 
         drivers={(reads.driver.data ?? []).filter(({ id }) => members.driverIds.includes(id))}
         fleetId={fleet.id}
       />
+      {members.driverIds.length > 0 && <OpenBonuses />}
     </Sheet>
   );
 }

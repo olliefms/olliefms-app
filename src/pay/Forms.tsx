@@ -30,6 +30,7 @@ import {
   TAKES,
   USED,
 } from "./model.js";
+import { OpenBonuses } from "./OpenBonuses.js";
 import type { PayPlan } from "./plans.js";
 import { useEscrows, usePayees, usePaySave } from "./queries.js";
 
@@ -663,6 +664,7 @@ export function ScheduleForm(props: {
           </label>
         </div>
       )}
+      {JSON.stringify(now) !== JSON.stringify(boxes.was) && <OpenBonuses />}
     </Sheet>
   );
 }

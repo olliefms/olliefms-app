@@ -20,6 +20,7 @@ import { useAllDrivers } from "../ui/units.js";
 import { RatesForm, ScheduleForm } from "./Forms.js";
 import { PlanMinimum } from "./MinimumPay.js";
 import { scheduleSays } from "./model.js";
+import { OpenBonuses } from "./OpenBonuses.js";
 import { PlanPerDiem } from "./PerDiem.js";
 import { effectSays, losesDays, type PayPlan, type Preview, paidSays, planOf } from "./plans.js";
 import { PAY, useDriverPay, usePayPlans, usePaySave } from "./queries.js";
@@ -187,6 +188,7 @@ function ChangePlan({ driver, plans, close }: { driver: Driver; plans: PayPlan[]
       />
       <p className="muted">Trips already dispatched keep their rates.</p>
       <PayEffect change={id === was ? undefined : { driverIds: [driver.id], payPlanId: id || null }} />
+      {id !== was && <OpenBonuses />}
     </Sheet>
   );
 }
@@ -569,6 +571,7 @@ function AddDrivers({ plan, plans, close }: { plan: PayPlan; plans: PayPlan[]; c
         </fieldset>
       </Reading>
       <PayEffect change={chosen.length && !over ? { driverIds: chosen, payPlanId: plan.id } : undefined} />
+      {chosen.length > 0 && <OpenBonuses />}
     </Sheet>
   );
 }

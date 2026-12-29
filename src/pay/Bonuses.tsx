@@ -6,7 +6,7 @@ import { NotFound, useInstall, useTitle } from "../app.js";
 import { useFleetClock } from "../expenses/queries.js";
 import { useFleets } from "../fleet/groups.js";
 import { money } from "../loads/model.js";
-import { dayFull } from "../time.js";
+import { addDays, dayFull, days, later } from "../time.js";
 import { useCan, useEvery } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { useBoxes } from "../ui/boxes.js";
@@ -20,6 +20,7 @@ import {
   type Award,
   amountOf,
   CATEGORIES,
+  cameTo,
   excusable,
   forSays,
   goalSays,
@@ -29,6 +30,7 @@ import {
   type Measure,
   measureOf,
   missingSays,
+  mustSays,
   noteSays,
   PERIODS,
   type Program,
@@ -184,7 +186,6 @@ export function Workings(props: { result: Worked; today: string; settled?: boole
   const { result, today, settled = false } = props;
   const may = useCan();
   const { musts, base, extras, measured, waiting } = result;
-  const cameTo = (measure: Measure) => measured.find((one) => one.measure === measure);
   const note = noteSays(result);
   // Whatever only sorts out how much is paid stands with what is paid.
   const shown = measured.filter(({ against, excused }) => against.length || excused.length);
@@ -211,13 +212,14 @@ export function Workings(props: { result: Worked; today: string; settled?: boole
             <dd>{result.amount === null ? "Pending" : money(result.amount)}</dd>
           </div>
         )}
-        {musts.map(({ measure, goal, met }) => {
-          const now = cameTo(measure);
+        {musts.map((must) => {
+          const { measure, goal, days, met } = must;
+          const now = cameTo(result, measure, days ?? null);
           return (
-            <div key={measure}>
-              <dt>{goalSays(measure, goal)}</dt>
+            <div key={`${measure} ${days}`}>
+              <dt>{goalSays(measure, goal, days)}</dt>
               <dd className={met ? undefined : "say tone-bad"}>
-                {met ? "Met" : "Missed"}
+                {mustSays(must, today)}
                 {now && now.value !== null && goal > 0 && `: ${resultSays(now)}`}
               </dd>
             </div>
@@ -230,7 +232,7 @@ export function Workings(props: { result: Worked; today: string; settled?: boole
           </div>
         )}
         {extras.map(({ measure, goal, part, next }) => {
-          const now = cameTo(measure);
+          const now = cameTo(result, measure);
           return (
             <div key={measure}>
               <dt>
@@ -252,10 +254,13 @@ export function Workings(props: { result: Worked; today: string; settled?: boole
           );
         })}
       </dl>
-      {shown.map(({ measure, against, excused }) => (
-        <div key={measure}>
+      {shown.map(({ measure, days: back, against, excused }) => (
+        <div key={`${measure} ${back}`}>
           <p>
-            <strong>{measureOf(measure).label}</strong>
+            <strong>
+              {measureOf(measure).label}
+              {back && `, ${days(back)}`}
+            </strong>
           </p>
           <Items measure={measure} items={[...against, ...excused]} today={today} settled={settled} />
         </div>
@@ -684,10 +689,11 @@ const DECIDED = { approved: "Approved", declined: "Declined" };
 function Results({ program, today }: { program: Program; today: string }) {
   const { client } = useInstall().session;
   const { params, set } = useAsked();
-  const { id, period } = program;
-  const spans = spansOf(program, today);
+  const { id, period, startsOn, endsOn } = program;
+  const spans = period === "pay_period" ? [] : spansOf({ ...program, period }, today);
   // The server's own choice is today's period, which an ended program has nothing in.
-  const on = params.get("on") || (spans[0]?.from ?? "");
+  const newest = endsOn && endsOn < today ? endsOn : later(startsOn, today);
+  const on = params.get("on") || (spans[0]?.from ?? newest);
   const query = useQuery({
     queryKey: ["pay", "bonuses", "results", id, on],
     placeholderData: keepPreviousData,
@@ -712,6 +718,31 @@ function Results({ program, today }: { program: Program; today: string }) {
                   ))}
                 </select>
               </label>
+            ) : period === "pay_period" ? (
+              // Each begins where the last one ended, as only the server knows.
+              <span className="actions">
+                <span className="muted">{spanSays(data, today)}</span>
+                <span className="actions">
+                  <button
+                    type="button"
+                    className="button quiet"
+                    disabled={query.isPlaceholderData || data.from <= startsOn}
+                    onClick={() => set("on", addDays(data.from, -1))}
+                  >
+                    <Glyph>Previous</Glyph>
+                    <span className="hidden"> pay period</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="button quiet"
+                    disabled={query.isPlaceholderData || data.to >= newest}
+                    onClick={() => set("on", addDays(data.to, 1))}
+                  >
+                    <Glyph>Next</Glyph>
+                    <span className="hidden"> pay period</span>
+                  </button>
+                </span>
+              </span>
             ) : (
               <span className="muted">{spanSays(data, today)}</span>
             )}
@@ -729,11 +760,20 @@ function Results({ program, today }: { program: Program; today: string }) {
                 </div>
                 <p className="muted">
                   {[
-                    period === "event" && spanSays(span, today),
+                    (period === "event" || span.from !== data.from || span.to !== data.to) &&
+                      spanSays(span, today),
                     award ? DECIDED[award.decision] : result.waiting[0] && missingSays(result.waiting[0]),
                   ]
                     .filter(Boolean)
                     .join(", ")}
+                  {result.musts
+                    .filter(({ met }) => !met)
+                    .map((must) => (
+                      <span key={`${must.measure} ${must.days}`} className="say tone-bad">
+                        {" "}
+                        {goalSays(must.measure, must.goal, must.days)}: {mustSays(must, today)}
+                      </span>
+                    ))}
                 </p>
                 <details>
                   <summary>

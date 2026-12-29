@@ -2,6 +2,7 @@ import type { OllieClient } from "@olliefms/sdk";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { useNavigate } from "react-router";
 import { useInstall, useOnline, useTitle } from "../app.js";
+import { OpenBonuses } from "../pay/OpenBonuses.js";
 import { FleetPayEffect } from "../pay/Plans.js";
 import { openedOn } from "../save.js";
 import { useOn } from "../trips/queries.js";
@@ -117,7 +118,10 @@ export function FleetForm({ kind, thing: given }: { kind: Kind; thing?: Thing })
           )}
         </Boxes>
         {thing && kind === "driver" && group !== (was.fleetId ?? "") && (
-          <FleetPayEffect drivers={[thing as Driver]} fleetId={group} />
+          <>
+            <FleetPayEffect drivers={[thing as Driver]} fleetId={group} />
+            <OpenBonuses />
+          </>
         )}
         {save.error && (
           <p className="problem" role="alert">

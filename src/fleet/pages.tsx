@@ -14,6 +14,7 @@ import { DriverHours } from "../trips/Hours.js";
 import { routeName, running } from "../trips/model.js";
 import { useCan, useNow, useOpenTrips, usePositions, useTrucks } from "../trips/queries.js";
 import { TripMap } from "../trips/TripPage.js";
+import { Fact, FactGroup, FactGroups } from "../ui/Facts.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Icon } from "../ui/Icon.js";
 import { dial } from "../ui/phone.js";
@@ -39,14 +40,6 @@ import {
 } from "./model.js";
 import { mayRead, useDropped, useTerminals, useThing } from "./queries.js";
 import { Referral } from "./Referral.js";
-
-const Row = ({ name, children }: { name: string; children: ReactNode }) =>
-  children || children === 0 ? (
-    <div>
-      <dt>{name}</dt>
-      <dd>{children}</dd>
-    </div>
-  ) : null;
 
 /** A driver's, truck's or trailer's name, and the way to its page for whoever may open it. */
 export function FleetLink({ kind, id, name }: { kind: Kind; id: string; name: string }) {
@@ -154,7 +147,7 @@ function TruckNow({ truck }: { truck: Truck }) {
     <section className="card">
       <h2>Now</h2>
       <dl className="facts">
-        <Row name={truck.driverIds.length > 1 ? "Drivers" : "Driver"}>
+        <Fact name={truck.driverIds.length > 1 ? "Drivers" : "Driver"}>
           {truck.driverIds.length
             ? truck.driverIds.map((id, i) => (
                 <span key={id}>
@@ -163,8 +156,8 @@ function TruckNow({ truck }: { truck: Truck }) {
                 </span>
               ))
             : "None"}
-        </Row>
-        <Row name={truck.trailerIds.length > 1 ? "Trailers" : "Trailer"}>
+        </Fact>
+        <Fact name={truck.trailerIds.length > 1 ? "Trailers" : "Trailer"}>
           {truck.trailerIds.length
             ? truck.trailerIds.map((id, i) => (
                 <span key={id}>
@@ -173,20 +166,20 @@ function TruckNow({ truck }: { truck: Truck }) {
                 </span>
               ))
             : "None"}
-        </Row>
+        </Fact>
         {may("positions.latest") && (
-          <Row name="Location">
+          <Fact name="Location">
             {seen
               ? [seen.near && `Near ${seen.near}`, ago(seen.position.recordedAt, now)]
                   .filter(Boolean)
                   .join(", ")
               : "No position"}
-          </Row>
+          </Fact>
         )}
         {tablets?.map((tablet) => (
-          <Row key={tablet.id} name="Tablet">
+          <Fact key={tablet.id} name="Tablet">
             {[tablet.name, TABLET_STATUS[tablet.status], healthSays(tablet, now)].filter(Boolean).join(" · ")}
-          </Row>
+          </Fact>
         ))}
       </dl>
     </section>
@@ -243,7 +236,7 @@ function TrailerNow({ trailer }: { trailer: Trailer }) {
     <section className="card">
       <h2>Now</h2>
       <dl className="facts">
-        <Row name="Hooked to">
+        <Fact name="Hooked to">
           {trailer.truckId ? (
             <FleetLink
               kind="truck"
@@ -253,40 +246,75 @@ function TrailerNow({ trailer }: { trailer: Trailer }) {
           ) : (
             "No truck"
           )}
-        </Row>
-        <Row name="Dropped">{trailer.droppedAt && when(trailer.droppedAt)}</Row>
-        <Row name="Left at">
+        </Fact>
+        <Fact name="Dropped">{trailer.droppedAt && when(trailer.droppedAt)}</Fact>
+        <Fact name="Left at">
           {!trailer.truckId &&
             trailer.droppedAt &&
             (place ?? (trailer.droppedFacilityId ? "Saved location" : "Not set"))}
-        </Row>
+        </Fact>
       </dl>
     </section>
   );
 }
 
 function DriverNow({ driver }: { driver: Driver }) {
-  const pays = useCan()("payAdjustments.list");
   const trucks = useTrucks(!!driver.truckId);
   const truck = trucks.data?.find(({ id }) => id === driver.truckId);
   return (
     <section className="card">
-      <h2>Now</h2>
-      <dl className="facts">
-        <Row name="Truck">
+      <h2>Truck and contact</h2>
+      <Reach driver={driver}>
+        <Fact name="Truck">
           {driver.truckId ? (
             <FleetLink kind="truck" id={driver.truckId} name={truck?.unitNumber ?? "Assigned truck"} />
           ) : (
             "None"
           )}
-        </Row>
-        <Row name="Phone">{driver.phone && <a href={dial(driver.phone)}>{driver.phone}</a>}</Row>
-        <Row name="Email">
-          {driver.email && <a href={`mailto:${encodeURIComponent(driver.email)}`}>{driver.email}</a>}
-        </Row>
-        <Row name="Pay">{pays && <Link to={`/driver-pay/drivers/${driver.id}`}>View pay</Link>}</Row>
-      </dl>
+        </Fact>
+      </Reach>
     </section>
+  );
+}
+
+/** How a driver is reached, and whom to call for them. */
+export function Reach({ driver, children }: { driver: Driver; children?: ReactNode }) {
+  const address = driver.mailingAddress;
+  const contact = driver.emergencyContact;
+  return (
+    <FactGroups>
+      <FactGroup>
+        {children}
+        <Fact name="Phone">
+          {driver.phone ? <a href={dial(driver.phone)}>{driver.phone}</a> : "Not entered"}
+        </Fact>
+        <Fact name="Email">
+          {driver.email ? (
+            <a href={`mailto:${encodeURIComponent(driver.email)}`}>{driver.email}</a>
+          ) : (
+            "Not entered"
+          )}
+        </Fact>
+      </FactGroup>
+      <FactGroup>
+        <Fact name="Address">
+          {address &&
+            [address.line1, address.line2, address.city, address.state, address.postalCode]
+              .filter(Boolean)
+              .join(", ")}
+        </Fact>
+        <Fact name="Emergency contact">
+          {contact && (
+            <>
+              {[contact.name, contact.relationship].filter(Boolean).join(", ")}{" "}
+              <a className="call" href={dial(contact.phone)}>
+                <Icon name="phone" size={16} /> {contact.phone}
+              </a>
+            </>
+          )}
+        </Fact>
+      </FactGroup>
+    </FactGroups>
   );
 }
 
@@ -355,34 +383,42 @@ function AboutUnit({ kind, unit }: { kind: "truck" | "trailer"; unit: Truck | Tr
   return (
     <section className="card">
       <h2>Details</h2>
-      <dl className="facts">
-        <Row name="Owner">
-          {[truck ? OWNED[truck.ownership] : TRAILER_OWNED[(unit as Trailer).ownership], unit.ownerName]
-            .filter(Boolean)
-            .join(", ")}
-        </Row>
-        <Row name="Home terminal">{home}</Row>
-        <Row name="Fleet">{fleetName(unit)}</Row>
-        <Row name="Year and make">{!truck && [unit.year, unit.make].filter(Boolean).join(" ")}</Row>
-        <Row name="VIN">{unit.vin}</Row>
-        <Row name="Plate">{[unit.plate, unit.plateState].filter(Boolean).join(", ")}</Row>
-        <Row name="Annual inspection due">{unit.inspectionDueOn && dayFull(unit.inspectionDueOn, today)}</Row>
-        <Row name="Registration expires">
-          {unit.registrationExpiresOn && dayFull(unit.registrationExpiresOn, today)}
-        </Row>
-        {truck && (
-          <>
-            <Row name="Sleeper">
-              {truck.sleeperBerth === null ? "Not set" : truck.sleeperBerth ? "Yes" : "No"}
-            </Row>
-            <Row name="Fuel tax">{isOn(me, "ifta") && TAXED[truck.iftaCoverage]}</Row>
-            <Row name="Axles">{truck.axles}</Row>
-            <Row name="Registered weight">
-              {truck.registeredWeightLbs && `${truck.registeredWeightLbs.toLocaleString("en-US")} lb`}
-            </Row>
-          </>
-        )}
-      </dl>
+      <FactGroups>
+        <FactGroup title="Due">
+          <Fact name="Annual inspection">
+            {unit.inspectionDueOn && <Until on={unit.inspectionDueOn} today={today} />}
+          </Fact>
+          <Fact name="Registration">
+            {unit.registrationExpiresOn && <Until on={unit.registrationExpiresOn} today={today} />}
+          </Fact>
+        </FactGroup>
+        <FactGroup title="Vehicle">
+          <Fact name="Year and make">{!truck && [unit.year, unit.make].filter(Boolean).join(" ")}</Fact>
+          <Fact name="VIN">{unit.vin}</Fact>
+          <Fact name="Plate">{[unit.plate, unit.plateState].filter(Boolean).join(", ")}</Fact>
+          {truck && (
+            <>
+              <Fact name="Registered weight">
+                {truck.registeredWeightLbs && `${truck.registeredWeightLbs.toLocaleString("en-US")} lb`}
+              </Fact>
+              <Fact name="Axles">{truck.axles}</Fact>
+              <Fact name="Sleeper">
+                {truck.sleeperBerth === null ? "Not set" : truck.sleeperBerth ? "Yes" : "No"}
+              </Fact>
+            </>
+          )}
+        </FactGroup>
+        <FactGroup title="Ownership">
+          <Fact name="Owner">
+            {[truck ? OWNED[truck.ownership] : TRAILER_OWNED[(unit as Trailer).ownership], unit.ownerName]
+              .filter(Boolean)
+              .join(", ")}
+          </Fact>
+          <Fact name="Home terminal">{home}</Fact>
+          <Fact name="Fleet">{fleetName(unit)}</Fact>
+          <Fact name="Fuel tax">{truck && isOn(me, "ifta") && TAXED[truck.iftaCoverage]}</Fact>
+        </FactGroup>
+      </FactGroups>
       <p className="actions">
         {may("maintenance.list") && <Link to={`/maintenance/${kind}s/${unit.id}`}>Maintenance</Link>}
         {allowed(me, "compliance.records.list") && (
@@ -417,31 +453,30 @@ export function AboutDriver({ driver, own = false }: { driver: Driver; own?: boo
   const today = dayOf(useNow());
   const home = useHome(driver.terminalId);
   const fleetName = useFleetName();
-  const address = driver.mailingAddress;
-  const contact = driver.emergencyContact;
+  const pays = useCan()("payAdjustments.list") && !own;
   return (
     <>
       <section className="card">
         <h2>License and medical card</h2>
         <dl className="facts">
-          <Row name="License">
+          <Fact name="License">
             {[driver.cdlClass && `Class ${driver.cdlClass}`, driver.licenseState, driver.licenseNumber]
               .filter(Boolean)
               .join(", ") || "Not entered"}
-          </Row>
-          <Row name="Expires">
+          </Fact>
+          <Fact name="Expires">
             {driver.licenseExpiresOn && <Until on={driver.licenseExpiresOn} today={today} />}
-          </Row>
-          <Row name="Endorsements">
+          </Fact>
+          <Fact name="Endorsements">
             {driver.cdlEndorsements.map((letter) => ENDORSEMENTS[letter]).join(", ")}
-          </Row>
-          <Row name="Medical card expires">
+          </Fact>
+          <Fact name="Medical card expires">
             {driver.medicalCardExpiresOn ? (
               <Until on={driver.medicalCardExpiresOn} today={today} />
             ) : (
               "Not entered"
             )}
-          </Row>
+          </Fact>
         </dl>
         {allowed(me, "compliance.records.list") && (
           <p>
@@ -451,38 +486,27 @@ export function AboutDriver({ driver, own = false }: { driver: Driver; own?: boo
       </section>
       <section className="card">
         <h2>Details</h2>
-        <dl className="facts">
-          <Row name="Home terminal">{home}</Row>
-          <Row name="Fleet">{fleetName(driver)}</Row>
-          <Row name="Hired">{driver.hiredOn && dayFull(driver.hiredOn, today)}</Row>
-          {!own && <Referral driver={driver} />}
-          <Row name="Date of birth">{driver.dateOfBirth && dayFull(driver.dateOfBirth, today)}</Row>
-          <Row name="Address">
-            {address &&
-              [address.line1, address.line2, address.city, address.state, address.postalCode]
+        <FactGroups>
+          <FactGroup title="Employment">
+            <Fact name="Hired">{driver.hiredOn && dayFull(driver.hiredOn, today)}</Fact>
+            <Fact name="Home terminal">{home}</Fact>
+            <Fact name="Fleet">{fleetName(driver)}</Fact>
+            <Fact name="Pay">{pays && <Link to={`/driver-pay/drivers/${driver.id}`}>View pay</Link>}</Fact>
+            {!own && <Referral driver={driver} />}
+          </FactGroup>
+          <FactGroup title="Personal">
+            <Fact name="Date of birth">{driver.dateOfBirth && dayFull(driver.dateOfBirth, today)}</Fact>
+            <Fact name="Preferences">
+              {[
+                said(driver.hasPet, "Travels with a pet", "No pet"),
+                said(driver.smokes, "smokes or vapes", "doesn't smoke"),
+              ]
                 .filter(Boolean)
                 .join(", ")}
-          </Row>
-          <Row name="Preferences">
-            {[
-              said(driver.hasPet, "Travels with a pet", "No pet"),
-              said(driver.smokes, "smokes or vapes", "doesn't smoke"),
-            ]
-              .filter(Boolean)
-              .join(", ")}
-          </Row>
-          <Row name="Emergency contact">
-            {contact && (
-              <>
-                {[contact.name, contact.relationship].filter(Boolean).join(", ")}{" "}
-                <a className="call" href={dial(contact.phone)}>
-                  <Icon name="phone" size={16} /> {contact.phone}
-                </a>
-              </>
-            )}
-          </Row>
-          <Row name="User account">{!own && (driver.principalId ? "Linked" : "Not linked")}</Row>
-        </dl>
+            </Fact>
+            <Fact name="User account">{!own && (driver.principalId ? "Linked" : "Not linked")}</Fact>
+          </FactGroup>
+        </FactGroups>
       </section>
     </>
   );

@@ -6,13 +6,11 @@ import { FileButtons } from "../files/FileButtons.js";
 import { named } from "../files/save.js";
 import { Boxes, withStarts } from "../fleet/FleetForm.js";
 import { CLASSED, changes, type Draft, draftOf } from "../fleet/model.js";
-import { AboutDriver, Until } from "../fleet/pages.js";
+import { AboutDriver, Reach, Until } from "../fleet/pages.js";
 import { openedOn, useSaveAbout } from "../save.js";
 import { dayFull, dayOf } from "../time.js";
 import { useCan, useEvery, useNow } from "../trips/queries.js";
 import { Glyph } from "../ui/Glyph.js";
-import { Icon } from "../ui/Icon.js";
-import { dial } from "../ui/phone.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { type BookItem, clashes, type OwnDriver, ownGroups, shelves } from "./model.js";
@@ -205,24 +203,7 @@ function Mine() {
           <>
             <section className="card">
               <h2>Contact</h2>
-              <dl className="facts">
-                <div>
-                  <dt>Phone</dt>
-                  <dd>
-                    {driver.phone ? (
-                      <a className="call" href={dial(driver.phone)}>
-                        <Icon name="phone" size={16} /> {driver.phone}
-                      </a>
-                    ) : (
-                      "Not entered"
-                    )}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Email</dt>
-                  <dd>{driver.email ?? "Not entered"}</dd>
-                </div>
-              </dl>
+              <Reach driver={driver} />
             </section>
             <AboutDriver driver={driver} own />
           </>

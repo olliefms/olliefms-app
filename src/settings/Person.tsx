@@ -5,6 +5,7 @@ import { NotFound, useInstall, useMe, useTitle } from "../app.js";
 import { openedOn } from "../save.js";
 import { when } from "../time.js";
 import { useCan, useHolds } from "../trips/queries.js";
+import { Fact, FactGroup, FactGroups } from "../ui/Facts.js";
 import { Once } from "../ui/Once.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
@@ -13,6 +14,7 @@ import { Opens, useSheets } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
 import {
   type Account,
+  areaGroups,
   areaSays,
   areasOf,
   capital,
@@ -94,15 +96,17 @@ function Detail({ account }: { account: Account }) {
                 </Opens>
               </div>
             )}
-            <h3>Permissions</h3>
-            <dl className="facts">
-              {areas.map((area) => (
-                <div key={area.key}>
-                  <dt>{area.label}</dt>
-                  <dd>{areaSays(area)}</dd>
-                </div>
+            <FactGroups>
+              {areaGroups(areas).map((group) => (
+                <FactGroup key={group.title} title={group.title}>
+                  {group.areas.map((area) => (
+                    <Fact key={area.key} name={area.label}>
+                      {areaSays(area)}
+                    </Fact>
+                  ))}
+                </FactGroup>
               ))}
-            </dl>
+            </FactGroups>
             {!areas.length && <p className="muted">Own account only.</p>}
           </section>
         </div>
@@ -168,7 +172,7 @@ function Detail({ account }: { account: Account }) {
               <p>
                 {off
                   ? "Restores sign-in with the same roles."
-                  : "Signs them out and blocks sign-in. You can reactivate it later."}
+                  : "Active. Deactivating signs them out and blocks sign-in. You can reactivate later."}
               </p>
               <div className="actions">
                 <Opens

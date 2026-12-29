@@ -9,6 +9,7 @@ import { dayFull, dayOf } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
 import { DayBox } from "../ui/DayBox.js";
+import { Fact } from "../ui/Facts.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Pager, usePiece } from "../ui/Pages.js";
 import { type Choice, Pick } from "../ui/Pick.js";
@@ -108,41 +109,24 @@ function Detail({ factor }: { factor: Factor }) {
             </dl>
           </section>
           <section className="card">
-            <h2>Remittance address</h2>
-            <p>
-              {[to.name ?? factor.name, to.line1, to.line2, to.city, to.state, to.postalCode]
-                .filter(Boolean)
-                .join(", ")}
-            </p>
+            <h2>Contact</h2>
             <dl className="facts">
-              {factor.email && (
-                <>
-                  <dt>Schedules go to</dt>
-                  <dd>{factor.email}</dd>
-                </>
-              )}
-              {factor.phone && (
-                <>
-                  <dt>Phone</dt>
-                  <dd>
-                    <a href={dial(factor.phone)}>{factor.phone}</a>
-                  </dd>
-                </>
-              )}
-              {factor.module && (
-                <>
-                  <dt>Connected by</dt>
-                  <dd>{factor.module}</dd>
-                </>
-              )}
+              <Fact name="Phone">{factor.phone && <a href={dial(factor.phone)}>{factor.phone}</a>}</Fact>
+              <Fact name="Portal">
+                {factor.portalUrl && /^https?:/i.test(factor.portalUrl) && (
+                  <a href={factor.portalUrl} target="_blank" rel="noreferrer">
+                    Open portal
+                  </a>
+                )}
+              </Fact>
+              <Fact name="Schedules go to">{factor.email}</Fact>
+              <Fact name="Connected by">{factor.module}</Fact>
+              <Fact name="Customers remit to">
+                {[to.name ?? factor.name, to.line1, to.line2, to.city, to.state, to.postalCode]
+                  .filter(Boolean)
+                  .join(", ")}
+              </Fact>
             </dl>
-            {factor.portalUrl && /^https?:/i.test(factor.portalUrl) && (
-              <p>
-                <a href={factor.portalUrl} target="_blank" rel="noreferrer">
-                  Open portal
-                </a>
-              </p>
-            )}
             {factor.notes && <p className="notes">{factor.notes}</p>}
           </section>
         </div>

@@ -81,6 +81,38 @@ function Today() {
     <Reading query={missing} what="Fleet lists">
       <div className="today">
         <div>
+          {(sees.trucks || sees.trailers) && (
+            <section className="card list">
+              <h2>Out of service{found.off.length > 0 && `, ${found.off.length}`}</h2>
+              <ul>
+                {found.off.map(({ kind, unit }) => (
+                  <li key={unit.id} className="split beside">
+                    <span>
+                      <Link to={fleetPath(kind, unit.id)}>{nameOf(kind, unit)}</Link>
+                      <span className="muted">
+                        {" "}
+                        {[unit.outOfServiceReason, unit.outOfServiceAt && ago(unit.outOfServiceAt, now)]
+                          .filter(Boolean)
+                          .join(", ")}
+                        {"trailerIds" in unit ? (
+                          <Pulled ids={unit.trailerIds} units={units} after="with " />
+                        ) : unit.truckId ? (
+                          `, on truck ${numbers.get(unit.truckId) ?? ""}`
+                        ) : (
+                          <>
+                            {unit.droppedAt ? ", " : ", never hooked"}
+                            {unit.droppedAt && <Dropped trailer={unit} today={today} />}
+                          </>
+                        )}
+                      </span>
+                    </span>
+                    <QuickAction kind={kind} thing={unit} does="back" />
+                  </li>
+                ))}
+              </ul>
+              {!found.off.length && <p className="muted">None.</p>}
+            </section>
+          )}
           {found.unchecked.length > 0 && (
             <Rows title="Driver-added trailers to review" kind="trailer" things={found.unchecked}>
               {(trailer) => ({
@@ -121,53 +153,8 @@ function Today() {
               {(driver) => ({ more: CLASSED[(driver as Driver).classification], does: "seat" })}
             </Rows>
           )}
-          {(sees.trucks || sees.trailers) && (
-            <section className="card list">
-              <h2>Out of service{found.off.length > 0 && `, ${found.off.length}`}</h2>
-              <ul>
-                {found.off.map(({ kind, unit }) => (
-                  <li key={unit.id} className="split beside">
-                    <span>
-                      <Link to={fleetPath(kind, unit.id)}>{nameOf(kind, unit)}</Link>
-                      <span className="muted">
-                        {" "}
-                        {[unit.outOfServiceReason, unit.outOfServiceAt && ago(unit.outOfServiceAt, now)]
-                          .filter(Boolean)
-                          .join(", ")}
-                        {"trailerIds" in unit ? (
-                          <Pulled ids={unit.trailerIds} units={units} after="with " />
-                        ) : unit.truckId ? (
-                          `, on truck ${numbers.get(unit.truckId) ?? ""}`
-                        ) : (
-                          <>
-                            {unit.droppedAt ? ", " : ", never hooked"}
-                            {unit.droppedAt && <Dropped trailer={unit} today={today} />}
-                          </>
-                        )}
-                      </span>
-                    </span>
-                    <QuickAction kind={kind} thing={unit} does="back" />
-                  </li>
-                ))}
-              </ul>
-              {!found.off.length && <p className="muted">None.</p>}
-            </section>
-          )}
         </div>
         <div>
-          {sees.trailers && (
-            <Rows
-              title="Unhooked trailers"
-              kind="trailer"
-              things={found.dropped.sort((a, b) => (b.droppedAt ?? "").localeCompare(a.droppedAt ?? ""))}
-              empty={trailers.data?.length ? "All trailers in service are hooked." : "None."}
-            >
-              {(trailer) => ({
-                more: trailerSays(trailer as Trailer),
-                side: <Dropped trailer={trailer as Trailer} today={today} />,
-              })}
-            </Rows>
-          )}
           {sees.trucks && (
             <section className="card list">
               <h2>Assignments{found.working.length > 0 && `, ${found.working.length}`}</h2>
@@ -218,6 +205,19 @@ function Today() {
               )}
               {!found.working.length && <p className="muted">No assignments.</p>}
             </section>
+          )}
+          {sees.trailers && (
+            <Rows
+              title="Unhooked trailers"
+              kind="trailer"
+              things={found.dropped.sort((a, b) => (b.droppedAt ?? "").localeCompare(a.droppedAt ?? ""))}
+              empty={trailers.data?.length ? "All trailers in service are hooked." : "None."}
+            >
+              {(trailer) => ({
+                more: trailerSays(trailer as Trailer),
+                side: <Dropped trailer={trailer as Trailer} today={today} />,
+              })}
+            </Rows>
           )}
         </div>
       </div>

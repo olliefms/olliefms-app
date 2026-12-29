@@ -9,6 +9,7 @@ import { TipList, TipSheet, useTipOffice } from "../tips/Tips.js";
 import { useCan, useNow } from "../trips/queries.js";
 import { mapsLink, streetOf } from "../trips/Site.js";
 import { useAsked } from "../ui/asked.js";
+import { Fact, FactGroup, FactGroups } from "../ui/Facts.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Notes } from "../ui/Notes.js";
 import { Paged, usePages } from "../ui/Pages.js";
@@ -211,28 +212,37 @@ function Detail({ facility }: { facility: Facility }) {
       <div className="trip">
         <div>
           <section className="card">
-            <h2>What drivers see</h2>
-            <div className="stop-parts">
+            <h2>Address and hours</h2>
+            <FactGroups>
+              <FactGroup>
+                <Fact name="Address">
+                  <a href={mapsLink(facility)} target="_blank" rel="noreferrer">
+                    {streetOf(facility)}
+                  </a>
+                </Fact>
+                <Fact name="Appointment">
+                  {appointmentRequired === null
+                    ? "Not known"
+                    : appointmentRequired
+                      ? "Required"
+                      : "Not needed"}
+                </Fact>
+              </FactGroup>
+              <FactGroup>
+                <div>
+                  <dt>{timezone ? <Zoned words="Hours" zone={timezone} /> : "Hours"}</dt>
+                  <dd>{hours?.length ? hours.map((line) => <div key={line}>{line}</div>) : "Not known"}</dd>
+                </div>
+              </FactGroup>
+            </FactGroups>
+          </section>
+          <section className="card">
+            <h2 className="hidden">Notes</h2>
+            <div className="pair">
               <Notes title="Driver instructions" words={facility.driverInstructions} />
-              <div className="site">
-                <h3>{timezone ? <Zoned words="Hours" zone={timezone} /> : "Hours"}</h3>
-                {hours?.map((line) => (
-                  <p key={line}>{line}</p>
-                ))}
-                {!hours?.length && <p className="muted">Not known</p>}
-                <p>
-                  {appointmentRequired === null ? (
-                    <span className="muted">Appointment rule not known</span>
-                  ) : appointmentRequired ? (
-                    "Appointment required"
-                  ) : (
-                    "No appointment needed"
-                  )}
-                </p>
-              </div>
+              <Notes title="Internal notes" words={facility.notes} />
             </div>
           </section>
-          <Tips facility={facility} now={now} />
           <section className="card list">
             <h2>Contacts</h2>
             {!contacts.length && <p className="muted">None</p>}
@@ -253,18 +263,13 @@ function Detail({ facility }: { facility: Facility }) {
               ))}
             </ul>
           </section>
+          <Tips facility={facility} now={now} />
         </div>
         <div>
           <Where facility={facility} />
           <section className="card">
             <h2>Details</h2>
             <dl className="facts">
-              <dt>Address</dt>
-              <dd>
-                <a href={mapsLink(facility)} target="_blank" rel="noreferrer">
-                  {streetOf(facility)}
-                </a>
-              </dd>
               <dt>Time zone</dt>
               <dd>
                 {timezone ? zoneName(timezone) : "Not known"}
@@ -285,7 +290,6 @@ function Detail({ facility }: { facility: Facility }) {
                 </>
               )}
             </dl>
-            <Notes title="Internal notes" words={facility.notes} />
           </section>
         </div>
       </div>

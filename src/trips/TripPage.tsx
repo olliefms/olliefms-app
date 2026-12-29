@@ -27,6 +27,7 @@ import {
 import { Toward } from "../map/Toward.js";
 import { openedOn } from "../save.js";
 import { ago, DAY, duration, MINUTE, when, zonesOf } from "../time.js";
+import { FactGroup, FactGroups } from "../ui/Facts.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Notes } from "../ui/Notes.js";
 import { Reading } from "../ui/Reading.js";
@@ -399,58 +400,62 @@ function Running({ trip }: { trip: Trip }) {
   return (
     <section className="card">
       <h2>Assignment</h2>
-      <dl className="facts">
-        <dt>{trip.drivers.length > 1 ? "Drivers" : "Driver"}</dt>
-        <dd>
-          {trip.drivers.length
-            ? trip.drivers.map(({ id, name }, i) => (
-                <span key={id}>
-                  {i > 0 && " and "}
-                  <FleetLink kind="driver" id={id} name={name} />
-                </span>
-              ))
-            : crew([])}
-        </dd>
-        <dt>Truck</dt>
-        <dd>
-          {trip.truck ? <FleetLink kind="truck" id={trip.truck.id} name={trip.truck.unitNumber} /> : "None"}
-        </dd>
-        <dt>{trip.trailers.length > 1 ? "Trailers" : "Trailer"}</dt>
-        <dd>
-          {trip.trailers.length
-            ? trip.trailers.map(({ id, unitNumber }, i) => (
-                <span key={id}>
-                  {i > 0 && ", "}
-                  <FleetLink kind="trailer" id={id} name={unitNumber} />
-                </span>
-              ))
-            : "None"}
-          {trip.truck && running(trip) && <Hitched trip={trip} truckId={trip.truck.id} />}
-          {(trip.status === "planned" || trip.status === "assigned") && trip.trailersFollowTruck && (
-            <span className="muted">, follows truck</span>
+      <FactGroups>
+        <FactGroup>
+          <dt>{trip.drivers.length > 1 ? "Drivers" : "Driver"}</dt>
+          <dd>
+            {trip.drivers.length
+              ? trip.drivers.map(({ id, name }, i) => (
+                  <span key={id}>
+                    {i > 0 && " and "}
+                    <FleetLink kind="driver" id={id} name={name} />
+                  </span>
+                ))
+              : crew([])}
+          </dd>
+          <dt>Truck</dt>
+          <dd>
+            {trip.truck ? <FleetLink kind="truck" id={trip.truck.id} name={trip.truck.unitNumber} /> : "None"}
+          </dd>
+          <dt>{trip.trailers.length > 1 ? "Trailers" : "Trailer"}</dt>
+          <dd>
+            {trip.trailers.length
+              ? trip.trailers.map(({ id, unitNumber }, i) => (
+                  <span key={id}>
+                    {i > 0 && ", "}
+                    <FleetLink kind="trailer" id={id} name={unitNumber} />
+                  </span>
+                ))
+              : "None"}
+            {trip.truck && running(trip) && <Hitched trip={trip} truckId={trip.truck.id} />}
+            {(trip.status === "planned" || trip.status === "assigned") && trip.trailersFollowTruck && (
+              <span className="muted">, follows truck</span>
+            )}
+          </dd>
+          <OnBoard trip={trip} />
+        </FactGroup>
+        <FactGroup>
+          <dt>Loaded miles</dt>
+          <dd>
+            <TripMilesOf trip={trip} name="loadedMiles" />
+          </dd>
+          <dt>Empty miles</dt>
+          <dd>
+            <TripMilesOf trip={trip} name="deadheadMiles" />
+          </dd>
+          <Before trip={trip} />
+          {next && (
+            <>
+              <dt>Next trip</dt>
+              <dd>
+                <Link to={`/trips/${next.id}`}>
+                  {next.tripNumber}, {routeName(next)}
+                </Link>
+              </dd>
+            </>
           )}
-        </dd>
-        <dt>Loaded miles</dt>
-        <dd>
-          <TripMilesOf trip={trip} name="loadedMiles" />
-        </dd>
-        <dt>Empty miles</dt>
-        <dd>
-          <TripMilesOf trip={trip} name="deadheadMiles" />
-        </dd>
-        <OnBoard trip={trip} />
-        <Before trip={trip} />
-        {next && (
-          <>
-            <dt>Next trip</dt>
-            <dd>
-              <Link to={`/trips/${next.id}`}>
-                {next.tripNumber}, {routeName(next)}
-              </Link>
-            </dd>
-          </>
-        )}
-      </dl>
+        </FactGroup>
+      </FactGroups>
       <TripMiles trip={trip} />
     </section>
   );

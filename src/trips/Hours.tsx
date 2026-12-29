@@ -154,20 +154,35 @@ export function DriverHours({ driver }: { driver: { id: string; name: string } }
     );
   const { now: left, entered, estimate, unusable, restBroken } = item;
   return (
-    <>
+    <div className="hours">
       {left ? (
-        <dl className="facts">
-          <dt>Drive time left</dt>
-          <dd>{duration(beforeRest(left))}</dd>
-          <dt>Until break</dt>
-          <dd>{duration(left.breakMinutes)}</dd>
-          <dt>Shift window left</dt>
-          <dd>{left.windowMinutes > 0 ? duration(left.windowMinutes) : "None"}</dd>
-          <dt>Cycle left</dt>
-          <dd>{duration(left.cycleMinutes)}</dd>
+        <dl className="figures">
+          <div>
+            <dt>Drive time left</dt>
+            <dd>{duration(beforeRest(left))}</dd>
+          </div>
+          <div>
+            <dt>Until break</dt>
+            <dd>{duration(left.breakMinutes)}</dd>
+          </div>
+          <div>
+            <dt>Shift window left</dt>
+            <dd>{left.windowMinutes > 0 ? duration(left.windowMinutes) : "None"}</dd>
+          </div>
+          <div>
+            <dt>Cycle left</dt>
+            <dd>{duration(left.cycleMinutes)}</dd>
+          </div>
         </dl>
       ) : (
         <p className="muted">{WHY[unusable ?? "none"]}</p>
+      )}
+      {mayEnter && (
+        <div className="actions">
+          <Opens about={`for ${driver.name}`} sheet={(close) => <EnterHours driver={driver} close={close} />}>
+            Enter hours
+          </Opens>
+        </div>
       )}
       {left && estimate && <p className="muted">Estimated. Truck seen {ago(estimate.seenAt, now)}.</p>}
       {restBroken && entered?.restingSince && (
@@ -183,14 +198,7 @@ export function DriverHours({ driver }: { driver: { id: string; name: string } }
           {minutes(from, to) >= 34 * 60 ? "34-hour restart" : "10-hour rest"}.
         </p>
       ))}
-      {mayEnter && (
-        <div className="actions">
-          <Opens about={`for ${driver.name}`} sheet={(close) => <EnterHours driver={driver} close={close} />}>
-            Enter hours
-          </Opens>
-        </div>
-      )}
-    </>
+    </div>
   );
 }
 

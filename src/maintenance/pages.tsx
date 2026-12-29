@@ -1,6 +1,5 @@
 import { OllieApiError, type Result } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { NotFound, useInstall, useTitle } from "../app.js";
 import { ExpenseForm } from "../expenses/Actions.js";
@@ -9,6 +8,7 @@ import { money } from "../loads/model.js";
 import { dayFull, dayOf, when } from "../time.js";
 import { useCan, useHolds, useNow, useOn } from "../trips/queries.js";
 import { NamedDocuments } from "../ui/Documents.js";
+import { Fact, FactGroup, FactGroups } from "../ui/Facts.js";
 import { Reading } from "../ui/Reading.js";
 import { Clocks, Recorded } from "../ui/Recorded.js";
 import { Opens } from "../ui/Sheets.js";
@@ -49,14 +49,6 @@ export function JobPage() {
     </>
   );
 }
-
-const Row = ({ name, children }: { name: string; children: ReactNode }) =>
-  children ? (
-    <>
-      <dt>{name}</dt>
-      <dd>{children}</dd>
-    </>
-  ) : null;
 
 /** The expenses behind what a job cost, and adding one. */
 function JobCosts({ job }: { job: Job }) {
@@ -128,19 +120,23 @@ function JobDetail({ job }: { job: Job }) {
         <div>
           <section className="card">
             <h2>Details</h2>
-            <dl className="facts">
-              <Row name="Type">
-                {CATEGORIES[job.category]}
-                {job.annualInspection && ", the annual inspection"}
-              </Row>
-              <Row name="Scheduled for">{job.scheduledFor && dayFull(job.scheduledFor, today)}</Row>
-              <Row name="Started">{job.startedAt && when(job.startedAt)}</Row>
-              <Row name="Done">{job.completed && dayFull(job.completed.on, today)}</Row>
-              <Row name="Odometer">{job.odometer !== null && miles(job.odometer)}</Row>
-              <Row name="Engine hours">{job.engineHours !== null && String(job.engineHours)}</Row>
-              <Row name="Shop">{job.vendor}</Row>
-              <Row name="Work order">{job.workOrderRef}</Row>
-            </dl>
+            <FactGroups>
+              <FactGroup>
+                <Fact name="Type">
+                  {CATEGORIES[job.category]}
+                  {job.annualInspection && ", the annual inspection"}
+                </Fact>
+                <Fact name="Shop">{job.vendor}</Fact>
+                <Fact name="Work order">{job.workOrderRef}</Fact>
+              </FactGroup>
+              <FactGroup>
+                <Fact name="Scheduled for">{job.scheduledFor && dayFull(job.scheduledFor, today)}</Fact>
+                <Fact name="Started">{job.startedAt && when(job.startedAt)}</Fact>
+                <Fact name="Done">{job.completed && dayFull(job.completed.on, today)}</Fact>
+                <Fact name="Odometer">{job.odometer !== null && miles(job.odometer)}</Fact>
+                <Fact name="Engine hours">{job.engineHours}</Fact>
+              </FactGroup>
+            </FactGroups>
             {job.notes && <p className="notes">{job.notes}</p>}
           </section>
           {defects.length > 0 && (
@@ -162,8 +158,8 @@ function JobDetail({ job }: { job: Job }) {
               <h2>Cost</h2>
               {job.costs.expenseIds.length ? (
                 <dl className="facts">
-                  <Row name="Approved">{money(job.costs.approved)}</Row>
-                  <Row name="Pending review">{job.costs.submitted > 0 && money(job.costs.submitted)}</Row>
+                  <Fact name="Approved">{money(job.costs.approved)}</Fact>
+                  <Fact name="Pending review">{job.costs.submitted > 0 && money(job.costs.submitted)}</Fact>
                 </dl>
               ) : (
                 <p className="muted">No costs.</p>
@@ -227,26 +223,26 @@ function DefectDetail({ defect }: { defect: Defect }) {
           <h2>Description</h2>
           <p className="notes">{defect.description}</p>
           <dl className="facts">
-            <Row name="Area">{CATEGORIES[defect.category]}</Row>
-            <Row name="Reported">
+            <Fact name="Area">{CATEGORIES[defect.category]}</Fact>
+            <Fact name="Reported">
               <Recorded at={defect.reportedAt} />
-            </Row>
+            </Fact>
             <Reporters ids={defect.reportedByDriverIds} />
-            <Row name="Odometer">{defect.odometer !== null && miles(defect.odometer)}</Row>
-            <Row name="Inspections">
+            <Fact name="Odometer">{defect.odometer !== null && miles(defect.odometer)}</Fact>
+            <Fact name="Inspections">
               {defect.inspectionIds.length > 0 && <ReportLinks ids={defect.inspectionIds} />}
-            </Row>
-            <Row name="Repair">
+            </Fact>
+            <Fact name="Repair">
               {defect.maintenanceId && <Link to={`/maintenance/jobs/${defect.maintenanceId}`}>View job</Link>}
-            </Row>
-            <Row name="Closed">
+            </Fact>
+            <Fact name="Closed">
               {defect.resolved && (
                 <>
                   <Recorded at={defect.resolved.at} />,{" "}
                   {defect.resolved.resolution === "repaired" ? "repaired" : "no repair needed"}
                 </>
               )}
-            </Row>
+            </Fact>
           </dl>
           {defect.resolved?.note && <p className="notes">{defect.resolved.note}</p>}
           {defect.acknowledgements.length > 0 && (
@@ -268,7 +264,7 @@ function Reporters({ ids }: { ids: string[] }) {
     enabled: allowed && ids.length > 0,
     queryFn: () => Promise.all(ids.map(async (id) => (await client.drivers.get(id)).name)),
   });
-  return <Row name="By">{data?.join(" and ")}</Row>;
+  return <Fact name="By">{data?.join(" and ")}</Fact>;
 }
 
 /** One truck or trailer: what is due on it, what is wrong with it and what was done. */
@@ -305,9 +301,13 @@ export function UnitPage({ kind }: { kind: UnitKind }) {
           <h1 className="record">{name}</h1>
           {asset.data && (
             <p className="muted">
-              {[asset.data.year, asset.data.make].filter(Boolean).join(" ")}
-              {asset.data.inspectionDueOn &&
-                ` Annual inspection due ${dayFull(asset.data.inspectionDueOn, today)}.`}
+              {[
+                [asset.data.year, asset.data.make].filter(Boolean).join(" "),
+                asset.data.inspectionDueOn &&
+                  `Annual inspection due ${dayFull(asset.data.inspectionDueOn, today)}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </p>
           )}
         </div>
@@ -328,9 +328,6 @@ export function UnitPage({ kind }: { kind: UnitKind }) {
           {asset.data.outOfServiceReason}
         </p>
       )}
-      <Reading query={due} what="Due">
-        <DueRows title="Service" due={due.data ?? []} today={today} empty="Not in a service plan." />
-      </Reading>
       <Reading query={defects} what="Defects">
         <DefectRows
           title="Defects"
@@ -338,6 +335,9 @@ export function UnitPage({ kind }: { kind: UnitKind }) {
           defects={(defects.data ?? []).filter((defect) => defect.status !== "resolved")}
           now={now}
         />
+      </Reading>
+      <Reading query={due} what="Due">
+        <DueRows title="Service" due={due.data ?? []} today={today} empty="Not in a service plan." />
       </Reading>
       <Reading query={jobs} what="Work">
         <JobRows title="Open work" jobs={open} today={today} unit={false} />

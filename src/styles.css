@@ -1499,6 +1499,9 @@ nav.actions {
   .list .units {
     min-width: 0;
   }
+  .trip > div > .card > .units {
+    min-width: 560px;
+  }
 }
 
 /* One trip */
@@ -1613,7 +1616,6 @@ nav.actions {
   grid-template-columns: fit-content(45%) minmax(0, 1fr);
 }
 .facts:not(.across, .sums, :has(> .total)) dd {
-  padding-right: 24px;
   text-align: left;
 }
 .facts:not(.across, .sums, :has(> .total)) .suggested {
@@ -3347,6 +3349,7 @@ fieldset.held {
   > :is(h2:not(.hidden), .split):first-child + p.muted + ul:empty:last-child
 ),
 /* The same with one thing to do about it. */
+.card:has(> h2:not(.hidden):first-child + p.muted + ul:empty + .actions:last-child),
 .card:has(> h2:not(.hidden):first-child + p.muted + .actions:last-child),
 .card > div:has(> p.muted:first-child + .actions:last-child),
 .pair > div:has(> h3:first-child + p.muted:last-child) {
@@ -3355,6 +3358,7 @@ fieldset.held {
   align-items: baseline;
   gap: 2px 12px;
 }
+.card:has(> h2:not(.hidden):first-child + p.muted + ul:empty + .actions:last-child) > *,
 .card:has(> h2:not(.hidden):first-child + p.muted + .actions:last-child) > *,
 .card > div:has(> p.muted:first-child + .actions:last-child) > * {
   margin: 0;
@@ -3378,7 +3382,8 @@ fieldset.held {
 .pair > div:has(> h3:first-child + p.muted:last-child) > * {
   margin: 0;
 }
-.card:has(> h2:first-child + dl:empty:last-child) {
+.card:has(> h2:first-child + dl:empty:last-child),
+.card:has(> h2:first-child + .fact-groups:last-child:not(:has(dd))) {
   display: none;
 }
 /* In a narrow list a record is its name and sum, and under them how it stands. */
@@ -3654,6 +3659,85 @@ fieldset.held {
   .facts:not(.across, .sums, :has(> .total)) {
     grid-template-columns: fit-content(28%) minmax(0, 1fr) fit-content(28%) minmax(0, 1fr);
   }
+  .facts:not(.across, .sums, :has(> .total)) dd {
+    padding-right: 24px;
+  }
+}
+/* Facts on several subjects: a group for each, side by side where there is room. */
+.fact-groups {
+  columns: 230px;
+  column-gap: 20px;
+}
+.fact-group {
+  break-inside: avoid;
+}
+.fact-group:has(dd) ~ .fact-group {
+  margin-top: 10px;
+}
+.actions + .fact-groups {
+  margin-top: 10px;
+}
+/* Alone in its card, a group needs no name of its own. */
+.fact-group:not(.fact-group:has(dd) ~ *, :has(~ .fact-group dd)) > h3 {
+  display: none;
+}
+.fact-group > h3 {
+  margin: 0 0 2px;
+  color: var(--text);
+  font-size: 0.92em;
+}
+.fact-groups > .fact-group > .facts:not(.across) {
+  grid-template-columns: min(9.2em, 42%) minmax(0, 1fr);
+}
+.fact-groups > .fact-group > .facts:not(.across) dd {
+  padding-right: 0;
+}
+.fact-group > .facts {
+  margin: 0;
+}
+.fact-groups:not(:last-child) {
+  margin-bottom: 8px;
+}
+/* What a module calls its own access is one long word. */
+.fact-group dt {
+  overflow-wrap: anywhere;
+}
+.facts .call {
+  white-space: nowrap;
+}
+.fact-group:not(:has(dd)) {
+  display: none;
+}
+/* What a driver has left: four short figures on a line, and the way to enter them beside it. */
+.hours {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.hours > * {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.hours > :is(.figures, .muted:first-child) {
+  flex: 1 1 240px;
+}
+.hours > .actions {
+  flex: none;
+}
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 4px 12px;
+}
+.figures dt {
+  color: var(--text-muted);
+  font-size: 0.86rem;
+}
+.figures dd {
+  margin: 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
 }
 @container list (min-width: 780px) {
   .load:not(.acts) {
@@ -3833,9 +3917,10 @@ fieldset.held {
     right: var(--gap);
     margin: 0;
   }
-  .card:not(.form *, :has(> h2:first-child + p.muted + .actions)):has(
-      > .actions:not(.stepper):last-child > .button > .glyph
-    )
+  .card:not(
+      .form *,
+      :has(> h2:first-child + p.muted + .actions, > h2:first-child + p.muted + ul:empty + .actions)
+    ):has(> .actions:not(.stepper):last-child > .button > .glyph)
     > :is(h2, .split):first-child {
     padding-right: 116px;
   }

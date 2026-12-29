@@ -1,5 +1,5 @@
 import { OllieApiError } from "@olliefms/sdk";
-import { type ReactNode, useMemo } from "react";
+import { useMemo } from "react";
 import { Link } from "react-router";
 import { useMe, useTitle } from "../app.js";
 import { type Item, tripSays, useAttention, useTripItems } from "../attention/attention.js";
@@ -16,6 +16,7 @@ import { LoadMiles, Miles } from "../trips/Miles.js";
 import { crew, ISSUES } from "../trips/model.js";
 import { useCan, useNow, useOpenTrips } from "../trips/queries.js";
 import { DocumentList } from "../ui/Documents.js";
+import { Fact, FactGroup, FactGroups } from "../ui/Facts.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Notes } from "../ui/Notes.js";
 import { Reading } from "../ui/Reading.js";
@@ -65,14 +66,18 @@ function Detail({ load }: { load: Load }) {
   const now = useNow();
   const phase = phaseOf(load);
   const route = loadRoute(load);
+  const { customer } = load;
+  const opens = useCan()("customers.get");
   useTitle(`${load.loadNumber}, ${route}`);
   return (
     <Clocks zones={zonesOf(load.stops)}>
       <header className="top">
         <div>
           <p className="muted">
-            <span className="record">{`${load.loadNumber}${load.customer ? ", " : ". "}`}</span>
-            {load.customer && `${load.customer.name}. `}
+            <span className="record">{`${load.loadNumber}${customer ? ", " : ". "}`}</span>
+            {customer &&
+              (opens ? <Link to={`/customers/${customer.id}`}>{customer.name}</Link> : customer.name)}
+            {customer && ". "}
             {PHASE[phase]}.
           </p>
           <h1>
@@ -164,7 +169,7 @@ function stopSays(stop: LoadStop, now: number): string {
 function Asked({ load, now }: { load: Load; now: number }) {
   return (
     <section className="card list">
-      <h2>Order</h2>
+      <h2>Stops</h2>
       {!load.stops?.length && <p className="muted">No stops.</p>}
       <ol>
         {load.stops?.map((stop) => (
@@ -252,45 +257,35 @@ function LoadMap({ load }: { load: Load }) {
   );
 }
 
+/** What was ordered, and what is hauled. */
 function Freight({ load }: { load: Load }) {
-  const facts: [string, ReactNode][] = [
-    ["Customer reference", load.customerRef],
-    ["Commodity", load.commodity],
-    ["Equipment", load.equipmentType && EQUIPMENT[load.equipmentType]],
-    ["Weight", load.weightLbs && `${load.weightLbs.toLocaleString("en-US")} lb`],
-    ["Pieces", load.pieceCount],
-    [
-      "Loaded miles",
-      (load.miles !== null && load.miles !== undefined) || load.suggestedMiles ? (
-        <Miles
-          key="miles"
-          miles={load.miles ?? null}
-          source={load.milesSource}
-          road={load.suggestedMiles?.miles}
-          about={load.suggestedMiles}
-        />
-      ) : null,
-    ],
-    ["Cargo value", load.cargoValue && money(load.cargoValue)],
-    ["Hazardous", load.hazmat && "Yes, placarded"],
-    ["Tags", load.tags?.join(", ")],
-  ];
-  const known = facts.filter(([, value]) => value || value === 0);
   return (
     <section className="card">
-      <h2>{load.kind === "administrative" ? "Details" : "Freight"}</h2>
-      {known.length ? (
-        <dl className="facts">
-          {known.map(([name, value]) => (
-            <div key={name}>
-              <dt>{name}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : (
-        <p className="muted">None.</p>
-      )}
+      <h2>Details</h2>
+      <FactGroups>
+        <FactGroup title="Order">
+          <Fact name="Reference">{load.customerRef}</Fact>
+          <Fact name="Loaded miles">
+            {((load.miles !== null && load.miles !== undefined) || load.suggestedMiles) && (
+              <Miles
+                miles={load.miles ?? null}
+                source={load.milesSource}
+                road={load.suggestedMiles?.miles}
+                about={load.suggestedMiles}
+              />
+            )}
+          </Fact>
+          <Fact name="Tags">{load.tags?.join(", ")}</Fact>
+        </FactGroup>
+        <FactGroup title="Freight">
+          <Fact name="Commodity">{load.commodity}</Fact>
+          <Fact name="Hazardous">{load.hazmat && "Yes, placarded"}</Fact>
+          <Fact name="Equipment">{load.equipmentType && EQUIPMENT[load.equipmentType]}</Fact>
+          <Fact name="Weight">{load.weightLbs && `${load.weightLbs.toLocaleString("en-US")} lb`}</Fact>
+          <Fact name="Pieces">{load.pieceCount}</Fact>
+          <Fact name="Cargo value">{load.cargoValue && money(load.cargoValue)}</Fact>
+        </FactGroup>
+      </FactGroups>
       <LoadMiles load={load} />
     </section>
   );

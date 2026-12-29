@@ -1,12 +1,12 @@
 import { OllieApiError } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { NotFound, useInstall, useOnline, useTitle } from "../app.js";
 import { money } from "../loads/model.js";
 import { dayFull, dayOf } from "../time.js";
 import { useCan, useNow } from "../trips/queries.js";
 import { NamedDocuments } from "../ui/Documents.js";
+import { Fact, FactGroup, FactGroups } from "../ui/Facts.js";
 import { Glyph } from "../ui/Glyph.js";
 import { dial } from "../ui/phone.js";
 import { Reading } from "../ui/Reading.js";
@@ -39,14 +39,6 @@ export function RecordPage() {
   );
 }
 
-const Row = ({ name, children }: { name: string; children: ReactNode }) =>
-  children ? (
-    <>
-      <dt>{name}</dt>
-      <dd>{children}</dd>
-    </>
-  ) : null;
-
 function Detail({ record }: { record: ComplianceRecord }) {
   const today = dayOf(useNow());
   const { holder, insurance } = record;
@@ -78,47 +70,59 @@ function Detail({ record }: { record: ComplianceRecord }) {
         <div>
           <section className="card">
             <h2>Details</h2>
-            <dl className="facts">
-              <Row name="Kind">{KINDS[record.kind]}</Row>
-              <Row name={insurance ? "Policy number" : "Number"}>{record.number}</Row>
-              <Row name={insurance ? "Insurer" : "Issued by"}>{record.issuer}</Row>
-              <Row name="Valid in">{record.jurisdictions.join(", ")}</Row>
-              <Row name="Effective">{record.validFrom && dayFull(record.validFrom, today)}</Row>
-              <Row name="Expires">
-                {record.expiresOn ? dayFull(record.expiresOn, today) : "No expiration"}
-              </Row>
-              <Row name="Kept in cab">{record.carryInCab ? "Yes" : "Not needed"}</Row>
-              <Row name="When expired">
-                {record.enforcement === "block" ? "Blocks dispatch" : "Warns at dispatch"}
-              </Row>
-              <Row name="Previous">
-                {record.renewedFromId && (
-                  <Link to={`/compliance/records/${record.renewedFromId}`}>Previous term</Link>
-                )}
-              </Row>
-            </dl>
+            <FactGroups>
+              <FactGroup title="Term">
+                <Fact name="Effective">{record.validFrom && dayFull(record.validFrom, today)}</Fact>
+                <Fact name="Expires">
+                  {record.expiresOn ? dayFull(record.expiresOn, today) : "No expiration"}
+                </Fact>
+                <Fact name="When expired">
+                  {record.enforcement === "block" ? "Blocks dispatch" : "Warns at dispatch"}
+                </Fact>
+                <Fact name="Previous">
+                  {record.renewedFromId && (
+                    <Link to={`/compliance/records/${record.renewedFromId}`}>Previous term</Link>
+                  )}
+                </Fact>
+              </FactGroup>
+              <FactGroup title={insurance ? "Policy" : "Document"}>
+                <Fact name="Kind">{KINDS[record.kind]}</Fact>
+                <Fact name="Number">{record.number}</Fact>
+                <Fact name={insurance ? "Insurer" : "Issued by"}>{record.issuer}</Fact>
+                <Fact name="Valid in">{record.jurisdictions.join(", ")}</Fact>
+                <Fact name="Kept in cab">{record.carryInCab ? "Yes" : "Not needed"}</Fact>
+              </FactGroup>
+            </FactGroups>
             {record.notes && <p className="notes">{record.notes}</p>}
           </section>
           {insurance && <Covered record={record} />}
           {insurance && (
             <section className="card">
-              <h2>Policy</h2>
-              <dl className="facts">
-                <Row name="Named insured">{insurance.namedInsured}</Row>
-                <Row name="Agent">{insurance.agentName}</Row>
-                <Row name="Agent's email">{insurance.agentEmail}</Row>
-                <Row name="Agent's phone">
-                  {insurance.agentPhone && <a href={dial(insurance.agentPhone)}>{insurance.agentPhone}</a>}
-                </Row>
-                <Row name="Premium">{insurance.premium !== null && money(insurance.premium)}</Row>
-                <Row name="FMCSA filing">
-                  {insurance.fmcsaFiling === null
-                    ? "Unknown"
-                    : insurance.fmcsaFiling
-                      ? "In place"
-                      : "Missing"}
-                </Row>
-              </dl>
+              <h2>Agent and premium</h2>
+              <FactGroups>
+                <FactGroup title="Agent">
+                  <Fact name="Name">{insurance.agentName}</Fact>
+                  <Fact name="Phone">
+                    {insurance.agentPhone && <a href={dial(insurance.agentPhone)}>{insurance.agentPhone}</a>}
+                  </Fact>
+                  <Fact name="Email">
+                    {insurance.agentEmail && (
+                      <a href={`mailto:${insurance.agentEmail}`}>{insurance.agentEmail}</a>
+                    )}
+                  </Fact>
+                </FactGroup>
+                <FactGroup title="Insured">
+                  <Fact name="Named insured">{insurance.namedInsured}</Fact>
+                  <Fact name="Premium">{insurance.premium !== null && money(insurance.premium)}</Fact>
+                  <Fact name="FMCSA filing">
+                    {insurance.fmcsaFiling === null
+                      ? "Unknown"
+                      : insurance.fmcsaFiling
+                        ? "In place"
+                        : "Missing"}
+                  </Fact>
+                </FactGroup>
+              </FactGroups>
             </section>
           )}
         </div>

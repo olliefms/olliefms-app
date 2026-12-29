@@ -48,7 +48,7 @@ test("an expense recorded with its receipt, and approved in part", async ({ page
   await page.waitForURL(/\/expenses\/\w+/);
   await heading(page, "Fuel, $412.20");
   await expect(card(page, "Documents")).toContainText("Fuel receipt");
-  await expect(card(page, "Assigned to")).toContainText(truck.unitNumber);
+  await expect(card(page, "Details")).toContainText(truck.unitNumber);
   const id = page.url().split("/").pop() ?? "";
 
   await press(page, "Review");
@@ -368,7 +368,7 @@ test("what a job cost recorded from the job", async ({ page }) => {
   await expect(card(page, "Cost")).toContainText("Approved$940.00");
   await page.getByRole("link", { name: "Expense", exact: true }).click();
   await heading(page, "Repair, $940.00");
-  await expect(card(page, "Assigned to")).toContainText(truck.unitNumber);
+  await expect(card(page, "Details")).toContainText(truck.unitNumber);
   await page.getByRole("link", { name: "View job" }).click();
   await heading(page, "Two drive tires");
 });

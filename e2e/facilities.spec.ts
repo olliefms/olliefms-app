@@ -154,7 +154,7 @@ test("a facility is added, and what drivers see of it reaches the stop", async (
   await page.getByLabel("Appointments").selectOption("Required");
   await page.getByRole("button", { name: "Save changes" }).click();
   await heading(page, name);
-  await expect(page.locator("main")).toContainText("Appointment required");
+  await expect(page.locator("main")).toContainText("AppointmentRequired");
   const id = new URL(page.url()).pathname.split("/").pop();
   expect(await meanwhile("GET", `facilities/${id}`)).toMatchObject({
     address: { line1: "9 Ice Road" },

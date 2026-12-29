@@ -107,6 +107,26 @@ function Detail({ invoice }: { invoice: Invoice }) {
           <section className="card">
             <h2>Details</h2>
             <dl className="facts">
+              <dt>Billed to</dt>
+              <dd>
+                {may("customers.get") ? (
+                  <Link to={`/customers/${invoice.customerId}`}>{invoice.billTo.name}</Link>
+                ) : (
+                  invoice.billTo.name
+                )}
+                {address &&
+                  `, ${[address.line1, address.line2, address.city, address.state, address.postalCode].filter(Boolean).join(", ")}`}
+              </dd>
+              <dt>Dated</dt>
+              <dd>{dayFull(invoice.invoicedOn, today)}</dd>
+              <dt>Due</dt>
+              <dd>{dayFull(invoice.dueOn, today)}</dd>
+              {invoice.factorId && (
+                <>
+                  <dt>Remit to</dt>
+                  <dd>{factor ?? "Factor"}</dd>
+                </>
+              )}
               <dt>{invoice.loads.length === 1 ? "Load" : "Loads"}</dt>
               <dd>
                 {invoice.loads.map((load, i) => (
@@ -124,26 +144,6 @@ function Detail({ invoice }: { invoice: Invoice }) {
                       {invoice.supplements.invoiceNumber}
                     </Link>
                   </dd>
-                </>
-              )}
-              <dt>Dated</dt>
-              <dd>{dayFull(invoice.invoicedOn, today)}</dd>
-              <dt>Due</dt>
-              <dd>{dayFull(invoice.dueOn, today)}</dd>
-              <dt>Billed to</dt>
-              <dd>
-                {may("customers.get") ? (
-                  <Link to={`/customers/${invoice.customerId}`}>{invoice.billTo.name}</Link>
-                ) : (
-                  invoice.billTo.name
-                )}
-                {address &&
-                  `, ${[address.line1, address.line2, address.city, address.state, address.postalCode].filter(Boolean).join(", ")}`}
-              </dd>
-              {invoice.factorId && (
-                <>
-                  <dt>Remit to</dt>
-                  <dd>{factor ?? "Factor"}</dd>
                 </>
               )}
             </dl>

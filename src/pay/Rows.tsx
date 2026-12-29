@@ -17,9 +17,11 @@ export function StatementRows(props: {
   named?: boolean;
   /** Whether these are all there are under this heading, so that they can be counted and added up. */
   whole?: boolean;
+  /** The pay date the heading has just said. */
+  day?: string;
   children?: React.ReactNode;
 }) {
-  const { title, statements, today, empty, named = true, whole = true, children } = props;
+  const { title, statements, today, empty, named = true, whole = true, day, children } = props;
   if (!statements.length && !empty) return null;
   return (
     <section className="card list loads">
@@ -35,7 +37,10 @@ export function StatementRows(props: {
       {!statements.length && <p className="muted">{empty}</p>}
       <ul>
         {statements.map((statement) => {
-          const { title: says, tone } = statementSays(statement, today);
+          const said = statementSays(statement, today);
+          const { tone } = said;
+          const says =
+            tone === "quiet" && statement.netPay && statement.payDate === day ? "Approved" : said.title;
           return (
             <li key={statement.id} className="load">
               <span>

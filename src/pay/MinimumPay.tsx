@@ -36,45 +36,48 @@ import {
 
 function Facts({ terms: { own, effective: now }, company }: { terms: MinimumTerms; company: boolean }) {
   const today = dayOf(useNow());
+  if (!now || now.basis === "none")
+    return (
+      <p className="muted">
+        {minimumSays(now)}
+        {!company && !own && " (default)"}
+      </p>
+    );
   return (
     <dl className="facts">
       <div>
-        <dt>Minimum</dt>
+        <dt>Amount</dt>
         <dd>
           {minimumSays(now)}
           {!company && !own && " (default)"}
         </dd>
       </div>
-      {now && now.basis !== "none" && (
-        <>
-          {now.basis === "miles" && (
-            <div>
-              <dt>Per missing mile</dt>
-              <dd>{missingMileSays(now)}</dd>
-            </div>
-          )}
-          <div>
-            <dt>Counts toward it</dt>
-            <dd>{countsSay(now)}</dd>
-          </div>
-          <div>
-            <dt>Days per week</dt>
-            <dd>{now.daysPerWeek}</dd>
-          </div>
-          <div>
-            <dt>Days missed</dt>
-            <dd>{MISSED[now.whenMissed]}</dd>
-          </div>
-          <div>
-            <dt>Trip paid later</dt>
-            <dd>{LATER[`${now.creditsLaterTrips}`]}</dd>
-          </div>
-          <div>
-            <dt>Periods from</dt>
-            <dd>{dayFull(now.startsOn, today)}</dd>
-          </div>
-        </>
+      {now.basis === "miles" && (
+        <div>
+          <dt>Per missing mile</dt>
+          <dd>{missingMileSays(now)}</dd>
+        </div>
       )}
+      <div>
+        <dt>Counts toward it</dt>
+        <dd>{countsSay(now)}</dd>
+      </div>
+      <div>
+        <dt>Days per week</dt>
+        <dd>{now.daysPerWeek}</dd>
+      </div>
+      <div>
+        <dt>Days missed</dt>
+        <dd>{MISSED[now.whenMissed]}</dd>
+      </div>
+      <div>
+        <dt>Trip paid later</dt>
+        <dd>{LATER[`${now.creditsLaterTrips}`]}</dd>
+      </div>
+      <div>
+        <dt>Periods from</dt>
+        <dd>{dayFull(now.startsOn, today)}</dd>
+      </div>
     </dl>
   );
 }

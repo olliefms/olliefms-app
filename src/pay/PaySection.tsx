@@ -178,6 +178,7 @@ function Today() {
             .map(({ day, statements }) => (
               <StatementRows
                 key={day}
+                day={day}
                 title={`To pay ${dayFull(day, today)}`}
                 statements={statements}
                 today={today}
@@ -280,6 +281,7 @@ function Statements({ own = false }: { own?: boolean }) {
           {byPayDate(statements).map(({ day, statements: theirs }) => (
             <StatementRows
               key={day}
+              day={day}
               title={`Pay date ${dayFull(day, today)}`}
               statements={theirs}
               today={today}

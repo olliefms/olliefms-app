@@ -223,6 +223,8 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
         ["pay", "bonuses"],
       ])
         again(key);
+    // What is applied, on account or already entered is worked out each time a draft is read.
+    if (/^(carrier_statement|load|invoice|payment|expense)/.test(kind)) again(["carrierStatements"]);
     if (/^(settlement|pay_|escrow|per_diem|minimum_pay|driver_away|bonus)/.test(kind))
       for (const key of ["settlements", "pay"]) again([key]);
     // What a driver is paid for days away can be their plan's, their terminal's, or the company's.

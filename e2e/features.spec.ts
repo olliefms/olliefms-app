@@ -62,10 +62,14 @@ test("turning a feature off names what goes with it, and says why it can't", asy
     });
   });
   await row(page, "Invoicing").getByRole("button", { name: "Turn off Invoicing" }).click();
-  await expect(sheet(page)).toContainText("Also turns off Receivables, Factoring and Accounting");
+  await expect(sheet(page)).toContainText(
+    "Also turns off Receivables, Factoring, Carrier statements and Accounting",
+  );
   await sheet(page).getByRole("button", { name: "Turn off" }).click();
   await expect(sheet(page).getByRole("alert")).toContainText("Set factored customers to direct billing");
-  expect(sent).toEqual([{ invoicing: false, receivables: false, factoring: false, accounting: false }]);
+  expect(sent).toEqual([
+    { invoicing: false, receivables: false, factoring: false, carrier_statements: false, accounting: false },
+  ]);
 });
 
 test("a feature that is off leaves the menu, and its old records can still be read and voided", async ({
@@ -80,7 +84,15 @@ test("a feature that is off leaves the menu, and its old records can still be re
     rateItems: [{ type: "linehaul", amount: 900 }],
   });
   const { id, invoiceNumber } = await meanwhile("POST", "invoices", { loadId: load.id });
-  await without(page, "invoicing", "receivables", "factoring", "accounting", "driver_pay");
+  await without(
+    page,
+    "invoicing",
+    "receivables",
+    "factoring",
+    "carrier_statements",
+    "accounting",
+    "driver_pay",
+  );
   await signIn(page, await someone("owner"), "/billing");
   await heading(page, "Invoicing");
   await expect(page.getByText("Turned off for your company.")).toBeVisible();

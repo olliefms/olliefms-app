@@ -34,6 +34,7 @@ const LOOKS: [IconName | null, string[]][] = [
   ["key", ["Edit roles", "Link user account", "New secret", "Pair again"]],
   ["people", ["Add sign-in app", "Change drivers", "Choose a driver"]],
   ["truck", ["Choose a truck", "Change truck", "Assign truck", "Dispatch", "Plan trip"]],
+  ["edit", ["Set category", "Change handling"]],
   ["link", ["Change trailers", "Link ", "Match", "Find another match", "Create sign-in link"]],
   [
     "calendar",
@@ -84,7 +85,7 @@ const LOOKS: [IconName | null, string[]][] = [
   ],
   ["clip", ["Add document", "Add receipt"]],
   ["tip", ["Add tip"]],
-  ["upload", ["Import statement"]],
+  ["upload", ["Import statement", "Paste lines"]],
   ["plus", ["Add", "New", "Enter", "Add deduction", "Add invoices", "New entry"]],
   ["plus", ["Edit extra access", "Add expense", "Open account", "New statement", "Create file"]],
   ["check", ["Approve", "Keep", "Mark done", "Confirm", "Close trip", "Mark"]],

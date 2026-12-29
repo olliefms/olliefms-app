@@ -110,6 +110,12 @@ export function billingWords(
         more: said,
       };
     }
+    case "load_not_on_statement":
+      return {
+        title: `${subject.label} isn't on a carrier statement${sum(facts.amount)}`,
+        tone: "watch",
+        more: facts.deliveredAt ? `Delivered ${when(facts.deliveredAt, undefined, now)}.` : "",
+      };
     default:
       return { title: `${subject.label} needs a look`, tone: "watch", more: "" };
   }

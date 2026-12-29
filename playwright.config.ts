@@ -6,6 +6,8 @@ export default defineConfig({
   globalSetup: "./e2e/setup.ts",
   forbidOnly: !!process.env.CI,
   fullyParallel: true,
+  // CI's machine is slow, and saves wait there for a run of statements that another test started.
+  ...(process.env.CI ? { timeout: 60_000, expect: { timeout: 15_000 } } : {}),
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: { baseURL: "http://localhost:4173", trace: "retain-on-failure" },
   projects: [

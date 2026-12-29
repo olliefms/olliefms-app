@@ -235,6 +235,10 @@ function SoFar({ shown, today }: { shown: Return; today: string }) {
           <dt>Tax to date</dt>
           <dd>{dueSays(draft.totalDue)}</dd>
         </div>
+        <div>
+          <dt>Return due</dt>
+          <dd>{dayFull(dueDay(quarter), today)}</dd>
+        </div>
       </dl>
       {rates > 0 && (
         <p className="old">
@@ -244,7 +248,7 @@ function SoFar({ shown, today }: { shown: Return; today: string }) {
       {states.length > 0 && (
         <>
           <h3>By state</h3>
-          <dl className="facts">
+          <dl className="facts sums">
             {states.map((line) => (
               <div key={`${line.jurisdiction}-${line.fuelType}`}>
                 <dt>
@@ -265,7 +269,6 @@ function SoFar({ shown, today }: { shown: Return; today: string }) {
           </dl>
         </>
       )}
-      <p className="muted">Due {dayFull(dueDay(quarter), today)}.</p>
     </section>
   );
 }

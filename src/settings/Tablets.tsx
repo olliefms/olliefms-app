@@ -178,6 +178,9 @@ function Features(props: {
               <dd className={settings[name] ? undefined : "muted"}>{settings[name] ? "On" : "Off"}</dd>
             </div>
           ))}
+        </dl>
+        <h3>Location</h3>
+        <dl className="facts across">
           {location.map((row) => (
             <div key={row.name}>
               <dt>{row.label}</dt>

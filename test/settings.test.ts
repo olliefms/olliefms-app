@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fitting } from "../src/settings/logo.js";
 import {
+  areaGroups,
   areaSays,
   areasOf,
   covers,
@@ -33,6 +34,18 @@ describe("access in plain words", () => {
       ["Users and access", "View"],
       ["parking:reserve", "Allowed"],
       ["loads:audit", "Allowed"],
+    ]);
+  });
+  it("puts them under the menu's headings, and a module's own last", () => {
+    const areas = areasOf(
+      scopes("parking:reserve", "users:read", "pay:read", "assets:read", "trips:read", "loads:read"),
+      PREFIX,
+    );
+    expect(areaGroups(areas).map((group) => [group.title, group.areas.map((area) => area.key)])).toEqual([
+      ["Operations", ["loads", "trips"]],
+      ["Fleet", ["assets"]],
+      ["Finance", ["pay"]],
+      ["Administration", ["users", "olliefms:parking:reserve"]],
     ]);
   });
   it("tells what is for one's own records from what is for all", () => {

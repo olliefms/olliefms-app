@@ -95,7 +95,9 @@ test("a trip starts where the one before it ended, and one that follows none can
     expect(words.width).toBeGreaterThan(150);
     expect(link.y).toBeGreaterThanOrEqual(words.y + words.height);
   } else {
-    expect(Math.abs(words.x - (await box(page.locator(".facts dd a").first())).x)).toBeLessThan(2);
+    expect(
+      Math.abs(words.x - (await box(page.locator(".fact-group:has(.offer) dd").first())).x),
+    ).toBeLessThan(2);
     expect(Math.abs(words.y + words.height / 2 - link.y - link.height / 2)).toBeLessThan(2);
     expect(link.x - words.x - words.width).toBeLessThan(12);
   }

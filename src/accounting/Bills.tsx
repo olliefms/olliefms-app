@@ -6,6 +6,7 @@ import { money } from "../loads/model.js";
 import { dayFull, when } from "../time.js";
 import { useAsked } from "../ui/asked.js";
 import { NamedDocuments } from "../ui/Documents.js";
+import { Fact, FactGroup, FactGroups } from "../ui/Facts.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Pager, usePiece } from "../ui/Pages.js";
 import { dial } from "../ui/phone.js";
@@ -386,16 +387,6 @@ function VendorDetail({ vendor }: { vendor: Vendor }) {
   const owed = add((bills.data?.items ?? []).filter((b) => b.status !== "void").map((b) => b.balance));
   useTitle(vendor.name);
   const named = new URLSearchParams({ vendor: vendor.id, name: vendor.name });
-  const facts: [string, string | null | undefined][] = [
-    ["Account number", vendor.accountNumber],
-    ["Terms", `${vendor.termsDays} days`],
-    ["Default account", vendor.defaultAccountId && accounts.get(vendor.defaultAccountId)],
-    ["Form 1099", vendor.form1099 && BOXES[vendor.form1099]],
-    [
-      "W-9",
-      vendor.w9ReceivedOn ? `Received ${dayFull(vendor.w9ReceivedOn, today)}` : vendor.form1099 && "Missing",
-    ],
-  ];
   return (
     <>
       <header className="top">
@@ -448,46 +439,7 @@ function VendorDetail({ vendor }: { vendor: Vendor }) {
         )}
       </header>
       {vendor.archived && <p className="old">This vendor is archived.</p>}
-      <div className="today even">
-        <div>
-          <section className="card">
-            <h2>Details</h2>
-            <dl className="facts">
-              {facts.map(
-                ([label, value]) =>
-                  value && (
-                    <div key={label}>
-                      <dt>{label}</dt>
-                      <dd>{value}</dd>
-                    </div>
-                  ),
-              )}
-              {vendor.phone && (
-                <div>
-                  <dt>Phone</dt>
-                  <dd>
-                    <a href={dial(vendor.phone)}>{vendor.phone}</a>
-                  </dd>
-                </div>
-              )}
-              {vendor.email && (
-                <div>
-                  <dt>Email</dt>
-                  <dd>
-                    <a href={`mailto:${vendor.email}`}>{vendor.email}</a>
-                  </dd>
-                </div>
-              )}
-            </dl>
-            {vendor.remitTo && (
-              <>
-                <h3>Remit to</h3>
-                <p className="notes">{vendor.remitTo}</p>
-              </>
-            )}
-            {vendor.notes && <p className="notes">{vendor.notes}</p>}
-          </section>
-        </div>
+      <div className="trip">
         <div>
           <Reading query={bills} what="Bills">
             {bills.data?.more && <Some what="bills" />}
@@ -501,6 +453,38 @@ function VendorDetail({ vendor }: { vendor: Vendor }) {
               </>
             )}
           </Reading>
+        </div>
+        <div>
+          <section className="card">
+            <h2>Details</h2>
+            <FactGroups>
+              <FactGroup title="Contact">
+                <Fact name="Phone">{vendor.phone && <a href={dial(vendor.phone)}>{vendor.phone}</a>}</Fact>
+                <Fact name="Email">
+                  {vendor.email && <a href={`mailto:${vendor.email}`}>{vendor.email}</a>}
+                </Fact>
+                <Fact name="Remit to">
+                  {vendor.remitTo && <span className="notes">{vendor.remitTo}</span>}
+                </Fact>
+              </FactGroup>
+              <FactGroup title="Billing">
+                <Fact name="Terms">{`${vendor.termsDays} days`}</Fact>
+                <Fact name="Account number">{vendor.accountNumber}</Fact>
+                <Fact name="Default account">
+                  {vendor.defaultAccountId && accounts.get(vendor.defaultAccountId)}
+                </Fact>
+              </FactGroup>
+              <FactGroup title="Tax">
+                <Fact name="Form 1099">{vendor.form1099 && BOXES[vendor.form1099]}</Fact>
+                <Fact name="W-9">
+                  {vendor.w9ReceivedOn
+                    ? `Received ${dayFull(vendor.w9ReceivedOn, today)}`
+                    : vendor.form1099 && <span className="say tone-watch">Missing</span>}
+                </Fact>
+              </FactGroup>
+            </FactGroups>
+            {vendor.notes && <p className="notes">{vendor.notes}</p>}
+          </section>
         </div>
       </div>
     </>

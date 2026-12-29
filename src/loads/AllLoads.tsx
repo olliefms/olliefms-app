@@ -56,16 +56,35 @@ export function LoadPages(props: {
   const { pages, title, customer = true } = props;
   const now = useNow();
   const maySeeTrips = useCan()("trips.list");
+  const trips = (load: Load) =>
+    listed(
+      tripsOf(load).map(({ id, tripNumber }) =>
+        maySeeTrips ? (
+          <Link key={id} to={`/trips/${id}`}>
+            {tripNumber}
+          </Link>
+        ) : (
+          tripNumber
+        ),
+      ),
+    );
   const columns: Column<Load>[] = [
     {
       name: "Load",
       sort: "loadNumber",
-      cell: ({ id, loadNumber }) => <Link to={`/loads/${id}`}>{loadNumber}</Link>,
+      cell: ({ id, loadNumber, customerRef }) => (
+        <>
+          <Link to={`/loads/${id}`}>{loadNumber}</Link>
+          {!customer && customerRef && <span className="under">{customerRef}</span>}
+        </>
+      ),
     },
     ...(customer
-      ? [{ name: "Customer", sort: "customerName", cell: (load: Load) => load.customer?.name }]
+      ? [
+          { name: "Customer", sort: "customerName", cell: (load: Load) => load.customer?.name },
+          { name: "Reference", cell: (load: Load) => load.customerRef },
+        ]
       : []),
-    { name: "Reference", cell: (load) => load.customerRef },
     {
       name: "Pickup",
       sort: "firstAppointment",
@@ -78,27 +97,18 @@ export function LoadPages(props: {
       cell: ({ stops = [] }) =>
         stops.length > 1 && <End stop={stops.at(-1)} now={now} more={stops.length - 2} />,
     },
-    {
-      name: "Trip",
-      cell: (load) =>
-        listed(
-          tripsOf(load).map(({ id, tripNumber }) =>
-            maySeeTrips ? (
-              <Link key={id} to={`/trips/${id}`}>
-                {tripNumber}
-              </Link>
-            ) : (
-              tripNumber
-            ),
-          ),
-        ),
-    },
+    ...(customer ? [{ name: "Trip", cell: trips }] : []),
     {
       name: "Status",
       cell: (load) => {
         const { title: says, tone } = loadSays(load, now);
         // The columns beside it have the times, so only what they don't say is said.
-        return <Say title={tone === "bad" || tone === "good" ? says : PHASE[phaseOf(load)]} tone={tone} />;
+        return (
+          <>
+            <Say title={tone === "bad" || tone === "good" ? says : PHASE[phaseOf(load)]} tone={tone} />
+            {!customer && <span className="under">{trips(load)}</span>}
+          </>
+        );
       },
     },
     ...(pages.rows.some(({ rateTotal }) => rateTotal !== undefined)

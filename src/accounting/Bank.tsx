@@ -340,30 +340,32 @@ function ToMatch({ account }: { account: BankAccount }) {
   return (
     <Reading query={query} what="Lines to match">
       <section className="card list" aria-label="Lines to match">
-        <h2>
-          {items.length
-            ? `${items.length}${query.data?.nextCursor || cursor ? " or more" : ""} line${items.length === 1 ? "" : "s"} to match`
-            : cursor
-              ? "No later lines are left to match"
-              : "Every line is matched"}
-        </h2>
-        {writes && ticked.length > 0 && (
-          <button
-            type="button"
-            className="button"
-            disabled={save.isPending || !online}
-            onClick={() =>
-              save.mutate(ticked.map(matchOf), {
-                onSuccess: ({ items: done }) => {
-                  say(`${done.length} line${done.length === 1 ? " is" : "s are"} matched.`);
-                  setSaid({});
-                },
-              })
-            }
-          >
-            <Glyph>{save.isPending ? "Matching…" : `Match ${ticked.length} selected`}</Glyph>
-          </button>
-        )}
+        <div className="split">
+          <h2>
+            {items.length
+              ? `${items.length}${query.data?.nextCursor || cursor ? " or more" : ""} line${items.length === 1 ? "" : "s"} to match`
+              : cursor
+                ? "No later lines are left to match"
+                : "Every line is matched"}
+          </h2>
+          {writes && ticked.length > 0 && (
+            <button
+              type="button"
+              className="button"
+              disabled={save.isPending || !online}
+              onClick={() =>
+                save.mutate(ticked.map(matchOf), {
+                  onSuccess: ({ items: done }) => {
+                    say(`${done.length} line${done.length === 1 ? " is" : "s are"} matched.`);
+                    setSaid({});
+                  },
+                })
+              }
+            >
+              <Glyph>{save.isPending ? "Matching…" : `Match ${ticked.length} selected`}</Glyph>
+            </button>
+          )}
+        </div>
         {save.error && (
           <p className="problem" role="alert">
             {refused(save.error)

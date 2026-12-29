@@ -11,6 +11,7 @@ import { MINUTE } from "../time.js";
 import { useCan, useHolds, useOn } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { COUNTRIES } from "../ui/countries.js";
+import { Fact, FactGroup, FactGroups } from "../ui/Facts.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Paged, usePages } from "../ui/Pages.js";
 import { dial } from "../ui/phone.js";
@@ -202,31 +203,12 @@ function Detail({ customer }: { customer: Customer }) {
         <div>{may("loads.list") && <Loads id={customer.id} />}</div>
         <div>
           <Owes customer={customer} />
-          <Statements customer={customer} />
-          <CustomerFactoring id={customer.id} name={customer.name} />
-          <section className="card">
-            <h2>Billing</h2>
-            <dl className="facts">
-              <dt>Terms</dt>
-              <dd>{terms(customer.paymentTermsDays)}</dd>
-              <dt>Invoices go</dt>
-              <dd>
-                {customer.invoiceDelivery.method
-                  ? WAYS[customer.invoiceDelivery.method]
-                  : customer.invoiceEmails.length
-                    ? WAYS.email
-                    : WAYS.portal}
-              </dd>
-              {customer.invoiceEmails.length > 0 && (
-                <>
-                  <dt>To</dt>
-                  <dd>{customer.invoiceEmails.join(", ")}</dd>
-                </>
-              )}
-              <dt>Required documents</dt>
-              <dd>{customer.requiredDocuments.map(paper).join(", ") || "None"}</dd>
-            </dl>
-          </section>
+          {customer.notes && (
+            <section className="card">
+              <h2>Internal notes</h2>
+              <p className="notes">{customer.notes}</p>
+            </section>
+          )}
           <section className="card">
             <h2>Contact</h2>
             <dl className="facts">
@@ -253,8 +235,32 @@ function Detail({ customer }: { customer: Customer }) {
                 </>
               )}
             </dl>
-            {customer.notes && <p className="notes">{customer.notes}</p>}
           </section>
+          <section className="card">
+            <h2>Billing</h2>
+            <dl className="facts">
+              <dt>Terms</dt>
+              <dd>{terms(customer.paymentTermsDays)}</dd>
+              <dt>Invoices go</dt>
+              <dd>
+                {customer.invoiceDelivery.method
+                  ? WAYS[customer.invoiceDelivery.method]
+                  : customer.invoiceEmails.length
+                    ? WAYS.email
+                    : WAYS.portal}
+              </dd>
+              {customer.invoiceEmails.length > 0 && (
+                <>
+                  <dt>To</dt>
+                  <dd>{customer.invoiceEmails.join(", ")}</dd>
+                </>
+              )}
+              <dt>Required documents</dt>
+              <dd>{customer.requiredDocuments.map(paper).join(", ") || "None"}</dd>
+            </dl>
+          </section>
+          <CustomerFactoring id={customer.id} name={customer.name} />
+          <Statements customer={customer} />
         </div>
       </div>
     </>
@@ -291,45 +297,48 @@ function Owes({ customer }: { customer: Customer }) {
       {exposure?.overLimit && creditLimit !== null && (
         <p className="late">Over credit limit by {money(exposure.total - creditLimit)}</p>
       )}
-      <dl className="facts">
-        {account
-          ? Object.entries(AGES)
-              .filter(([age]) => age === "current" || account.buckets[age as keyof typeof AGES])
-              .map(([age, label]) => (
-                <div key={age}>
-                  <dt>{label}</dt>
-                  <dd>{money(account.buckets[age as keyof typeof AGES])}</dd>
-                </div>
-              ))
-          : exposure && (
-              <>
-                <dt>Overdue</dt>
-                <dd>{money(exposure.overdue)}</dd>
-                <dt>Invoiced, not due yet</dt>
-                <dd>{money(exposure.invoiced)}</dd>
-              </>
-            )}
-        {account && account.credit > 0 && (
-          <>
-            <dt>Credit</dt>
-            <dd>{money(account.credit)}</dd>
-          </>
-        )}
-        {exposure && (
-          <>
-            <dt>Uninvoiced loads</dt>
-            <dd>{money(exposure.uninvoiced)}</dd>
-          </>
-        )}
-        <dt>Credit limit</dt>
-        <dd>{creditLimit === null ? "None" : money(creditLimit)}</dd>
-        {account && account.payHistory.averageDaysToPay !== null && (
-          <>
-            <dt>Average days to pay</dt>
-            <dd>{Math.round(account.payHistory.averageDaysToPay)} days</dd>
-          </>
-        )}
-      </dl>
+      <FactGroups>
+        <FactGroup>
+          {account
+            ? Object.entries(AGES)
+                .filter(([age]) => age === "current" || account.buckets[age as keyof typeof AGES])
+                .map(([age, label]) => (
+                  <div key={age}>
+                    <dt>{label}</dt>
+                    <dd>{money(account.buckets[age as keyof typeof AGES])}</dd>
+                  </div>
+                ))
+            : exposure && (
+                <>
+                  <dt>Overdue</dt>
+                  <dd>{money(exposure.overdue)}</dd>
+                  <dt>Invoiced, not due yet</dt>
+                  <dd>{money(exposure.invoiced)}</dd>
+                </>
+              )}
+          {account && account.credit > 0 && (
+            <>
+              <dt>Credit</dt>
+              <dd>{money(account.credit)}</dd>
+            </>
+          )}
+          {exposure && (
+            <>
+              <dt>Uninvoiced loads</dt>
+              <dd>{money(exposure.uninvoiced)}</dd>
+            </>
+          )}
+        </FactGroup>
+        <FactGroup>
+          <Fact name="Credit limit">{creditLimit === null ? "None" : money(creditLimit)}</Fact>
+          {account && account.payHistory.averageDaysToPay !== null && (
+            <>
+              <dt>Average days to pay</dt>
+              <dd>{Math.round(account.payHistory.averageDaysToPay)} days</dd>
+            </>
+          )}
+        </FactGroup>
+      </FactGroups>
     </section>
   );
 }

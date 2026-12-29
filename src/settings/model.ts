@@ -48,32 +48,36 @@ export const roleName = (role: string): string => ROLES[role as Role]?.label ?? 
 
 /** Each kind of record, what it is called in the server's scopes, and what else than see and change there is. */
 const AREAS: [name: string, label: string, more?: Record<string, string>][] = [
+  // Operations
   ["loads", "Loads", { cancel: "cancel", invoice: "invoice" }],
-  ["rates", "Rates and charges"],
   ["customers", "Customers"],
-  ["revenue-settlements", "Customer payments"],
   ["trips", "Trips"],
   ["stops", "Stops"],
   ["check-calls", "Check calls"],
   ["positions", "Truck positions", { write: "report" }],
   ["hos", "Driver hours"],
   ["facilities", "Locations"],
+  ["blobs", "Documents"],
+  // Fleet
   ["drivers", "Drivers"],
   ["assets", "Trucks and trailers"],
-  ["pay", "Pay rates"],
-  ["driver-settlements", "Driver statements"],
-  ["expenses", "Expenses", { review: "review" }],
   ["maintenance", "Maintenance"],
   ["compliance", "Compliance and safety"],
   ["scale-tickets", "Scale tickets"],
-  ["blobs", "Documents"],
+  ["devices", "Truck tablets"],
+  ["terminals", "Terminals and fleets"],
+  // Finance
+  ["rates", "Rates and charges"],
+  ["revenue-settlements", "Customer payments"],
+  ["pay", "Pay rates"],
+  ["driver-settlements", "Driver statements"],
+  ["expenses", "Expenses", { review: "review" }],
   ["ifta", "Fuel tax"],
   ["accounting", "Accounting"],
-  ["terminals", "Terminals and fleets"],
-  ["devices", "Truck tablets"],
-  ["events", "Audit history"],
+  // Administration
   ["users", "Users and access"],
   ["system", "Company settings", { admin: "edit" }],
+  ["events", "Audit history"],
   ["company", "All company records", { export: "export", import: "import from OllieFMS v2" }],
 ];
 const VERBS: Record<string, string> = { read: "view", write: "edit", delete: "delete" };
@@ -116,6 +120,25 @@ export function areasOf(scopes: readonly string[], prefix: string, program = fal
   const order = AREAS.map(([key]) => key);
   const at = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length);
   return [...areas.values()].sort((a, b) => at(a.key) - at(b.key));
+}
+/** The first kind of record under each heading, in the order above. */
+const HEADINGS = [
+  ["Operations", "loads"],
+  ["Fleet", "drivers"],
+  ["Finance", "rates"],
+  ["Administration", "users"],
+] as const;
+/** The same under the menu's own headings. What a module adds goes with the last. */
+export function areaGroups(areas: readonly Area[]): { title: string; areas: Area[] }[] {
+  const order = AREAS.map(([key]) => key);
+  const from = (key: string) => order.indexOf(key);
+  const under = (area: Area) =>
+    order.includes(area.key)
+      ? HEADINGS.findLast(([, first]) => from(first) <= from(area.key))?.[0]
+      : "Administration";
+  return HEADINGS.map(([title]) => ({ title, areas: areas.filter((area) => under(area) === title) })).filter(
+    (group) => group.areas.length,
+  );
 }
 /** "View, edit", with what somebody may do only to their own records after it. */
 export function areaSays({ can }: Area): string {

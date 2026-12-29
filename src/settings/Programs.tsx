@@ -268,12 +268,16 @@ function Detail({ program }: { program: Program }) {
                   <dd className="address">{doors.resource}</dd>
                 </div>
               )}
-              {program.redirectUris.map((uri) => (
-                <div key={uri}>
-                  <dt>Redirect URIs</dt>
-                  <dd className="address">{uri}</dd>
+              {program.redirectUris.length > 0 && (
+                <div>
+                  <dt>{program.redirectUris.length === 1 ? "Redirect URI" : "Redirect URIs"}</dt>
+                  <dd className="address">
+                    {program.redirectUris.map((uri) => (
+                      <div key={uri}>{uri}</div>
+                    ))}
+                  </dd>
                 </div>
-              ))}
+              )}
               <div>
                 <dt>Last used</dt>
                 <dd>{program.lastUsedAt ? when(program.lastUsedAt) : "Never"}</dd>

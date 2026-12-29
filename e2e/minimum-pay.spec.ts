@@ -29,7 +29,7 @@ test("the company's minimum is set, changed and taken away", async ({ page }) =>
   });
   await signIn(page, await someone("fleet_manager"), "/driver-pay/rates");
   const company = card(page, "Company minimum pay");
-  await expect(company).toContainText("MinimumNone");
+  await expect(company).toContainText("Company minimum payNone");
   await company.getByRole("button", { name: /^Edit/ }).click();
   await inSheet(page)
     .getByRole("combobox", { name: "Minimum", exact: true })
@@ -68,7 +68,7 @@ test("the company's minimum is set, changed and taken away", async ({ page }) =>
   await company.getByRole("button", { name: /^Edit/ }).click();
   await inSheet(page).getByRole("combobox", { name: "Minimum", exact: true }).selectOption({ label: "None" });
   await press(page, "Save changes");
-  await expect(company).toContainText("MinimumNone");
+  await expect(company).toContainText("Company minimum payNone");
   expect(sent[2]).toMatchObject({ basis: "none", whenMissed: "lose", countsBonuses: true });
 });
 

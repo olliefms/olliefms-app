@@ -75,11 +75,19 @@ function TermFacts(props: {
     level.kind !== "company" && own[name] === null ? from : "";
   const amount = now.method === "per_day" ? "dailyAmount" : "amountPerMile";
   const out = level.kind === "driver" && choosesFor(terms, above) && own.joined !== true;
+  // None at all takes one line, beside the heading.
+  if (now.method === "none" && !homeOnly && !own.homeFacilityId && level.kind !== "terminal")
+    return (
+      <p className="muted">
+        {out ? "Not joined" : termsSay(now)}
+        {!out && theirs("method")}
+      </p>
+    );
   return (
     <dl className="facts">
       {!homeOnly && (
         <div>
-          <dt>Per diem</dt>
+          <dt>{level.kind === "terminal" ? "Per diem" : "Amount"}</dt>
           <dd>
             {out ? "Not joined" : termsSay(now)}
             {!out && (now.method === "none" ? theirs("method") : theirs(amount))}

@@ -58,8 +58,11 @@ function useFigures(period: Period, enabled: boolean) {
   });
 }
 
+/** The kinds of things this person is told need attention, once that is read. */
+type Listed = Set<string> | undefined;
+
 /** How the company and its fleet did, as far as this person may see. */
-export function Performance() {
+export function Performance({ listed }: { listed: Listed }) {
   // The scopes that open the figures are the office's: a driver's own give none.
   const me = useMe();
   const allowed = useCan()("performance.get") && reach(me, "performance.get") !== "own";
@@ -73,7 +76,14 @@ export function Performance() {
   return (
     <section className="home-performance" aria-labelledby="performance">
       <div className="split home-heading">
-        <h2 id="performance">Performance</h2>
+        <div>
+          <h2 id="performance">Performance</h2>
+          {query.data && (
+            <p className="muted">
+              {spanOf(query.data.current)}, compared with {spanOf(query.data.previous)}
+            </p>
+          )}
+        </div>
         <nav className="views" aria-label="Period">
           {PERIODS.map(({ days, label }) => (
             <Link
@@ -89,13 +99,13 @@ export function Performance() {
         </nav>
       </div>
       <Reading query={query} what="Performance">
-        {query.data && <All figures={query.data} waiting={query.isPlaceholderData} />}
+        {query.data && <All figures={query.data} waiting={query.isPlaceholderData} listed={listed} />}
       </Reading>
     </section>
   );
 }
 
-function All({ figures, waiting }: { figures: Figures; waiting: boolean }) {
+function All({ figures, waiting, listed }: { figures: Figures; waiting: boolean; listed: Listed }) {
   const { current, previous, trucks, customers } = figures;
   const nothing = ![current, previous].some(
     (part) =>
@@ -108,8 +118,7 @@ function All({ figures, waiting }: { figures: Figures; waiting: boolean }) {
   if (nothing) return <p className="card muted">Nothing recorded since {date(previous.from)}.</p>;
   return (
     <div className="home-figures" aria-busy={waiting}>
-      <Tiles current={current} previous={previous} />
-      <Missing current={current} previous={previous} />
+      <Summary current={current} previous={previous} listed={listed} />
       <Charts series={figures.series} />
       {(trucks || customers) && (
         <div className="home-pair">
@@ -121,64 +130,60 @@ function All({ figures, waiting }: { figures: Figures; waiting: boolean }) {
   );
 }
 
-function Tiles({ current, previous }: { current: Part; previous: Part }) {
+type Line = [name: string, value: string | undefined, change: ReturnType<typeof changed>];
+
+/** What was earned, driven, on time and spent: each its main figure, with what explains it under it. */
+function Summary({ current, previous, listed }: { current: Part; previous: Part; listed: Listed }) {
   const now = ratios(current);
   const then = ratios(previous);
   const { work, revenue, spending } = current;
-  const tiles: [string, string | undefined, ReturnType<typeof changed>][] = [
-    ["Revenue", revenue && dollars(revenue.total), changed(revenue?.total, previous.revenue?.total)],
+  const as = (say: (value: number) => string, value?: number) =>
+    value === undefined ? undefined : say(value);
+  const groups: Line[][] = [
     [
-      "Revenue per mile",
-      now.aMile === undefined ? undefined : money(now.aMile),
-      changed(now.aMile, then.aMile),
-    ],
-    ["Loads", revenue && count(revenue.loads), changed(revenue?.loads, previous.revenue?.loads)],
-    [
-      "Trips completed",
-      !revenue && work ? count(work.trips) : undefined,
-      changed(work?.trips, previous.work?.trips),
-    ],
-    ["Miles", now.miles === undefined ? undefined : count(now.miles), changed(now.miles, then.miles)],
-    [
-      "Empty miles",
-      now.empty === undefined ? undefined : share(now.empty),
-      changed(now.empty, then.empty, true),
+      ["Revenue", as(dollars, revenue?.total), changed(revenue?.total, previous.revenue?.total)],
+      ["Per mile", as(money, now.aMile), changed(now.aMile, then.aMile)],
+      ["Loads", as(count, revenue?.loads), changed(revenue?.loads, previous.revenue?.loads)],
     ],
     [
-      "On-time pickups",
-      now.pickups === undefined ? undefined : share(now.pickups),
-      changed(now.pickups, then.pickups, true),
+      ["Miles", as(count, now.miles), changed(now.miles, then.miles)],
+      ["Empty", as(share, now.empty), changed(now.empty, then.empty, true)],
+      ["Trips", as(count, work?.trips), changed(work?.trips, previous.work?.trips)],
     ],
     [
-      "On-time deliveries",
-      now.deliveries === undefined ? undefined : share(now.deliveries),
-      changed(now.deliveries, then.deliveries, true),
+      ["On-time deliveries", as(share, now.deliveries), changed(now.deliveries, then.deliveries, true)],
+      [
+        now.deliveries === undefined ? "On-time pickups" : "Pickups",
+        as(share, now.pickups),
+        changed(now.pickups, then.pickups, true),
+      ],
     ],
-    ["Expenses", spending && dollars(spending.total), changed(spending?.total, previous.spending?.total)],
     [
-      "Expenses per mile",
-      now.costAMile === undefined ? undefined : money(now.costAMile),
-      changed(now.costAMile, then.costAMile),
+      ["Expenses", as(dollars, spending?.total), changed(spending?.total, previous.spending?.total)],
+      ["Per mile", as(money, now.costAMile), changed(now.costAMile, then.costAMile)],
     ],
   ];
+  const shown = groups
+    .map((lines) => lines.filter(([, value]) => value !== undefined))
+    .filter((g) => g.length);
   return (
     <div className="card home-numbers">
-      <p className="muted">
-        {spanOf(current)}, compared with {spanOf(previous)}
-      </p>
-      <dl className="home-tiles">
-        {tiles.map(
-          ([name, value, change]) =>
-            value !== undefined && (
+      <div className="home-groups">
+        {shown.map((lines) => (
+          <dl key={lines[0]?.[0]}>
+            {lines.map(([name, value, change]) => (
               <div key={name}>
                 <dt>{name}</dt>
                 <dd>
-                  <strong>{value}</strong> <Change change={change} />
+                  <strong>{value}</strong>
+                  <Change change={change} />
                 </dd>
               </div>
-            ),
-        )}
-      </dl>
+            ))}
+          </dl>
+        ))}
+      </div>
+      <Missing current={current} previous={previous} listed={listed} />
     </div>
   );
 }
@@ -196,14 +201,18 @@ function Change({ change }: { change: ReturnType<typeof changed> }) {
   );
 }
 
-/** What the figures lack: they are too low, or a rate per mile too high, by as much. */
-function Missing({ current, previous }: { current: Part; previous: Part }) {
+/**
+ * What the figures lack, for whoever isn't told of it under "needs attention": they can't enter it, or it can't be
+ * entered any more.
+ */
+function Missing({ current, previous, listed }: { current: Part; previous: Part; listed: Listed }) {
+  if (!listed) return null;
   const lacks = ({ work, revenue }: Part) => {
-    const loads = revenue?.loadsWithoutRevenue ?? 0;
-    const trips = work?.tripsWithoutMiles ?? 0;
+    const loads = listed.has("load_rate_missing") ? 0 : (revenue?.loadsWithoutRevenue ?? 0);
+    const trips = listed.has("trip_miles_missing") ? 0 : (work?.tripsWithoutMiles ?? 0);
     return [
       loads > 0 && `${plural(loads, "load")} with no charges`,
-      trips > 0 && `${plural(trips, "trip")} with miles missing`,
+      trips > 0 && `${plural(trips, "trip")} missing miles`,
     ]
       .filter(Boolean)
       .join(", ");
@@ -212,7 +221,7 @@ function Missing({ current, previous }: { current: Part; previous: Part }) {
   const before = lacks(previous);
   if (!now && !before) return null;
   return (
-    <p className="old">
+    <p className="muted">
       Not complete: {[now, before && `${before} in ${spanOf(previous)}`].filter(Boolean).join("; ")}.
     </p>
   );

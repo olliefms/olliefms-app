@@ -2,7 +2,14 @@ import { reach } from "@olliefms/sdk";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useMe, useOnline, useTitle } from "../app.js";
-import { type Item, stillTrue, tabletStill, tabletWords, useAttention } from "../attention/attention.js";
+import {
+  type Item,
+  stillTrue,
+  tabletStill,
+  tabletWords,
+  useAttention,
+  useCountedSections,
+} from "../attention/attention.js";
 import { Aging } from "../billing/BillingSection.js";
 import { money } from "../loads/model.js";
 import { sectionsFor } from "../sections.js";
@@ -11,7 +18,7 @@ import type { Trip } from "../trips/model.js";
 import { useCan, useNow, useOpenTrips, useOwnTrips, useSeesStops, useTrucks } from "../trips/queries.js";
 import { Icon } from "../ui/Icon.js";
 import { Reading } from "../ui/Reading.js";
-import { lineOf, sorted, togetherSays, trucksNow } from "./model.js";
+import { labelOf, lineOf, sorted, togetherSays, trucksNow } from "./model.js";
 import { Performance } from "./Performance.js";
 
 /** Everything that needs somebody, whatever section it is in, and how the company is doing. */
@@ -23,23 +30,30 @@ export function HomePage() {
   useEffect(() => {
     if (online) setAsks(true);
   }, [online]);
+  const open = useOpenTrips(useCan()("trips.list"));
+  const trips = useMemo(() => new Map(open.data?.trips.map((trip) => [trip.id, trip])), [open.data]);
+  const all = useAll(trips);
+  // Unknown until every list is read.
+  const listed = all.lists.every(({ query }) => query.data)
+    ? new Set(all.items.map(({ kind }) => kind))
+    : undefined;
   return (
     <>
       <h1>Home</h1>
       <div className="today home-now">
-        <Needs />
+        <Needs {...all} trips={trips} />
         <div>
           {asks && <TrucksNow />}
           {asks && <Aging />}
         </div>
       </div>
-      {asks && <Performance />}
+      {asks && <Performance listed={listed} />}
     </>
   );
 }
 
 /** The sections whose lists come together here, in the order they are read. */
-const LISTS = ["trips", "loads", "maintenance", "compliance", "billing"] as const;
+const LISTS = ["trips", "loads", "maintenance", "compliance", "billing", "expenses"] as const;
 
 /**
  * Each section's own list, for those this person has. What one shows, its section shows too. A person's own trips
@@ -48,13 +62,16 @@ const LISTS = ["trips", "loads", "maintenance", "compliance", "billing"] as cons
 function useAll(trips: Map<string, Trip>) {
   const me = useMe();
   const now = useNow();
+  const counted = useCountedSections();
   const has = useMemo(() => {
     const ids = new Set(sectionsFor(me).map(({ id }) => id));
     if (reach(me, "trips.list") === "own") ids.delete("trips");
     if (ids.has("fuel-tax")) ids.add("compliance");
+    // Not for whoever only reads them, and a server from before it had this list would refuse to be asked.
+    if (!counted?.has("expenses")) ids.delete("expenses");
     return ids;
-  }, [me]);
-  // Always the same five, so always as many hooks.
+  }, [me, counted]);
+  // Always the same ones, so always as many hooks.
   const lists = LISTS.map((section) => ({
     section,
     asked: has.has(section),
@@ -70,7 +87,7 @@ function useAll(trips: Map<string, Trip>) {
       const trip = trips.get(item.subject.id);
       return !trip || stillTrue(item, trip);
     });
-  return { lists, items, now };
+  return { lists, items, now, counted: !!counted };
 }
 
 const LABELS = {
@@ -79,6 +96,7 @@ const LABELS = {
   maintenance: "Maintenance",
   compliance: "Compliance",
   billing: "Billing",
+  expenses: "Expenses",
 };
 const ICONS = {
   trips: "truck",
@@ -86,12 +104,11 @@ const ICONS = {
   maintenance: "wrench",
   compliance: "shield",
   billing: "bill",
+  expenses: "card",
 } as const;
 
-function Needs() {
-  const open = useOpenTrips(useCan()("trips.list"));
-  const trips = useMemo(() => new Map(open.data?.trips.map((trip) => [trip.id, trip])), [open.data]);
-  const { lists, items, now } = useAll(trips);
+function Needs(props: ReturnType<typeof useAll> & { trips: Map<string, Trip> }) {
+  const { lists, items, now, trips, counted } = props;
   const today = dayOf(now);
   if (!lists.length) return null;
   const read = lists.filter(({ query }) => query.data);
@@ -106,7 +123,7 @@ function Needs() {
       <h2 id="needs">
         {items.length
           ? `${items.length} need${items.length === 1 ? "s" : ""} attention`
-          : read.length < lists.length
+          : read.length < lists.length || !counted
             ? "Needs attention"
             : "Nothing needs attention"}
       </h2>
@@ -147,10 +164,22 @@ function Needs() {
           <li key={some.kind} className="home-need home-rest">
             <Icon name={ICONS[some.section as keyof typeof ICONS]} />
             <p>
-              <Link to={some.kind === "ifta_return_due" ? "/fuel-tax" : `/${some.section}`}>
+              <Link
+                to={
+                  some.only
+                    ? lineOf(some.only, trips, today, now).to
+                    : some.kind === "ifta_return_due"
+                      ? "/fuel-tax"
+                      : `/${some.section}`
+                }
+              >
                 {togetherSays(some)}
               </Link>{" "}
-              {some.amount ? <span className="muted">{money(some.amount)}</span> : null}
+              <span className="muted">
+                {[some.only && labelOf(some.only), some.amount ? money(some.amount) : ""]
+                  .filter(Boolean)
+                  .join(", ")}
+              </span>
             </p>
           </li>
         ))}

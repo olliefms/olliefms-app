@@ -2,6 +2,8 @@ import { expect, it } from "vitest";
 import type { Item } from "../src/attention/attention.js";
 import {
   changed,
+  labelOf,
+  lineOf,
   type Part,
   periodOf,
   ratios,
@@ -36,6 +38,30 @@ it("lists what can't wait, a few of each kind, and says the rest in a line for e
   // A sum only where every one of them has one.
   expect(rest.map(({ amount }) => amount)).toEqual([undefined, undefined, 301.5, undefined]);
   expect(now.length + rest.reduce((sum, { count }) => sum + count, 0)).toBe(items.length);
+});
+
+it("leads straight to the one there is, and adds up expenses to review", () => {
+  const paid = (n: number, facts: object) => ({
+    ...item("expense_to_review", "today", n, facts),
+    section: "expenses" as const,
+    subject: { type: "expense" as const, id: `e${n}`, label: "parking" },
+    related: [{ type: "driver" as const, id: "d", label: "Dan" }],
+  });
+  const one = paid(1, { category: "parking", vendor: null, cost: 21.5 }) as Item;
+  const [alone] = sorted([one]).rest;
+  expect(alone?.only).toBe(one);
+  expect(labelOf(one)).toBe("Parking");
+  expect(lineOf(one, new Map(), "2026-01-01", 0)).toMatchObject({
+    to: "/expenses/e1",
+    title: "Parking, $21.50",
+    facts: ["Dan.", ""],
+  });
+  const other = paid(2, { category: "fuel", vendor: "Pilot", cost: 100 }) as Item;
+  expect(labelOf(other)).toBe("Pilot");
+  const [both] = sorted([one, other]).rest;
+  expect(both).toMatchObject({ count: 2, amount: 121.5 });
+  expect(both?.only).toBeUndefined();
+  expect(both && togetherSays(both)).toBe("2 expenses to review");
 });
 
 it("names a kind that a newer server has added", () => {

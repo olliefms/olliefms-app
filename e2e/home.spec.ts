@@ -83,16 +83,28 @@ test("shows how the company did beside the days before, and says what is missing
     asked.push(new URL(route.request().url()));
     return route.fulfill({ json: FIGURES, headers: { "access-control-allow-origin": "*" } });
   });
+  let items: object[] = [];
+  await page.route(`${SERVER}/v1/attention?*`, (route) => {
+    const section = new URL(route.request().url()).searchParams.get("section");
+    return route.fulfill({
+      json: { asOf: new Date().toISOString(), items: section === "loads" ? items : [], nextCursor: null },
+      headers: { "access-control-allow-origin": "*" },
+    });
+  });
   await signIn(page, await someone());
   const performance = page.getByRole("region", { name: "Performance" });
   await expect(performance).toContainText("Mar 2 to Mar 15, compared with Feb 16 to Mar 1");
-  const figure = (name: string) =>
-    performance.locator("dl > div").filter({ has: page.getByText(name, { exact: true }) });
-  await expect(figure("Revenue")).toContainText("$2,500 ▲ up 25%");
-  await expect(figure("Revenue per mile")).toContainText("$2.50");
-  await expect(figure("Empty miles")).toContainText("10% No change");
-  await expect(figure("On-time deliveries")).toContainText("75% ▼ down 25 pts");
-  await expect(figure("Expenses per mile")).toContainText("$0.50");
+  const figure = (name: string, group = name) =>
+    performance
+      .locator("dl")
+      .filter({ has: page.getByText(group, { exact: true }) })
+      .locator("div")
+      .filter({ has: page.getByText(name, { exact: true }) });
+  await expect(figure("Revenue")).toContainText(/\$2,500\s*▲ up 25%/);
+  await expect(figure("Per mile", "Revenue")).toContainText("$2.50");
+  await expect(figure("Empty", "Miles")).toContainText(/10%\s*No change/);
+  await expect(figure("On-time deliveries")).toContainText(/75%\s*▼ down 25 pts/);
+  await expect(figure("Per mile", "Expenses")).toContainText("$0.50");
   await expect(performance.getByText("Not complete: 1 load with no charges.")).toBeVisible();
   await expect(
     performance.getByRole("listitem").filter({ hasText: "Mar 9 to Mar 15: $1,500, 4 loads" }),
@@ -104,6 +116,27 @@ test("shows how the company did beside the days before, and says what is missing
   // Without a pointer to put on the bars.
   await performance.getByText("Figures", { exact: true }).first().press("Enter");
   await expect(performance.getByRole("table", { name: "Revenue by week" })).toContainText("$1,500");
+
+  // Said once: not here for whoever is told of it above, where it leads to the load.
+  items = [
+    {
+      key: "load_rate_missing:l1",
+      kind: "load_rate_missing",
+      section: "loads",
+      urgency: "today",
+      dueAt: null,
+      subject: { type: "load", id: "l1", label: "L-77" },
+      related: [],
+      facts: {},
+      operations: ["loads.update"],
+    },
+  ];
+  await page.reload();
+  const needs = page.getByRole("region", { name: "1 needs attention" });
+  await expect(needs.getByRole("listitem")).toContainText("1 load with no charges L-77");
+  await expect(needs.getByRole("link")).toHaveAttribute("href", "/loads/l1");
+  await expect(figure("Revenue")).toBeVisible();
+  await expect(performance.getByText("Not complete")).toHaveCount(0);
 
   await performance.getByRole("link", { name: "7 days" }).click();
   await expect(page).toHaveURL(/days=7/);
@@ -137,7 +170,7 @@ test("shows no money to somebody who may not see rates, and no Home to a driver"
   await signIn(page, await someone(["trips:read", "stops:read", "loads:read"]));
   await heading(page, "Home");
   const performance = page.getByRole("region", { name: "Performance" });
-  await expect(performance).toContainText(/Trips completed|Nothing recorded/);
+  await expect(performance).toContainText(/Trips|Nothing recorded/);
   await expect(page.getByText(/Revenue|owed to you|\$/)).toHaveCount(0);
 
   const theirs = await (await browser.newContext(info.project.use)).newPage();

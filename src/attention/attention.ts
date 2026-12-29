@@ -32,6 +32,24 @@ export function useAttention(section: SectionId, enabled = true) {
   });
 }
 
+function useCounted() {
+  const { client } = useInstall().session;
+  return useQuery({
+    queryKey: ["attention", "counts"],
+    refetchInterval: EVERY,
+    queryFn: () => client.attention.counts(),
+  });
+}
+
+/** The sections the server lists for this person: an older server knows fewer. Undefined until it has said. */
+export function useCountedSections(): Set<string> | undefined {
+  const { data, isPending } = useCounted();
+  return useMemo(
+    () => (isPending ? undefined : new Set(data?.sections.map(({ section }) => section))),
+    [data, isPending],
+  );
+}
+
 /** How many things the lists on screen hold, as "trips:4 loads:2". */
 export const listed = (queries: QueryClient) =>
   queries
@@ -47,12 +65,7 @@ export const listed = (queries: QueryClient) =>
  * the server counts again, so the menu goes by the list and never disagrees with the page beside it.
  */
 export function useCounts(): Map<string, number> {
-  const { client } = useInstall().session;
-  const { data } = useQuery({
-    queryKey: ["attention", "counts"],
-    refetchInterval: EVERY,
-    queryFn: () => client.attention.counts(),
-  });
+  const { data } = useCounted();
   const queries = useQueryClient();
   const shown = useSyncExternalStore(
     useCallback((changed) => queries.getQueryCache().subscribe(changed), [queries]),
@@ -68,6 +81,9 @@ export function useCounts(): Map<string, number> {
   }, [data, shown]);
 }
 
+/** Kinds that say nothing of how the trip itself is going. */
+export const BESIDE = new Set(["trip_unconfirmed", "trip_miles_missing"]);
+
 /** The first, and so most urgent, item about each trip. */
 export function useTripItems(): Map<string, Item> {
   const { data } = useAttention("trips");
@@ -75,8 +91,8 @@ export function useTripItems(): Map<string, Item> {
     () =>
       new Map(
         [...(data ?? [])]
-          // Whether a driver has confirmed a change says nothing of how the trip is going.
-          .filter(({ kind, subject }) => kind !== "trip_unconfirmed" && subject.type === "trip")
+          // Whether a driver has confirmed a change says nothing of how the trip is going, nor do its miles.
+          .filter(({ kind, subject }) => !BESIDE.has(kind) && subject.type === "trip")
           .reverse()
           .map((item) => [item.subject.id, item]),
       ),
@@ -213,6 +229,14 @@ export function tripWords(
         item.urgency === "now" ? "bad" : "watch",
         `Waiting ${duration(facts.minutesWaiting ?? 0)}.`,
       );
+    case "trip_miles_missing": {
+      const { missingMiles = [], deliveredAt } = facts;
+      return say(
+        `Missing ${missingMiles.length === 1 ? (missingMiles[0] === "loaded" ? "loaded " : "empty ") : ""}miles`,
+        "quiet",
+        deliveredAt ? `Delivered ${when(deliveredAt, trip?.stops?.at(-1)?.timezone, now)}.` : "",
+      );
+    }
     default:
       return say("Needs review", "watch");
   }
@@ -227,6 +251,8 @@ export function stillTrue(item: Item, trip: Trip): boolean {
     const driver = item.related[0]?.id;
     return trip.confirmations?.some((one) => one.driver.id === driver && one.waiting) ?? true;
   }
+  if (item.kind === "trip_miles_missing")
+    return trip.status !== "cancelled" && (trip.loadedMiles === null || trip.deadheadMiles === null);
   if (!isOpen(trip)) return false;
   if (item.kind === "trip_unassigned") return trip.status === "planned";
   const stop = trip.stops?.find((s) => s.id === item.facts.stopId);

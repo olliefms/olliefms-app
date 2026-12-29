@@ -4,10 +4,14 @@ import { useState } from "react";
 
 /** Whether trying again unchanged could still be the same request, or this one was turned down. */
 export const refused = (e: Error) =>
-  e instanceof OllieApiError &&
-  e.status < 500 &&
-  ![408, 425, 429].includes(e.status) &&
-  e.code !== "idempotency-in-progress";
+  e instanceof Outdated ||
+  (e instanceof OllieApiError &&
+    e.status < 500 &&
+    ![408, 425, 429].includes(e.status) &&
+    e.code !== "idempotency-in-progress");
+
+/** Not sent at all, because it went by what is no longer so. */
+export class Outdated extends Error {}
 
 /**
  * A request's key, kept while the same thing is asked for again after a lost answer. The server
@@ -96,7 +100,7 @@ export function openedOn(what: string) {
   let sent: string | undefined;
   return async (idempotencyKey: string, changed: () => Promise<boolean>) => {
     if (sent !== idempotencyKey && (await changed()))
-      throw new Error(`Someone else changed this ${what}. Not saved. Reopen it to see the changes.`);
+      throw new Outdated(`Someone else changed this ${what}. Not saved. Reopen it to see the changes.`);
     sent = idempotencyKey;
   };
 }

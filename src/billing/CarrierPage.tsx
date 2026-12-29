@@ -1,11 +1,11 @@
 import { OllieApiError } from "@olliefms/sdk";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { NotFound, useInstall, useTitle } from "../app.js";
 import { CATEGORIES } from "../expenses/model.js";
 import { useExpenses, useFleetClock, useNames } from "../expenses/queries.js";
 import { money } from "../loads/model.js";
-import { openedOn } from "../save.js";
+import { Outdated, openedOn } from "../save.js";
 import { addDays, dayFull } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
@@ -28,12 +28,14 @@ import {
   choices,
   EFFECTS,
   EXTRAS,
+  handlings,
   type Line,
   type LineIn,
   type LoadIn,
   type Outcome,
   type Statement,
   sameLine,
+  sameOutcome,
   signed,
   statusSays,
   TREATMENTS,
@@ -141,7 +143,12 @@ function Does({ statement }: { statement: Statement }) {
           Mark paid
         </Opens>
       )}
-      {!draft && may("carrierStatements.create") && (
+      {status === "void" && may("carrierStatements.create") && (
+        <Link className="button" to={`/billing/carrier/new?again=${id}`}>
+          <Glyph>Enter again</Glyph>
+        </Link>
+      )}
+      {status === "recorded" && may("carrierStatements.create") && (
         <Link className="button quiet" to={`/billing/carrier/new?after=${id}`}>
           <Glyph>Enter next statement</Glyph>
         </Link>
@@ -201,9 +208,17 @@ function Record({ statement, close }: { statement: Statement; close: () => void 
   const { client } = useInstall().session;
   const { today } = useFleetClock();
   const boxes = useBoxes({ paidOn: statement.paidOn ?? "" });
+  // What is shown here is what is recorded, or nothing is.
+  const shown = useRef(statement);
+  const [guard] = useState(() => openedOn("statement"));
   const save = useStatementSave(async ({ paidOn }: { paidOn: string }, idempotencyKey) => {
-    if (paidOn !== (statement.paidOn ?? ""))
-      await client.carrierStatements.update(
+    await guard(idempotencyKey, async () => {
+      const now = await client.carrierStatements.get(statement.id);
+      if (now.status !== "draft") throw new Outdated("It is recorded already.");
+      return !sameOutcome(now, shown.current);
+    });
+    if (paidOn !== (shown.current.paidOn ?? ""))
+      shown.current = await client.carrierStatements.update(
         statement.id,
         { paidOn: paidOn || null },
         { idempotencyKey: `${idempotencyKey}-paid` },
@@ -316,6 +331,7 @@ function Checks({ statement }: { statement: Statement }) {
 
 /** The one thing that settles a check, where there is one. The rest are put right in the form. */
 function Fix({ check, statement }: { check: Check; statement: Statement }): ReactNode {
+  const may = useCan();
   const line = statement.lines.find(({ id }) => id === check.lineId);
   const load = statement.loads.find(({ loadId }) => loadId === check.loadId);
   switch (check.code) {
@@ -347,7 +363,12 @@ function Fix({ check, statement }: { check: Check; statement: Statement }): Reac
     case "expense_maybe_counted":
     case "expense_unavailable":
     case "expenses_exceed_line":
-      return line && <MatchButton line={line} statement={statement} likely={check.expenseIds ?? []} />;
+      return (
+        line &&
+        may("expenses.list") && (
+          <MatchButton line={line} statement={statement} likely={check.expenseIds ?? []} />
+        )
+      );
     default:
       return null;
   }
@@ -393,10 +414,8 @@ function SetCategory(props: { line: Line; statement: Statement; close: () => voi
       close={close}
       onSubmit={() => {
         const [kind, name] = category.split(":");
-        save.mutate(
-          { id: line.id, change: { kind, category: name } as Partial<LineIn> },
-          { onSuccess: close },
-        );
+        const change = { kind, category: name, ...(isCost(kind, name) ? {} : { expenseIds: [] }) };
+        save.mutate({ id: line.id, change: change as Partial<LineIn> }, { onSuccess: close });
       }}
     >
       <label className="field">
@@ -419,7 +438,12 @@ function SetCategory(props: { line: Line; statement: Statement; close: () => voi
   );
 }
 
+const isCost = (kind?: string, category?: string | null) =>
+  kind === "deduction" && !!category && !["escrow", "advance", "loan"].includes(category);
+
 const AROUND = 45;
+/** The carrier's charge is a cost of the company's whatever was thought of the receipt. */
+const COUNTS = ["approved", "rejected"];
 
 /** Expenses entered before that a deduction is the same money as, so that they aren't counted twice. */
 function MatchExpenses(props: { line: Line; statement: Statement; likely?: string[]; close: () => void }) {
@@ -427,10 +451,9 @@ function MatchExpenses(props: { line: Line; statement: Statement; likely?: strin
   const { today } = useFleetClock();
   const names = useNames();
   const named = line.expenses.filter(({ made }) => !made).map(({ expenseId }) => expenseId);
-  const [chosen, setChosen] = useState([...new Set([...named, ...likely.slice(0, named.length ? 0 : 1)])]);
+  const [chosen, setChosen] = useState(named);
   const about = line.occurredOn ?? statement.periodEnd;
   const query = useExpenses({
-    status: "approved",
     paidBy: "company",
     from: addDays(about, -AROUND),
     to: addDays(about, AROUND),
@@ -442,15 +465,22 @@ function MatchExpenses(props: { line: Line; statement: Statement; likely?: strin
     Number(cents(of) === cents(amount)) * 2 +
     Number(category === line.category);
   const [order, setOrder] = useState<string[]>();
-  const all = query.data?.expenses ?? [];
-  if (!order && query.data) setOrder([...all].sort((a, b) => rank(b) - rank(a)).map(({ id }) => id));
+  const all = (query.data?.expenses ?? []).filter(({ status }) => COUNTS.includes(status));
+  if (!order && query.data) {
+    setOrder([...all].sort((a, b) => rank(b) - rank(a)).map(({ id }) => id));
+    // Only one that can be seen is chosen for somebody.
+    const best = likely.find((id) => all.some((expense) => expense.id === id));
+    if (!named.length && best) setChosen([best]);
+  }
   const found = (order ?? []).flatMap((id) => all.find((expense) => expense.id === id) ?? []);
-  const sum =
-    all.filter(({ id }) => chosen.includes(id)).reduce((so, one) => so + cents(one.amount), 0) / 100;
   // Named already, but voided or too long ago to be in the list. They can only be taken off.
   const others = query.data
     ? line.expenses.filter(({ made, expenseId }) => !made && !all.some(({ id }) => id === expenseId))
     : [];
+  const sum =
+    [...all, ...others.map(({ expenseId, amount: of }) => ({ id: expenseId, amount: of }))]
+      .filter(({ id }) => chosen.includes(id))
+      .reduce((so, one) => so + cents(one.amount), 0) / 100;
   const save = useLineSave(statement);
   return (
     <Sheet
@@ -499,6 +529,7 @@ function MatchExpenses(props: { line: Line; statement: Statement; likely?: strin
                     dayFull(expense.incurredOn, today),
                     expense.vendor,
                     expense.truckId && names.get(expense.truckId),
+                    expense.status === "rejected" && "rejected",
                   ]
                     .filter(Boolean)
                     .join(", ")}
@@ -507,7 +538,7 @@ function MatchExpenses(props: { line: Line; statement: Statement; likely?: strin
             ))}
           </div>
         ) : (
-          <p className="muted">No approved company expenses around this date.</p>
+          <p className="muted">No company expenses around this date.</p>
         )}
       </Reading>
       <p role="status" className={cents(sum) > cents(amount) ? "late" : undefined}>
@@ -635,7 +666,7 @@ function Treat({ load, statement, close }: { load: Outcome; statement: Statement
     >
       <fieldset className="ticks">
         <legend className="hidden">Handling</legend>
-        {(Object.keys(TREATMENTS) as Treatment[]).map((one) => (
+        {handlings(load, statement).map((one) => (
           <label key={one}>
             <input
               type="radio"
@@ -702,8 +733,7 @@ function Lines({ statement }: { statement: Statement }) {
   const may = useCan();
   const changes = statement.status === "draft" && !statement.historyOnly && may("carrierStatements.update");
   const { lines } = statement;
-  const cost = ({ kind, category }: Line) =>
-    kind === "deduction" && category !== null && !["escrow", "advance", "loan"].includes(category);
+  const cost = ({ kind, category }: Line) => isCost(kind, category);
   const matches = changes && may("expenses.list");
   const columns: Column<Line>[] = [
     {
@@ -737,8 +767,15 @@ function Lines({ statement }: { statement: Statement }) {
     },
     {
       name: "Category",
-      cell: ({ kind, category }) =>
-        category ? categorySays(kind, category) : <span className="late">Missing</span>,
+      cell: ({ kind, category, categorySource }) =>
+        category ? (
+          <>
+            {categorySays(kind, category)}
+            {categorySource === "guessed" && changes && <span className="muted"> (suggested)</span>}
+          </>
+        ) : (
+          <span className="late">Missing</span>
+        ),
     },
     ...(lines.some(({ expenses }) => expenses.length)
       ? [

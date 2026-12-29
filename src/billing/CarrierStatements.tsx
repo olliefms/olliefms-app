@@ -139,10 +139,12 @@ function Loads() {
         <Say
           title={
             state === "missing" && expectedBy
-              ? `${LOAD_STATES.missing.label}, due by ${dayFull(expectedBy, today)}`
+              ? `${LOAD_STATES.missing.label}, due by ${dayFull(dayOf(expectedBy), today)}`
               : LOAD_STATES[state].label
           }
-          tone={state === "missing" && expectedBy && expectedBy < today ? "bad" : LOAD_STATES[state].tone}
+          tone={
+            state === "missing" && expectedBy && dayOf(expectedBy) < today ? "bad" : LOAD_STATES[state].tone
+          }
         />
       ),
     },

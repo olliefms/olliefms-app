@@ -12,6 +12,7 @@ import {
   rowOf,
   type Statement,
   sameLine,
+  savedRow,
   statusSays,
 } from "../src/billing/carrier.js";
 
@@ -36,7 +37,9 @@ const line = (more: Partial<Line>): Line => ({
 });
 
 it("leaves to the server what nobody chose", () => {
-  expect(lineIn(rowOf(line({})))).toEqual({ description: "Fuel 0412", amount: -300 });
+  expect(lineIn(rowOf(line({})))).toEqual({ description: "Fuel 0412", amount: -300, kind: "deduction" });
+  // What it was read as goes with its amount.
+  expect(lineIn({ ...rowOf(line({})), amount: "300" })).toEqual({ description: "Fuel 0412", amount: 300 });
   expect(lineIn(rowOf(line({ categorySource: "given" })))).toEqual({
     description: "Fuel 0412",
     amount: -300,
@@ -65,12 +68,18 @@ it("sends a saved line back as it is, without the expenses the statement makes",
     description: "Fuel 0412",
     amount: -300,
     kind: "deduction",
-    category: "fuel",
     loadId: "a",
     gross: 1000,
     percent: 65,
     expenseIds: ["mine"],
   });
+});
+
+it("keeps a saved line without a load as it is", () => {
+  const saved = line({ freightBill: "77" });
+  expect(savedRow(saved)).toMatchObject({ load: NO_LOAD, held: true });
+  expect(lineIn(savedRow(saved))).toMatchObject({ freightBill: "77", loadId: null });
+  expect(savedRow(line({}))).toMatchObject({ load: undefined, held: false });
 });
 
 it("keeps the choices made for other loads", () => {
@@ -81,9 +90,14 @@ it("keeps the choices made for other loads", () => {
     reason: "other",
     note: "Agreed",
   });
-  const statement = { loads: [load("a", true), load("b", false), load("c", true)] } as unknown as Statement;
+  const unclear = { ...load("d", true), treatment: null };
+  const statement = {
+    checks: [],
+    loads: [load("a", true), load("b", false), load("c", true), unclear],
+  } as unknown as Statement;
   expect(choices(statement, { loadId: "c", treatment: "extra" })).toEqual([
     { loadId: "a", treatment: "settle", reason: "other", note: "Agreed" },
+    { loadId: "d", treatment: "settle", reason: "other", note: "Agreed" },
     { loadId: "c", treatment: "extra" },
   ]);
 });

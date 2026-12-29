@@ -6,7 +6,7 @@ import { useInstall, useOnline, useTitle } from "../app.js";
 import { useFleetClock, useNames } from "../expenses/queries.js";
 import { money } from "../loads/model.js";
 import { plain } from "../problem.js";
-import { openedOn, refused } from "../save.js";
+import { openedOn, refused, useHeld } from "../save.js";
 import { dayFull } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
@@ -34,6 +34,7 @@ import {
   type Row,
   rowOf,
   type Statement,
+  savedRow,
 } from "./carrier.js";
 import { useStatement, useStatementSave } from "./carrierQueries.js";
 
@@ -48,16 +49,17 @@ export function EditCarrierStatement() {
   );
 }
 
-/** A new one, for a carrier or after its last one. */
+/** A new one, for a carrier, after its last one or in place of one that was voided. */
 export function NewCarrierStatement() {
   const [params] = useSearchParams();
   const after = params.get("after") ?? "";
-  const query = useStatement(after, true);
-  if (!after) return <CarrierForm />;
+  const again = params.get("again") ?? "";
+  const query = useStatement(after || again, true);
+  if (!after && !again) return <CarrierForm />;
   const data = query.isFetchedAfterMount ? query.data : undefined;
   return (
-    <Reading query={{ ...query, data }} what="Last statement">
-      {data && <CarrierForm key={after} after={data} />}
+    <Reading query={{ ...query, data }} what="Statement">
+      {data && <CarrierForm key={after || again} {...(after ? { after: data } : { again: data })} />}
     </Reading>
   );
 }
@@ -67,7 +69,14 @@ const WORDS = ["statementNumber", "accountRef", "periodEnd", "paidOn", "paymentR
 /** What can still be put right once a statement is recorded. */
 const LATER = ["paidOn", "paymentReference", "escrowBalance", "ytdEarnings", "notes"];
 
-function CarrierForm({ statement, after }: { statement?: Statement; after?: Statement }) {
+function CarrierForm(props: {
+  statement?: Statement;
+  /** The one before a new one. */
+  after?: Statement;
+  /** The voided one that a new one stands in for. */
+  again?: Statement;
+}) {
+  const { statement, after } = props;
   const { client } = useInstall().session;
   const go = useNavigate();
   const online = useOnline();
@@ -76,7 +85,8 @@ function CarrierForm({ statement, after }: { statement?: Statement; after?: Stat
   const { today } = useFleetClock();
   const [params] = useSearchParams();
   const [given] = useState(statement);
-  const like = given ?? after;
+  const [again] = useState(props.again);
+  const like = given ?? again ?? after;
   const named = params.get("customer");
   const [customer, setCustomer] = useState<Choice | undefined>(
     like
@@ -92,12 +102,15 @@ function CarrierForm({ statement, after }: { statement?: Statement; after?: Stat
   );
   const text = (value: string | number | null | undefined) => (value ? String(value) : "");
   const boxes = useBoxes(
-    given
+    given || again
       ? {
           ...Object.fromEntries(
-            [...WORDS, ...MONEY].map((name) => [name, text(given[name as keyof Statement] as string | null)]),
+            [...WORDS, ...MONEY].map((name) => [
+              name,
+              text(like?.[name as keyof Statement] as string | null),
+            ]),
           ),
-          netPay: String(given.netPay),
+          netPay: String(like?.netPay),
         }
       : after
         ? { accountRef: after.accountRef ?? "", ...nextAfter(after) }
@@ -105,7 +118,9 @@ function CarrierForm({ statement, after }: { statement?: Statement; after?: Stat
   );
   const { typed, changed } = boxes;
   const [historyOnly, setHistoryOnly] = useState(like?.historyOnly ?? false);
-  const [first] = useState(() => (given ? given.lines.map(rowOf) : [freshLine(), freshLine(), freshLine()]));
+  const [first] = useState(
+    () => (given ?? again)?.lines.map(savedRow) ?? [freshLine(), freshLine(), freshLine()],
+  );
   const rows = useRows<Row>(first, "add-line");
   const [files, setFiles] = useState<File[]>([]);
   const [problem, setProblem] = useState("");
@@ -115,7 +130,7 @@ function CarrierForm({ statement, after }: { statement?: Statement; after?: Stat
   useTitle(title);
 
   const whole = rows.rows.filter(isWhole);
-  const reads = useLineReads(recorded ? undefined : customer?.id, whole);
+  const { reads, unread } = useLineReads(recorded ? undefined : customer?.id, whole);
   const off = offBy(
     { opening: typed("openingBalance"), closing: typed("closingBalance"), net: typed("netPay") },
     rows.rows.map(({ amount }) => amount),
@@ -168,6 +183,18 @@ function CarrierForm({ statement, after }: { statement?: Statement; after?: Stat
     },
   );
 
+  const { held, problem: unsaved, send: hold } = useHeld(save);
+  const carriedBy = (other: Choice | undefined) => {
+    setCustomer(other);
+    if (other?.id === customer?.id) return;
+    // Its loads, account and balance were the other carrier's.
+    rows.replace(rows.rows.map((row) => ({ ...row, load: undefined, held: false })));
+    if (!after) return;
+    setTruck(undefined);
+    boxes.set("accountRef", "");
+    boxes.set("openingBalance", "");
+  };
+
   const bodyOf = (): Record<string, unknown> => {
     const body: Record<string, unknown> = {};
     for (const name of recorded ? LATER : [...WORDS, ...MONEY]) {
@@ -186,6 +213,7 @@ function CarrierForm({ statement, after }: { statement?: Statement; after?: Stat
     if (given ? truckId !== given.truckId : truckId) body.truckId = truckId;
     if (given ? historyOnly !== given.historyOnly : historyOnly) body.historyOnly = historyOnly;
     if (customer && customer.id !== given?.customerId) body.customerId = customer.id;
+    if (again?.documentId && !files.length) body.documentId = again.documentId;
     const lines = whole.map(lineIn);
     if (!given || JSON.stringify(lines) !== JSON.stringify(first.map(lineIn))) body.lines = lines;
     return body;
@@ -203,20 +231,15 @@ function CarrierForm({ statement, after }: { statement?: Statement; after?: Stat
     const body = bodyOf();
     if (given && !Object.keys(body).length && !files.length && !record)
       return go(`/billing/carrier/${given.id}`);
-    save.mutate(
-      { body, files: fileNames(files), record },
-      {
-        onSuccess: ({ saved, unrecorded }) => {
-          if (unrecorded !== undefined) say(`Draft saved, not recorded. ${unrecorded}`, true);
-          else say(record ? `Statement of ${dayFull(saved.periodEnd, today)} recorded.` : "Statement saved.");
-          go(
-            record && unrecorded === undefined
-              ? `/billing/carrier/new?after=${saved.id}`
-              : `/billing/carrier/${saved.id}`,
-          );
-        },
-      },
-    );
+    hold({ body, files: fileNames(files), record }, ({ saved, unrecorded }) => {
+      if (unrecorded !== undefined) say(`Draft saved, not recorded. ${unrecorded}`, true);
+      else say(record ? `Statement of ${dayFull(saved.periodEnd, today)} recorded.` : "Statement saved.");
+      go(
+        record && unrecorded === undefined
+          ? `/billing/carrier/new?after=${saved.id}`
+          : `/billing/carrier/${saved.id}`,
+      );
+    });
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -227,7 +250,7 @@ function CarrierForm({ statement, after }: { statement?: Statement; after?: Stat
     <>
       <h1>{title}</h1>
       <form className="form carrier-form" onSubmit={submit}>
-        <fieldset className="card">
+        <fieldset className="card" disabled={held}>
           <legend>Statement</legend>
           {given ? (
             <p>
@@ -240,7 +263,7 @@ function CarrierForm({ statement, after }: { statement?: Statement; after?: Stat
               label="Carrier"
               of="customers"
               value={customer}
-              onChange={setCustomer}
+              onChange={carriedBy}
               find={async (q, signal) =>
                 (await client.customers.list({ limit: 20, ...(q ? { q } : {}) }, { signal })).items.map(
                   (c) => ({
@@ -282,7 +305,7 @@ function CarrierForm({ statement, after }: { statement?: Statement; after?: Stat
                 </>
               )}
               {boxes.line("paymentReference", "Payment reference", { most: 100 })}
-              {boxes.dollars("escrowBalance", "Escrow balance, $", { zero: true })}
+              {boxes.dollars("escrowBalance", "Escrow balance, $", { signed: true })}
               {boxes.dollars("ytdEarnings", "Year to date, $", { signed: true })}
             </div>
             {boxes.line("notes", "Notes", { most: 10_000 })}
@@ -309,7 +332,7 @@ function CarrierForm({ statement, after }: { statement?: Statement; after?: Stat
           )}
         </fieldset>
         {!recorded && (
-          <fieldset className="card carrier-lines">
+          <fieldset className="card carrier-lines" disabled={held}>
             <legend>Lines</legend>
             <div className="actions">
               <Opens
@@ -365,12 +388,13 @@ function CarrierForm({ statement, after }: { statement?: Statement; after?: Stat
                     : "Adds up.")}
               </p>
             </div>
+            {unread && <p className="muted">No suggestions: {unread}</p>}
             <p className="muted">Enter deductions as negative amounts.</p>
           </fieldset>
         )}
-        {(problem || save.error) && (
+        {(problem || unsaved) && (
           <p className="problem" role="alert">
-            {problem || save.error?.message}
+            {problem || unsaved}
           </p>
         )}
         <div className="actions">
@@ -401,15 +425,17 @@ function CarrierForm({ statement, after }: { statement?: Statement; after?: Stat
 }
 
 /** What the server makes of the lines so far: their loads and categories. By the row each is typed in. */
-function useLineReads(customerId: string | undefined, whole: Row[]): Map<string, Read> {
+function useLineReads(customerId: string | undefined, whole: Row[]) {
   const { client } = useInstall().session;
-  const now = JSON.stringify(whole.map((row) => ({ key: row.key, line: lineIn(row) })));
+  const now = JSON.stringify(
+    whole.map((row) => ({ key: row.key, line: lineIn(row.held ? { ...row, load: undefined } : row) })),
+  );
   const [asked, setAsked] = useState(now);
   useEffect(() => {
     const timer = setTimeout(() => setAsked(now), 500);
     return () => clearTimeout(timer);
   }, [now]);
-  const { data } = useQuery({
+  const { data, error } = useQuery({
     queryKey: ["carrierStatements", "read", customerId, asked],
     enabled: !!customerId && asked !== "[]",
     placeholderData: keepPreviousData,
@@ -425,7 +451,7 @@ function useLineReads(customerId: string | undefined, whole: Row[]): Map<string,
       return new Map(lines.map((line, i) => [sent[i]?.key ?? "", line]));
     },
   });
-  return data ?? new Map();
+  return { reads: data ?? new Map<string, Read>(), unread: error?.message };
 }
 
 function LineBoxes(props: {
@@ -444,6 +470,9 @@ function LineBoxes(props: {
     read?.category && !row.category
       ? `${categorySays(read.kind, read.category)} (${read.categorySource === "remembered" ? "as before" : "suggested"})`
       : "";
+  // It was left with no load, which one has by now, or had and wasn't meant.
+  const fits = row.held && read?.loadId ? { id: read.loadId, label: read.loadNumber ?? "Load" } : undefined;
+  const matched = row.more.expenseIds?.length ?? 0;
   const earning = read?.kind !== "deduction" || !!row.load;
   return (
     <fieldset id={rowId(row.key)} tabIndex={-1} className="carrier-line">
@@ -463,7 +492,7 @@ function LineBoxes(props: {
           value={row.freightBill}
           onChange={(
             e, // Another bill is another load, to be matched again.
-          ) => set({ freightBill: e.target.value, load: undefined })}
+          ) => set({ freightBill: e.target.value, load: undefined, held: false })}
         />
       </label>
       {may("loads.list") && (
@@ -480,7 +509,7 @@ function LineBoxes(props: {
                 : undefined)
           }
           value={row.load}
-          onChange={(load) => set({ load })}
+          onChange={(load) => set({ load, held: false })}
           disabled={!customer}
           find={async (q, signal) => {
             const likely = (read?.candidates ?? []).map(({ loadId, loadNumber }) => ({
@@ -513,7 +542,7 @@ function LineBoxes(props: {
       )}
       <label className="field">
         <span className="cap">Category</span>
-        <select value={row.category} onChange={(e) => set({ category: e.target.value, kind: undefined })}>
+        <select value={row.category} onChange={(e) => set({ category: e.target.value, was: undefined })}>
           <option value="">{guessed || (read ? "Choose…" : "Automatic")}</option>
           {CATEGORY_GROUPS.map(({ kind, label, among }) => (
             <optgroup key={kind} label={label}>
@@ -545,6 +574,26 @@ function LineBoxes(props: {
           Remove<span className="hidden"> line {number}</span>
         </button>
       </div>
+      {fits && (
+        <p className="carrier-note">
+          {fits.label} has this freight bill.{" "}
+          <button type="button" className="button quiet" onClick={() => set({ load: fits, held: false })}>
+            Use {fits.label}
+          </button>
+        </p>
+      )}
+      {matched > 0 && (
+        <p className="carrier-note">
+          {matched} {matched === 1 ? "expense" : "expenses"} matched.{" "}
+          <button
+            type="button"
+            className="button quiet"
+            onClick={() => set({ more: { ...row.more, expenseIds: [] } })}
+          >
+            Remove match
+          </button>
+        </p>
+      )}
       {more && (
         <div className="pair">
           {(Object.keys(EXTRAS) as Extra[]).map((name) => (
@@ -553,7 +602,9 @@ function LineBoxes(props: {
               <input
                 {...(name === "occurredOn"
                   ? { type: "date" }
-                  : { type: "number", inputMode: "decimal", step: "0.01", min: 0 })}
+                  : name === "percent"
+                    ? { type: "number", inputMode: "decimal", step: "0.001", min: 0, max: 100 }
+                    : { type: "number", inputMode: "decimal", step: "0.01" })}
                 value={row.extra[name]}
                 onChange={(e) => set({ extra: { ...row.extra, [name]: e.target.value } })}
               />

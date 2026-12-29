@@ -77,7 +77,7 @@ export function checkSays(check: Check, statement: Pick<Statement, "lines" | "lo
     case "not_over_yet":
       return "The last day is in the future.";
     case "treatment_needed":
-      return `${it}: another payment is on its invoice. Choose what this ${sum} is.`;
+      return `${it}: an earlier payment may cover this. Choose what this ${sum} is.`;
     case "settle_unclear":
       return `${it}: the shortage isn't certain. Choose Pay invoice, then write off the rest there.`;
     case "load_of_another":
@@ -93,7 +93,7 @@ export function checkSays(check: Check, statement: Pick<Statement, "lines" | "lo
     case "share_differs":
       return `${it}: ${sum} ${down ? "less" : "more"} than the printed percentage of gross.`;
     case "load_not_found":
-      return `${line?.freightBill ?? it}: no load has this freight bill.`;
+      return `Freight bill ${line?.freightBill ?? it} isn't matched to a load.`;
     case "paid_short":
       return `${it} is ${sum} short.`;
     case "paid_over":
@@ -136,10 +136,12 @@ export interface Row {
   freightBill: string;
   /** NO_LOAD is a choice too. */
   load?: Choice | undefined;
+  /** It was saved with no load, chosen or not found: that stands until somebody changes it. */
+  held?: boolean;
   /** "deduction:fuel" */
   category: string;
-  /** Said only where the amount's sign says otherwise, as for a cost given back. */
-  kind?: Kind | undefined;
+  /** What it was read or saved as. It holds for an amount on that side of zero. */
+  was?: { kind: Kind; sign: number } | undefined;
   /** Typed only where the statement prints them. */
   extra: Record<Extra, string>;
   /** What the form has no box for, kept as it came. */
@@ -204,15 +206,23 @@ export function rowOf(line: Printed): Row {
     amount: String(amount),
     freightBill: freightBill ?? "",
     load: loadId ? { id: loadId, label: loadNumber ?? "Load" } : undefined,
+    held: false,
     category: given ? `${kind}:${category}` : "",
-    kind: !given && (kind === "earning") !== amount > 0 ? kind : undefined,
+    was: { kind, sign: Math.sign(amount) },
     extra,
     more,
   };
 }
 
-export function lineIn({ description, amount, freightBill, load, category, kind, extra, more }: Row): LineIn {
+/** A saved line back in its boxes, with no load where it has none: that can have been a choice. */
+export function savedRow(line: Line): Row {
+  const row = rowOf(line);
+  return line.freightBill && !line.loadId ? { ...row, load: NO_LOAD, held: true } : row;
+}
+
+export function lineIn({ description, amount, freightBill, load, category, was, extra, more }: Row): LineIn {
   const [said, name] = category.split(":");
+  const kind = was?.sign === Math.sign(cents(amount)) && was.kind;
   return {
     description: description.trim(),
     amount: cents(amount) / 100,
@@ -233,26 +243,45 @@ export function lineIn({ description, amount, freightBill, load, category, kind,
   };
 }
 
-/** A saved line as it is, to be sent back with the others when one of them changes. */
-export const sameLine = (line: Line): LineIn => ({
-  ...lineIn(rowOf(line)),
-  kind: line.kind,
-  ...(line.category ? { category: line.category } : {}),
-  loadId: line.loadId,
-});
+/** A saved line as it is, to be sent back with the others when one changes. A guess stays a guess. */
+export const sameLine = (line: Line): LineIn => ({ ...lineIn(rowOf(line)), loadId: line.loadId });
 
 /** The choices made about loads' money, with one of them changed. */
 export const choices = (statement: Statement, change: LoadIn): LoadIn[] => [
   ...statement.loads
-    .filter(({ chosen, treatment, loadId }) => chosen && treatment && loadId !== change.loadId)
+    .filter(({ chosen, loadId }) => chosen && loadId !== change.loadId)
+    .map(({ reason, note, ...load }) => {
+      const { loadId } = load;
+      // One that has become unclear is no longer said, only its reason. It was to pay the invoice.
+      const unclear = statement.checks.some(
+        (check) => check.code === "settle_unclear" && check.loadId === loadId,
+      );
+      return { loadId, reason, note, treatment: load.treatment ?? (reason || unclear ? "settle" : "apply") };
+    })
     .map(({ loadId, treatment, reason, note }) => ({
       loadId,
-      treatment: treatment as Treatment,
+      treatment,
       ...(treatment === "settle" && reason ? { reason } : {}),
       ...(note ? { note } : {}),
     })),
   change,
 ];
+
+/** What can be done with a load's money. The server goes by nothing else, whatever is asked. */
+export function handlings(load: Outcome, statement: Pick<Statement, "checks">): Treatment[] {
+  // Taken back, or a later correction of what an earlier statement paid in full.
+  if (load.paid <= 0 || (load.treatment === "extra" && !load.chosen)) return ["extra", "counted"];
+  const uninvoiced = statement.checks.some(
+    ({ code, loadId }) => code === "not_invoiced" && loadId === load.loadId,
+  );
+  return uninvoiced ? ["apply", "extra", "counted"] : ["apply", "settle", "extra", "counted"];
+}
+
+/** Whether recording would still do what was shown. An invoice's payment changes that too. */
+export const sameOutcome = (a: Statement, b: Statement): boolean =>
+  (["updatedAt", "effects", "checks", "loads"] as const).every(
+    (part) => JSON.stringify(a[part]) === JSON.stringify(b[part]),
+  );
 
 /** How far the lines are from the net pay and the balances, in dollars. */
 export const offBy = (sums: { opening: string; closing: string; net: string }, amounts: string[]): number =>

@@ -1,0 +1,319 @@
+import { OllieApiError, reach } from "@olliefms/sdk";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { type ReactNode, useState } from "react";
+import { Link, useSearchParams } from "react-router";
+import { useInstall, useMe } from "../app.js";
+import { useFleetClock } from "../expenses/queries.js";
+import { money } from "../loads/model.js";
+import { addDays, MINUTE } from "../time.js";
+import { useCan } from "../trips/queries.js";
+import { Reading } from "../ui/Reading.js";
+import { type Column, PlainTable } from "../ui/Table.js";
+import { Bars } from "./Bars.js";
+import { changed, type Figures, type Part, PERIODS, type Period, periodOf, ratios, short } from "./model.js";
+
+const count = (value: number) => Math.round(value).toLocaleString("en-US");
+const share = (value: number) => `${Math.round(value * 100)}%`;
+const dollars = (value: number) => (value >= 1_000 ? `$${count(value)}` : money(value));
+const plural = (n: number, one: string, several = `${one}s`) => `${count(n)} ${n === 1 ? one : several}`;
+
+const DATE = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+const date = (day: string) => DATE.format(new Date(`${day}T12:00:00Z`));
+const spanOf = ({ from, to }: { from: string; to: string }) =>
+  from === to ? date(from) : `${date(from)} to ${date(to)}`;
+
+/** The figures for some days up to yesterday. Null from a server that has none yet. */
+function useFigures(period: Period, enabled: boolean) {
+  const { client } = useInstall().session;
+  const { today, waits } = useFleetClock();
+  const from = addDays(today, -period.days);
+  return useQuery({
+    queryKey: ["performance", from, period.every],
+    enabled: enabled && !waits,
+    // Whole days that are over change only when a record is corrected, and adding them up is work for the server.
+    staleTime: 10 * MINUTE,
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }): Promise<Figures | null> => {
+      try {
+        return await client.performance.get({ from, every: period.every }, { signal });
+      } catch (e) {
+        if (e instanceof OllieApiError && e.status === 404) return null;
+        throw e;
+      }
+    },
+  });
+}
+
+/** How the company and its fleet did, as far as this person may see. */
+export function Performance() {
+  // The scopes that open the figures are the office's: a driver's own give none.
+  const me = useMe();
+  const allowed = useCan()("performance.get") && reach(me, "performance.get") !== "own";
+  const [params] = useSearchParams();
+  const period = periodOf(params.get("days"));
+  const query = useFigures(period, allowed);
+  if (!allowed || query.data === null) return null;
+  return (
+    <section className="home-performance" aria-labelledby="performance">
+      <div className="split home-heading">
+        <h2 id="performance">Performance</h2>
+        <nav className="views" aria-label="Period">
+          {PERIODS.map(({ days, label }) => (
+            <Link
+              key={days}
+              to={`/home?days=${days}`}
+              replace
+              preventScrollReset
+              aria-current={days === period.days ? "page" : undefined}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+      </div>
+      <Reading query={query} what="Performance">
+        {query.data && <All figures={query.data} waiting={query.isPlaceholderData} />}
+      </Reading>
+    </section>
+  );
+}
+
+function All({ figures, waiting }: { figures: Figures; waiting: boolean }) {
+  const { current, previous, trucks, customers } = figures;
+  const { work, revenue, spending } = current;
+  if (!work && !revenue && !spending) return null;
+  const nothing = ![current, previous].some(
+    (part) => part.work?.trips || part.revenue?.loads || part.spending?.total || part.work?.pickups.of,
+  );
+  if (nothing) return <p className="card muted">Nothing delivered since {date(previous.from)}.</p>;
+  return (
+    <div className="home-figures" aria-busy={waiting}>
+      <Tiles current={current} previous={previous} />
+      <Missing current={current} />
+      <Charts series={figures.series} />
+      {(trucks || customers) && (
+        <div className="home-pair">
+          {trucks && <Trucks trucks={trucks} />}
+          {customers && <Customers customers={customers} total={revenue?.total ?? 0} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Tiles({ current, previous }: { current: Part; previous: Part }) {
+  const now = ratios(current);
+  const then = ratios(previous);
+  const { work, revenue, spending } = current;
+  const tiles: [string, string | undefined, ReturnType<typeof changed>][] = [
+    ["Revenue", revenue && dollars(revenue.total), changed(revenue?.total, previous.revenue?.total)],
+    [
+      "Revenue per mile",
+      now.aMile === undefined ? undefined : money(now.aMile),
+      changed(now.aMile, then.aMile),
+    ],
+    ["Loads delivered", revenue && count(revenue.loads), changed(revenue?.loads, previous.revenue?.loads)],
+    [
+      "Trips completed",
+      !revenue && work ? count(work.trips) : undefined,
+      changed(work?.trips, previous.work?.trips),
+    ],
+    ["Miles", now.miles === undefined ? undefined : count(now.miles), changed(now.miles, then.miles)],
+    [
+      "Empty miles",
+      now.empty === undefined ? undefined : share(now.empty),
+      changed(now.empty, then.empty, true),
+    ],
+    [
+      "On-time pickups",
+      now.pickups === undefined ? undefined : share(now.pickups),
+      changed(now.pickups, then.pickups, true),
+    ],
+    [
+      "On-time deliveries",
+      now.deliveries === undefined ? undefined : share(now.deliveries),
+      changed(now.deliveries, then.deliveries, true),
+    ],
+    ["Expenses", spending && dollars(spending.total), changed(spending?.total, previous.spending?.total)],
+    [
+      "Expenses per mile",
+      now.costAMile === undefined ? undefined : money(now.costAMile),
+      changed(now.costAMile, then.costAMile),
+    ],
+  ];
+  return (
+    <div className="card home-numbers">
+      <p className="muted">
+        {spanOf(current)}, compared with {spanOf(previous)}
+      </p>
+      <dl className="home-tiles">
+        {tiles.map(
+          ([name, value, change]) =>
+            value !== undefined && (
+              <div key={name}>
+                <dt>{name}</dt>
+                <dd>
+                  <strong>{value}</strong> <Change change={change} />
+                </dd>
+              </div>
+            ),
+        )}
+      </dl>
+    </div>
+  );
+}
+
+/** Up or down, never good or bad: green and red are kept for on time and late. */
+function Change({ change }: { change: ReturnType<typeof changed> }) {
+  if (!change) return null;
+  if (change.up === null) return <span className="muted">No change</span>;
+  return (
+    <span className="muted">
+      <span aria-hidden="true">{change.up ? "▲" : "▼"} </span>
+      <span className="hidden">{change.up ? "up " : "down "}</span>
+      {change.by}
+    </span>
+  );
+}
+
+/** What the figures lack: they are too low, or a rate per mile too high, by as much. */
+function Missing({ current: { work, revenue } }: { current: Part }) {
+  const loads = revenue?.loadsWithoutRevenue ?? 0;
+  const trips = work?.tripsWithoutMiles ?? 0;
+  const says = [
+    loads > 0 && `${plural(loads, "load")} with no charges`,
+    trips > 0 && `${plural(trips, "trip")} with miles missing`,
+  ].filter(Boolean);
+  if (!says.length) return null;
+  return <p className="old">Not complete: {says.join(", ")}.</p>;
+}
+
+function Charts({ series }: { series: Part[] }) {
+  // One bar says no more than its tile.
+  if (series.length < 2) return null;
+  const day = (part: Part) => date(part.from);
+  const works = series.flatMap((part) => (part.work ? [{ ...part, work: part.work }] : []));
+  const earns = series.flatMap((part) => (part.revenue ? [{ ...part, revenue: part.revenue }] : []));
+  const step = series.at(-1)?.from === series.at(-1)?.to ? "day" : "week";
+  const charts: ReactNode[] = [];
+  if (earns.some(({ revenue }) => revenue.total > 0))
+    charts.push(
+      <Bars
+        key="revenue"
+        title={`Revenue by ${step}`}
+        bars={earns.map((part) => ({
+          key: part.from,
+          label: day(part),
+          top: `$${short(part.revenue.total)}`,
+          values: [part.revenue.total],
+          says: `${spanOf(part)}: ${dollars(part.revenue.total)}, ${plural(part.revenue.loads, "load")}`,
+        }))}
+      />,
+    );
+  if (works.some(({ work }) => work.loadedMiles + work.emptyMiles > 0))
+    charts.push(
+      <Bars
+        key="miles"
+        title={`Miles by ${step}`}
+        names={["Loaded", "Empty"]}
+        bars={works.map((part) => ({
+          key: part.from,
+          label: day(part),
+          top: short(part.work.loadedMiles + part.work.emptyMiles),
+          values: [part.work.loadedMiles, part.work.emptyMiles],
+          says: `${spanOf(part)}: ${count(part.work.loadedMiles)} loaded, ${count(part.work.emptyMiles)} empty`,
+        }))}
+      />,
+    );
+  if (!charts.length) return null;
+  return (
+    <div className="home-pair">
+      {charts.map((chart, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: revenue comes first or not at all
+        <div className="card" key={i}>
+          {chart}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+type TruckRow = NonNullable<Figures["trucks"]>[number];
+const FIRST = 10;
+
+function Trucks({ trucks }: { trucks: TruckRow[] }) {
+  const [all, setAll] = useState(false);
+  const linked = useCan()("trucks.get");
+  const named = ({ id, unitNumber }: TruckRow) =>
+    linked ? <Link to={`/fleet/trucks/${id}`}>{unitNumber}</Link> : unitNumber;
+  // A truck can have driven nothing to the end and still been on time at a stop.
+  const worked = trucks.filter(({ trips, pickups, deliveries }) => trips || pickups.of || deliveries.of);
+  const idle = trucks.filter((truck) => !worked.includes(truck));
+  const columns: Column<TruckRow>[] = [
+    { name: "Truck", cell: named },
+    { name: "Trips", amount: true, cell: ({ trips }) => count(trips) },
+    { name: "Miles", amount: true, cell: (truck) => count(truck.loadedMiles + truck.emptyMiles) },
+    {
+      name: "Empty",
+      amount: true,
+      cell: ({ loadedMiles, emptyMiles }) =>
+        loadedMiles + emptyMiles > 0 && share(emptyMiles / (loadedMiles + emptyMiles)),
+    },
+    {
+      name: "On time",
+      amount: true,
+      cell: ({ pickups, deliveries }) =>
+        pickups.of + deliveries.of > 0 &&
+        share((pickups.onTime + deliveries.onTime) / (pickups.of + deliveries.of)),
+    },
+  ];
+  return (
+    <section className="card scroll" aria-labelledby="home-trucks">
+      <h3 id="home-trucks">Trucks</h3>
+      {worked.length > 0 && (
+        <PlainTable title="Trucks" columns={columns} rows={all ? worked : worked.slice(0, FIRST)} />
+      )}
+      {!all && worked.length > FIRST && (
+        <p>
+          <button type="button" className="link" onClick={() => setAll(true)}>
+            Show all {worked.length}
+          </button>
+        </p>
+      )}
+      {idle.length > 0 && (
+        <p>
+          <span className="muted">No trips completed:</span>{" "}
+          {(all ? idle : idle.slice(0, FIRST)).map((truck, i) => (
+            <span key={truck.id}>
+              {i > 0 && ", "}
+              {named(truck)}
+            </span>
+          ))}
+          {!all && idle.length > FIRST && ` and ${idle.length - FIRST} more`}
+        </p>
+      )}
+    </section>
+  );
+}
+
+type CustomerRow = NonNullable<Figures["customers"]>[number];
+
+function Customers({ customers, total }: { customers: CustomerRow[]; total: number }) {
+  const linked = useCan()("customers.get");
+  if (!customers.length) return null;
+  const columns: Column<CustomerRow>[] = [
+    {
+      name: "Customer",
+      cell: ({ id, name }) => (linked ? <Link to={`/customers/${id}`}>{name}</Link> : name),
+    },
+    { name: "Loads", amount: true, cell: ({ loads }) => count(loads) },
+    { name: "Revenue", amount: true, cell: (customer) => dollars(customer.total) },
+    { name: "Share", amount: true, cell: (customer) => total > 0 && share(customer.total / total) },
+  ];
+  return (
+    <section className="card scroll" aria-labelledby="home-customers">
+      <h3 id="home-customers">Top customers</h3>
+      <PlainTable title="Top customers" columns={columns} rows={customers} />
+    </section>
+  );
+}

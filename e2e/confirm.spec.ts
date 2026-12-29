@@ -91,7 +91,7 @@ test("the office marks a driver it told by phone", async ({ page }) => {
     ];
     await route.fulfill({ response: answer, json: body });
   });
-  await signIn(page, await someone("dispatcher"));
+  await signIn(page, await someone("dispatcher"), "/trips");
   const row = page.getByRole("listitem").filter({ hasText: "Marcus Bell hasn't confirmed the changes" });
   await expect(row).toContainText("Waiting 12 min.");
   await row.getByRole("button", { name: "Mark confirmed" }).click();

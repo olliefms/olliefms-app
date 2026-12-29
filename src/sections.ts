@@ -9,6 +9,8 @@ export interface Section {
   icon: IconName;
   /** The header it stands under. Without one it is about the person or the app itself. */
   group?: (typeof GROUPS)[number];
+  /** Where the app opens, above the headers. It gathers what the others hold, so it needs two of them. */
+  first?: true;
   /** Among the first for a phone's bar. */
   bar?: true;
   /** What somebody shown only their own calls it. */
@@ -30,6 +32,22 @@ export const GROUPS = ["Operations", "Fleet", "Finance"] as const;
 
 /** The app's sections, in menu order. */
 export const SECTIONS: Section[] = [
+  {
+    id: "home",
+    label: "Home",
+    icon: "home",
+    first: true,
+    bar: true,
+    fleet: true,
+    needs: [
+      "trips.list",
+      "loads.list",
+      "trucks.list",
+      "maintenance.list",
+      "compliance.records.list",
+      "invoices.create",
+    ],
+  },
   { id: "trips", label: "Trips", icon: "truck", group: "Operations", bar: true, needs: ["trips.list"] },
   {
     id: "loads",
@@ -104,16 +122,21 @@ export const SECTIONS: Section[] = [
 /**
  * The menu for these sections. The headers come once there is a list to find one's way in: with a handful
  * they would only be more to read. Those about the person or the app itself stand apart, by the account.
+ * Home comes before them all, under no header.
  */
 export function menuOf(theirs: Section[]) {
+  const first = theirs.filter(({ first }) => first);
   const listed = theirs.filter(({ group }) => group);
   const groups = GROUPS.map((name) => ({
     name,
     sections: listed.filter(({ group }) => group === name),
   })).filter(({ sections }) => sections.length);
+  const headed = listed.length > 6 && groups.length > 1;
   return {
-    groups: listed.length > 6 && groups.length > 1 ? groups : [{ name: undefined, sections: listed }],
-    apart: theirs.filter(({ group }) => !group),
+    groups: headed
+      ? [...(first.length ? [{ name: undefined, sections: first }] : []), ...groups]
+      : [{ name: undefined, sections: [...first, ...listed] }],
+    apart: theirs.filter(({ group, first }) => !group && !first),
   };
 }
 
@@ -124,7 +147,12 @@ export const barOf = (theirs: Section[]): Section[] =>
 /** Who is asking, as far as the menu goes. */
 export type Asker = Allowed & Partial<Pick<Me, "driverProfileId">>;
 
-export const sectionsFor = (me: Asker): Section[] =>
+export function sectionsFor(me: Asker): Section[] {
+  const theirs = each(me);
+  return theirs.filter(({ first }) => !first || theirs.filter(({ group }) => group).length > 1);
+}
+
+const each = (me: Asker): Section[] =>
   SECTIONS.filter(
     ({ needs, fleet, driver, stays }) =>
       (!driver || me.driverProfileId) &&
@@ -144,9 +172,11 @@ export const sectionsWithPast = ({ features, ...me }: Asker): Section[] => secti
 
 export const keepSection = (section: Section) => localStorage.setItem(LAST_SECTION_KEY, section.id);
 
-/** Where the app opens: the section last used, else the first one this person has. */
+/** Where the app opens: Home, and for somebody without one the section last used, else the first they have. */
 export function homeSection(me: Asker): Section | undefined {
   const theirs = sectionsFor(me);
+  const home = theirs.find(({ first }) => first);
+  if (home) return home;
   const last = localStorage.getItem(LAST_SECTION_KEY);
   return theirs.find((section) => section.id === last) ?? barOf(theirs)[0];
 }

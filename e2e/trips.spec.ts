@@ -509,7 +509,7 @@ test("a truck's quiet tablet is told apart from its trip, on a trip or parked", 
     ];
     return route.fulfill({ response: answer, json: { ...body, items: [...items, ...body.items] } });
   });
-  await signIn(page, await someone("owner"));
+  await signIn(page, await someone("owner"), "/trips");
   const working = page.getByRole("listitem").filter({ hasText: "truck 701's tablet for 5h" });
   await expect(working).toContainText("Cab 701: last on power, battery 80%, 2 unsent.", { timeout: 20_000 });
   await expect(working.getByRole("button").first()).toBeVisible();

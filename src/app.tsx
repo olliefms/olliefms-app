@@ -39,6 +39,7 @@ import { Switched } from "./features/Switched.js";
 import { forgetOff, noteSwitched } from "./features/switching.js";
 import { FleetSection } from "./fleet/FleetSection.js";
 import { FuelTaxSection } from "./fueltax/FuelTaxSection.js";
+import { HomePage } from "./home/HomePage.js";
 import { bringBack, keepCopy } from "./kept.js";
 import { useLive } from "./live.js";
 import { LoadsSection } from "./loads/LoadsSection.js";
@@ -318,6 +319,7 @@ function Section({ section, past }: { section: SectionEntry; past?: boolean }) {
 }
 
 function SectionPages({ section }: { section: SectionEntry }) {
+  if (section.id === "home") return <HomePage />;
   if (section.id === "trips") return <TripsSection />;
   if (section.id === "loads") return <LoadsSection />;
   if (section.id === "billing") return <BillingSection />;

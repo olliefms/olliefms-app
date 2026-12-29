@@ -68,6 +68,12 @@ export function invoiceSays(invoice: Invoice, today: string): { title: string; t
   return { title: `Due ${dayFull(invoice.dueOn, today)}${part}`, tone: "quiet" };
 }
 
+/** The same where a column has the due date already. */
+export const standing = (invoice: Invoice, today: string): { title: string; tone: Tone } =>
+  isOwed(invoice) && !invoice.overdue
+    ? { title: STATUS[invoice.status], tone: "quiet" }
+    : invoiceSays(invoice, today);
+
 /** An item about money, in the office's words. */
 export function billingWords(
   item: Item,

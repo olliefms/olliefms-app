@@ -32,7 +32,10 @@ test("shows who changed a trip, and follows what others change", async ({ page }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 
-test("shows a load's changes, more of them when asked", async ({ page }) => {
+const turn = (page: Page, to: string) =>
+  page.getByRole("navigation", { name: "Pages of history" }).getByRole("button", { name: to });
+
+test("shows a load's changes, a page at a time", async ({ page }) => {
   const load = world.loads.uncovered;
   for (let pieces = 1; pieces <= 52; pieces++)
     await meanwhile("PATCH", `loads/${load}`, { pieceCount: pieces });
@@ -40,12 +43,14 @@ test("shows a load's changes, more of them when asked", async ({ page }) => {
   await page.getByRole("heading", { name: "History" }).click();
   await expect(entry(page, "51 → 52")).toBeVisible();
   await expect(entry(page, "Created")).toHaveCount(0);
-  await page.getByRole("button", { name: "Show earlier" }).click();
+  await turn(page, "Next").click();
   await expect(entry(page, "Created")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Show earlier" })).toHaveCount(0);
+  await expect(turn(page, "Next")).toBeDisabled();
+  await turn(page, "Previous").click();
+  await expect(entry(page, "51 → 52")).toBeVisible();
 });
 
-test("asking for more isn't lost when something changes meanwhile", async ({ page }) => {
+test("asking for the next page isn't lost when something changes meanwhile", async ({ page }) => {
   const load = world.loads.uncovered;
   for (let pieces = 101; pieces <= 152; pieces++)
     await meanwhile("PATCH", `loads/${load}`, { pieceCount: pieces });
@@ -66,10 +71,12 @@ test("asking for more isn't lost when something changes meanwhile", async ({ pag
       await route.continue().catch(() => {});
     },
   );
-  await page.getByRole("button", { name: "Show earlier" }).click();
+  await turn(page, "Next").click();
   await expect.poll(() => asked).toBe(1);
+  // The page hears of the change, and reads the load again with everything about it.
+  const again = page.waitForResponse((answer) => new URL(answer.url()).pathname === `/v1/loads/${load}`);
   await meanwhile("PATCH", `loads/${load}`, { pieceCount: 153 });
-  await expect(entry(page, "152 → 153")).toBeVisible({ timeout: 15_000 });
+  await again;
   changed.resolve();
   await expect(entry(page, "101 → 102")).toBeVisible();
 });

@@ -48,7 +48,7 @@ test("a fleet is added, filled, listed and archived once empty", async ({ page }
 
   await row(page, name).getByRole("link", { name: "1 truck" }).click();
   await expect(page.getByRole("combobox", { name: "Fleet" })).toHaveValue(/.+/);
-  const trucks = page.getByRole("listitem").filter({ hasText: "9-" });
+  const trucks = page.getByRole("row").filter({ hasText: "9-" });
   await expect(trucks).toHaveCount(1);
   await expect(trucks).toContainText(truck.unitNumber);
 

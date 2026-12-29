@@ -395,11 +395,11 @@ function AboutUnit({ kind, unit }: { kind: "truck" | "trailer"; unit: Truck | Tr
 }
 
 /** The day a paper runs out, and how soon where that is near. */
-export function Until({ on, today }: { on: string; today: string }) {
+export function Until({ on, today, brief }: { on: string; today: string; brief?: boolean }) {
   const { title, tone } = leftSays(on, today);
   return (
     <>
-      {dayFull(on, today)}
+      {brief ? dayFull(on, today).replace(/^\w+, /, "") : dayFull(on, today)}
       {tone !== "quiet" && (
         <>
           {" · "}

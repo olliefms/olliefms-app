@@ -308,13 +308,13 @@ test("expenses are found, narrowed and added up", async ({ page }) => {
   await expect(row).toContainText("$512.35");
   await row.getByRole("link").click();
   await expect(page.getByText(`Filtered by Truck ${truck.unitNumber}.`)).toBeVisible();
-  const shown = card(page, /^Expenses shown/);
-  await expect(shown.getByRole("listitem")).toHaveCount(2);
+  const shown = page.getByRole("table", { name: "Expenses" });
+  await expect(shown.getByRole("rowheader")).toHaveCount(2);
   await page.getByLabel("Status").selectOption("approved");
-  await expect(shown.getByRole("listitem")).toHaveCount(1);
+  await expect(shown.getByRole("rowheader")).toHaveCount(1);
   await press(page, "Show all");
   await page.getByLabel("Search").fill(tag);
-  await expect(shown.getByRole("listitem")).toHaveCount(1);
+  await expect(shown.getByRole("rowheader")).toHaveCount(1);
   await expect(shown).toContainText(`Shop ${tag}`);
 });
 

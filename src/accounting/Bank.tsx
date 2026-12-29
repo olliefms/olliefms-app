@@ -10,6 +10,7 @@ import { useAsked } from "../ui/asked.js";
 import { useBoxes } from "../ui/boxes.js";
 import { DAY, DayBox } from "../ui/DayBox.js";
 import { Glyph } from "../ui/Glyph.js";
+import { Pager, usePiece } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
@@ -384,7 +385,7 @@ function ToMatch({ account }: { account: BankAccount }) {
         </ul>
         {query.data?.nextCursor && <p className="muted">Showing {SUGGESTED}. More lines remain.</p>}
         {(query.data?.nextCursor || cursor) && (
-          <div className="actions pager">
+          <div className="actions stepper">
             {query.data?.nextCursor && (
               <button
                 type="button"
@@ -625,6 +626,7 @@ function Lines({ account }: { account: BankAccount }) {
     good,
   );
   const lines = query.data?.items ?? [];
+  const list = usePiece(lines);
   return (
     <>
       <search className="filters">
@@ -656,7 +658,7 @@ function Lines({ account }: { account: BankAccount }) {
             <h2>Statement lines</h2>
             {lines.length ? (
               <ul>
-                {lines.map((line) => (
+                {list.rows.map((line) => (
                   <OneLine key={line.id} account={account} line={line} />
                 ))}
               </ul>
@@ -666,6 +668,7 @@ function Lines({ account }: { account: BankAccount }) {
               </p>
             )}
           </section>
+          <Pager list={list} what="lines" />
         </Reading>
       )}
     </>

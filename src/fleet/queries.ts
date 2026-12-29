@@ -1,15 +1,10 @@
 import type { OllieClient } from "@olliefms/sdk";
-import {
-  keepPreviousData,
-  useInfiniteQuery,
-  useQueries,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useInstall } from "../app.js";
 import { useSave } from "../save.js";
 import { MINUTE } from "../time.js";
 import { useCan, useEvery } from "../trips/queries.js";
+import { usePages } from "../ui/Pages.js";
 import type { Kind, Thing } from "./model.js";
 
 export const mayRead = { truck: "trucks.list", trailer: "trailers.list", driver: "drivers.list" } as const;
@@ -42,22 +37,18 @@ export function useThing(kind: Kind, id: string, fresh = false) {
 export function useThings(kind: Kind, asked: { q: string; archived: boolean; fleetId: string }) {
   const { client } = useInstall().session;
   const { q, archived, fleetId } = asked;
-  return useInfiniteQuery({
+  return usePages<Thing>({
     queryKey: [`${kind}s`, "list", archived, q, fleetId],
-    initialPageParam: "",
-    placeholderData: keepPreviousData,
-    queryFn: async ({ pageParam, signal }): Promise<{ items: Thing[]; nextCursor: string | null }> =>
+    read: (paging, options) =>
       client[`${kind}s`].list(
         {
-          limit: 50,
           archived: archived ? "true" : "false",
           ...(q ? { q } : {}),
           ...(fleetId ? { fleetId } : {}),
-          ...(pageParam ? { cursor: pageParam } : {}),
+          ...paging,
         },
-        { signal },
+        options,
       ),
-    getNextPageParam: (page) => page.nextCursor,
   });
 }
 

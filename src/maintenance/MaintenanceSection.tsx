@@ -7,7 +7,9 @@ import { useCan, useNow, useTrucks } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { Glyph } from "../ui/Glyph.js";
 import { NeedRow } from "../ui/NeedRow.js";
+import { Pager, usePiece } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
+import { type Column, Flag, Say, Table } from "../ui/Table.js";
 import { useTrailers } from "../ui/units.js";
 import { AddWork, ItemActions, ReportDefect, UnitLink } from "./Actions.js";
 import { ChecklistPage, InspectionPage, Inspections } from "./Inspections.js";
@@ -19,12 +21,15 @@ import {
   ENTRY,
   type Entry,
   type EntryKind,
+  isOpenJob,
   JOB_STATUS,
   type Job,
+  jobSays,
   maintenanceWords,
   sunday,
   undated,
   unitName,
+  unitOf,
   unitOfDue,
   unitPath,
 } from "./model.js";
@@ -313,6 +318,7 @@ function Units() {
   const shown = [...units.values()].filter(([first]) =>
     first ? unitName(unitOfDue(first)).toLowerCase().includes(words) : false,
   );
+  const list = usePiece(shown);
   return (
     <>
       <search className="filters">
@@ -324,7 +330,7 @@ function Units() {
       <Reading query={query} what="Due">
         {shown.length > 0 && (
           <div className="card list loads holders">
-            {shown.map(
+            {list.rows.map(
               (services) =>
                 services[0] && (
                   <section key={services[0].unitId}>
@@ -337,6 +343,7 @@ function Units() {
             )}
           </div>
         )}
+        <Pager list={list} what="units" />
         {!shown.length && (
           <p className="card muted">
             {units.size ? "No matching unit in a service plan." : "No units in a service plan."}
@@ -350,6 +357,25 @@ function Units() {
 const SINCE = 365;
 const WHOLE_DAY = /^20\d{2}-\d{2}-\d{2}$/;
 
+const workColumns = (today: string): Column<Job>[] => [
+  {
+    name: "Job",
+    cell: ({ id, description }) => <Link to={`/maintenance/jobs/${id}`}>{description}</Link>,
+  },
+  {
+    name: "Unit",
+    cell: (job) => (
+      <>
+        <UnitLink unit={unitOf(job)} />
+        {isOpenJob(job) && job.outOfService && <Flag>Out of service</Flag>}
+      </>
+    ),
+  },
+  { name: "Type", cell: ({ category }) => CATEGORIES[category] },
+  { name: "Vendor", cell: ({ vendor }) => vendor },
+  { name: "Work order", cell: ({ workOrderRef }) => workOrderRef },
+  { name: "Status", cell: (job) => <Say {...jobSays(job, today)} /> },
+];
 function Work() {
   const today = dayOf(useNow());
   const { params, set } = useAsked();
@@ -364,6 +390,7 @@ function Work() {
     ...(category ? { category } : {}),
     ...(status === "completed" ? { from: since } : {}),
   });
+  const list = usePiece(jobs.data?.jobs ?? []);
   return (
     <>
       <search className="filters">
@@ -402,7 +429,8 @@ function Work() {
       </search>
       <Reading query={jobs} what="Work">
         {jobs.data?.more && <p className="old">Showing the newest.</p>}
-        <JobRows title="Work" jobs={jobs.data?.jobs ?? []} today={today} empty="No jobs found." />
+        <Table title="Work" columns={workColumns(today)} rows={list.rows} empty="No jobs found." />
+        <Pager list={list} what="jobs" />
       </Reading>
     </>
   );

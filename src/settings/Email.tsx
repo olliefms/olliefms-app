@@ -6,7 +6,7 @@ import { openedOn } from "../save.js";
 import { when } from "../time.js";
 import { useAsked } from "../ui/asked.js";
 import { useBoxes } from "../ui/boxes.js";
-import { readMore } from "../ui/more.js";
+import { Paged } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
 import { ReadingSheet, Sheet } from "../ui/Sheet.js";
@@ -248,7 +248,7 @@ function Messages() {
   const asked = params.get("status") ?? "";
   const status = asked in STATUS ? (asked as MessageStatus) : "";
   const query = useMessages(status);
-  const rows = query.data?.pages.flatMap(({ items }) => items) ?? [];
+  const { rows } = query;
   return (
     <section className="card list" aria-labelledby="messages">
       <h2 id="messages">Recent email</h2>
@@ -265,7 +265,7 @@ function Messages() {
           </select>
         </label>
       </search>
-      <Reading query={query} what="Emails">
+      <Paged list={query} what="Emails">
         <ul>
           {rows.map((message) => (
             <li key={message.id} className="load">
@@ -292,17 +292,7 @@ function Messages() {
             None.
           </p>
         )}
-        {query.hasNextPage && (
-          <button
-            type="button"
-            className="button quiet"
-            disabled={query.isFetchingNextPage}
-            onClick={() => readMore(query)}
-          >
-            {query.isFetchingNextPage ? "Loading…" : "Show more"}
-          </button>
-        )}
-      </Reading>
+      </Paged>
     </section>
   );
 }
@@ -316,12 +306,12 @@ const WHY = {
 function Refusals() {
   const { client } = useInstall().session;
   const query = useRefusals();
-  const rows = query.data?.pages.flatMap(({ items }) => items) ?? [];
-  if (query.data && !rows.length) return null;
+  const { rows } = query;
+  if (query.query.data && !rows.length && query.page === 1) return null;
   return (
     <section className="card list" aria-labelledby="refusals">
       <h2 id="refusals">Suppressed addresses</h2>
-      <Reading query={query} what="Addresses">
+      <Paged list={query} what="Addresses">
         <ul>
           {rows.map(({ address, reason, detail, createdAt }) => (
             <li key={address} className="load acts">
@@ -355,12 +345,7 @@ function Refusals() {
             </li>
           ))}
         </ul>
-        {query.hasNextPage && (
-          <button type="button" className="button quiet" onClick={() => readMore(query)}>
-            Show more
-          </button>
-        )}
-      </Reading>
+      </Paged>
     </section>
   );
 }

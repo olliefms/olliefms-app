@@ -8,6 +8,7 @@ import {
   NO_SHARE,
   putAgainst,
   spread,
+  standing,
 } from "../src/billing/model.js";
 
 const TODAY = "2026-12-22";
@@ -28,6 +29,12 @@ describe("how an invoice stands", () => {
     expect(done({ amountPaid: 90, amountAdjusted: 10 }).title).toBe("Paid Sun, Dec 20");
     expect(done({ amountPaid: 0, amountAdjusted: 100 }).title).toBe("Written off Sun, Dec 20");
     expect(done({}).title).toBe("Settled Sun, Dec 20");
+  });
+  it("is short beside a due date, and never calls a written-off one paid", () => {
+    const says = (more: Partial<Invoice>) => standing(invoice(more), TODAY).title;
+    expect(says({})).toBe("Not paid");
+    expect(says({ status: "partial", overdue: true, dueOn: "2026-12-21" })).toBe("1 day late, partly paid");
+    expect(says({ status: "paid", amountPaid: 0, amountAdjusted: 100 })).toBe("Written off");
   });
   it("says what an item is about, with no sum where none is shown", () => {
     const item = (kind: Item["kind"], facts: object) =>

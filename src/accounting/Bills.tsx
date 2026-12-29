@@ -7,10 +7,12 @@ import { dayFull, when } from "../time.js";
 import { useAsked } from "../ui/asked.js";
 import { NamedDocuments } from "../ui/Documents.js";
 import { Glyph } from "../ui/Glyph.js";
+import { Pager, usePiece } from "../ui/Pages.js";
 import { dial } from "../ui/phone.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
+import { type Column, Flag, Say, Table } from "../ui/Table.js";
 import { add, type Bill, type BillPayment, BOXES, billSays, PAID_BY, type Vendor } from "./model.js";
 import { ReasonSheet, RecordPage, Some } from "./parts.js";
 import {
@@ -91,38 +93,79 @@ function BillList() {
     </>
   );
 }
+const billColumns = (today: string): Column<Bill>[] => [
+  { name: "Vendor", cell: ({ vendorName }) => vendorName },
+  {
+    name: "Bill",
+    head: true,
+    cell: ({ id, billNumber }) => <Link to={`/accounting/bills/${id}`}>{billNumber}</Link>,
+  },
+  { name: "Date", cell: ({ billedOn }) => dayFull(billedOn, today) },
+  { name: "Due", cell: ({ dueOn }) => dayFull(dueOn, today) },
+  { name: "Memo", cell: ({ memo }) => memo },
+  {
+    name: "Status",
+    cell: (bill) => {
+      const { title, tone } = billSays(
+        { ...bill, status: bill.status === "partial" ? "open" : bill.status },
+        today,
+      );
+      return (
+        <Say title={tone === "bad" || tone === "watch" ? title : BILL_STATUS[bill.status]} tone={tone} />
+      );
+    },
+  },
+  { name: "Total", amount: true, cell: ({ total }) => money(total) },
+  { name: "Balance", amount: true, cell: ({ status, balance }) => money(status === "void" ? 0 : balance) },
+];
+const BILL_STATUS: Record<Bill["status"], string> = {
+  open: "Open",
+  partial: "Partly paid",
+  paid: "Paid",
+  void: "Void",
+};
 function ToPay({ q }: { q: string }) {
+  const { today } = useFleetClock();
   const query = useOpenBills();
   const words = q.toLowerCase();
   const bills = (query.data?.items ?? []).filter(({ vendorName, billNumber }) =>
     `${vendorName} ${billNumber}`.toLowerCase().includes(words),
   );
+  const list = usePiece(bills);
   return (
     <Reading query={query} what="Bills">
       {query.data?.more && <Some what="bills" />}
-      <BillRows
-        title={bills.length ? `To pay: ${money(add(bills.map(({ balance }) => balance)))}` : "To pay"}
-        bills={bills}
+      <Table
+        title="To pay"
+        columns={billColumns(today)}
+        rows={list.rows}
         empty={q ? "No bills found." : "No open bills."}
-      />
+      >
+        {bills.length > 0 && !query.data?.more && (
+          <p className="muted">Total to pay: {money(add(bills.map(({ balance }) => balance)))}</p>
+        )}
+      </Table>
+      <Pager list={list} what="bills" />
     </Reading>
   );
 }
 function Every({ q, which }: { q: string; which: string }) {
+  const { today } = useFleetClock();
   const query = useBills({
     ...(q ? { q } : {}),
     ...(which === "all" ? {} : { status: which as Bill["status"] }),
   });
+  const list = usePiece(query.data?.items ?? []);
   return (
     <Reading query={query} what="Bills">
       {query.data?.more && <Some what="bills" />}
-      <BillRows title="Bills" bills={query.data?.items ?? []} empty="No bills found." />
+      <Table title="Bills" columns={billColumns(today)} rows={list.rows} empty="No bills found." />
+      <Pager list={list} what="bills" />
     </Reading>
   );
 }
 
-export function BillRows(props: { title: string; bills: Bill[]; empty: string; vendor?: boolean }) {
-  const { title, bills, empty, vendor = true } = props;
+function BillRows({ title, bills, empty }: { title: string; bills: Bill[]; empty: string }) {
   const { today } = useFleetClock();
   return (
     <section className="card list" aria-label={title}>
@@ -135,9 +178,7 @@ export function BillRows(props: { title: string; bills: Bill[]; empty: string; v
               <li key={bill.id}>
                 <div className="split">
                   <h3>
-                    <Link to={`/accounting/bills/${bill.id}`}>
-                      {vendor ? `${bill.vendorName}, ${bill.billNumber}` : `Bill ${bill.billNumber}`}
-                    </Link>
+                    <Link to={`/accounting/bills/${bill.id}`}>Bill {bill.billNumber}</Link>
                   </h3>
                   <span className="amount">{money(bill.total)}</span>
                 </div>
@@ -268,11 +309,29 @@ function BillDetail({ bill }: { bill: Bill }) {
   );
 }
 
+const vendorColumns: Column<Vendor>[] = [
+  { name: "Vendor", cell: ({ id, name }) => <Link to={`/accounting/bills/vendors/${id}`}>{name}</Link> },
+  { name: "Phone", cell: ({ phone }) => phone && <a href={dial(phone)}>{phone}</a> },
+  { name: "Email", cell: ({ email }) => email && <a href={`mailto:${email}`}>{email}</a> },
+  { name: "Account no.", cell: ({ accountNumber }) => accountNumber },
+  {
+    name: "Terms",
+    cell: ({ termsDays }) => (termsDays === null ? null : termsDays ? `Net ${termsDays}` : "Due on receipt"),
+  },
+  { name: "1099", cell: ({ form1099 }) => form1099 && BOXES[form1099] },
+  {
+    name: "W-9",
+    cell: ({ form1099, w9ReceivedOn }) =>
+      w9ReceivedOn ? "On file" : form1099 && <Say title="Missing" tone="watch" />,
+  },
+];
+
 function VendorList() {
   const { params, q, set, box } = useAsked();
   const archived = params.get("archived") === "true";
   const query = useVendors(q, archived ? "true" : "false");
   const vendors = [...(query.data?.items ?? [])].sort((a, b) => a.name.localeCompare(b.name));
+  const list = usePiece(vendors);
   return (
     <>
       <search className="filters">
@@ -293,24 +352,13 @@ function VendorList() {
       </search>
       <Reading query={query} what="Vendors">
         {query.data?.more && <Some what="vendors" />}
-        <section className="card list" aria-label="Vendors">
-          <h2>Vendors</h2>
-          {vendors.length ? (
-            <ul>
-              {vendors.map(({ id, name, phone, form1099, w9ReceivedOn }) => (
-                <li key={id}>
-                  <h3>
-                    <Link to={`/accounting/bills/vendors/${id}`}>{name}</Link>
-                  </h3>
-                  {phone && <p className="muted">{phone}</p>}
-                  {form1099 && !w9ReceivedOn && <p className="say tone-watch">No W-9 on record</p>}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">{q || archived ? "No vendors found." : "No vendors yet."}</p>
-          )}
-        </section>
+        <Table
+          title="Vendors"
+          columns={vendorColumns}
+          rows={list.rows}
+          empty={q || archived ? "No vendors found." : "No vendors yet."}
+        />
+        <Pager list={list} what="vendors" />
       </Reading>
     </>
   );
@@ -443,13 +491,13 @@ function VendorDetail({ vendor }: { vendor: Vendor }) {
         <div>
           <Reading query={bills} what="Bills">
             {bills.data?.more && <Some what="bills" />}
-            <BillRows title="Bills" bills={bills.data?.items ?? []} empty="None yet." vendor={false} />
+            <BillRows title="Bills" bills={bills.data?.items ?? []} empty="None yet." />
           </Reading>
           <Reading query={payments} what="Payments">
             {payments.data && payments.data.items.length > 0 && (
               <>
                 {payments.data.more && <p className="old">Showing the latest payments.</p>}
-                <PaymentRows payments={payments.data.items} vendor={false} />
+                <PaymentRows payments={payments.data.items} />
               </>
             )}
           </Reading>
@@ -459,16 +507,37 @@ function VendorDetail({ vendor }: { vendor: Vendor }) {
   );
 }
 
+const paidColumns = (today: string): Column<BillPayment>[] => [
+  { name: "Date", cell: ({ paidOn }) => dayFull(paidOn, today) },
+  {
+    name: "Vendor",
+    head: true,
+    cell: ({ id, vendorName, voided }) => (
+      <>
+        <Link to={`/accounting/bills/payments/${id}`}>{vendorName}</Link>
+        {voided && <Flag>Void</Flag>}
+      </>
+    ),
+  },
+  { name: "Method", cell: ({ method }) => PAID_BY[method] },
+  { name: "Reference", cell: ({ reference }) => reference },
+  { name: "Bills", cell: ({ applications }) => applications.map(({ billNumber }) => billNumber).join(", ") },
+  { name: "Amount", amount: true, cell: ({ amount }) => money(amount) },
+];
+
 function PaymentList() {
+  const { today } = useFleetClock();
   const query = useBillPayments();
+  const list = usePiece(query.data?.items ?? []);
   return (
     <Reading query={query} what="Payments">
       {query.data?.more && <p className="old">Showing the latest. See a vendor for older ones.</p>}
-      <PaymentRows payments={query.data?.items ?? []} />
+      <Table title="Payments" columns={paidColumns(today)} rows={list.rows} empty="No payments yet." />
+      <Pager list={list} what="payments" />
     </Reading>
   );
 }
-function PaymentRows({ payments, vendor = true }: { payments: BillPayment[]; vendor?: boolean }) {
+function PaymentRows({ payments }: { payments: BillPayment[] }) {
   const { today } = useFleetClock();
   return (
     <section className="card list" aria-label="Payments">
@@ -480,14 +549,13 @@ function PaymentRows({ payments, vendor = true }: { payments: BillPayment[]; ven
               <div className="split">
                 <h3>
                   <Link to={`/accounting/bills/payments/${payment.id}`}>
-                    {vendor ? payment.vendorName : PAID_BY[payment.method]}, {dayFull(payment.paidOn, today)}
+                    {PAID_BY[payment.method]}, {dayFull(payment.paidOn, today)}
                   </Link>
                 </h3>
                 <span className="amount">{money(payment.amount)}</span>
               </div>
               {payment.voided && <p className="say tone-quiet">Void</p>}
               <p className="muted">
-                {vendor && `${PAID_BY[payment.method]}. `}
                 {payment.reference && `${payment.reference}. `}
                 For {payment.applications.map(({ billNumber }) => billNumber).join(", ")}
               </p>

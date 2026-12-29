@@ -11,6 +11,9 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
   like the server's sign-in page (`src/idp/assets.ts` there): change both. It asks the server without the SDK, whose
   client needs a sign-in.
 - `src/sections.ts`: the menu, and what each section needs.
+- `src/ui/Pages.tsx`, `src/ui/Table.tsx`: a full list. Read it with `usePages`, or `usePiece` where it is all here, and
+  show it in a `Table` whose columns are named. A count or a sum beside it covers every page, never the open one. Older
+  servers don't count, so the pager also works from cursors.
 - `src/theme/`: the theme format and its checks, the built-in theme, applying one.
 - `src/extensions/`: widgets and screens made by others, in sealed frames. `extensions.ts` checks the install's list and
   `bridge.ts` answers what a frame asks. Never give a frame the token, `allow-same-origin` or a write. Its messages are

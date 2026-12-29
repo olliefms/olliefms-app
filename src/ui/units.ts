@@ -5,12 +5,12 @@ import { MINUTE } from "../time.js";
 import { useCan, useEvery } from "../trips/queries.js";
 import type { Choice } from "./Pick.js";
 
-export function useTrailers() {
+export function useTrailers(enabled = true) {
   const { client } = useInstall().session;
   const allowed = useCan()("trailers.list");
   return useQuery({
     queryKey: ["trailers"],
-    enabled: allowed,
+    enabled: enabled && allowed,
     staleTime: 5 * MINUTE,
     refetchInterval: useEvery(),
     queryFn: async ({ signal }) => {
@@ -22,12 +22,12 @@ export function useTrailers() {
 }
 
 /** Everyone who drives for the company now. */
-export function useAllDrivers() {
+export function useAllDrivers(enabled = true) {
   const { client } = useInstall().session;
   const allowed = useCan()("drivers.list");
   return useQuery({
     queryKey: ["drivers", "all"],
-    enabled: allowed,
+    enabled: enabled && allowed,
     staleTime: 5 * MINUTE,
     refetchInterval: useEvery(),
     queryFn: async ({ signal }) => {

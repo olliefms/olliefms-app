@@ -315,8 +315,11 @@ test("the week and all loads look further", async ({ page }) => {
   await page.getByRole("link", { name: "All loads", exact: true }).first().click();
   await page.getByLabel("Search").fill(`L-10490-${world.tag}`);
   await expect(page).toHaveURL(/q=L-10490/);
-  await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(1);
-  await expect(row(page, "10490")).toContainText("Wichita to Kansas City");
+  const found = page.getByRole("main").getByRole("rowheader");
+  await expect(found).toHaveCount(1);
+  await expect(page.getByRole("row").filter({ hasText: `L-10490-${world.tag}` })).toContainText(
+    /Wichita.*Kansas City/,
+  );
 });
 
 test("a customer shows what it owes and its loads, and can be changed", async ({ page }) => {
@@ -326,7 +329,7 @@ test("a customer shows what it owes and its loads, and can be changed", async ({
   await heading(page, `Northgate Foods ${world.tag}`);
   await expect(page.getByText("Net 30")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Receivables" })).toBeVisible();
-  await expect(row(page, "10482")).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: `L-10482-${world.tag}` })).toBeVisible();
   await page.getByRole("link", { name: "Edit" }).click();
   await page.getByRole("textbox", { name: "Phone" }).fill("555-0199");
   await page.getByRole("button", { name: "Save changes" }).click();

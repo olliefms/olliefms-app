@@ -1,4 +1,3 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useNavigate, useSearchParams } from "react-router";
 import { NotFound, useInstall, useMe, useOnline, useTitle } from "../app.js";
@@ -6,8 +5,7 @@ import { clock, dayFull, dayOf, here } from "../time.js";
 import { useCan } from "../trips/queries.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Icon } from "../ui/Icon.js";
-import { readMore } from "../ui/more.js";
-import { Reading } from "../ui/Reading.js";
+import { Paged, usePages } from "../ui/Pages.js";
 import { Choices } from "./Choices.js";
 import { type Notice, noticePage, pageOf } from "./model.js";
 import { useMarkRead, useUnread } from "./queries.js";
@@ -58,56 +56,45 @@ function Views({ view, children }: { view: keyof typeof VIEWS; children: ReactNo
 
 function List({ unread }: { unread: boolean }) {
   const { client } = useInstall().session;
-  const query = useInfiniteQuery({
+  const query = usePages({
     queryKey: ["notices", "list", unread],
-    initialPageParam: "",
-    queryFn: ({ pageParam, signal }) =>
+    read: (paging, options) =>
       client.notifications.list(
         {
           order: "newest",
-          limit: 50,
           ...(unread ? { unread: "true" as const } : {}),
-          ...(pageParam ? { cursor: pageParam } : {}),
+          ...paging,
         },
-        { signal },
+        options,
       ),
-    getNextPageParam: (page) => page.nextCursor,
   });
   const today = dayOf(Date.now());
   const days = new Map<string, Notice[]>();
-  for (const notice of query.data?.pages.flatMap((page) => page.items) ?? []) {
+  for (const notice of query.rows) {
     const day = dayOf(notice.createdAt);
     days.set(day, [...(days.get(day) ?? []), notice]);
   }
   return (
-    <Reading query={query} what="Notifications">
-      {[...days].map(([day, notices]) => (
-        <section key={day} className="card list">
-          <h2>{day === today ? "Today" : dayFull(day, today)}</h2>
-          <ul>
-            {notices.map((notice) => (
-              <Row key={notice.id} notice={notice} />
-            ))}
-          </ul>
-        </section>
-      ))}
-      {!days.size && (
-        <p className="card">
-          {unread ? "No unread notifications." : "None yet."} Change what you receive in{" "}
-          <Link to="/notifications/choices">Settings</Link>.
-        </p>
-      )}
-      {query.hasNextPage && (
-        <button
-          type="button"
-          className="button quiet"
-          disabled={query.isFetchingNextPage}
-          onClick={() => readMore(query)}
-        >
-          {query.isFetchingNextPage ? "Loading…" : "Show older"}
-        </button>
-      )}
-    </Reading>
+    <Paged list={query} what="Notifications">
+      <div>
+        {[...days].map(([day, notices]) => (
+          <section key={day} className="card list">
+            <h2>{day === today ? "Today" : dayFull(day, today)}</h2>
+            <ul>
+              {notices.map((notice) => (
+                <Row key={notice.id} notice={notice} />
+              ))}
+            </ul>
+          </section>
+        ))}
+        {!days.size && (
+          <p className="card">
+            {unread ? "No unread notifications." : "None yet."} Change what you receive in{" "}
+            <Link to="/notifications/choices">Settings</Link>.
+          </p>
+        )}
+      </div>
+    </Paged>
   );
 }
 
@@ -166,7 +153,7 @@ export function NoticesSection() {
         index
         element={
           <Views view="unread">
-            <List unread />
+            <List key="unread" unread />
           </Views>
         }
       />
@@ -174,7 +161,7 @@ export function NoticesSection() {
         path="all"
         element={
           <Views view="all">
-            <List unread={false} />
+            <List key="all" unread={false} />
           </Views>
         }
       />

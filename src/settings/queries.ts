@@ -1,9 +1,10 @@
 import { discoverServer, OllieApiError, type Result } from "@olliefms/sdk";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useInstall } from "../app.js";
 import { useSaveAbout } from "../save.js";
 import { MINUTE } from "../time.js";
 import { useCan } from "../trips/queries.js";
+import { usePages } from "../ui/Pages.js";
 import type { Account, Device, Principal, Program } from "./model.js";
 
 /** Every scope the server knows of, which can be more than an older sign-in could ask for. */
@@ -177,32 +178,24 @@ export type MessageStatus = "queued" | "sent" | "failed" | "suppressed" | "cance
 export function useMessages(status: MessageStatus | "") {
   const { client } = useInstall().session;
   const allowed = useCan()("email.messages");
-  return useInfiniteQuery({
+  return usePages({
     queryKey: ["settings", "messages", status],
+    size: 25,
+    local: true,
     enabled: allowed,
-    initialPageParam: "",
-    queryFn: ({ pageParam, signal }) =>
-      client.email.messages(
-        { limit: 25, ...(status ? { status } : {}), ...(pageParam ? { cursor: pageParam } : {}) },
-        { signal },
-      ),
-    getNextPageParam: (page) => page.nextCursor,
+    read: (paging, options) => client.email.messages({ ...(status ? { status } : {}), ...paging }, options),
     // One that is on its way is watched until it is there.
-    refetchInterval: ({ state }) =>
-      state.data?.pages.some(({ items }) => items.some((message) => message.status === "queued"))
-        ? 5_000
-        : false,
+    refetchInterval: (rows) => (rows.some((message) => message.status === "queued") ? 5_000 : false),
   });
 }
 
 export function useRefusals() {
   const { client } = useInstall().session;
-  return useInfiniteQuery({
+  return usePages({
     queryKey: ["settings", "refusals"],
-    initialPageParam: "",
-    queryFn: ({ pageParam, signal }) =>
-      client.email.suppressions({ limit: 25, ...(pageParam ? { cursor: pageParam } : {}) }, { signal }),
-    getNextPageParam: (page) => page.nextCursor,
+    size: 25,
+    local: true,
+    read: (paging, options) => client.email.suppressions(paging, options),
   });
 }
 

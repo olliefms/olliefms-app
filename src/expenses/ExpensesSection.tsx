@@ -8,11 +8,13 @@ import { useAsked } from "../ui/asked.js";
 import { DayBox } from "../ui/DayBox.js";
 import { Glyph } from "../ui/Glyph.js";
 import { NeedRow } from "../ui/NeedRow.js";
+import { Pager, usePiece } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
 import { Opens } from "../ui/Sheets.js";
+import { type Column, Say, Table } from "../ui/Table.js";
 import { ChangeById, ExpenseForm, ReviewById, SendAgain } from "./Actions.js";
 import { ExpensePage } from "./ExpensePage.js";
-import { CATEGORIES, type Category, type Expense, lookalikes, STATUS } from "./model.js";
+import { CATEGORIES, type Category, type Expense, expenseSays, lookalikes, PAID, STATUS } from "./model.js";
 import { useExpenses, useFleetClock, useNames, useOwnOnly, useWrites } from "./queries.js";
 import { ExpenseRows, whose } from "./Rows.js";
 
@@ -345,6 +347,25 @@ function All() {
       return words.every((word) => text.includes(word));
     })
     .sort((a, b) => b.incurredOn.localeCompare(a.incurredOn) || b.createdAt.localeCompare(a.createdAt));
+  const list = usePiece(found);
+  const columns: Column<Expense>[] = [
+    { name: "Date", cell: ({ incurredOn }) => dayFull(incurredOn, today) },
+    {
+      name: "Category",
+      head: true,
+      cell: ({ id, category }) => <Link to={`/expenses/${id}`}>{CATEGORIES[category]}</Link>,
+    },
+    { name: "Merchant", cell: ({ vendor }) => vendor },
+    { name: "Driver", cell: ({ driverId }) => driverId && names.get(driverId) },
+    {
+      name: "Unit",
+      cell: ({ truckId, trailerId }) =>
+        [truckId, trailerId].flatMap((id) => (id ? (names.get(id) ?? []) : [])).join(", "),
+    },
+    { name: "Paid by", cell: ({ paidBy }) => PAID[paidBy] },
+    { name: "Status", cell: (expense) => <Say {...expenseSays(expense)} /> },
+    { name: "Amount", amount: true, cell: ({ amount }) => money(amount) },
+  ];
   const choice = (name: string, label: string, value: string, options: Record<string, string>) => (
     <label className="field">
       {label}
@@ -380,13 +401,8 @@ function All() {
       {from > to && <p className="old">Start date is after end date.</p>}
       <Reading query={query} what="Expenses">
         {query.data?.more && <Some />}
-        <ExpenseRows
-          title="Expenses shown"
-          expenses={found}
-          today={today}
-          names={names}
-          empty="No expenses found."
-        />
+        <Table title="Expenses" columns={columns} rows={list.rows} empty="No expenses found." />
+        <Pager list={list} what="expenses" />
       </Reading>
     </>
   );

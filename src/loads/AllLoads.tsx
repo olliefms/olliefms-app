@@ -1,11 +1,11 @@
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { useInstall } from "../app.js";
-import { useNow } from "../trips/queries.js";
+import { when } from "../time.js";
+import { useCan, useNow } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
-import { readMore } from "../ui/more.js";
-import { Reading } from "../ui/Reading.js";
-import type { Load } from "./model.js";
-import { LoadRows } from "./Rows.js";
+import { Paged, usePages } from "../ui/Pages.js";
+import { type Column, listed, Say, Table } from "../ui/Table.js";
+import { type Load, type LoadStop, loadSays, money, PHASE, phaseOf, tripsOf } from "./model.js";
 
 const STATUS: Record<NonNullable<Load["status"]>, string> = {
   open: "Open",
@@ -13,29 +13,26 @@ const STATUS: Record<NonNullable<Load["status"]>, string> = {
   cancelled: "Canceled",
 };
 
-/** Loads a page at a time, newest first. */
+/** Loads a page at a time, newest first. A customer's are one card among others. */
 export function useLoadPages(filter: { customerId?: string; q?: string; status?: string; order?: string }) {
   const { client } = useInstall().session;
   const status =
     filter.status && filter.status in STATUS ? (filter.status as keyof typeof STATUS) : undefined;
   const order = filter.order === "oldest" ? "oldest" : "newest";
-  return useInfiniteQuery({
+  return usePages({
     queryKey: ["loads", "all", filter.customerId ?? "", status ?? "", order, filter.q ?? ""],
-    initialPageParam: "",
-    placeholderData: keepPreviousData,
-    queryFn: ({ pageParam, signal }) =>
+    local: !!filter.customerId,
+    read: (paging, options) =>
       client.loads.list(
         {
-          limit: 50,
           order,
           ...(status ? { status: [status] } : {}),
           ...(filter.customerId ? { customerId: filter.customerId } : {}),
           ...(filter.q ? { q: filter.q } : {}),
-          ...(pageParam ? { cursor: pageParam } : {}),
+          ...paging,
         },
-        { signal },
+        options,
       ),
-    getNextPageParam: (page) => page.nextCursor,
   });
 }
 
@@ -44,28 +41,77 @@ export function LoadPages(props: {
   title: string;
   customer?: boolean;
 }) {
-  const { pages, title, customer } = props;
+  const { pages, title, customer = true } = props;
   const now = useNow();
+  const maySeeTrips = useCan()("trips.list");
+  const columns: Column<Load>[] = [
+    { name: "Load", cell: ({ id, loadNumber }) => <Link to={`/loads/${id}`}>{loadNumber}</Link> },
+    ...(customer ? [{ name: "Customer", cell: (load: Load) => load.customer?.name }] : []),
+    { name: "Reference", cell: (load) => load.customerRef },
+    {
+      name: "Pickup",
+      cell: (load) =>
+        load.kind === "administrative" ? "Billing only" : <End stop={load.stops?.[0]} now={now} />,
+    },
+    {
+      name: "Delivery",
+      cell: ({ stops = [] }) =>
+        stops.length > 1 && <End stop={stops.at(-1)} now={now} more={stops.length - 2} />,
+    },
+    {
+      name: "Trip",
+      cell: (load) =>
+        listed(
+          tripsOf(load).map(({ id, tripNumber }) =>
+            maySeeTrips ? (
+              <Link key={id} to={`/trips/${id}`}>
+                {tripNumber}
+              </Link>
+            ) : (
+              tripNumber
+            ),
+          ),
+        ),
+    },
+    {
+      name: "Status",
+      cell: (load) => {
+        const { title: says, tone } = loadSays(load, now);
+        // The columns beside it have the times, so only what they don't say is said.
+        return <Say title={tone === "bad" || tone === "good" ? says : PHASE[phaseOf(load)]} tone={tone} />;
+      },
+    },
+    ...(pages.rows.some(({ rateTotal }) => rateTotal !== undefined)
+      ? [
+          {
+            name: "Rate",
+            amount: true,
+            cell: ({ rateTotal }: Load) => (rateTotal === undefined ? null : money(rateTotal)),
+          },
+        ]
+      : []),
+  ];
   return (
-    <Reading query={pages} what="Loads">
-      <LoadRows
-        title={title}
-        loads={pages.data?.pages.flatMap((page) => page.items) ?? []}
-        now={now}
-        empty="No loads found."
-        {...(customer === undefined ? {} : { customer })}
-      />
-      {pages.hasNextPage && (
-        <button
-          type="button"
-          className="button quiet"
-          disabled={pages.isFetchingNextPage}
-          onClick={() => readMore(pages)}
-        >
-          {pages.isFetchingNextPage ? "Loading…" : "Show more"}
-        </button>
-      )}
-    </Reading>
+    <Paged list={pages} what="Loads">
+      <Table title={title} columns={columns} rows={pages.rows} empty="No loads found." />
+    </Paged>
+  );
+}
+
+/** Where a load begins or ends, and when. */
+function End({ stop, now, more = 0 }: { stop: LoadStop | undefined; now: number; more?: number }) {
+  if (!stop) return null;
+  const arrived = stop.trip?.actualArrival;
+  const at = arrived ?? stop.appointmentStart;
+  return (
+    <>
+      {stop.facility.city}, {stop.facility.state}
+      <span className="under">
+        {arrived && "Arrived "}
+        {at ? when(at, stop.timezone, now) : "No appointment"}
+        {more > 0 && `, ${more} more ${more === 1 ? "stop" : "stops"}`}
+      </span>
+    </>
   );
 }
 
@@ -109,7 +155,7 @@ export function AllLoads() {
           </select>
         </label>
       </search>
-      <LoadPages pages={pages} title="Loads shown" />
+      <LoadPages pages={pages} title="Loads" />
     </>
   );
 }

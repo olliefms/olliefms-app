@@ -1,5 +1,5 @@
 import type { Result } from "@olliefms/sdk";
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useSearchParams } from "react-router";
 import { NotFound, useInstall, useTitle } from "../app.js";
@@ -13,13 +13,23 @@ import { addDays, dayFull, dayOf, MINUTE } from "../time.js";
 import { useCan, useHolds, useNow } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { Glyph } from "../ui/Glyph.js";
-import { readMore } from "../ui/more.js";
 import { NeedRow } from "../ui/NeedRow.js";
+import { Paged, Pager, usePages, usePiece } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
+import { type Column, Flag, listed, Say, Table } from "../ui/Table.js";
 import { ItemActions } from "./Actions.js";
 import { BillSeveral } from "./BillSeveral.js";
 import { InvoicePage } from "./InvoicePage.js";
-import { billingWords, type Invoice, STATUS } from "./model.js";
+import {
+  billingWords,
+  cents,
+  type Invoice,
+  isOwed,
+  METHODS,
+  type Payment,
+  STATUS,
+  standing,
+} from "./model.js";
 import { PaymentForm } from "./PaymentForm.js";
 import { PaymentPage, UseCredit } from "./PaymentPage.js";
 import { useNeverSent, useOwed, usePayments } from "./queries.js";
@@ -332,22 +342,64 @@ function AllInvoices() {
   const { params, q, set, box } = useAsked();
   const asked = params.get("status") ?? "";
   const status = asked in STATUS ? (asked as Invoice["status"]) : undefined;
-  const pages = useInfiniteQuery({
+  const pages = usePages({
     queryKey: ["invoices", "all", status ?? "", q],
-    initialPageParam: "",
-    placeholderData: keepPreviousData,
-    queryFn: ({ pageParam, signal }) =>
+    read: (paging, options) =>
       client.invoices.list(
         {
-          limit: 50,
           ...(status ? { status } : {}),
           ...(q ? { q } : {}),
-          ...(pageParam ? { cursor: pageParam } : {}),
+          ...paging,
         },
-        { signal },
+        options,
       ),
-    getNextPageParam: (page) => page.nextCursor,
   });
+  const maySeeLoads = useCan()("loads.list");
+  const priced = pages.rows.some(({ total }) => total !== undefined);
+  const columns: Column<Invoice>[] = [
+    {
+      name: "Invoice",
+      cell: ({ id, invoiceNumber }) => <Link to={`/billing/invoices/${id}`}>{invoiceNumber}</Link>,
+    },
+    { name: "Customer", cell: ({ billTo }) => billTo.name },
+    {
+      name: "Load",
+      cell: ({ loads }) =>
+        listed(
+          loads.map(({ id, loadNumber }) =>
+            maySeeLoads ? (
+              <Link key={id} to={`/loads/${id}`}>
+                {loadNumber}
+              </Link>
+            ) : (
+              loadNumber
+            ),
+          ),
+        ),
+    },
+    { name: "Date", cell: ({ invoicedOn }) => dayFull(invoicedOn, today) },
+    { name: "Due", cell: ({ dueOn }) => dayFull(dueOn, today) },
+    {
+      name: "Sent",
+      cell: (invoice) =>
+        invoice.lastSentAt ? dayFull(dayOf(invoice.lastSentAt), today) : isOwed(invoice) && "Not sent",
+    },
+    {
+      name: "Status",
+      cell: (invoice) => <Say {...standing(invoice, today)} />,
+    },
+    ...(priced
+      ? [
+          { name: "Total", amount: true, cell: ({ total }: Invoice) => total !== undefined && money(total) },
+          {
+            name: "Balance",
+            amount: true,
+            cell: (invoice: Invoice) =>
+              invoice.balance !== undefined && money(isOwed(invoice) ? invoice.balance : 0),
+          },
+        ]
+      : []),
+  ];
   return (
     <>
       <search className="filters">
@@ -367,24 +419,14 @@ function AllInvoices() {
           </select>
         </label>
       </search>
-      <Reading query={pages} what="Invoices">
-        <InvoiceRows
-          title="Invoices shown, oldest first"
-          invoices={pages.data?.pages.flatMap((page) => page.items) ?? []}
-          today={today}
+      <Paged list={pages} what="Invoices">
+        <Table
+          title="Invoices, oldest first"
+          columns={columns}
+          rows={pages.rows}
           empty="No invoices found."
         />
-        {pages.hasNextPage && (
-          <button
-            type="button"
-            className="button quiet"
-            disabled={pages.isFetchingNextPage}
-            onClick={() => readMore(pages)}
-          >
-            {pages.isFetchingNextPage ? "Loading…" : "Show more"}
-          </button>
-        )}
-      </Reading>
+      </Paged>
     </>
   );
 }
@@ -400,6 +442,29 @@ function Payments() {
   // A year typed digit by digit is in the first century for a while.
   const [typed, setTyped] = useState(since);
   const payments = usePayments({ receivedFrom: since, ...(q ? { q } : {}) });
+  const received = payments.data?.payments ?? [];
+  const list = usePiece(received);
+  const columns: Column<Payment>[] = [
+    { name: "Received", cell: ({ receivedOn }) => dayFull(receivedOn, today) },
+    {
+      name: "Customer",
+      head: true,
+      cell: ({ id, customerName, voided }) => (
+        <>
+          <Link to={`/billing/payments/${id}`}>{customerName}</Link>
+          {voided && <Flag>Void</Flag>}
+        </>
+      ),
+    },
+    { name: "Method", cell: ({ method }) => METHODS[method] },
+    { name: "Reference", cell: ({ reference }) => reference },
+    {
+      name: "On account",
+      amount: true,
+      cell: ({ unapplied, voided }) => !voided && unapplied > 0 && money(unapplied),
+    },
+    { name: "Amount", amount: true, cell: ({ amount }) => money(amount) },
+  ];
   return (
     <>
       <search className="filters">
@@ -421,12 +486,17 @@ function Payments() {
       </search>
       <Reading query={payments} what="Payments">
         {payments.data?.more && <OnlyNewest />}
-        <PaymentRows
-          title="Payments"
-          payments={payments.data?.payments ?? []}
-          today={today}
-          empty="No payments found."
-        />
+        <Table title="Payments" columns={columns} rows={list.rows} empty="No payments found.">
+          {received.length > 1 && !payments.data?.more && (
+            <p className="muted">
+              Total:{" "}
+              {money(
+                received.reduce((sum, { amount, voided }) => sum + (voided ? 0 : cents(amount)), 0) / 100,
+              )}
+            </p>
+          )}
+        </Table>
+        <Pager list={list} what="payments" />
       </Reading>
     </>
   );

@@ -12,11 +12,13 @@ import { useBoxes } from "../ui/boxes.js";
 import { DAY, DayBox } from "../ui/DayBox.js";
 import { download } from "../ui/download.js";
 import { Glyph } from "../ui/Glyph.js";
+import { Pager, usePiece } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
 import { rowId, useRows } from "../ui/rows.js";
 import { say } from "../ui/Said.js";
 import { Sheet } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
+import { type Column, Table } from "../ui/Table.js";
 import {
   type Account,
   type AccountType,
@@ -380,6 +382,31 @@ const KINDS: Record<Entry["kind"], string> = {
   manual: "Manual",
   reversal: "Reversals",
 };
+const entryColumns = (today: string): Column<Entry>[] => [
+  { name: "Date", cell: ({ entryOn }) => dayFull(entryOn, today) },
+  { name: "No.", cell: ({ number }) => number },
+  {
+    name: "Description",
+    head: true,
+    cell: ({ id, memo, reversedById }) => (
+      <>
+        <Link to={`/accounting/books/entries/${id}`}>{memo}</Link>
+        {reversedById && <span className="under">Reversed</span>}
+      </>
+    ),
+  },
+  { name: "Type", cell: ({ kind }) => ENTRY_KIND[kind] },
+  {
+    name: "Applies to",
+    cell: ({ entryOn, belongsOn }) => belongsOn !== entryOn && dayFull(belongsOn, today),
+  },
+  { name: "Amount", amount: true, cell: (entry) => money(sizeOf(entry)) },
+];
+const ENTRY_KIND: Record<Entry["kind"], string> = {
+  posted: "Automatic",
+  manual: "Manual",
+  reversal: "Reversal",
+};
 function Entries() {
   const { today } = useFleetClock();
   const { params, q, set, box } = useAsked();
@@ -390,6 +417,7 @@ function Entries() {
   };
   const query = useEntries(asked);
   const entries = query.data?.items ?? [];
+  const list = usePiece(entries);
   return (
     <>
       <search className="filters">
@@ -415,31 +443,8 @@ function Entries() {
       </search>
       <Reading query={query} what="Journal">
         {query.data?.more && <Some what="entries" />}
-        <section className="card list" aria-label="Entries">
-          <h2>Entries</h2>
-          {entries.length ? (
-            <ul>
-              {entries.map((entry) => (
-                <li key={entry.id}>
-                  <div className="split">
-                    <h3>
-                      <Link to={`/accounting/books/entries/${entry.id}`}>{entry.memo}</Link>
-                    </h3>
-                    <span className="amount">{money(sizeOf(entry))}</span>
-                  </div>
-                  <p className="muted">
-                    No. {entry.number}, {dayFull(entry.entryOn, today)}
-                    {entry.belongsOn !== entry.entryOn && `, for ${dayFull(entry.belongsOn, today)}`}
-                    {entry.kind === "manual" && ", by hand"}
-                    {entry.reversedById && ", reversed"}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">No entries found.</p>
-          )}
-        </section>
+        <Table title="Entries" columns={entryColumns(today)} rows={list.rows} empty="No entries found." />
+        <Pager list={list} what="entries" />
       </Reading>
     </>
   );

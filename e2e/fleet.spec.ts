@@ -30,7 +30,7 @@ test("Equipment & drivers opens on idle drivers and trucks, and puts them togeth
   await expect(card(page, /Unassigned drivers/)).not.toContainText(tag);
   await expect(
     card(page, /Assignments/)
-      .getByRole("listitem")
+      .getByRole("row")
       .filter({ hasText: tag }),
   ).toContainText(driver.name);
 });
@@ -74,7 +74,7 @@ test("Today shows every trailer: behind a truck with or without a driver, and un
     if (await more.count()) await more.click();
   };
   const row = (name: RegExp, text: string) =>
-    card(page, name).getByRole("listitem").filter({ hasText: text });
+    card(page, name).locator("li, tbody tr").filter({ hasText: text });
   await signIn(page, await someone("fleet_manager"), "/fleet");
   await expect(card(page, /Unassigned trucks/)).toBeVisible();
   await meanwhile("PUT", `trucks/${truck.id}/trailers`, { trailerIds: [trailer.id] });
@@ -82,7 +82,7 @@ test("Today shows every trailer: behind a truck with or without a driver, and un
   await expect(row(/Unassigned trucks/, truck.unitNumber)).toContainText(`Trailer ${trailer.unitNumber}`);
   await meanwhile("PUT", `trucks/${truck.id}/roster`, { driverIds: [driver.id] });
   await today();
-  await expect(row(/Assignments/, truck.unitNumber)).toContainText(`Trailer ${trailer.unitNumber}`);
+  await expect(row(/Assignments/, truck.unitNumber)).toContainText(trailer.unitNumber);
   await meanwhile("PUT", `trucks/${truck.id}/trailers`, { trailerIds: [] });
   await today();
   await meanwhile("PATCH", `trailers/${trailer.id}`, { outOfService: true, outOfServiceReason: "Brakes" });
@@ -91,7 +91,19 @@ test("Today shows every trailer: behind a truck with or without a driver, and un
   await meanwhile("PUT", `trucks/${truck.id}/trailers`, { trailerIds: [trailer.id] });
   await today();
   await expect(row(/Out of service/, trailer.unitNumber)).toContainText(`on truck ${truck.unitNumber}`);
-  await expect(row(/Assignments/, truck.unitNumber)).toContainText("out of service");
+  // It stands with the unit that is, and with no other.
+  const off = (named: string) =>
+    row(/Assignments/, truck.unitNumber)
+      .locator("th, td")
+      .filter({ hasText: named });
+  await expect(off(trailer.unitNumber)).toContainText("Out of service");
+  await expect(off(truck.unitNumber)).not.toContainText("Out of service");
+  await meanwhile("PATCH", `trailers/${trailer.id}`, { outOfService: false });
+  await meanwhile("PATCH", `trucks/${truck.id}`, { outOfService: true });
+  await today();
+  await expect(off(truck.unitNumber)).toContainText("Out of service");
+  await expect(off(trailer.unitNumber)).not.toContainText("Out of service");
+  await meanwhile("PATCH", `trucks/${truck.id}`, { outOfService: false });
   await meanwhile("PUT", `trucks/${truck.id}/trailers`, { trailerIds: [] });
   await meanwhile("PATCH", `trailers/${trailer.id}`, { outOfService: false });
   await today();
@@ -101,6 +113,36 @@ test("Today shows every trailer: behind a truck with or without a driver, and un
     .getByRole("link")
     .click();
   await heading(page, `Trailer ${trailer.unitNumber}`);
+});
+
+test("the full lists name their columns", async ({ page }, info) => {
+  const { tag, truck, trailer, driver } = await equipment({
+    truck: { year: 2022, make: "Volvo", plate: "R123", plateState: "TX", inspectionDueOn: day(-3) },
+    trailer: { lengthFeet: 53 },
+    driver: { phone: "+1 214 555 0199", cdlClass: "A", cdlEndorsements: ["H", "N"], licenseState: "TX" },
+  });
+  await meanwhile("PUT", `trucks/${truck.id}/roster`, { driverIds: [driver.id] });
+  await meanwhile("PUT", `trucks/${truck.id}/trailers`, { trailerIds: [trailer.id] });
+  const row = page.locator("tbody tr").filter({ hasText: tag });
+  const cell = async (column: string) => {
+    if (info.project.name === "desktop")
+      await expect(page.getByRole("columnheader", { name: column, exact: true })).toBeVisible();
+    return row.locator(`td[data-label="${column}"]`);
+  };
+  await signIn(page, await someone("fleet_manager"), `/fleet/trucks?q=${tag}`);
+  await expect(await cell("Model")).toHaveText("2022 Volvo");
+  await expect(await cell("Driver")).toHaveText(driver.name);
+  await expect(await cell("Trailer")).toHaveText(trailer.unitNumber);
+  await expect(await cell("Plate")).toHaveText("R123 TX");
+  await expect(await cell("Inspection due")).toContainText("3 days");
+  await page.goto(`/fleet/trailers?q=${tag}`);
+  await expect(await cell("Type")).toHaveText("Dry van, 53 ft");
+  await (await cell("Truck")).getByRole("link", { name: truck.unitNumber }).click();
+  await heading(page, `Truck ${truck.unitNumber}`);
+  await page.goto(`/fleet/drivers?q=${tag}`);
+  await expect(await cell("CDL")).toHaveText("A TX HN");
+  await expect((await cell("Phone")).getByRole("link")).toHaveAttribute("href", "tel:+12145550199");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 
 test("a truck's page says where it is, in words and on a map", async ({ page }) => {
@@ -198,7 +240,7 @@ test("somebody who may see drivers and no trucks still gets a first page", async
   await expect(page.getByText("Reading the fleet…")).toHaveCount(0);
   await page.getByRole("link", { name: "Drivers", exact: true }).click();
   await page.getByRole("searchbox", { name: "Search" }).fill(driver.name);
-  await expect(page.getByRole("listitem").filter({ hasText: driver.name })).toContainText("Assigned truck");
+  await expect(page.getByRole("row").filter({ hasText: driver.name })).toContainText("Assigned");
 });
 
 test("a sign-in is found by part of a name, and unlinked only when somebody is sure", async ({ page }) => {

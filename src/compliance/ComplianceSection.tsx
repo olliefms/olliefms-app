@@ -7,9 +7,12 @@ import { useCan, useNow, useOn } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { Glyph } from "../ui/Glyph.js";
 import { NeedRow } from "../ui/NeedRow.js";
+import { Pager, usePiece } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
+import { type Column, Say, Table } from "../ui/Table.js";
 import { ItemActions, RenewButton } from "./Actions.js";
 import {
+  type ComplianceRecord,
   complianceWords,
   fieldOf,
   type Holder,
@@ -298,8 +301,6 @@ const SHOW = {
   truck: "Trucks",
   trailer: "Trailers",
 };
-const MOST = 100;
-
 /** What each driver, truck and trailer has on record, and what is missing. */
 function Holders() {
   const today = dayOf(useNow());
@@ -318,6 +319,7 @@ function Holders() {
     groups.set(paper.holder.id, group);
   }
   const all = [...groups.values()];
+  const list = usePiece(all);
   return (
     <>
       <search className="filters">
@@ -345,14 +347,9 @@ function Holders() {
         </p>
       ) : (
         <>
-          {all.length > MOST && (
-            <p className="old">
-              Showing the first {MOST} of {all.length}. Search for others.
-            </p>
-          )}
           {all.length > 0 && (
             <div className="card list loads holders">
-              {all.slice(0, MOST).map(({ holder, papers }) => (
+              {list.rows.map(({ holder, papers }) => (
                 <section key={holder.id}>
                   <h2>
                     <Link to={holderPath(holder)}>{holder.name}</Link>
@@ -362,6 +359,7 @@ function Holders() {
               ))}
             </div>
           )}
+          <Pager list={list} what="records" />
           {!all.length && <p className="card muted">No matches.</p>}
         </>
       )}
@@ -426,6 +424,26 @@ function HolderPage({ kind }: { kind: HolderKind }) {
   );
 }
 
+const recordColumns = (today: string): Column<ComplianceRecord>[] => [
+  { name: "Record", cell: ({ id, label }) => <Link to={`/compliance/records/${id}`}>{label}</Link> },
+  {
+    name: "Holder",
+    cell: ({ holder }) => (
+      <Link to={holderPath({ kind: holder.kind, id: holder.id ?? "" })}>
+        {holder.kind === "company" ? "Company" : holder.label}
+      </Link>
+    ),
+  },
+  { name: "Kind", cell: ({ kind }) => KINDS[kind] },
+  { name: "Number", cell: ({ number }) => number },
+  { name: "Issuer", cell: ({ issuer }) => issuer },
+  { name: "Expires", cell: ({ expiresOn }) => expiresOn && dayFull(expiresOn, today) },
+  {
+    name: "Status",
+    cell: (record) => <Say title={RECORD_STATUS[record.status]} tone={recordTone(record)} />,
+  },
+];
+
 /** Every permit, filing and policy, its past terms too. */
 function All() {
   const today = dayOf(useNow());
@@ -445,6 +463,7 @@ function All() {
         ),
     )
     .sort((a, b) => (a.expiresOn ?? "9999").localeCompare(b.expiresOn ?? "9999"));
+  const list = usePiece(records);
   return (
     <>
       <search className="filters">
@@ -480,27 +499,8 @@ function All() {
       </search>
       <Reading query={query} what="Records">
         {query.data?.more && <p className="old">Not all records are shown.</p>}
-        <section className="card list loads">
-          <h2>Records{records.length > 0 && ` (${records.length})`}</h2>
-          {!records.length && <p className="muted">No records found.</p>}
-          <ul>
-            {records.map((record) => (
-              <li key={record.id} className="load">
-                <span>
-                  <Link to={`/compliance/records/${record.id}`}>
-                    <strong>{record.label}</strong>
-                  </Link>
-                  <span className="muted">
-                    {record.holder.kind === "company" ? "Company" : record.holder.label}
-                  </span>
-                </span>
-                <span className={`say tone-${recordTone(record)}`}>{RECORD_STATUS[record.status]}</span>
-                <span className="muted">{record.number}</span>
-                <span className="amount">{record.expiresOn && dayFull(record.expiresOn, today)}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <Table title="Records" columns={recordColumns(today)} rows={list.rows} empty="No records found." />
+        <Pager list={list} what="records" />
       </Reading>
     </>
   );

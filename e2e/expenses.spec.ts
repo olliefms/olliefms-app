@@ -406,6 +406,11 @@ test("one to review is counted in the menu and on Home until it is reviewed", as
 }, info) => {
   const { driver } = await equipment();
   const { id } = await spent({ driverId: driver.id });
+  const lists = async () => {
+    const { items } = await meanwhile("GET", "attention?section=expenses&limit=200");
+    return items.some((one: { subject: { id: string } }) => one.subject.id === id);
+  };
+  expect(await lists()).toBe(true);
   const [reviewer, other] = [await someone("fleet_manager"), await someone(["expenses:read", "trips:read"])];
   await signIn(page, reviewer);
   await heading(page, "Home");
@@ -417,7 +422,11 @@ test("one to review is counted in the menu and on Home until it is reviewed", as
 
   await page.goto(`/expenses/${id}`);
   await press(page, "Review");
-  const counted = page.waitForResponse((res) => res.url().endsWith("/v1/attention/counts"));
+  // Asked for once the review is in, and not only at the next turn of the clock.
+  const counted = page
+    .waitForResponse((res) => res.url().endsWith("/review"))
+    .then(() => page.waitForRequest((req) => req.url().endsWith("/v1/attention/counts")))
+    .then((req) => req.response());
   await sheet(page).getByLabel("Reject").check();
   await sheet(page)
     .getByLabel(/^Reason/)
@@ -425,7 +434,8 @@ test("one to review is counted in the menu and on Home until it is reviewed", as
   await sheet(page)
     .getByRole("button", { name: /Reject/ })
     .click();
-  await counted;
+  expect((await counted)?.ok()).toBe(true);
+  expect(await lists()).toBe(false);
 
   // Whoever can only read them is not asked to.
   const theirs = await (await browser.newContext(info.project.use)).newPage();

@@ -12,6 +12,7 @@ import {
   sorted,
   togetherSays,
   trucksNow,
+  unlisted,
 } from "../src/home/model.js";
 import type { Trip } from "../src/trips/model.js";
 
@@ -62,6 +63,19 @@ it("leads straight to the one there is, and adds up expenses to review", () => {
   expect(both).toMatchObject({ count: 2, amount: 121.5 });
   expect(both?.only).toBeUndefined();
   expect(both && togetherSays(both)).toBe("2 expenses to review");
+});
+
+it("counts what the figures lack and nobody is told of, by the company's own days", () => {
+  const items = [
+    item("load_rate_missing", "today", 1, { deliveredAt: "2026-01-08T03:00:00Z" }),
+    item("load_rate_missing", "today", 2, { deliveredAt: "2026-01-09T03:00:00Z" }),
+    item("trip_miles_missing", "soon", 3, { deliveredAt: "2026-01-02T03:00:00Z" }),
+  ];
+  const part = { from: "2026-01-01", to: "2026-01-07" };
+  expect(unlisted(3, "load_rate_missing", items, part, "America/Chicago")).toBe(2);
+  expect(unlisted(3, "load_rate_missing", items, part, "UTC")).toBe(3);
+  expect(unlisted(1, "trip_miles_missing", items, part, "UTC")).toBe(0);
+  expect(unlisted(undefined, "trip_miles_missing", items, part, "UTC")).toBe(0);
 });
 
 it("names a kind that a newer server has added", () => {

@@ -4309,7 +4309,7 @@ fieldset + .button + details {
 /* A group a column, with a line between them that a new row leaves out. */
 .home-groups {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 18px 0;
   /* Each column's line lies in its padding, and the first one's is cut off. */
   margin: 0 -20px;
@@ -4325,8 +4325,10 @@ fieldset + .button + details {
   border-left: 1px solid var(--border);
 }
 .home-groups dl > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
   gap: 0 12px;
 }
 .home-groups dt {
@@ -4335,11 +4337,13 @@ fieldset + .button + details {
 .home-groups dd {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 0 8px;
   margin: 0;
+  white-space: nowrap;
 }
 .home-groups dl > :first-child {
-  grid-template-columns: minmax(0, 1fr);
+  display: block;
   margin-bottom: 5px;
 }
 .home-groups dl > :first-child strong {
@@ -4349,6 +4353,11 @@ fieldset + .button + details {
 }
 .home-groups dl > :not(:first-child) dd > span {
   min-width: 78px;
+}
+@media (max-width: 1100px) {
+  .home-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .home-numbers > p {
   margin: 14px 0 0;
@@ -4480,8 +4489,7 @@ fieldset + .button + details {
     border: 0;
   }
   .home-groups dl > :first-child {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: baseline;
+    display: flex;
     margin: 0;
   }
   .home-groups dl > :first-child strong {

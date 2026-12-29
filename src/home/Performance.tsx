@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useInstall, useMe } from "../app.js";
+import type { Item } from "../attention/attention.js";
 import { useFleetClock } from "../expenses/queries.js";
 import { money } from "../loads/model.js";
 import { tooSlow } from "../problem.js";
@@ -21,6 +22,7 @@ import {
   ratios,
   share,
   short,
+  unlisted,
 } from "./model.js";
 
 const count = (value: number) => Math.round(value).toLocaleString("en-US");
@@ -59,7 +61,7 @@ function useFigures(period: Period, enabled: boolean) {
 }
 
 /** The kinds of things this person is told need attention, once that is read. */
-type Listed = Set<string> | undefined;
+type Listed = Item[] | undefined;
 
 /** How the company and its fleet did, as far as this person may see. */
 export function Performance({ listed }: { listed: Listed }) {
@@ -118,7 +120,7 @@ function All({ figures, waiting, listed }: { figures: Figures; waiting: boolean;
   if (nothing) return <p className="card muted">Nothing recorded since {date(previous.from)}.</p>;
   return (
     <div className="home-figures" aria-busy={waiting}>
-      <Summary current={current} previous={previous} listed={listed} />
+      <Summary current={current} previous={previous} listed={listed} timeZone={figures.timeZone} />
       <Charts series={figures.series} />
       {(trucks || customers) && (
         <div className="home-pair">
@@ -133,7 +135,8 @@ function All({ figures, waiting, listed }: { figures: Figures; waiting: boolean;
 type Line = [name: string, value: string | undefined, change: ReturnType<typeof changed>];
 
 /** What was earned, driven, on time and spent: each its main figure, with what explains it under it. */
-function Summary({ current, previous, listed }: { current: Part; previous: Part; listed: Listed }) {
+function Summary(props: { current: Part; previous: Part; listed: Listed; timeZone: string }) {
+  const { current, previous } = props;
   const now = ratios(current);
   const then = ratios(previous);
   const { work, revenue, spending } = current;
@@ -183,7 +186,7 @@ function Summary({ current, previous, listed }: { current: Part; previous: Part;
           </dl>
         ))}
       </div>
-      <Missing current={current} previous={previous} listed={listed} />
+      <Missing {...props} />
     </div>
   );
 }
@@ -201,15 +204,13 @@ function Change({ change }: { change: ReturnType<typeof changed> }) {
   );
 }
 
-/**
- * What the figures lack, for whoever isn't told of it under "needs attention": they can't enter it, or it can't be
- * entered any more.
- */
-function Missing({ current, previous, listed }: { current: Part; previous: Part; listed: Listed }) {
+/** What the figures lack beyond what is listed under "needs attention": it can't be entered, or not by this person. */
+function Missing(props: { current: Part; previous: Part; listed: Listed; timeZone: string }) {
+  const { current, previous, listed, timeZone } = props;
   if (!listed) return null;
-  const lacks = ({ work, revenue }: Part) => {
-    const loads = listed.has("load_rate_missing") ? 0 : (revenue?.loadsWithoutRevenue ?? 0);
-    const trips = listed.has("trip_miles_missing") ? 0 : (work?.tripsWithoutMiles ?? 0);
+  const lacks = (part: Part) => {
+    const loads = unlisted(part.revenue?.loadsWithoutRevenue, "load_rate_missing", listed, part, timeZone);
+    const trips = unlisted(part.work?.tripsWithoutMiles, "trip_miles_missing", listed, part, timeZone);
     return [
       loads > 0 && `${plural(loads, "load")} with no charges`,
       trips > 0 && `${plural(trips, "trip")} missing miles`,

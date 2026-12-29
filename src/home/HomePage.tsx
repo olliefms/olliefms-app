@@ -8,7 +8,7 @@ import {
   tabletStill,
   tabletWords,
   useAttention,
-  useCountedSections,
+  useNewerAttention,
 } from "../attention/attention.js";
 import { Aging } from "../billing/BillingSection.js";
 import { money } from "../loads/model.js";
@@ -34,9 +34,7 @@ export function HomePage() {
   const trips = useMemo(() => new Map(open.data?.trips.map((trip) => [trip.id, trip])), [open.data]);
   const all = useAll(trips);
   // Unknown until every list is read.
-  const listed = all.lists.every(({ query }) => query.data)
-    ? new Set(all.items.map(({ kind }) => kind))
-    : undefined;
+  const listed = all.lists.every(({ query }) => query.data) ? all.items : undefined;
   return (
     <>
       <h1>Home</h1>
@@ -53,7 +51,7 @@ export function HomePage() {
 }
 
 /** The sections whose lists come together here, in the order they are read. */
-const LISTS = ["trips", "loads", "maintenance", "compliance", "billing", "expenses"] as const;
+const LISTS = ["trips", "loads", "maintenance", "compliance", "billing"] as const;
 
 /**
  * Each section's own list, for those this person has. What one shows, its section shows too. A person's own trips
@@ -62,22 +60,21 @@ const LISTS = ["trips", "loads", "maintenance", "compliance", "billing", "expens
 function useAll(trips: Map<string, Trip>) {
   const me = useMe();
   const now = useNow();
-  const counted = useCountedSections();
   const has = useMemo(() => {
     const ids = new Set(sectionsFor(me).map(({ id }) => id));
     if (reach(me, "trips.list") === "own") ids.delete("trips");
     if (ids.has("fuel-tax")) ids.add("compliance");
-    // Not for whoever only reads them, and a server from before it had this list would refuse to be asked.
-    if (!counted?.has("expenses")) ids.delete("expenses");
     return ids;
-  }, [me, counted]);
+  }, [me]);
   // Always the same ones, so always as many hooks.
-  const lists = LISTS.map((section) => ({
+  const older = LISTS.map((section) => ({
     section,
     asked: has.has(section),
     // biome-ignore lint/correctness/useHookAtTopLevel: LISTS never changes
     query: useAttention(section, has.has(section)),
   })).filter(({ asked }) => asked);
+  const expenses = useNewerAttention("expenses", has.has("expenses"));
+  const lists = [...older, ...(expenses ? [{ section: "expenses" as const, query: expenses }] : [])];
   const items = lists
     .flatMap(({ query }): Item[] => query.data ?? [])
     .filter((item) => {
@@ -87,7 +84,7 @@ function useAll(trips: Map<string, Trip>) {
       const trip = trips.get(item.subject.id);
       return !trip || stillTrue(item, trip);
     });
-  return { lists, items, now, counted: !!counted };
+  return { lists, items, now };
 }
 
 const LABELS = {
@@ -108,7 +105,7 @@ const ICONS = {
 } as const;
 
 function Needs(props: ReturnType<typeof useAll> & { trips: Map<string, Trip> }) {
-  const { lists, items, now, trips, counted } = props;
+  const { lists, items, now, trips } = props;
   const today = dayOf(now);
   if (!lists.length) return null;
   const read = lists.filter(({ query }) => query.data);
@@ -123,7 +120,7 @@ function Needs(props: ReturnType<typeof useAll> & { trips: Map<string, Trip> }) 
       <h2 id="needs">
         {items.length
           ? `${items.length} need${items.length === 1 ? "s" : ""} attention`
-          : read.length < lists.length || !counted
+          : read.length < lists.length
             ? "Needs attention"
             : "Nothing needs attention"}
       </h2>

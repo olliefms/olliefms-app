@@ -6,6 +6,7 @@ import { complianceWords, type HolderKind, holderPath } from "../compliance/mode
 import { CATEGORIES, type Category } from "../expenses/model.js";
 import { loadWords, money } from "../loads/model.js";
 import { maintenanceWords, unitPath } from "../maintenance/model.js";
+import { dayOf } from "../time.js";
 import { crew, currentStop, isAt, isOpen, running, type Tone, type Trip } from "../trips/model.js";
 
 export type Figures = Result<"performance.get">;
@@ -178,6 +179,22 @@ export function lineOf(
       };
     }
   }
+}
+
+/** How many of what a part's figures lack are not in the list: each item there counts on the day it was delivered. */
+export function unlisted(
+  lacking: number | undefined,
+  kind: Item["kind"],
+  items: Item[],
+  { from, to }: Pick<Part, "from" | "to">,
+  timeZone: string,
+): number {
+  const listed = items.filter(({ kind: its, facts }) => {
+    if (its !== kind || !facts.deliveredAt) return false;
+    const day = dayOf(Date.parse(facts.deliveredAt), timeZone);
+    return from <= day && day <= to;
+  });
+  return Math.max(0, (lacking ?? 0) - listed.length);
 }
 
 /** What each truck is doing, counted once each. */

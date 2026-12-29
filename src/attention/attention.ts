@@ -12,6 +12,8 @@ export type Item = Result<"attention.list">["items"][number];
 type SectionId = Item["section"];
 
 const MOST = 500;
+/** As many as the server lists: this one is said as a count and a sum, never row by row. */
+const MOST_EXPENSES = 1000;
 /** The server asks not to be asked every few seconds; changes bring it sooner (live.ts). */
 const EVERY = 2 * MINUTE;
 
@@ -25,7 +27,7 @@ export function useAttention(section: SectionId, enabled = true) {
       const items: Item[] = [];
       for await (const item of client.attention.listAll({ section, limit: 200 }, { signal })) {
         items.push(item);
-        if (items.length === MOST) break;
+        if (items.length === (section === "expenses" ? MOST_EXPENSES : MOST)) break;
       }
       return items;
     },
@@ -41,13 +43,18 @@ function useCounted() {
   });
 }
 
-/** The sections the server lists for this person: an older server knows fewer. Undefined until it has said. */
-export function useCountedSections(): Set<string> | undefined {
-  const { data, isPending } = useCounted();
-  return useMemo(
-    () => (isPending ? undefined : new Set(data?.sections.map(({ section }) => section))),
-    [data, isPending],
-  );
+/**
+ * The list of a section that an older server doesn't know, and would refuse to be asked for: null where it isn't
+ * among those the server counts for this person. Until those are read, the reading of them stands in for it.
+ */
+export function useNewerAttention(section: SectionId, enabled: boolean) {
+  const counted = useCounted();
+  const known = !!counted.data?.sections.some((one) => one.section === section);
+  const list = useAttention(section, enabled && known);
+  if (!enabled || (counted.data && !known)) return null;
+  if (known) return list;
+  const { error, dataUpdatedAt, refetch } = counted;
+  return { data: undefined, error, dataUpdatedAt, refetch };
 }
 
 /** How many things the lists on screen hold, as "trips:4 loads:2". */

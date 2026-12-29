@@ -127,7 +127,7 @@ test("shows how the company did beside the days before, and says what is missing
       dueAt: null,
       subject: { type: "load", id: "l1", label: "L-77" },
       related: [],
-      facts: {},
+      facts: { deliveredAt: "2026-03-10T18:00:00Z" },
       operations: ["loads.update"],
     },
   ];

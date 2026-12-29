@@ -167,11 +167,23 @@ describe("bonus words", () => {
   });
   it("say from when a driver is clear again, and that a period was cut", () => {
     const must = { measure: "preventable_accidents" as const, goal: 0, days: 90, met: false };
-    expect(mustSays({ ...must, clearOn: "2026-12-30" }, "2026-12-01")).toBe("Missed, clear Wed, Dec 30");
-    expect(mustSays({ ...must, clearOn: null }, "2026-12-01")).toBe("Missed");
-    expect(noteSays({ cut: { days: 3, of: 7 }, capped: false } as Worked)).toBe(
-      "Set amounts are for 3 of 7 days.",
-    );
+    const clear = { ...must, clearOn: "2026-12-30" };
+    expect(mustSays(clear, undefined, true, "2026-12-01")).toBe("Missed, clear Wed, Dec 30");
+    // Too many is too many, however long the period still runs.
+    expect(mustSays({ ...must, clearOn: null }, undefined, false, "2026-12-01")).toBe("Missed");
+    const miles = { measure: "miles" as const, goal: 2500, days: null, met: false, clearOn: null };
+    const now = {
+      measure: miles.measure,
+      days: null,
+      value: 1200,
+      good: null,
+      of: null,
+      against: [],
+      excused: [],
+    };
+    expect(mustSays(miles, now, false, "2026-12-01")).toBe("Not yet: 1,200");
+    expect(mustSays(miles, now, true, "2026-12-01")).toBe("Missed: 1,200");
+    expect(noteSays({ cut: { days: 3, of: 7 }, capped: false } as Worked)).toBe("Only 3 of 7 days count.");
     // From a server that knows of neither.
     expect(noteSays({ capped: false } as Worked)).toBeUndefined();
   });

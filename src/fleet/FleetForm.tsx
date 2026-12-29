@@ -120,7 +120,7 @@ export function FleetForm({ kind, thing: given }: { kind: Kind; thing?: Thing })
         {thing && kind === "driver" && group !== (was.fleetId ?? "") && (
           <>
             <FleetPayEffect drivers={[thing as Driver]} fleetId={group} />
-            <OpenBonuses />
+            <OpenBonuses move />
           </>
         )}
         {save.error && (

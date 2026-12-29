@@ -572,6 +572,7 @@ export function RatesForm(props: {
           </select>
         </label>
       )}
+      {changed("through") && <OpenBonuses />}
     </Sheet>
   );
 }

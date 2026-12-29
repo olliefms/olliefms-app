@@ -41,6 +41,7 @@ import {
   type RulesDraft,
   rulesFrom,
   rulesOf,
+  SHORTEST,
   type StepRow,
   spanSays,
   understood,
@@ -323,7 +324,7 @@ function Goals({ period, draft, set }: { period: Period; draft: RulesDraft; set:
             {RECORDED.has(must.measure) && (
               <Count
                 label="Look back, days"
-                min={1}
+                min={period === "event" ? 1 : SHORTEST[period]}
                 max={1096}
                 optional
                 blank="This period"
@@ -572,7 +573,7 @@ function Tried({ period, draft }: { period: Period; draft: RulesDraft }) {
   const calendar = byCalendar(period);
   const from = calendar
     ? periodOf(period, today, { month: -3, quarter: -2, year: -1 }[period]).from
-    : addDays(today, period === "event" ? -365 : -28);
+    : addDays(today, period === "event" ? -365 : -62);
   const to = calendar ? periodOf(period, today, -1).to : period === "event" ? today : addDays(today, -1);
   const lack = lacks(draft, period);
   const now = JSON.stringify([period, rulesFrom(draft, period)]);
@@ -588,7 +589,7 @@ function Tried({ period, draft }: { period: Period; draft: RulesDraft }) {
   return (
     <section className="card">
       <div className="split">
-        <h2>Try it on {spanSays({ from, to }, today)}</h2>
+        <h2>Try it on {period === "pay_period" ? "past pay periods" : spanSays({ from, to }, today)}</h2>
         <button
           type="button"
           className="button quiet"
@@ -619,6 +620,7 @@ function Tried({ period, draft }: { period: Period; draft: RulesDraft }) {
             <strong>{money(total)}</strong>
             {waiting > 0 && `, ${waiting} left out for missing records`}
           </p>
+          {!over.length && <p className="muted">No finished period.</p>}
           {over.map((one) => (
             <details key={`${one.from} ${one.to}`}>
               <summary>

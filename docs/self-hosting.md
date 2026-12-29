@@ -376,7 +376,8 @@ your server runs that version. The rules are in the server's guide:
   the day they are clear again. Both need server commit `18da7cd` or later on every copy of your server; an older one
   refuses them.
 - Approve the last periods before you change a pay schedule or move a driver to another fleet or pay plan: open ones
-  are worked out again by how things are then.
+  are worked out again by how things are then. A driver who joins also gets earlier periods to review: decline those
+  from before the move.
 - **Excuse**, in a bonus's details, leaves a late stop or late paperwork out of the count.
 - Drivers see their own bonuses under **Pay**.
 

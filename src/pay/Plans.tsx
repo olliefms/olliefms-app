@@ -188,7 +188,7 @@ function ChangePlan({ driver, plans, close }: { driver: Driver; plans: PayPlan[]
       />
       <p className="muted">Trips already dispatched keep their rates.</p>
       <PayEffect change={id === was ? undefined : { driverIds: [driver.id], payPlanId: id || null }} />
-      {id !== was && <OpenBonuses />}
+      {id !== was && <OpenBonuses move />}
     </Sheet>
   );
 }
@@ -446,6 +446,7 @@ function MakeDefault({ plan, close }: { plan: PayPlan; close: () => void }) {
     >
       <p>It pays every driver without a plan of their own or their fleet's.</p>
       <PayEffect change={{ planId: plan.id, isDefault: true }} />
+      <OpenBonuses move />
     </Sheet>
   );
 }
@@ -571,7 +572,7 @@ function AddDrivers({ plan, plans, close }: { plan: PayPlan; plans: PayPlan[]; c
         </fieldset>
       </Reading>
       <PayEffect change={chosen.length && !over ? { driverIds: chosen, payPlanId: plan.id } : undefined} />
-      {chosen.length > 0 && <OpenBonuses />}
+      {chosen.length > 0 && <OpenBonuses move />}
     </Sheet>
   );
 }

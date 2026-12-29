@@ -295,7 +295,7 @@ test("late paperwork is excused and counted again, and the program deleted", asy
   const results = card(page, /^(Results|So far)$/);
   await expect(results.locator(".amount").first()).toHaveText("$0.00");
   await results.getByText("Details").click();
-  await expect(results).toContainText("Missed");
+  await expect(results).toContainText(/Not yet|Missed/);
   await expect(results).toContainText(trip.tripNumber);
   await results.getByRole("button", { name: /^Excuse/ }).click();
   await inSheet(page).getByLabel("Reason, shown to the driver").fill("Shipper kept it");

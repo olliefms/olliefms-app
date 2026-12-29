@@ -279,18 +279,30 @@ export function noteSays(result: Worked): string | undefined {
   if (result.noTrips) return "No trips.";
   const { cut } = result;
   return (
-    [
-      cut && `Set amounts are for ${cut.days} of ${days(cut.of)}.`,
-      result.capped && "Capped at the program's most.",
-    ]
+    [cut && `Only ${cut.days} of ${days(cut.of)} count.`, result.capped && "Capped at the program's most."]
       .filter(Boolean)
       .join(" ") || undefined
   );
 }
 type Must = Worked["musts"][number];
+/** Whether a requirement can't be met any more: a count that is too high stays so, all else can still change. */
+export const missed = ({ met, measure }: Must, over: boolean): boolean =>
+  !met && (over || (measureOf(measure).most === true && measureOf(measure).unit === ""));
 /** How a driver stands on what is required, and from when one missed over many days no longer counts. */
-export const mustSays = ({ met, clearOn }: Must, today: string): string =>
-  met ? "Met" : `Missed${clearOn ? `, clear ${dayFull(clearOn, today)}` : ""}`;
+export function mustSays(must: Must, now: Measured | undefined, over: boolean, today: string): string {
+  const { met, goal, clearOn } = must;
+  const count = now && now.value !== null && goal > 0 ? `: ${resultSays(now)}` : "";
+  if (met) return `Met${count}`;
+  if (!missed(must, over)) return `Not yet${count}`;
+  return `Missed${count}${clearOn ? `, clear ${dayFull(clearOn, today)}` : ""}`;
+}
+/** The shortest look back: the server never counts fewer days than the period has. */
+export const SHORTEST: Record<Exclude<Period, "event">, number> = {
+  pay_period: 7,
+  month: 31,
+  quarter: 92,
+  year: 366,
+};
 /** A thing can be measured over the period and over many days, each by itself. */
 export const cameTo = ({ measured }: Worked, measure: Measure, back: number | null = null) =>
   measured.find((one) => one.measure === measure && (one.days ?? null) === back);

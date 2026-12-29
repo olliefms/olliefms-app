@@ -207,7 +207,10 @@ function FleetSheet({ fleet, close }: { fleet?: FleetGroup; close: () => void })
             otherwise={`${plans.find(({ isDefault }) => isDefault)?.name ?? "none"} (company's)`}
           />
           {was && changed("payPlanId") && (
-            <PayEffect change={{ fleetId: was.id, payPlanId: typed("payPlanId") || null }} />
+            <>
+              <PayEffect change={{ fleetId: was.id, payPlanId: typed("payPlanId") || null }} />
+              <OpenBonuses move />
+            </>
           )}
         </>
       )}
@@ -325,7 +328,7 @@ function AddMembers({ fleet, close }: { fleet: FleetGroup; close: () => void }) 
         drivers={(reads.driver.data ?? []).filter(({ id }) => members.driverIds.includes(id))}
         fleetId={fleet.id}
       />
-      {members.driverIds.length > 0 && <OpenBonuses />}
+      {members.driverIds.length > 0 && <OpenBonuses move />}
     </Sheet>
   );
 }

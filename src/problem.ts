@@ -16,12 +16,17 @@ export function where(path: string): string {
   return parts.join(", ");
 }
 
+/** The server stopped reading a list that is too long for what was asked of it. The same again would end the same. */
+export const tooSlow = (e: unknown): boolean => e instanceof OllieApiError && e.code === "list-too-slow";
+
 /**
  * Says what went wrong as a person is told it. The SDK's own words begin with the call's name and
  * the answer's number, which are for whoever reads a log.
  */
 export function plain(e: unknown, otherwise = "Something went wrong."): string {
   if (e instanceof OllieApiError) {
+    // The server's words are for a program, which can leave out the count or the order.
+    if (tooSlow(e)) return "There are too many records to read in time.";
     if (e.code === "insufficient_scope") return "You don't have access. Ask your administrator.";
     // A title only names the kind of answer, which for a fault of the server's own says nothing.
     const said = e.detail ?? (e.status < 500 ? e.title : undefined);

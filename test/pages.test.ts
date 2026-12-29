@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { OllieApiError } from "@olliefms/sdk";
+import { describe, expect, it, vi } from "vitest";
 import { type Paging, pagesNear, readPage } from "../src/ui/Pages.js";
 
 const signal = new AbortController().signal;
@@ -55,11 +56,39 @@ describe("one page of a list", () => {
     await readPage(counts.read, 90, 10, signal, undefined, "-dueOn");
     expect(counts.asked).toEqual([
       { limit: 10, sort: "-dueOn", total: "true", offset: 890 },
-      { limit: 10, sort: "-dueOn", total: "true", offset: 20 },
+      { limit: 10, sort: "-dueOn", offset: 20 },
     ]);
     const old = server(23, false);
     await readPage(old.read, 3, 10, signal, undefined, "-dueOn");
     expect(old.asked.map((one) => (one as { sort?: string }).sort)).toEqual(["-dueOn", "-dueOn", "-dueOn"]);
+  });
+
+  it("is read without the count where counting takes too long, and isn't counted again", async () => {
+    const asked: object[] = [];
+    const read = async (paging: Paging) => {
+      asked.push(paging);
+      const { total, offset = 0 } = paging as Paging & { total?: string; offset?: number };
+      if (total)
+        throw new OllieApiError("loads.list", 422, { type: "https://olliefms.org/problems/list-too-slow" });
+      return { items: all(60).slice(offset, offset + 10), nextCursor: offset < 50 ? "x" : null };
+    };
+    const stop = vi.fn();
+    const page = await readPage(read, 3, 10, signal, undefined, "", { can: true, stop });
+    expect(page).toMatchObject({ items: all(30).slice(20), at: 3 });
+    expect(stop).toHaveBeenCalledOnce();
+    expect(asked).toEqual([
+      { limit: 10, total: "true", offset: 20 },
+      { limit: 10, offset: 20 },
+    ]);
+    asked.length = 0;
+    await readPage(read, 3, 10, signal, undefined, "", { can: false, stop });
+    expect(asked).toEqual([{ limit: 10, offset: 20 }]);
+    // Past the end it goes to the first page at once, and doesn't look for the last.
+    asked.length = 0;
+    expect(await readPage(read, 5000, 10, signal, undefined, "", { can: false, stop })).toMatchObject({
+      at: 1,
+    });
+    expect(asked).toHaveLength(2);
   });
 
   it("can be empty and still lead on", async () => {

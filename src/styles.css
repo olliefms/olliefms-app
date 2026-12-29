@@ -531,8 +531,11 @@ progress.wide {
 .menu nav a[aria-current="page"] {
   background: var(--nav-active);
   color: var(--on-nav-active);
-  /* The current page is marked by shape as well as colour. */
-  box-shadow: inset 4px 0 0 currentColor;
+  /* The current page is marked by shape as well as colour: a bar inside its edge, whose corners are round. */
+  background-image: linear-gradient(currentColor, currentColor);
+  background-position: 3px center;
+  background-repeat: no-repeat;
+  background-size: 3px 50%;
 }
 .menu :focus-visible {
   outline-color: var(--on-nav);
@@ -542,6 +545,7 @@ progress.wide {
   outline-color: var(--on-nav-active);
 }
 .shell[data-navigation="top"] .menu nav a[aria-current="page"] {
+  background-image: none;
   box-shadow: inset 0 -3px 0 currentColor;
 }
 .page main {
@@ -1035,10 +1039,10 @@ div.old > :last-child {
   gap: 4px;
   margin: 0 0 var(--gap);
 }
-.count {
+.in-all {
   margin: 0 0 var(--gap);
 }
-.card > .count {
+.card > .in-all {
   margin: var(--gap) 0 0;
 }
 .pager > p {

@@ -258,7 +258,7 @@ export function Pager({ list, what }: { list: List; what: string }) {
     if (top.getBoundingClientRect().top < 0) top.scrollIntoView({ block: "start" });
   });
   if (page === 1 && !next)
-    return count > 0 ? <p className="muted count">{count.toLocaleString("en-US")} total</p> : null;
+    return count > 0 ? <p className="muted in-all">{count.toLocaleString("en-US")} total</p> : null;
   const go = (to: number) => {
     going.current = to;
     open(to);

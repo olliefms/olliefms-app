@@ -5,7 +5,7 @@ import { useSave } from "../save.js";
 import { MINUTE } from "../time.js";
 import { useCan, useEvery } from "../trips/queries.js";
 import { usePages } from "../ui/Pages.js";
-import type { Kind, Thing } from "./model.js";
+import type { Kind, Thing, Trailer } from "./model.js";
 
 export const mayRead = { truck: "trucks.list", trailer: "trailers.list", driver: "drivers.list" } as const;
 export const mayWrite = {
@@ -33,12 +33,20 @@ export function useThing(kind: Kind, id: string, fresh = false) {
   });
 }
 
+const UNITS = ["unitNumber", "inspectionDueOn", "registrationExpiresOn"];
+const SORTS: Record<Kind, string[]> = {
+  truck: UNITS,
+  trailer: UNITS,
+  driver: ["name", "licenseExpiresOn", "medicalCardExpiresOn"],
+};
 /** Every one there is, a page at a time. */
 export function useThings(kind: Kind, asked: { q: string; archived: boolean; fleetId: string }) {
   const { client } = useInstall().session;
   const { q, archived, fleetId } = asked;
   return usePages<Thing>({
     queryKey: [`${kind}s`, "list", archived, q, fleetId],
+    sorts: SORTS[kind],
+    usual: SORTS[kind][0],
     read: (paging, options) =>
       client[`${kind}s`].list(
         {
@@ -83,6 +91,18 @@ export function usePlaceNames(facilities: (string | null)[]): Map<string, string
     })),
     combine: namesOf,
   });
+}
+/** Where these trailers were left, by the trailer's id. An older server gives only the place's id. */
+export function useDropped(trailers: Trailer[]): Map<string, string> {
+  const unnamed = usePlaceNames(
+    trailers.map((trailer) => (trailer.droppedFacility === undefined ? trailer.droppedFacilityId : null)),
+  );
+  return new Map(
+    trailers.flatMap(({ id, droppedFacility: at, droppedFacilityId }) => {
+      const place = at ? `${at.name}, ${at.city}, ${at.state}` : unnamed.get(droppedFacilityId ?? "");
+      return place ? [[id, place]] : [];
+    }),
+  );
 }
 const namesOf = (
   queries: { data?: { id: string; name: string; address: { city: string; state: string } } }[],

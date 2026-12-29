@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { Paged, type Paging, usePages } from "../src/ui/Pages.js";
+import { Table } from "../src/ui/Table.js";
 
 afterEach(cleanup);
 
@@ -103,4 +104,91 @@ it("starts another record's list on its first page, without the rows of the one 
   expect(rows()).toEqual([]);
   await waitFor(() => expect(rows()).toEqual(["b1", "b2"]));
   expect(address()).toBe("");
+});
+
+interface Names {
+  read: (paging: Paging) => Promise<{ items: { id: string }[]; nextCursor: null; total: number }>;
+  usual?: string;
+}
+function Sorted({ read, usual }: Names) {
+  const list = usePages({ queryKey: ["names"], read, sorts: ["name"], ...(usual ? { usual } : {}) });
+  return (
+    <Paged list={list} what="Names">
+      <Table
+        title="Names"
+        columns={[
+          { name: "Name", sort: "name", cell: ({ id }) => id },
+          { name: "Due", sort: "dueOn", cell: () => "today" },
+        ]}
+        rows={list.rows}
+        sorting={list.sorting}
+        empty="None."
+      />
+    </Paged>
+  );
+}
+
+/** A server that sorts names, or one that overlooks being asked. */
+function sorting(sorts: boolean, props: { usual?: string }, at = "/") {
+  const names = ["b", "c", "a"];
+  const ask = vi.fn(async (paging: Paging) => {
+    const { sort } = paging as Paging & { sort?: string };
+    const order = [...names];
+    if (sorts && sort) order.sort((a, b) => (sort.startsWith("-") ? b.localeCompare(a) : a.localeCompare(b)));
+    const items = order.map((id) => ({ id }));
+    return { items, nextCursor: null, total: 3, ...(sorts && sort ? { sort } : {}) };
+  });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={[at]}>
+        <Sorted read={ask} {...props} />
+        <Address />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+const names = () => screen.getAllByRole("rowheader").map((th) => th.textContent);
+const heading = () => screen.getByRole("columnheader", { name: "Name" });
+
+it("sorts by a heading: up, down, and back to the usual order", async () => {
+  sorting(true, {}, "/?page=1");
+  const press = await screen.findByRole("button", { name: "Name" });
+  press.focus();
+  fireEvent.click(press);
+  // While it is read the heading stays, and so does the place on the page.
+  expect(document.activeElement).toBe(press);
+  await waitFor(() => expect(names()).toEqual(["a", "b", "c"]));
+  expect(document.activeElement).toBe(press);
+  expect(heading().getAttribute("aria-sort")).toBe("ascending");
+  expect(address()).toBe("?sort=name");
+  fireEvent.click(press);
+  await waitFor(() => expect(names()).toEqual(["c", "b", "a"]));
+  fireEvent.click(press);
+  await waitFor(() => expect(names()).toEqual(["b", "c", "a"]));
+  expect(heading().getAttribute("aria-sort")).toBeNull();
+  expect(address()).toBe("");
+});
+
+it("turns a list around whose usual order is down", async () => {
+  sorting(true, { usual: "-name" });
+  await waitFor(() => expect(names()).toEqual(["c", "b", "a"]));
+  fireEvent.click(button("Name"));
+  await waitFor(() => expect(names()).toEqual(["a", "b", "c"]));
+});
+
+it("offers no order that the server or this person's access doesn't have", async () => {
+  sorting(true, {});
+  await screen.findByRole("button", { name: "Name" });
+  expect(screen.queryByRole("button", { name: "Due" })).toBeNull();
+  expect(screen.queryByRole("option", { name: /Due/ })).toBeNull();
+  cleanup();
+  sorting(false, {});
+  await waitFor(() => expect(names()).toEqual(["b", "c", "a"]));
+  // Long enough for the question whether it sorts.
+  await new Promise((done) => setTimeout(done, 50));
+  expect(screen.queryByRole("button", { name: "Name" })).toBeNull();
+  cleanup();
+  sorting(false, { usual: "name" });
+  await waitFor(() => expect(names()).toEqual(["b", "c", "a"]));
+  expect(screen.queryByRole("button", { name: "Name" })).toBeNull();
 });

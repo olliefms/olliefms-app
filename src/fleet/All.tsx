@@ -13,7 +13,7 @@ import { useAllDrivers, useTrailers } from "../ui/units.js";
 import { FleetFilter, useFleetName, useFleets } from "./groups.js";
 import { CLASSED, fleetPath, type Kind, LISTS, type Thing, trailerSays, truckSays } from "./model.js";
 import { FleetLink, Until } from "./pages.js";
-import { usePlaceNames, useThings } from "./queries.js";
+import { useDropped, useThings } from "./queries.js";
 
 /** The columns of a list. Those that nobody here could fill are left out. */
 function useColumns(kind: Kind, rows: Thing[], archived: boolean, oneFleet: boolean): Column<Thing>[] {
@@ -38,21 +38,20 @@ function useColumns(kind: Kind, rows: Thing[], archived: boolean, oneFleet: bool
       near && (now - Date.parse(recordedAt) > OLD ? `${near}, ${ago(recordedAt, now)}` : near),
     ]),
   );
-  const places = usePlaceNames(
-    rows.map((thing) => ("droppedFacilityId" in thing && !thing.truckId ? thing.droppedFacilityId : null)),
-  );
+  const places = useDropped(rows.flatMap((thing) => ("droppedAt" in thing && !thing.truckId ? [thing] : [])));
   const names = new Map(drivers.data?.map(({ id, name }) => [id, name]));
   const pulled = new Map(trailers.data?.map((trailer) => [trailer.id, trailer]));
   const numbers = new Map(trucks.data?.map(({ id, unitNumber }) => [id, unitNumber]));
-  const dropped = (id: string | null, at: string) => {
+  const dropped = (id: string, at: string) => {
     const since = dayFull(dayOf(at), today);
-    const place = places.get(id ?? "");
+    const place = places.get(id);
     return place ? `${place}, since ${since}` : `Dropped ${since}`;
   };
   const until = (on: string | null) => on && <Until on={on} today={today} brief />;
 
   const name: Column<Thing> = {
     name: kind === "driver" ? "Driver" : "Unit",
+    sort: kind === "driver" ? "name" : "unitNumber",
     cell: (thing) => (
       <>
         <Link to={fleetPath(kind, thing.id)}>{"name" in thing ? thing.name : thing.unitNumber}</Link>
@@ -102,9 +101,14 @@ function useColumns(kind: Kind, rows: Thing[], archived: boolean, oneFleet: bool
       name: "Plate",
       cell: (thing) => ("plate" in thing ? [thing.plate, thing.plateState].filter(Boolean).join(" ") : null),
     },
-    { name: "Inspection due", cell: (thing) => "inspectionDueOn" in thing && until(thing.inspectionDueOn) },
+    {
+      name: "Inspection due",
+      sort: "inspectionDueOn",
+      cell: (thing) => "inspectionDueOn" in thing && until(thing.inspectionDueOn),
+    },
     {
       name: "Registration",
+      sort: "registrationExpiresOn",
       cell: (thing) => "registrationExpiresOn" in thing && until(thing.registrationExpiresOn),
     },
   ];
@@ -127,10 +131,12 @@ function useColumns(kind: Kind, rows: Thing[], archived: boolean, oneFleet: bool
       },
       {
         name: "License expires",
+        sort: "licenseExpiresOn",
         cell: (thing) => "licenseExpiresOn" in thing && until(thing.licenseExpiresOn),
       },
       {
         name: "Medical card expires",
+        sort: "medicalCardExpiresOn",
         cell: (thing) => "medicalCardExpiresOn" in thing && until(thing.medicalCardExpiresOn),
       },
       ...fleet,
@@ -145,9 +151,7 @@ function useColumns(kind: Kind, rows: Thing[], archived: boolean, oneFleet: bool
           name: seen.places ? "Location" : "Dropped at",
           cell: (thing) =>
             "droppedAt" in thing &&
-            (thing.truckId
-              ? near.get(thing.truckId)
-              : thing.droppedAt && dropped(thing.droppedFacilityId, thing.droppedAt)),
+            (thing.truckId ? near.get(thing.truckId) : thing.droppedAt && dropped(thing.id, thing.droppedAt)),
         },
       ]),
       ...papers,
@@ -229,6 +233,7 @@ export function All({ kind }: { kind: Kind }) {
           title={LISTS[kind]}
           columns={columns}
           rows={rows}
+          sorting={things.sorting}
           empty={`No ${LISTS[kind].toLowerCase()} found.`}
         />
       </Paged>

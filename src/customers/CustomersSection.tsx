@@ -45,6 +45,8 @@ function List() {
   useTitle("Customers");
   const customers = usePages({
     queryKey: ["customers", "all", archived, q],
+    sorts: ["name"],
+    usual: "name",
     read: (paging, options) =>
       client.customers.list(
         {
@@ -60,6 +62,7 @@ function List() {
   const columns: Column<Customer>[] = [
     {
       name: "Customer",
+      sort: "name",
       cell: ({ id, name, creditExposure }) => (
         <>
           <Link to={`/customers/${id}`}>{name}</Link>
@@ -122,7 +125,13 @@ function List() {
         </label>
       </search>
       <Paged list={customers} what="Customers">
-        <Table title="Customers" columns={columns} rows={rows} empty="No customers found.">
+        <Table
+          title="Customers"
+          columns={columns}
+          rows={rows}
+          sorting={customers.sorting}
+          empty="No customers found."
+        >
           {owing && <p className="muted">Balances include uninvoiced loads.</p>}
         </Table>
       </Paged>

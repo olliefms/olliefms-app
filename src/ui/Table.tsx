@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { pressed, type Sorting } from "./Pages.js";
 
 /** What is wrong with a record, right under its name: beside another one it would read as that one's. */
 export const Flag = ({ children }: { children: ReactNode }) => <span className="flag late">{children}</span>;
@@ -11,6 +12,8 @@ export interface Column<T> {
   head?: boolean;
   /** Lined up on the right, to be compared down the column. */
   amount?: boolean;
+  /** The field the server sorts it by. */
+  sort?: string;
   /** Buttons need no heading to be seen, only to be heard. */
   acts?: boolean;
 }
@@ -20,19 +23,38 @@ export function PlainTable<T extends { id: string }>(props: {
   title: string;
   columns: Column<T>[];
   rows: T[];
+  sorting?: Sorting | undefined;
 }) {
-  const { title, columns, rows } = props;
+  const { title, columns, rows, sorting } = props;
   const head = columns.find((column) => column.head) ?? columns[0];
   return (
     <table className="rows units">
       <caption className="hidden">{title}</caption>
       <thead>
         <tr>
-          {columns.map(({ name, amount, acts }) => (
-            <th key={name} scope="col" className={amount ? "amount" : undefined}>
-              {acts ? <span className="hidden">{name}</span> : name}
-            </th>
-          ))}
+          {columns.map(({ name, amount, acts, sort }) => {
+            const down = sorting?.by === `-${sort}`;
+            const up = sorting?.by === sort;
+            return (
+              <th
+                key={name}
+                scope="col"
+                className={amount ? "amount" : undefined}
+                aria-sort={sort && up ? "ascending" : sort && down ? "descending" : undefined}
+              >
+                {acts ? (
+                  <span className="hidden">{name}</span>
+                ) : sort && sorting?.fields.includes(sort) ? (
+                  <button type="button" className="sorts" onClick={() => sorting.set(pressed(sorting, sort))}>
+                    {name}
+                    <span aria-hidden="true">{up ? "▲" : down ? "▼" : ""}</span>
+                  </button>
+                ) : (
+                  name
+                )}
+              </th>
+            );
+          })}
         </tr>
       </thead>
       <tbody>
@@ -61,19 +83,47 @@ export function PlainTable<T extends { id: string }>(props: {
   );
 }
 
+/** The headings' part on a phone, where a table shows none. */
+function SortBox<T>({ columns, sorting }: { columns: Column<T>[]; sorting: Sorting }) {
+  return (
+    <label className="field sortbox">
+      Sort
+      <select value={sorting.by} onChange={(e) => sorting.set(e.target.value)}>
+        <option value="">Default</option>
+        {columns.flatMap(({ name, sort }) =>
+          sort && sorting.fields.includes(sort)
+            ? [
+                <option key={sort} value={sort}>
+                  {name} ▲
+                </option>,
+                <option key={`-${sort}`} value={`-${sort}`}>
+                  {name} ▼
+                </option>,
+              ]
+            : [],
+        )}
+      </select>
+    </label>
+  );
+}
+
 /** A full list in its card, or one line where there is nothing. */
 export function Table<T extends { id: string }>(props: {
   title: string;
   columns: Column<T>[];
   rows: T[];
   empty: string;
+  sorting?: Sorting | undefined;
   children?: ReactNode;
 }) {
-  const { title, columns, rows, empty, children } = props;
+  const { title, columns, rows, empty, sorting, children } = props;
   return (
     <div className="card scroll">
       {rows.length > 0 ? (
-        <PlainTable title={title} columns={columns} rows={rows} />
+        <>
+          {sorting && <SortBox columns={columns} sorting={sorting} />}
+          <PlainTable title={title} columns={columns} rows={rows} sorting={sorting} />
+        </>
       ) : (
         <p className="muted" role="status">
           {empty}

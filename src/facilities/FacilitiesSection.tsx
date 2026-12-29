@@ -32,6 +32,7 @@ const LOST: Partial<Record<Facility["geocode"]["status"], string>> = {
 const facilityColumns = (today: string): Column<Facility>[] => [
   {
     name: "Facility",
+    sort: "name",
     cell: ({ id, name, geocode }) => (
       <>
         <Link to={`/facilities/${id}`}>{name}</Link>
@@ -39,7 +40,7 @@ const facilityColumns = (today: string): Column<Facility>[] => [
       </>
     ),
   },
-  { name: "City", cell: ({ address }) => `${address.city}, ${address.state}` },
+  { name: "City", sort: "city", cell: ({ address }) => `${address.city}, ${address.state}` },
   { name: "Address", cell: ({ address }) => address.line1 },
   {
     name: "Hours",
@@ -63,7 +64,7 @@ const facilityColumns = (today: string): Column<Facility>[] => [
   },
   { name: "Tags", cell: ({ tags }) => tags.join(", ") },
 ];
-const READS = ["facilities", "find", "tips", "trips", "loads"];
+const READS = ["facilities", "find", "tips", "trips", "loads", "trailers"];
 
 function List() {
   const { client } = useInstall().session;
@@ -73,6 +74,8 @@ function List() {
   useTitle("Facilities");
   const facilities = usePages({
     queryKey: ["facilities", "all", archived, q],
+    sorts: ["name", "city"],
+    usual: "name",
     read: (paging, options) =>
       client.facilities.list(
         {
@@ -115,6 +118,7 @@ function List() {
           title="Facilities"
           columns={facilityColumns(dayOf(useNow()))}
           rows={rows}
+          sorting={facilities.sorting}
           empty="No facilities found."
         />
       </Paged>

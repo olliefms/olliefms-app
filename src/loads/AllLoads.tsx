@@ -1,7 +1,8 @@
+import { reach } from "@olliefms/sdk";
 import { Link } from "react-router";
-import { useInstall } from "../app.js";
+import { useInstall, useMe } from "../app.js";
 import { when } from "../time.js";
-import { useCan, useNow } from "../trips/queries.js";
+import { useCan, useHolds, useNow } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { Paged, usePages } from "../ui/Pages.js";
 import { type Column, listed, Say, Table } from "../ui/Table.js";
@@ -19,9 +20,20 @@ export function useLoadPages(filter: { customerId?: string; q?: string; status?:
   const status =
     filter.status && filter.status in STATUS ? (filter.status as keyof typeof STATUS) : undefined;
   const order = filter.order === "oldest" ? "oldest" : "newest";
+  const me = useMe();
+  const holds = useHolds();
+  // The server refuses an order made from what somebody isn't shown.
+  const sorts =
+    reach(me, "loads.list") === "own"
+      ? ["loadNumber"]
+      : [
+          ...["loadNumber", "customerName", "firstAppointment", "lastAppointment"],
+          ...(holds("rates:read") ? ["rateTotal"] : []),
+        ];
   return usePages({
     queryKey: ["loads", "all", filter.customerId ?? "", status ?? "", order, filter.q ?? ""],
     local: !!filter.customerId,
+    sorts,
     read: (paging, options) =>
       client.loads.list(
         {
@@ -45,16 +57,24 @@ export function LoadPages(props: {
   const now = useNow();
   const maySeeTrips = useCan()("trips.list");
   const columns: Column<Load>[] = [
-    { name: "Load", cell: ({ id, loadNumber }) => <Link to={`/loads/${id}`}>{loadNumber}</Link> },
-    ...(customer ? [{ name: "Customer", cell: (load: Load) => load.customer?.name }] : []),
+    {
+      name: "Load",
+      sort: "loadNumber",
+      cell: ({ id, loadNumber }) => <Link to={`/loads/${id}`}>{loadNumber}</Link>,
+    },
+    ...(customer
+      ? [{ name: "Customer", sort: "customerName", cell: (load: Load) => load.customer?.name }]
+      : []),
     { name: "Reference", cell: (load) => load.customerRef },
     {
       name: "Pickup",
+      sort: "firstAppointment",
       cell: (load) =>
         load.kind === "administrative" ? "Billing only" : <End stop={load.stops?.[0]} now={now} />,
     },
     {
       name: "Delivery",
+      sort: "lastAppointment",
       cell: ({ stops = [] }) =>
         stops.length > 1 && <End stop={stops.at(-1)} now={now} more={stops.length - 2} />,
     },
@@ -85,6 +105,7 @@ export function LoadPages(props: {
       ? [
           {
             name: "Rate",
+            sort: "rateTotal",
             amount: true,
             cell: ({ rateTotal }: Load) => (rateTotal === undefined ? null : money(rateTotal)),
           },
@@ -93,7 +114,13 @@ export function LoadPages(props: {
   ];
   return (
     <Paged list={pages} what="Loads">
-      <Table title={title} columns={columns} rows={pages.rows} empty="No loads found." />
+      <Table
+        title={title}
+        columns={columns}
+        rows={pages.rows}
+        sorting={pages.sorting}
+        empty="No loads found."
+      />
     </Paged>
   );
 }
@@ -144,16 +171,19 @@ export function AllLoads() {
             ))}
           </select>
         </label>
-        <label className="field">
-          Order
-          <select
-            value={order === "oldest" ? "oldest" : "newest"}
-            onChange={(e) => set("order", e.target.value === "oldest" ? "oldest" : "")}
-          >
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-          </select>
-        </label>
+        {/* Without headings to press, and for an older link that asks for it. */}
+        {((pages.query.data && !pages.sorting) || order === "oldest") && (
+          <label className="field">
+            Order
+            <select
+              value={order === "oldest" ? "oldest" : "newest"}
+              onChange={(e) => set("order", e.target.value === "oldest" ? "oldest" : "")}
+            >
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+            </select>
+          </label>
+        )}
       </search>
       <LoadPages pages={pages} title="Loads" />
     </>

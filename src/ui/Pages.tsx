@@ -7,7 +7,7 @@ import { Reading } from "./Reading.js";
 
 const SIZE = 50;
 
-/** What a list is asked for: so many, after what another answer ended with. */
+/** What a list is asked for: so many, after what another answer ended with. Its order and offset go along untyped. */
 export interface Paging {
   limit: number;
   cursor?: string;
@@ -17,6 +17,8 @@ interface Answer<T> {
   nextCursor: string | null;
   /** Only when it was asked for, and by a server that can count. */
   total?: number;
+  /** The order it is in, repeated by a server that sorts. One that can't leaves it out. */
+  sort?: string;
 }
 type Read<T> = (paging: Paging, options: { signal: AbortSignal }) => Promise<Answer<T>>;
 
@@ -34,19 +36,23 @@ export async function readPage<T>(
   signal: AbortSignal,
   /** The page before, if it is at hand: where the server doesn't count, this one starts after it. */
   before?: Answer<T> & { at: number },
+  sort = "",
 ) {
+  const by: object = sort ? { sort } : {};
   if (before?.nextCursor && before.total === undefined && before.at === page - 1) {
-    const answer = await read({ limit, cursor: before.nextCursor }, { signal });
+    const answer = await read({ limit, cursor: before.nextCursor, ...by } as Paging, { signal });
     // With nothing after it any more, the page before is the last.
     if (answer.items.length || answer.nextCursor) return { ...answer, at: page };
   }
   const skipTo = (to: number) =>
-    read({ limit, total: "true", ...(to > 1 ? { offset: (to - 1) * limit } : {}) } as Paging, { signal });
+    read({ limit, ...by, total: "true", ...(to > 1 ? { offset: (to - 1) * limit } : {}) } as Paging, {
+      signal,
+    });
   let answer = await skipTo(page);
   let at = 1;
   if (answer.total === undefined)
     for (; at < page && answer.nextCursor; at += 1)
-      answer = await read({ limit, cursor: answer.nextCursor }, { signal });
+      answer = await read({ limit, cursor: answer.nextCursor, ...by } as Paging, { signal });
   else {
     at = Math.min(page, lastOf(answer.total, limit));
     if (at < page) answer = await skipTo(at);
@@ -84,6 +90,47 @@ function usePage(of: string, local: boolean) {
   return [Number.isSafeInteger(asked) && asked > 1 && asked < 100_000 ? asked : 1, open] as const;
 }
 
+/** The order a list is in, for the headings that change it. */
+export interface Sorting {
+  /** A field's name, with - in front from the last to the first; empty for the server's own order. */
+  by: string;
+  /** The fields this person can sort by. */
+  fields: readonly string[];
+  /** The order until somebody picks another. */
+  usual: string;
+  /** Empty goes back to the usual order. */
+  set: (by: string) => void;
+}
+/** What pressing a heading asks for: up, then down, then the usual order again. */
+export function pressed({ by, usual }: Pick<Sorting, "by" | "usual">, field: string) {
+  if (by === field) return `-${field}`;
+  if (by !== `-${field}`) return field;
+  // Where down is the usual order, going back to it would do nothing.
+  return usual === by ? field : "";
+}
+
+/** The order asked for: in the address, or of a card among others only as long as it is shown. */
+function useSort(sorts: readonly string[], local: boolean) {
+  const [params, setParams] = useSearchParams();
+  const [kept, setKept] = useState("");
+  const asked = local ? kept : (params.get("sort") ?? "");
+  const set = (by: string) =>
+    local
+      ? setKept(by)
+      : setParams(
+          (was) => {
+            was.delete("page");
+            // The older way to say it, which this one replaces.
+            was.delete("order");
+            if (by) was.set("sort", by);
+            else was.delete("sort");
+            return was;
+          },
+          { replace: true },
+        );
+  return [sorts.includes(asked.replace(/^-/, "")) ? asked : "", set] as const;
+}
+
 export interface List {
   page: number;
   open: (page: number) => void;
@@ -94,6 +141,8 @@ export interface List {
   next: boolean;
   /** The last page is still shown while this one is read. */
   turning: boolean;
+  /** Only where the server can sort this list. */
+  sorting?: Sorting | undefined;
 }
 
 /** A list that the server gives page by page. */
@@ -104,10 +153,19 @@ export function usePages<T>(props: {
   /** For a card on a page of its own things: the address says nothing about it. */
   local?: boolean;
   enabled?: boolean;
+  /** The fields the server sorts this list by. */
+  sorts?: readonly string[];
+  /** The order it is in until somebody picks another. */
+  usual?: string;
   refetchInterval?: number | ((rows: T[]) => number | false);
 }) {
-  const { queryKey, read, size = SIZE, local = false, enabled = true, refetchInterval = false } = props;
+  const { read, size = SIZE, local = false, enabled = true, refetchInterval = false } = props;
+  const { sorts = [], usual = "" } = props;
+  const [asked, setSort] = useSort(sorts, local);
+  const sort = asked || usual;
+  const queryKey = sorts.length ? [...props.queryKey, sort] : props.queryKey;
   const of = JSON.stringify(queryKey);
+  const mine = JSON.stringify(props.queryKey);
   const [page, open] = usePage(of, local);
   const queries = useQueryClient();
   const query = useQuery<Answer<T> & { at: number }>({
@@ -116,14 +174,14 @@ export function usePages<T>(props: {
     // What was kept for this page can be another one's, from when the list was shorter.
     staleTime: ({ state }) => (state.data && state.data.at !== page ? 0 : MINUTE / 2),
     queryFn: ({ signal }) =>
-      readPage(read, page, size, signal, queries.getQueryData([...queryKey, page - 1])),
+      readPage(read, page, size, signal, queries.getQueryData([...queryKey, page - 1]), sort),
     refetchInterval:
       typeof refetchInterval === "function"
         ? ({ state }) => refetchInterval(state.data?.items ?? [])
         : refetchInterval,
     // Another record's list is never shown in place of this one's.
     placeholderData: (was, before) =>
-      !local || JSON.stringify(before?.queryKey.slice(0, -1)) === of ? was : undefined,
+      !local || JSON.stringify(before?.queryKey.slice(0, props.queryKey.length)) === mine ? was : undefined,
   });
   const { data, isFetching, isPlaceholderData } = query;
   const rows = data?.items ?? [];
@@ -135,7 +193,18 @@ export function usePages<T>(props: {
   });
   const turning = isPlaceholderData || at !== page || (!data && isFetching);
   const next = total === undefined ? !!data?.nextCursor : page * size < total;
-  return { query, rows, page, open, size, count: rows.length, total, next, turning };
+  // Only an answer to a sorted question says whether the server sorts. A list usually in no order of these asks
+  // one of its own, once for all of them.
+  const sorted = useQuery({
+    queryKey: ["server sorts"],
+    enabled: enabled && !usual && sorts.length > 0,
+    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: async ({ signal }) =>
+      (await read({ limit: 1, sort: sorts[0] } as Paging, { signal })).sort !== undefined,
+  });
+  const can = sorts.length > 0 && (usual ? data?.sort !== undefined : sorted.data === true);
+  const sorting = can ? { by: data?.sort ?? "", fields: sorts, usual, set: setSort } : undefined;
+  return { query, rows, page, open, size, count: rows.length, total, next, turning, sorting };
 }
 
 /** The same for a list that is all here already. */

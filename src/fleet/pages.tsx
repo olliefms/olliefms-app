@@ -37,7 +37,7 @@ import {
   trailerSays,
   truckSays,
 } from "./model.js";
-import { mayRead, usePlaceNames, useTerminals, useThing } from "./queries.js";
+import { mayRead, useDropped, useTerminals, useThing } from "./queries.js";
 import { Referral } from "./Referral.js";
 
 const Row = ({ name, children }: { name: string; children: ReactNode }) =>
@@ -238,8 +238,7 @@ function TruckMap({ truck }: { truck: Truck }) {
 function TrailerNow({ trailer }: { trailer: Trailer }) {
   const trucks = useTrucks(!!trailer.truckId);
   const truck = trucks.data?.find(({ id }) => id === trailer.truckId);
-  const { droppedFacilityId } = trailer;
-  const place = usePlaceNames([droppedFacilityId]).get(droppedFacilityId ?? "");
+  const place = useDropped([trailer]).get(trailer.id);
   return (
     <section className="card">
       <h2>Now</h2>
@@ -259,7 +258,7 @@ function TrailerNow({ trailer }: { trailer: Trailer }) {
         <Row name="Left at">
           {!trailer.truckId &&
             trailer.droppedAt &&
-            (place ?? (droppedFacilityId ? "Saved location" : "Not set"))}
+            (place ?? (trailer.droppedFacilityId ? "Saved location" : "Not set"))}
         </Row>
       </dl>
     </section>

@@ -88,6 +88,7 @@ export function Inspections() {
   const query = usePages({
     queryKey: ["maintenance", "inspections", "list", kind, show, from, to, of],
     refetchInterval: useEvery(),
+    sorts: ["inspectedAt"],
     read: (paging, options) =>
       client.maintenance.inspections.list(
         {
@@ -154,6 +155,7 @@ export function Inspections() {
           title="Inspections"
           columns={reportColumns(zone)}
           rows={reports}
+          sorting={query.sorting}
           empty="No inspection reports found."
         />
       </Paged>
@@ -162,7 +164,7 @@ export function Inspections() {
 }
 
 const reportColumns = (zone: string | undefined): Column<Report>[] => [
-  { name: "Date", cell: ({ inspectedAt }) => when(inspectedAt, zone) },
+  { name: "Date", sort: "inspectedAt", cell: ({ inspectedAt }) => when(inspectedAt, zone) },
   {
     name: "Units",
     head: true,

@@ -113,6 +113,7 @@ export function spans(
 const RECORDS: Record<string, string> = {
   invoice: "Invoice",
   payment: "Customer payment",
+  carrier_statement: "Carrier statement",
   invoice_adjustment: "Invoice adjustment",
   expense: "Expense",
   settlement: "Driver statement",
@@ -129,6 +130,7 @@ export function recordPath({ kind, id }: { kind: string; id: string }): string |
   const at: Record<string, string> = {
     invoice: "/billing/invoices",
     payment: "/billing/payments",
+    carrier_statement: "/billing/carrier",
     expense: "/expenses",
     settlement: "/driver-pay/statements",
     bill: "/accounting/bills",

@@ -7,6 +7,7 @@ import type { Item } from "../attention/attention.js";
 import { FileButtons } from "../files/FileButtons.js";
 import { type Load, loadRoute, money, RATES } from "../loads/model.js";
 import { useLoad } from "../loads/queries.js";
+import { useSaveAbout } from "../save.js";
 import { dayOf } from "../time.js";
 import { useCan, useOn } from "../trips/queries.js";
 import { Glyph } from "../ui/Glyph.js";
@@ -14,7 +15,7 @@ import { say } from "../ui/Said.js";
 import { ReadingSheet, Refusal, Sheet } from "../ui/Sheet.js";
 import { useSheets } from "../ui/Sheets.js";
 import { cents, type Invoice, isOwed, LOWERINGS, type Lowering, REASONS, type Reason } from "./model.js";
-import { useBillingSave, useInvoice } from "./queries.js";
+import { BILLING_READS, useBillingSave, useInvoice } from "./queries.js";
 
 const addresses = (typed: string) => typed.split(/[\s,;]+/).filter(Boolean);
 
@@ -572,11 +573,13 @@ export function Void(props: {
   more: string;
   title?: string;
   submit?: string;
+  most?: number;
+  reads?: string[];
   change: (reason: string, idempotencyKey: string) => Promise<unknown>;
   close: () => void;
 }) {
   const [reason, setReason] = useState("");
-  const save = useBillingSave(props.change);
+  const save = useSaveAbout(props.reads ?? BILLING_READS, props.change);
   return (
     <Sheet
       title={props.title ?? `Void ${props.what}`}
@@ -590,7 +593,12 @@ export function Void(props: {
       <p className="muted">{props.more}</p>
       <label className="field">
         Reason
-        <input required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+        <input
+          required
+          maxLength={props.most ?? 500}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
       </label>
     </Sheet>
   );
@@ -705,6 +713,19 @@ export function ItemActions({ item }: { item: Item }) {
       </div>
     );
   const customer = item.related.find(({ type }) => type === "customer");
+  if (item.kind === "load_not_on_statement")
+    return (
+      may("carrierStatements.create") && (
+        <div className="actions">
+          <Link
+            className="button quiet"
+            to={`/billing/carrier/new?${new URLSearchParams(customer ? { customer: customer.id, name: customer.label } : {})}`}
+          >
+            <Glyph>Enter statement</Glyph>
+          </Link>
+        </div>
+      )
+    );
   const short = item.kind === "invoice_short_paid";
   return (
     <div className="actions">

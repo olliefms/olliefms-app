@@ -2734,6 +2734,7 @@ dd.offer {
 
 /* Accounting */
 .views.below {
+  width: fit-content;
   margin-bottom: var(--gap);
 }
 .sums td {
@@ -4445,5 +4446,77 @@ fieldset + .button + details {
   .home-part-1 {
     border: 1px solid CanvasText;
     forced-color-adjust: none;
+  }
+}
+
+/* A carrier's statement: a line of it is one row, with its headings over the first. */
+.carrier-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 8px;
+  padding: 0;
+  border: 0;
+}
+.form .card > .carrier-line {
+  margin: 0;
+}
+.carrier-line > :is(.pair, .carrier-note) {
+  grid-column: 1 / -1;
+}
+.carrier-line .does {
+  display: flex;
+  gap: 4px;
+}
+/* "More" and "Less" are as wide as each other, so that the boxes above them stay in line. */
+.carrier-line .does > button:first-child {
+  min-width: 60px;
+}
+.carrier-form .pair input {
+  min-width: 0;
+}
+@media (min-width: 761px) {
+  .form.carrier-form,
+  .form.carrier-form .card {
+    max-width: 1200px;
+  }
+  .carrier-form .pair {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+  .carrier-line {
+    grid-template-columns:
+      minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.5fr) minmax(0, 0.9fr)
+      auto;
+    align-items: end;
+  }
+  .carrier-line > .field {
+    margin-bottom: 4px;
+  }
+  .carrier-line > .does {
+    margin-bottom: 4px;
+  }
+  .carrier-line input[type="number"] {
+    text-align: right;
+  }
+  .carrier-line ~ .carrier-line > .field:is(label) > .cap,
+  .carrier-line ~ .carrier-line > .pick > label {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+@media (max-width: 760px) {
+  .carrier-line {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-bottom: var(--gap);
+    border-bottom: 1px solid var(--border);
+  }
+  .form .card > .carrier-line {
+    margin-bottom: var(--gap);
+  }
+  .carrier-form .pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .carrier-line > label.field:first-of-type,
+  .carrier-line > .does {
+    grid-column: 1 / -1;
   }
 }

@@ -20,6 +20,8 @@ export function Pick(props: {
   onChange: (choice: Choice | undefined) => void;
   disabled?: boolean;
   optional?: boolean;
+  /** What it stands for while it is empty. */
+  placeholder?: string | undefined;
 }) {
   const { label, of, find, value, onChange, disabled, optional = false } = props;
   const id = useId();
@@ -78,6 +80,7 @@ export function Pick(props: {
         aria-autocomplete="list"
         aria-activedescendant={shown && data[at] ? `${id}-${at}` : undefined}
         disabled={disabled}
+        placeholder={props.placeholder}
         required={!optional}
         ref={(box) => box?.setCustomValidity(value || !typed ? "" : "Select from the list")}
         value={typed}

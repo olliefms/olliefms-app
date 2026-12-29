@@ -76,7 +76,7 @@ export const SECTIONS: Section[] = [
     icon: "bill",
     group: "Finance",
     bar: true,
-    needs: ["invoices.create", "payments.list"],
+    needs: ["invoices.create", "payments.list", "carrierStatements.list"],
   },
   {
     id: "driver-pay",

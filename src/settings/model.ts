@@ -68,7 +68,7 @@ const AREAS: [name: string, label: string, more?: Record<string, string>][] = [
   ["terminals", "Terminals and fleets"],
   // Finance
   ["rates", "Rates and charges"],
-  ["revenue-settlements", "Customer payments"],
+  ["revenue-settlements", "Payments and carrier statements"],
   ["pay", "Pay rates"],
   ["driver-settlements", "Driver statements"],
   ["expenses", "Expenses", { review: "review" }],

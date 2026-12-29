@@ -29,12 +29,13 @@ async function entries(page: Page): Promise<string[]> {
   ];
 }
 
-test("signs in, comes back to the page asked for, reopens there, and signs out", async ({ page }) => {
+test("signs in, comes back to the page asked for, opens on Home, and signs out", async ({ page }) => {
   await signIn(page, await someone(), "/billing?view=month");
   await heading(page, "Billing");
   expect(page.url()).toBe("http://localhost:4173/billing?view=month");
   await page.goto("/");
-  await heading(page, "Billing");
+  await heading(page, "Home");
+  expect(page.url()).toBe("http://localhost:4173/home");
   await page.goto("/account");
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await signedOut(page);
@@ -69,7 +70,7 @@ test("a link to /sign-in starts the sign-in once, and going back or a refusal do
   await page.locator('input[name="username"]').fill(who);
   await page.locator('input[name="password"]').fill(PASSWORD);
   await page.locator('input[name="password"]').press("Enter");
-  await heading(page, "Trips");
+  await heading(page, "Home");
 });
 
 test("a link to /sign-in signs in anew where an earlier sign-in is kept, which stays until then", async ({
@@ -77,7 +78,7 @@ test("a link to /sign-in signs in anew where an earlier sign-in is kept, which s
   context,
 }) => {
   await signIn(page, await someone());
-  await heading(page, "Trips");
+  await heading(page, "Home");
   const id = () =>
     page.evaluate(
       () => Object.entries(localStorage).find(([key]) => key.startsWith("olliefms.sign-in-id"))?.[1],
@@ -88,7 +89,7 @@ test("a link to /sign-in signs in anew where an earlier sign-in is kept, which s
   await page.goto("/sign-in/");
   await page.waitForURL(`${SERVER}/**`);
   await page.goBack();
-  await heading(page, "Trips");
+  await heading(page, "Home");
   expect(await id()).toBe(first);
   await page.goto("/sign-in");
   await page.waitForURL(`${SERVER}/**`);
@@ -187,24 +188,20 @@ test("says so where no company has the address", async ({ page }) => {
 
 test("shows each person only the sections their scopes allow", async ({ page, browser }, info) => {
   await signIn(page, await someone());
-  await heading(page, "Trips");
+  await heading(page, "Home");
   const all = [
-    ...["Trips", "Loads", "Map", "Customers", "Facilities"],
+    ...["Home", "Trips", "Loads", "Map", "Customers", "Facilities"],
     ...["Equipment & drivers", "Maintenance", "Compliance"],
     ...["Billing", "Driver pay", "Expenses", "Fuel tax", "Accounting"],
     ...["Notifications", "Settings", expect.any(String), "About"],
   ];
-  // A phone's bar has the most used.
-  if (info.project.name === "phone") all.splice(3, 0, ...all.splice(all.indexOf("Billing"), 1));
   expect(await menu(page)).toEqual(all);
   if (info.project.name === "phone") await page.getByRole("button", { name: "More" }).click();
-  await expect(page.getByRole("group", { name: "Finance" }).getByRole("link")).toHaveCount(
-    info.project.name === "phone" ? 4 : 5,
-  );
+  await expect(page.getByRole("group", { name: "Finance" }).getByRole("link")).toHaveCount(5);
 
   const theirs = await (await browser.newContext(info.project.use)).newPage();
   await signIn(theirs, await someone("billing"));
-  await heading(theirs, "Trips");
+  await heading(theirs, "Home");
   const seen = await menu(theirs);
   expect(seen).toContain("Billing");
   expect(seen).not.toContain("Map");
@@ -245,16 +242,16 @@ test("a sign-in the server has ended asks to sign in again", async ({ page }) =>
 
 test("opens offline as the person last signed in, and says so", async ({ page, context }) => {
   await signIn(page, await someone());
-  await heading(page, "Trips");
+  await heading(page, "Home");
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => {}));
   await page.reload(); // now served, and its settings kept, by the service worker
-  await heading(page, "Trips");
+  await heading(page, "Home");
   await expect
     .poll(() => page.evaluate(async () => (await caches.match("/config.json")) !== undefined))
     .toBe(true);
   await context.setOffline(true);
   await page.reload();
-  await heading(page, "Trips");
+  await heading(page, "Home");
   await expect(page.getByText("You're offline.")).toBeVisible();
   await context.setOffline(false);
   await expect(page.getByText("You're offline.")).toBeHidden();
@@ -300,7 +297,7 @@ test.describe("with a theme", () => {
       await route.fulfill({ response: answer, json: { ...me, brand: { ...me.brand, palette: null } } });
     });
     await signIn(page, await someone());
-    await expect(page).toHaveTitle("Trips · Tallgrass Freight");
+    await expect(page).toHaveTitle("Home · Tallgrass Freight");
     await expect(page.locator(".shell")).toHaveAttribute("data-navigation", "top");
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe(
       "rgb(247, 244, 238)",

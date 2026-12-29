@@ -57,7 +57,7 @@ test("the company's sign-in server is set up, lets somebody in, and is removed",
   await kim.getByRole("button", { name: "Sign in with Acme" }).click();
   await kim.getByLabel("Email").fill(email);
   await kim.getByRole("button", { name: "Continue" }).click();
-  await expect(kim.getByRole("heading", { level: 1, name: "Trips" })).toBeVisible();
+  await expect(kim.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
   await other.close();
 
   await page.reload();

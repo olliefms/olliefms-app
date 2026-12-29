@@ -15,10 +15,11 @@ const MOST = 500;
 /** The server asks not to be asked every few seconds; changes bring it sooner (live.ts). */
 const EVERY = 2 * MINUTE;
 
-export function useAttention(section: SectionId) {
+export function useAttention(section: SectionId, enabled = true) {
   const { client } = useInstall().session;
   return useQuery({
     queryKey: ["attention", "list", section],
+    enabled,
     refetchInterval: EVERY,
     queryFn: async ({ signal }) => {
       const items: Item[] = [];

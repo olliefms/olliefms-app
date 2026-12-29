@@ -236,6 +236,9 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
     if (kind === "trip" || kind === "load" || kind === "invoice") again(["settlements", "one"]);
   }
   for (const queryKey of stale.values()) queries.invalidateQueries({ queryKey });
+  // The company's figures add up weeks of records: read again when Home is next opened, not at each change.
+  if (changes.some(({ kind, trip }) => trip || /^(trip|load|invoice|expense|truck|customer)/.test(kind)))
+    queries.invalidateQueries({ queryKey: ["performance"], refetchType: "none" });
   return readTrips(queries, client, trips);
 }
 

@@ -94,7 +94,7 @@ test("a driver's reminder opens their own page, and the office's opens the offic
   await heading(page, "Permit book");
   const office = await browser.newPage(info.project.use as object);
   await signIn(office, await someone("fleet_manager"));
-  await heading(office, "Trips");
+  await heading(office, "Home");
   await expect(office.getByRole("link", { name: "My records" })).toHaveCount(0);
   await office.goto(`/open?${about}`);
   await expect(office).toHaveURL(new RegExp(`/fleet/drivers/${world.driver}$`));

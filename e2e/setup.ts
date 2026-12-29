@@ -13,7 +13,7 @@ export default async function setup() {
   await page.locator('input[name="username"]').fill("owner");
   await page.locator('input[name="password"]').fill("app-e2e-owner");
   await page.locator('input[name="password"]').press("Enter");
-  await page.getByRole("heading", { level: 1, name: "Trips" }).waitFor();
+  await page.getByRole("heading", { level: 1, name: "Home" }).waitFor();
   const token = await page.evaluate(() => {
     const key = Object.keys(localStorage).find((k) => k.startsWith("olliefms.tokens:")) ?? "";
     return JSON.parse(localStorage.getItem(key) ?? "{}").access_token as string;

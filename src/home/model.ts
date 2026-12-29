@@ -1,0 +1,223 @@
+import type { Result } from "@olliefms/sdk";
+import type { Item } from "../attention/attention.js";
+import { tabletWords, tripWords } from "../attention/attention.js";
+import { billingWords } from "../billing/model.js";
+import { complianceWords, type HolderKind, holderPath } from "../compliance/model.js";
+import { loadWords } from "../loads/model.js";
+import { maintenanceWords, unitPath } from "../maintenance/model.js";
+import { crew, currentStop, isAt, isOpen, running, type Tone, type Trip } from "../trips/model.js";
+
+export type Figures = Result<"performance.get">;
+export type Part = Figures["current"];
+
+/** What a kind is called when several are said in one line: one, and more of them. */
+const KINDS: Record<string, [string, string]> = {
+  trip_late: ["late trip", "late trips"],
+  trip_hours_short: ["trip short on hours", "trips short on hours"],
+  trip_silent: ["trip with no recent contact", "trips with no recent contact"],
+  trip_unassigned: ["trip with no truck or driver", "trips with no truck or driver"],
+  trip_held: ["truck held at a stop", "trucks held at a stop"],
+  trip_unconfirmed: ["trip change not confirmed", "trip changes not confirmed"],
+  tablet_silent: ["truck tablet with no contact", "truck tablets with no contact"],
+  load_uncovered: ["unassigned load", "unassigned loads"],
+  load_papers_missing: ["load missing documents", "loads missing documents"],
+  load_rate_missing: ["load with no charges", "loads with no charges"],
+  load_ready_to_invoice: ["load ready to invoice", "loads ready to invoice"],
+  invoice_overdue: ["overdue invoice", "overdue invoices"],
+  invoice_short_paid: ["short-paid invoice", "short-paid invoices"],
+  maintenance_overdue: ["overdue service", "overdue services"],
+  maintenance_due_soon: ["service due soon", "services due soon"],
+  defect_open: ["open defect", "open defects"],
+  compliance_expired: ["expired document", "expired documents"],
+  compliance_expiring: ["document expiring soon", "documents expiring soon"],
+  ifta_return_due: ["fuel tax return due", "fuel tax returns due"],
+};
+
+/** The most of one kind that are listed one by one. */
+const EACH = 4;
+
+export interface Together {
+  kind: string;
+  section: Item["section"];
+  count: number;
+  /** Others of the kind are listed above. */
+  more: boolean;
+  /** What they come to, where every one of them has a sum. */
+  amount?: number;
+}
+
+/**
+ * What can't wait, one by one, and the rest a line for each kind. Every item is in just one of the two, so
+ * together they come to what the menu counts.
+ */
+export function sorted(items: Item[]): { now: Item[]; rest: Together[] } {
+  const now: Item[] = [];
+  const rest = new Map<string, Item[]>();
+  const listed = new Map<string, number>();
+  for (const item of items) {
+    const already = listed.get(item.kind) ?? 0;
+    if (item.urgency === "now" && already < EACH) {
+      now.push(item);
+      listed.set(item.kind, already + 1);
+    } else rest.set(item.kind, [...(rest.get(item.kind) ?? []), item]);
+  }
+  return {
+    now,
+    rest: [...rest].map(([kind, all]) => {
+      const sums = all.map(({ facts }) => (kind === "load_ready_to_invoice" ? facts.amount : facts.balance));
+      const known = sums.filter((sum) => sum !== undefined && sum !== null);
+      return {
+        kind,
+        section: (all[0] as Item).section,
+        count: all.length,
+        more: listed.has(kind),
+        ...(known.length === all.length && { amount: known.reduce((a, b) => a + b, 0) }),
+      };
+    }),
+  };
+}
+
+export const togetherSays = ({ kind, count, more }: Together): string => {
+  const [one, several] = KINDS[kind] ?? ["other to look at", "others to look at"];
+  return `${count} ${more ? "more " : ""}${count === 1 ? one : several}`;
+};
+
+/** An item in its own section's words, and the page it is about. */
+export function lineOf(
+  item: Item,
+  trips: Map<string, Trip>,
+  today: string,
+  now: number,
+): { to: string; title: string; tone: Tone; facts: string[] } {
+  const { subject, related } = item;
+  if (item.kind === "tablet_silent") {
+    const { trip, title, facts } = tabletWords(item, now);
+    return {
+      to: trip ? `/trips/${trip.id}` : "/settings/tablets",
+      title,
+      tone: trip ? "watch" : "quiet",
+      facts: facts.filter((fact): fact is string => !!fact),
+    };
+  }
+  switch (item.section) {
+    case "trips": {
+      const trip = trips.get(subject.id);
+      const { title, tone, more } = tripWords(item, trip, now);
+      // Who drives it is said already where they are what it waits for.
+      const who =
+        trip && item.kind !== "trip_unconfirmed" && trip.drivers.length ? `, ${crew(trip.drivers)}` : "";
+      return { to: `/trips/${subject.id}`, title, tone, facts: [`${subject.label}${who}.`, more] };
+    }
+    case "loads": {
+      const { title, tone, more } = loadWords(item, undefined, now);
+      return { to: `/loads/${subject.id}`, title, tone, facts: [more] };
+    }
+    case "billing": {
+      const { title, tone, more } = billingWords(item, today, now);
+      const customer = related.find(({ type }) => type === "customer")?.label;
+      return {
+        to: subject.type === "load" ? `/loads/${subject.id}` : `/billing/invoices/${subject.id}`,
+        title,
+        tone,
+        facts: [customer ? `${customer}.` : "", more],
+      };
+    }
+    case "maintenance": {
+      const { title, tone, more } = maintenanceWords(item, today);
+      const kind = subject.type === "trailer" ? "trailer" : "truck";
+      return {
+        to:
+          item.kind === "defect_open"
+            ? `/maintenance/defects/${subject.id}`
+            : unitPath({ kind, id: subject.id }),
+        title,
+        tone,
+        facts: [more],
+      };
+    }
+    default: {
+      const { title, tone, more } = complianceWords(item, today);
+      return {
+        to:
+          subject.type === "compliance_record"
+            ? `/compliance/records/${subject.id}`
+            : subject.type === "ifta_return"
+              ? `/fuel-tax/returns/${subject.id}`
+              : holderPath({ kind: subject.type as HolderKind, id: subject.id }),
+        title,
+        tone,
+        facts: [more],
+      };
+    }
+  }
+}
+
+/** What each truck is doing, counted once each. */
+export function trucksNow(trucks: { id: string; outOfService: boolean }[], trips: Trip[]) {
+  const counts = { moving: 0, stopped: 0, planned: 0, free: 0, out: 0 };
+  const byTruck = new Map<string, Trip[]>();
+  for (const trip of trips)
+    if (trip.truck && isOpen(trip)) byTruck.set(trip.truck.id, [...(byTruck.get(trip.truck.id) ?? []), trip]);
+  for (const { id, outOfService } of trucks) {
+    const its = byTruck.get(id) ?? [];
+    const under = its.filter(running);
+    if (outOfService) counts.out++;
+    else if (under.some((trip) => isAt(currentStop(trip)))) counts.stopped++;
+    else if (under.length) counts.moving++;
+    else if (its.length) counts.planned++;
+    else counts.free++;
+  }
+  return counts;
+}
+
+const over = (a: number | undefined, b: number | undefined) => (a === undefined || !b ? undefined : a / b);
+
+/** The figures that are worked out from others, each only where what it needs is there. */
+export function ratios({ work, revenue, spending }: Part) {
+  const miles = work && work.loadedMiles + work.emptyMiles;
+  return {
+    miles,
+    empty: over(work?.emptyMiles, miles),
+    pickups: over(work?.pickups.onTime, work?.pickups.of),
+    deliveries: over(work?.deliveries.onTime, work?.deliveries.of),
+    aMile: over(revenue?.total, miles),
+    costAMile: over(spending?.total, miles),
+  };
+}
+
+const MOST = 500;
+
+/** A share as a percentage. Only all of something is 100%, and only none of it 0%. */
+export function share(value: number): string {
+  const percent = Math.round(value * 100);
+  return `${value > 0 && value < 1 ? Math.min(99, Math.max(1, percent)) : percent}%`;
+}
+
+/** How a figure changed, in the fewest words. Nothing where there is nothing to compare with. */
+export function changed(
+  now: number | undefined,
+  before: number | undefined,
+  points = false,
+): { up: boolean | null; by: string } | undefined {
+  if (now === undefined || before === undefined || (!points && before <= 0)) return undefined;
+  const by = Math.round((points ? now - before : now / before - 1) * 100);
+  // Several times as much says that there was hardly anything before, not how the company did.
+  if (!points && by > MOST) return undefined;
+  return {
+    up: by === 0 ? null : by > 0,
+    by: points ? `${Math.abs(by)} pt${Math.abs(by) === 1 ? "" : "s"}` : `${Math.abs(by)}%`,
+  };
+}
+
+const SHORT = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+/** A number with room for only a few digits: 12.4K. */
+export const short = (value: number): string => SHORT.format(value);
+
+export const PERIODS = [
+  { days: 7, every: 1, label: "7 days" },
+  { days: 28, every: 7, label: "4 weeks" },
+  { days: 91, every: 7, label: "13 weeks" },
+] as const;
+export type Period = (typeof PERIODS)[number];
+export const periodOf = (asked: string | null): Period =>
+  PERIODS.find(({ days }) => String(days) === asked) ?? PERIODS[1];

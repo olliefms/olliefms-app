@@ -222,7 +222,8 @@ const AGES = [
   ["over90", "Over 90 days late"],
 ] as const;
 
-function Aging() {
+/** What customers owe, by how late it is. */
+export function Aging() {
   const { client } = useInstall().session;
   const allowed = useCan()("receivables.aging");
   const query = useQuery({

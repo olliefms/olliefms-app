@@ -4260,3 +4260,190 @@ fieldset + .button + details {
     color: var(--text-muted);
   }
 }
+
+/* Home. Its classes begin with home-, so that no other page's rules meet them. */
+.home-now {
+  grid-template-columns: minmax(0, 2.4fr) minmax(260px, 1fr);
+}
+.home-now > :only-child,
+.home-now > :has(+ div:empty) {
+  grid-column: 1 / -1;
+}
+.home-now .card {
+  max-width: none;
+}
+.home-need {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  color: var(--tone);
+}
+.card.list li.home-need {
+  padding: 7px 0;
+}
+.home-need p {
+  margin: 0;
+  color: var(--text);
+}
+.home-need a {
+  margin-right: 6px;
+  font-weight: 600;
+}
+.home-rest {
+  color: var(--text-muted);
+}
+.home-heading {
+  align-items: center;
+  margin-bottom: var(--gap);
+}
+.home-heading h2 {
+  margin: 0;
+}
+.home-performance .card {
+  max-width: none;
+}
+.home-figures[aria-busy="true"] {
+  opacity: 0.6;
+}
+.home-numbers > p {
+  margin-top: 0;
+}
+.home-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px 20px;
+  margin: 0;
+}
+.home-tiles dt {
+  color: var(--text-muted);
+}
+.home-tiles dd {
+  margin: 0;
+}
+.home-tiles strong {
+  font-size: 1.35rem;
+  font-weight: 650;
+  margin-right: 4px;
+}
+.home-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 0 var(--gap);
+}
+.home-pair > :only-child {
+  grid-column: 1 / -1;
+}
+.home-pair h3 {
+  margin-top: 0;
+}
+.home-pair .rows {
+  min-width: 0;
+}
+.home-details {
+  margin-top: 8px;
+}
+.home-chart {
+  margin: 0;
+}
+.home-key {
+  display: flex;
+  gap: 14px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.home-key i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.home-bars {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-bars li {
+  position: relative;
+  text-align: center;
+}
+.home-top,
+.home-day {
+  display: grid;
+  justify-content: center;
+  height: 1.5em;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.home-top {
+  color: var(--text);
+}
+.home-bar {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  height: 130px;
+  border-bottom: 1px solid var(--control);
+}
+.home-bar i {
+  width: min(60%, 44px);
+  height: calc(var(--of) * 100%);
+  margin: 0 auto;
+}
+.home-bar i:last-child {
+  border-radius: 4px 4px 0 0;
+}
+.home-part-0 {
+  background: var(--accent);
+}
+.home-part-1 {
+  background: var(--control);
+}
+.home-says {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(100% - 1em);
+  left: 0;
+  width: max-content;
+  max-width: 170px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--text);
+  color: var(--background);
+  font-size: 0.85rem;
+  opacity: 0;
+  pointer-events: none;
+}
+/* Toward the middle, so that none reaches past the page. */
+.home-bars li.home-later .home-says {
+  right: 0;
+  left: auto;
+}
+.home-bars li:hover .home-says {
+  opacity: 1;
+}
+.home-bars li:hover .home-bar {
+  background: var(--sunken);
+}
+@media (max-width: 1000px) {
+  .home-now,
+  .home-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .home-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (forced-colors: active) {
+  .home-part-0,
+  .home-part-1 {
+    border: 1px solid CanvasText;
+    forced-color-adjust: none;
+  }
+}

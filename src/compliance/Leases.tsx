@@ -70,9 +70,11 @@ export function LeaseList() {
   const { params, set } = useAsked();
   const show = params.get("show") ?? "";
   const query = useLeases(show === "archived" ? "true" : "false");
-  const leases = (query.data ?? []).filter((lease) =>
-    show === "archived" ? true : show === "ended" ? lease.status === "ended" : isLive(lease),
-  );
+  const leases = (query.data ?? [])
+    .filter((lease) =>
+      show === "archived" ? true : show === "ended" ? lease.status === "ended" : isLive(lease),
+    )
+    .sort((a, b) => a.carrier.name.localeCompare(b.carrier.name) || a.startsOn.localeCompare(b.startsOn));
   const list = usePiece(leases);
   if (query.data === null) return <NotFound />;
   return (
@@ -342,7 +344,11 @@ function TruckTicks(props: { ticked: string[]; set: (ids: string[]) => void; wit
   const today = dayOf(useNow());
   const query = useTrucks();
   const [q, setQ] = useState("");
-  const trucks = (query.data ?? []).filter(({ id }) => !without.includes(id));
+  // Those ticked from the start come first: in a long list nobody would see them.
+  const [first] = useState(ticked);
+  const trucks = (query.data ?? [])
+    .filter(({ id }) => !without.includes(id))
+    .sort((a, b) => Number(first.includes(b.id)) - Number(first.includes(a.id)));
   const shown = trucks.filter(({ unitNumber }) => unitNumber.toLowerCase().includes(q.trim().toLowerCase()));
   const all = shown.length > 1 && shown.every(({ id }) => ticked.includes(id));
   return (

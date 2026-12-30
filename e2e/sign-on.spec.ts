@@ -104,18 +104,18 @@ test("it is required of everyone, and loosened knowingly", async ({ page }) => {
 
   // This server didn't know of app lists so far, and would refuse the setting.
   await press(page, "Edit single sign-on");
-  await expect(sheet(page).getByLabel(/^App list scope/)).toHaveCount(0);
+  await expect(sheet(page).getByLabel(/^Additional scope/)).toHaveCount(0);
   await press(page, "Cancel");
   settings = { ...settings, appsScope: null };
   await page.reload();
   await press(page, "Edit single sign-on");
-  const scope = sheet(page).getByLabel(/^App list scope/);
+  const scope = sheet(page).getByLabel(/^Additional scope/);
   await scope.fill("two scopes");
   await save(page);
   expect(await scope.evaluate((box: HTMLInputElement) => box.validity.patternMismatch)).toBe(true);
   await scope.fill("apps");
   await save(page);
-  await expect(page.locator(".facts")).toContainText("App list scopeapps");
+  await expect(page.locator(".facts")).toContainText("Additional scopeapps");
   expect(sent[3]).toMatchObject({ appsScope: "apps" });
   // Another client may not be allowed the scope, so it isn't carried over.
   await press(page, "Edit single sign-on");
@@ -126,7 +126,7 @@ test("it is required of everyone, and loosened knowingly", async ({ page }) => {
   await expect(scope).toHaveValue("apps");
   await scope.fill("");
   await save(page);
-  await expect(page.locator(".facts")).not.toContainText("App list scope");
+  await expect(page.locator(".facts")).not.toContainText("Additional scope");
   expect(sent[4]).toMatchObject({ appsScope: null });
 
   // Nothing says yet whether the server knows of it, so an empty box isn't sent.

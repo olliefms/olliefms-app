@@ -2,6 +2,7 @@ import { useQueries } from "@tanstack/react-query";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
+  BESIDE,
   type Item,
   stillTrue,
   tabletStill,
@@ -51,6 +52,8 @@ import {
 
 const BEFORE = 6 * HOUR;
 const LENGTH = 16 * HOUR;
+/** Trips missing their miles that are shown before the rest are asked for. */
+const FEW = 10;
 
 export function Today() {
   const open = useOpenTrips();
@@ -64,6 +67,7 @@ export function Today() {
 function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
   const now = useNow();
   const may = useCan();
+  const [allMiles, setAllMiles] = useState(false);
   const attention = useAttention("trips");
   const mine = new Set((useToConfirm().data ?? []).map((one) => `${one.tripId} ${one.driver.id}`));
   const earliest = Math.floor((now - BEFORE) / HOUR) * HOUR;
@@ -90,10 +94,11 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
     const trip = byId.get(item.subject.id);
     return !trip || stillTrue(item, trip);
   });
+  // A company that never entered miles can have hundreds of these, all less urgent than the rest.
+  const lacking = items.filter(({ kind }) => kind === "trip_miles_missing");
+  const hidden = new Set(allMiles || lacking.length <= FEW + 1 ? [] : lacking.slice(FEW));
   // A trip whose driver has yet to confirm a change can need dispatching, or be at risk, all the same.
-  const listed = new Set(
-    items.filter(({ kind }) => kind !== "trip_unconfirmed").map((item) => item.subject.id),
-  );
+  const listed = new Set(items.filter(({ kind }) => !BESIDE.has(kind)).map((item) => item.subject.id));
   const dueOut = may("trips.dispatch")
     ? trips.filter((trip) => isDueOut(trip, now) && !listed.has(trip.id))
     : [];
@@ -121,6 +126,7 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
           <Reading query={attention} what="Needs attention">
             <ul>
               {items.map((item) => {
+                if (hidden.has(item)) return null;
                 if (item.kind === "tablet_silent")
                   return <QuietTablet key={item.key} item={item} trips={byId} now={now} />;
                 const trip = byId.get(item.subject.id);
@@ -144,6 +150,11 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
                 );
               })}
             </ul>
+            {hidden.size > 0 && (
+              <button type="button" className="button quiet" onClick={() => setAllMiles(true)}>
+                Show {hidden.size} more missing miles
+              </button>
+            )}
             {!items.length && !others.length && !dueOut.length && (
               <p className="muted">No late, delayed or waiting trips.</p>
             )}

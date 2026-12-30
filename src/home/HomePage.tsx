@@ -2,7 +2,14 @@ import { reach } from "@olliefms/sdk";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useMe, useOnline, useTitle } from "../app.js";
-import { type Item, stillTrue, tabletStill, tabletWords, useAttention } from "../attention/attention.js";
+import {
+  type Item,
+  stillTrue,
+  tabletStill,
+  tabletWords,
+  useAttention,
+  useNewerAttention,
+} from "../attention/attention.js";
 import { Aging } from "../billing/BillingSection.js";
 import { money } from "../loads/model.js";
 import { sectionsFor } from "../sections.js";
@@ -11,7 +18,7 @@ import type { Trip } from "../trips/model.js";
 import { useCan, useNow, useOpenTrips, useOwnTrips, useSeesStops, useTrucks } from "../trips/queries.js";
 import { Icon } from "../ui/Icon.js";
 import { Reading } from "../ui/Reading.js";
-import { lineOf, sorted, togetherSays, trucksNow } from "./model.js";
+import { labelOf, lineOf, sorted, togetherSays, trucksNow } from "./model.js";
 import { Performance } from "./Performance.js";
 
 /** Everything that needs somebody, whatever section it is in, and how the company is doing. */
@@ -23,17 +30,22 @@ export function HomePage() {
   useEffect(() => {
     if (online) setAsks(true);
   }, [online]);
+  const open = useOpenTrips(useCan()("trips.list"));
+  const trips = useMemo(() => new Map(open.data?.trips.map((trip) => [trip.id, trip])), [open.data]);
+  const all = useAll(trips);
+  // Unknown until every list is read.
+  const listed = all.lists.every(({ query }) => query.data) ? all.items : undefined;
   return (
     <>
       <h1>Home</h1>
       <div className="today home-now">
-        <Needs />
+        <Needs {...all} trips={trips} />
         <div>
           {asks && <TrucksNow />}
           {asks && <Aging />}
         </div>
       </div>
-      {asks && <Performance />}
+      {asks && <Performance listed={listed} />}
     </>
   );
 }
@@ -54,13 +66,15 @@ function useAll(trips: Map<string, Trip>) {
     if (ids.has("fuel-tax")) ids.add("compliance");
     return ids;
   }, [me]);
-  // Always the same five, so always as many hooks.
-  const lists = LISTS.map((section) => ({
+  // Always the same ones, so always as many hooks.
+  const older = LISTS.map((section) => ({
     section,
     asked: has.has(section),
     // biome-ignore lint/correctness/useHookAtTopLevel: LISTS never changes
     query: useAttention(section, has.has(section)),
   })).filter(({ asked }) => asked);
+  const expenses = useNewerAttention("expenses", has.has("expenses"));
+  const lists = [...older, ...(expenses ? [{ section: "expenses" as const, query: expenses }] : [])];
   const items = lists
     .flatMap(({ query }): Item[] => query.data ?? [])
     .filter((item) => {
@@ -79,6 +93,7 @@ const LABELS = {
   maintenance: "Maintenance",
   compliance: "Compliance",
   billing: "Billing",
+  expenses: "Expenses",
 };
 const ICONS = {
   trips: "truck",
@@ -86,12 +101,11 @@ const ICONS = {
   maintenance: "wrench",
   compliance: "shield",
   billing: "bill",
+  expenses: "card",
 } as const;
 
-function Needs() {
-  const open = useOpenTrips(useCan()("trips.list"));
-  const trips = useMemo(() => new Map(open.data?.trips.map((trip) => [trip.id, trip])), [open.data]);
-  const { lists, items, now } = useAll(trips);
+function Needs(props: ReturnType<typeof useAll> & { trips: Map<string, Trip> }) {
+  const { lists, items, now, trips } = props;
   const today = dayOf(now);
   if (!lists.length) return null;
   const read = lists.filter(({ query }) => query.data);
@@ -147,10 +161,22 @@ function Needs() {
           <li key={some.kind} className="home-need home-rest">
             <Icon name={ICONS[some.section as keyof typeof ICONS]} />
             <p>
-              <Link to={some.kind === "ifta_return_due" ? "/fuel-tax" : `/${some.section}`}>
+              <Link
+                to={
+                  some.only
+                    ? lineOf(some.only, trips, today, now).to
+                    : some.kind === "ifta_return_due"
+                      ? "/fuel-tax"
+                      : `/${some.section}`
+                }
+              >
                 {togetherSays(some)}
               </Link>{" "}
-              {some.amount ? <span className="muted">{money(some.amount)}</span> : null}
+              <span className="muted">
+                {[some.only && labelOf(some.only), some.amount ? money(some.amount) : ""]
+                  .filter(Boolean)
+                  .join(", ")}
+              </span>
             </p>
           </li>
         ))}

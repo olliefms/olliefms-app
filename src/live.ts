@@ -2,7 +2,7 @@ import { OllieApiError, type OllieClient } from "@olliefms/sdk";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useInstall } from "./app.js";
-import type { Item } from "./attention/attention.js";
+import { type Item, stillTrue } from "./attention/attention.js";
 import type { Me } from "./auth/session.js";
 import { isClosed, isSuspended, noteClosed } from "./export/closed.js";
 import { can } from "./features/model.js";
@@ -104,7 +104,9 @@ export async function readTrips(queries: QueryClient, client: OllieClient, ids: 
           was?.filter((item) =>
             item.kind === "tablet_silent"
               ? !item.related.some((one) => one.type === "trip" && one.id === id)
-              : item.subject.id !== id || item.kind === "trip_unconfirmed",
+              : item.subject.id !== id ||
+                item.kind === "trip_unconfirmed" ||
+                (item.kind === "trip_miles_missing" && !!trip && stillTrue(item, trip)),
           ),
         );
       queries.setQueryData<OpenTrips>(["trips", "open"], (was) => {

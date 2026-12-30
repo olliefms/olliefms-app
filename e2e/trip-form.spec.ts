@@ -339,6 +339,38 @@ test("a cancelled trip's empty miles are asked for, so that the driver can be pa
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+test("a closed trip's missing miles are entered from what needs attention", async ({ page }) => {
+  const { tag, truck, driver } = await equipment();
+  const { fuel } = await freight(tag);
+  const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  const trip = await meanwhile("POST", "trips", {
+    truckId: truck.id,
+    driverId: driver.id,
+    deadheadMiles: 5,
+    stops: [{ kind: "empty_move", facilityId: fuel.id, appointmentStart: ago(5) }],
+  });
+  await meanwhile("PUT", `trips/${trip.id}/dispatch`, {});
+  await meanwhile("PATCH", `trips/${trip.id}/stops/${trip.stops[0].id}`, {
+    actualArrival: ago(4),
+    actualDeparture: ago(3),
+  });
+  await meanwhile("PUT", `trips/${trip.id}/completion`, {});
+  await signIn(page, await someone("owner"));
+  await heading(page, "Home");
+  const line = page.getByRole("link", { name: /missing miles$/ });
+  await expect(line).toBeVisible();
+  await line.click();
+  // Straight to the trip where there is one, else to the list of them.
+  await expect(page).toHaveURL(/\/trips/);
+  await page.goto(`/trips/${trip.id}`);
+  await page.getByRole("button", { name: "Enter miles" }).click();
+  await expect(page.getByRole("dialog").getByLabel("Empty miles")).toHaveCount(0);
+  await page.getByRole("dialog").getByLabel("Loaded miles").fill("0");
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("button", { name: "Enter miles" })).toHaveCount(0);
+  expect((await meanwhile("GET", `trips/${trip.id}`)).loadedMiles).toBe(0);
+});
+
 test("miles somebody entered meanwhile are not written over by a suggestion", async ({ page }) => {
   const trip = await meanwhile("POST", "trips", { loadedMiles: 300 });
   await page.route(`**/v1/trips/${trip.id}`, async (route) => {

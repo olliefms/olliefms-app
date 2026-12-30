@@ -2,6 +2,8 @@ import { expect, it } from "vitest";
 import type { Item } from "../src/attention/attention.js";
 import {
   changed,
+  labelOf,
+  lineOf,
   type Part,
   periodOf,
   ratios,
@@ -10,6 +12,7 @@ import {
   sorted,
   togetherSays,
   trucksNow,
+  unlisted,
 } from "../src/home/model.js";
 import type { Trip } from "../src/trips/model.js";
 
@@ -36,6 +39,43 @@ it("lists what can't wait, a few of each kind, and says the rest in a line for e
   // A sum only where every one of them has one.
   expect(rest.map(({ amount }) => amount)).toEqual([undefined, undefined, 301.5, undefined]);
   expect(now.length + rest.reduce((sum, { count }) => sum + count, 0)).toBe(items.length);
+});
+
+it("leads straight to the one there is, and adds up expenses to review", () => {
+  const paid = (n: number, facts: object) => ({
+    ...item("expense_to_review", "today", n, facts),
+    section: "expenses" as const,
+    subject: { type: "expense" as const, id: `e${n}`, label: "parking" },
+    related: [{ type: "driver" as const, id: "d", label: "Dan" }],
+  });
+  const one = paid(1, { category: "parking", vendor: null, cost: 21.5 }) as Item;
+  const [alone] = sorted([one]).rest;
+  expect(alone?.only).toBe(one);
+  expect(labelOf(one)).toBe("Parking");
+  expect(lineOf(one, new Map(), "2026-01-01", 0)).toMatchObject({
+    to: "/expenses/e1",
+    title: "Parking, $21.50",
+    facts: ["Dan.", ""],
+  });
+  const other = paid(2, { category: "fuel", vendor: "Pilot", cost: 100 }) as Item;
+  expect(labelOf(other)).toBe("Pilot");
+  const [both] = sorted([one, other]).rest;
+  expect(both).toMatchObject({ count: 2, amount: 121.5 });
+  expect(both?.only).toBeUndefined();
+  expect(both && togetherSays(both)).toBe("2 expenses to review");
+});
+
+it("counts what the figures lack and nobody is told of, by the company's own days", () => {
+  const items = [
+    item("load_rate_missing", "today", 1, { deliveredAt: "2026-01-08T03:00:00Z" }),
+    item("load_rate_missing", "today", 2, { deliveredAt: "2026-01-09T03:00:00Z" }),
+    item("trip_miles_missing", "soon", 3, { deliveredAt: "2026-01-02T03:00:00Z" }),
+  ];
+  const part = { from: "2026-01-01", to: "2026-01-07" };
+  expect(unlisted(3, "load_rate_missing", items, part, "America/Chicago")).toBe(2);
+  expect(unlisted(3, "load_rate_missing", items, part, "UTC")).toBe(3);
+  expect(unlisted(1, "trip_miles_missing", items, part, "UTC")).toBe(0);
+  expect(unlisted(undefined, "trip_miles_missing", items, part, "UTC")).toBe(0);
 });
 
 it("names a kind that a newer server has added", () => {

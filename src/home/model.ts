@@ -3,8 +3,10 @@ import type { Item } from "../attention/attention.js";
 import { tabletWords, tripWords } from "../attention/attention.js";
 import { billingWords } from "../billing/model.js";
 import { complianceWords, type HolderKind, holderPath } from "../compliance/model.js";
-import { loadWords } from "../loads/model.js";
+import { CATEGORIES, type Category } from "../expenses/model.js";
+import { loadWords, money } from "../loads/model.js";
 import { maintenanceWords, unitPath } from "../maintenance/model.js";
+import { dayOf } from "../time.js";
 import { crew, currentStop, isAt, isOpen, running, type Tone, type Trip } from "../trips/model.js";
 
 export type Figures = Result<"performance.get">;
@@ -18,6 +20,7 @@ const KINDS: Record<string, [string, string]> = {
   trip_unassigned: ["trip with no truck or driver", "trips with no truck or driver"],
   trip_held: ["truck held at a stop", "trucks held at a stop"],
   trip_unconfirmed: ["trip change not confirmed", "trip changes not confirmed"],
+  trip_miles_missing: ["trip missing miles", "trips missing miles"],
   tablet_silent: ["truck tablet with no contact", "truck tablets with no contact"],
   load_uncovered: ["unassigned load", "unassigned loads"],
   load_papers_missing: ["load missing documents", "loads missing documents"],
@@ -32,6 +35,13 @@ const KINDS: Record<string, [string, string]> = {
   compliance_expired: ["expired document", "expired documents"],
   compliance_expiring: ["document expiring soon", "documents expiring soon"],
   ifta_return_due: ["fuel tax return due", "fuel tax returns due"],
+  expense_to_review: ["expense to review", "expenses to review"],
+};
+
+/** What one comes to, where it isn't what is still owed. */
+const SUMS: Record<string, (facts: Item["facts"]) => number | undefined> = {
+  load_ready_to_invoice: ({ amount }) => amount,
+  expense_to_review: ({ cost }) => cost,
 };
 
 /** The most of one kind that are listed one by one. */
@@ -43,6 +53,8 @@ export interface Together {
   count: number;
   /** Others of the kind are listed above. */
   more: boolean;
+  /** The one there is, where there is just one: its line leads straight to it. */
+  only?: Item;
   /** What they come to, where every one of them has a sum. */
   amount?: number;
 }
@@ -65,13 +77,14 @@ export function sorted(items: Item[]): { now: Item[]; rest: Together[] } {
   return {
     now,
     rest: [...rest].map(([kind, all]) => {
-      const sums = all.map(({ facts }) => (kind === "load_ready_to_invoice" ? facts.amount : facts.balance));
+      const sums = all.map(({ facts }) => SUMS[kind]?.(facts) ?? facts.balance);
       const known = sums.filter((sum) => sum !== undefined && sum !== null);
       return {
         kind,
         section: (all[0] as Item).section,
         count: all.length,
         more: listed.has(kind),
+        ...(all.length === 1 && { only: all[0] as Item }),
         ...(known.length === all.length && { amount: known.reduce((a, b) => a + b, 0) }),
       };
     }),
@@ -82,6 +95,12 @@ export const togetherSays = ({ kind, count, more }: Together): string => {
   const [one, several] = KINDS[kind] ?? ["other to look at", "others to look at"];
   return `${count} ${more ? "more " : ""}${count === 1 ? one : several}`;
 };
+
+const spentOn = ({ facts }: Item) => CATEGORIES[facts.category as Category] ?? "Expense";
+
+/** What the one item of a kind is called beside its line. */
+export const labelOf = (item: Item): string =>
+  item.kind === "expense_to_review" ? (item.facts.vendor ?? spentOn(item)) : item.subject.label;
 
 /** An item in its own section's words, and the page it is about. */
 export function lineOf(
@@ -136,6 +155,16 @@ export function lineOf(
         facts: [more],
       };
     }
+    case "expenses": {
+      const driver = related.find(({ type }) => type === "driver")?.label;
+      const { cost, vendor } = item.facts;
+      return {
+        to: `/expenses/${subject.id}`,
+        title: `${spentOn(item)}${cost === undefined ? "" : `, ${money(cost)}`}`,
+        tone: "watch",
+        facts: [driver ? `${driver}.` : "", vendor ? `${vendor}.` : ""],
+      };
+    }
     default: {
       const { title, tone, more } = complianceWords(item, today);
       return {
@@ -151,6 +180,22 @@ export function lineOf(
       };
     }
   }
+}
+
+/** How many of what a part's figures lack are not in the list: each item there counts on the day it was delivered. */
+export function unlisted(
+  lacking: number | undefined,
+  kind: Item["kind"],
+  items: Item[],
+  { from, to }: Pick<Part, "from" | "to">,
+  timeZone: string,
+): number {
+  const listed = items.filter(({ kind: its, facts }) => {
+    if (its !== kind || !facts.deliveredAt) return false;
+    const day = dayOf(Date.parse(facts.deliveredAt), timeZone);
+    return from <= day && day <= to;
+  });
+  return Math.max(0, (lacking ?? 0) - listed.length);
 }
 
 /** What each truck is doing, counted once each. */

@@ -398,3 +398,50 @@ test("a receipt the server has no room for is told in the server's words", async
   await press(page, "Record");
   await told(page, `The document wasn't saved. Add it again. ${detail}`);
 });
+
+test("one to review is counted in the menu and on Home until it is reviewed", async ({
+  page,
+  browser,
+  isMobile,
+}, info) => {
+  const { driver } = await equipment();
+  const { id } = await spent({ driverId: driver.id });
+  const lists = async () => {
+    const { items } = await meanwhile("GET", "attention?section=expenses&limit=200");
+    return items.some((one: { subject: { id: string } }) => one.subject.id === id);
+  };
+  expect(await lists()).toBe(true);
+  const [reviewer, other] = [await someone("fleet_manager"), await someone(["expenses:read", "trips:read"])];
+  await signIn(page, reviewer);
+  await heading(page, "Home");
+  // Other tests' expenses are counted too.
+  const line = page.getByRole("region", { name: /attention$/ }).getByRole("link", { name: /to review$/ });
+  await expect(line).toHaveText(/^\d+ expenses? to review$/);
+  const menu = page.getByRole("link", { name: /^Expenses \d+/ });
+  if (!isMobile) await expect(menu).toBeVisible();
+
+  await page.goto(`/expenses/${id}`);
+  await press(page, "Review");
+  // Asked for once the review is in, and not only at the next turn of the clock.
+  const counted = page
+    .waitForResponse((res) => res.url().endsWith("/review"))
+    .then(() => page.waitForRequest((req) => req.url().endsWith("/v1/attention/counts")))
+    .then((req) => req.response());
+  await sheet(page).getByLabel("Reject").check();
+  await sheet(page)
+    .getByLabel(/^Reason/)
+    .fill("Not ours");
+  await sheet(page)
+    .getByRole("button", { name: /Reject/ })
+    .click();
+  expect((await counted)?.ok()).toBe(true);
+  expect(await lists()).toBe(false);
+
+  // Whoever can only read them is not asked to.
+  const theirs = await (await browser.newContext(info.project.use)).newPage();
+  await signIn(theirs, other);
+  await heading(theirs, "Home");
+  await expect(theirs.getByText(/expenses? to review/)).toHaveCount(0);
+  if (!isMobile) await expect(theirs.getByRole("link", { name: /^Expenses/ })).not.toHaveText(/\d/);
+  await theirs.context().close();
+});

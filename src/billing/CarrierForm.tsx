@@ -24,6 +24,7 @@ import {
   EXTRAS,
   type Extra,
   freshLine,
+  hasMore,
   isBlank,
   isWhole,
   lineIn,
@@ -465,7 +466,7 @@ function LineBoxes(props: {
   const { row, number, customer, read, set, remove } = props;
   const { client } = useInstall().session;
   const may = useCan();
-  const [more, setMore] = useState(Object.values(row.extra).some(Boolean));
+  const [more, setMore] = useState(hasMore(row));
   const guessed =
     read?.category && !row.category
       ? `${categorySays(read.kind, read.category)} (${read.categorySource === "remembered" ? "as before" : "suggested"})`

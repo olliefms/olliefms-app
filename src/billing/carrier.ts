@@ -62,6 +62,13 @@ export const LOAD_STATES: Record<StatementLoad["state"], { label: string; tone: 
 /** A difference, always with its sign: "+$20.00". */
 export const signed = (amount: number): string => (amount > 0 ? `+${money(amount)}` : money(amount));
 
+/** The checks nobody has answered yet: a shortage that is to be written off has been decided on. */
+export const openChecks = ({ checks, loads }: Pick<Statement, "checks" | "loads">): Check[] =>
+  checks.filter(
+    ({ code, blocks, loadId }) =>
+      blocks || code !== "paid_short" || loads.find((load) => load.loadId === loadId)?.treatment !== "settle",
+  );
+
 /** What a check found, in the office's words. */
 export function checkSays(check: Check, statement: Pick<Statement, "lines" | "loads">): string {
   const line = statement.lines.find(({ id }) => id === check.lineId);
@@ -174,6 +181,9 @@ export const freshLine = (): Row => ({
   extra: NO_EXTRA,
   more: {},
 });
+/** Whether a line opens with its other boxes. Most statements date every line, so a date alone doesn't. */
+export const hasMore = ({ extra: { occurredOn: _, ...others } }: Pick<Row, "extra">): boolean =>
+  Object.values(others).some(Boolean);
 export const isBlank = ({ description, amount, freightBill }: Row): boolean =>
   !description.trim() && !amount && !freightBill.trim();
 /** Whole enough for the server to read: it refuses a line that comes to nothing. */

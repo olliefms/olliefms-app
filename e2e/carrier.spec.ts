@@ -53,17 +53,22 @@ test("a pasted statement is matched to its loads, put right and recorded", async
     .getByLabel("Table")
     .fill(
       [
-        "Description\tFreight bill\tAmount",
-        `Line haul one\t${full.ref}\t1,000.00`,
-        `Line haul two\t${short.ref}\t750.00`,
-        "Fuel purchase\t\t-300.00",
-        "Zzyx charge\t\t-75.00",
+        "Date\tDescription\tFreight bill\tAmount",
+        `${day(-3)}\tLine haul one\t${full.ref}\t1,000.00`,
+        `${day(-3)}\tLine haul two\t${short.ref}\t750.00`,
+        `${day(-2)}\tFuel purchase\t\t-300.00`,
+        `${day(-2)}\tZzyx charge\t\t-75.00`,
       ].join("\n"),
     );
   await sheet(page).getByRole("button", { name: "Add lines" }).click();
   const lines = page.locator(".carrier-line");
   await expect(lines).toHaveCount(4);
   await expect(page.getByText("Adds up.")).toBeVisible();
+  // A date on every line doesn't open them all.
+  await expect(lines.getByRole("button", { name: /^Less/ })).toHaveCount(0);
+  await lines.nth(0).getByRole("button", { name: /^More/ }).click();
+  await expect(lines.nth(0).getByLabel("Date")).toHaveValue(day(-3));
+  await lines.nth(0).getByRole("button", { name: /^Less/ }).click();
   // What the server makes of them shows before anything is saved.
   await expect(lines.nth(0).getByRole("combobox", { name: "Load" })).toHaveAttribute(
     "placeholder",
@@ -103,6 +108,9 @@ test("a pasted statement is matched to its loads, put right and recorded", async
   expect(await wide(page)).toBeLessThanOrEqual(0);
 
   await button(page, "Record", true).click();
+  await expect(sheet(page)).toContainText("Pays invoices");
+  // The shortage has been decided on.
+  await expect(sheet(page)).not.toContainText("to look at first");
   await sheet(page).getByRole("button", { name: "Record" }).click();
   await expect(sheet(page)).toHaveCount(0);
   await expect(page.getByText("Not paid")).toBeVisible();

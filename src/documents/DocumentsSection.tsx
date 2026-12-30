@@ -18,7 +18,17 @@ import { Recorded } from "../ui/Recorded.js";
 import { Opens } from "../ui/Sheets.js";
 import { type Column, Flag, listed, Table } from "../ui/Table.js";
 import { Actions, LinkButton, NewDocument, ShareButton, Unlink, Unshare, useMay } from "./Actions.js";
-import { type About, aboutOf, type Document, pathOf, recordSays, titleOf, typesFor } from "./model.js";
+import {
+  type About,
+  aboutOf,
+  type Document,
+  isLoose,
+  onTrips,
+  pathOf,
+  recordSays,
+  titleOf,
+  typesFor,
+} from "./model.js";
 
 /** A record leads to its page where this person has one. */
 function Named({ record }: { record: About }) {
@@ -53,7 +63,8 @@ function useColumns(): Column<Document>[] {
       cell: (document) => {
         const about = aboutOf(document);
         const more = Math.max(0, about.length - NAMED) + (document.aboutHidden ?? 0);
-        if (!about.length) return more ? "Other records" : <span className="muted">Nothing</span>;
+        if (isLoose(document)) return <span className="muted">Nothing</span>;
+        if (!about.length) return more > 0 && "Other records";
         return (
           <>
             {listed(about.slice(0, NAMED).map((one) => <Named key={`${one.kind} ${one.id}`} record={one} />))}
@@ -94,8 +105,8 @@ function Files({ client, document }: { client: Parameters<typeof pagesOf>[0]; do
 
 function List() {
   const { client } = useInstall().session;
-  const may = useCan();
-  const types = typesFor(useHolds()("rates:read"));
+  const holds = useHolds();
+  const types = typesFor(holds("rates:read"));
   const { params, q, set, box } = useAsked();
   const show = params.get("show") ?? "";
   const type = params.get("type") ?? "";
@@ -126,7 +137,7 @@ function List() {
     <>
       <header className="top">
         <h1>Documents</h1>
-        {may("documents.create") && (
+        {holds("blobs:write") && (
           <div className="actions">
             <Opens main sheet={(close) => <NewDocument close={close} />}>
               New document
@@ -207,7 +218,6 @@ function Page() {
 function Detail({ document }: { document: Document }) {
   const { client } = useInstall().session;
   const mayRead = useCan()("documents.pageContent");
-  const holds = useHolds();
   const mayChange = useMay(document);
   const now = useNow();
   const title = titleOf(document);
@@ -234,7 +244,11 @@ function Detail({ document }: { document: Document }) {
         <div>
           <section className="card list">
             <h2>Linked to</h2>
-            {!about.length && !aboutHidden && <p className="muted">Nothing</p>}
+            {!about.length && !aboutHidden && (
+              <p className="muted">
+                {isLoose(document) ? "Nothing" : "No links. A bill or payment may use it."}
+              </p>
+            )}
             <ul>
               {about.map((one) => (
                 <li key={`${one.kind} ${one.id}`} className="split">
@@ -258,18 +272,18 @@ function Detail({ document }: { document: Document }) {
           </section>
           <section className="card list">
             <h2>Shared with drivers</h2>
-            {!audience.length && <p className="muted">Not shared</p>}
+            {!audience.length && (
+              <p className="muted">{onTrips(document) ? "Only drivers on its trips" : "Not shared"}</p>
+            )}
             <ul>
               {audience.map((one) => (
                 <li key={`${one.kind} ${"id" in one ? one.id : ""}`} className="split">
                   <span>{recordSays(one)}</span>
-                  {mayChange && holds("blobs:write") && (
-                    <Unshare document={document} who={one} name={recordSays(one)} />
-                  )}
+                  {mayChange && <Unshare document={document} who={one} name={recordSays(one)} />}
                 </li>
               ))}
             </ul>
-            {mayChange && holds("blobs:write") && (
+            {mayChange && (
               <div className="actions">
                 <ShareButton document={document} />
               </div>
@@ -287,6 +301,7 @@ function Detail({ document }: { document: Document }) {
                   {document.expiresOn && (
                     <>
                       {dayFull(document.expiresOn, dayOf(now))}
+                      {document.expired && " "}
                       {document.expired && <Flag>Expired</Flag>}
                     </>
                   )}

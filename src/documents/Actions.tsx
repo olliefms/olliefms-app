@@ -18,10 +18,12 @@ import {
   type Audience,
   type Document,
   isLink,
+  isLoose,
   isMoney,
   isRecentlyOwn,
   kindSays,
   type Link,
+  onTrips,
   tagsOf,
   titleOf,
   typesFor,
@@ -95,6 +97,8 @@ const finder =
 /** A record, by its kind and then its name. */
 function RecordBox(props: {
   kinds: Partial<Record<Kind, string>>;
+  /** Drivers see what is linked to their trips, whatever else it is, except papers about money. */
+  seen?: boolean;
   /** Stands first, for leaving it out or for something that has no name to find. */
   first?: [value: string, words: string];
   label: string;
@@ -102,32 +106,38 @@ function RecordBox(props: {
   value: Choice | undefined;
   onChange: (kind: string, value: Choice | undefined) => void;
 }) {
-  const { kinds, first, label, kind, value, onChange } = props;
+  const { kinds, seen, first, label, kind, value, onChange } = props;
   const { client } = useInstall().session;
   return (
-    <div className="pair">
-      <label className="field">
-        {label}
-        <select value={kind} onChange={(e) => onChange(e.target.value, undefined)}>
-          {first && <option value={first[0]}>{first[1]}</option>}
-          {Object.keys(kinds).map((one) => (
-            <option key={one} value={one}>
-              {kindSays(one)}
-            </option>
-          ))}
-        </select>
-      </label>
-      {kind in kinds && (
-        <Pick
-          key={kind}
-          label={kindSays(kind)}
-          of={`document ${kind}`}
-          find={finder(client, kind as Kind)}
-          value={value}
-          onChange={(choice) => onChange(kind, choice)}
-        />
+    <>
+      <div className="pair">
+        <label className="field">
+          {label}
+          <select value={kind} onChange={(e) => onChange(e.target.value, undefined)}>
+            {first && <option value={first[0]}>{first[1]}</option>}
+            {Object.keys(kinds).map((one) => (
+              <option key={one} value={one}>
+                {kindSays(one)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {kind in kinds && (
+          <Pick
+            key={kind}
+            label={kindSays(kind)}
+            of={`document ${kind}`}
+            find={finder(client, kind as Kind)}
+            value={value}
+            onChange={(choice) => onChange(kind, choice)}
+          />
+        )}
+      </div>
+      {seen && (kind === "load" || kind === "trip") && (
+        <p className="muted">Its drivers can see the document.</p>
       )}
-    </div>
+      {seen && kind === "truck" && <p className="muted">Its tablet can show the document.</p>}
+    </>
   );
 }
 
@@ -182,6 +192,7 @@ export function NewDocument({ close }: { close: () => void }) {
       {boxes.line("title", "Title, optional")}
       <RecordBox
         kinds={kinds}
+        seen={!isMoney(metadata.type)}
         first={["", "Nothing yet"]}
         label="Link to"
         kind={kind}
@@ -306,6 +317,7 @@ function LinkRecord({ document, close }: { document: Document; close: () => void
     >
       <RecordBox
         kinds={kinds}
+        seen={!isMoney(document.type)}
         label="Link to"
         kind={kind}
         value={record}
@@ -362,8 +374,8 @@ function Share({ document, close }: { document: Document; close: () => void }) {
 
 /** What this person may do with a document. An archived one is only for reading. */
 export function useMay(document: Document) {
-  const may = useCan();
-  return !document.archivedAt && may("documents.update");
+  // Somebody who may only change their own is turned down for nearly all of them.
+  return useHolds()("blobs:write") && !document.archivedAt;
 }
 
 export function Actions({ document }: { document: Document }) {
@@ -385,7 +397,7 @@ export function Actions({ document }: { document: Document }) {
                 title={`Archive ${title}?`}
                 submit="Archive"
                 dismiss="Cancel"
-                words={`It stays on file under Archived${document.audience.length ? ", and drivers no longer see it" : ""}. It can't be restored.`}
+                words={`${isLoose(document) ? "" : "Records that use it lose it, and may miss a required document. "}${document.audience.length || onTrips(document) ? "Drivers no longer see it. " : ""}It can't be restored.`}
                 done={`${title} archived.`}
                 change={() => client.documents.archive(document.id)}
                 reads={READS}
@@ -440,7 +452,7 @@ export function Unlink({ document, from, name }: { document: Document; from: Abo
           title={`Remove link to ${name}?`}
           submit="Remove"
           dismiss="Cancel"
-          words={`The document stays on file, but no longer shows on ${name}.`}
+          words="The document stays on file, with its other links."
           done={`No longer linked to ${name}.`}
           change={() =>
             relink(client, document.id, ({ links }) => ({

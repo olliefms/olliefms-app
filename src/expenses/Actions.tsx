@@ -191,7 +191,7 @@ function ReviewSheet({ expense: given, close }: { expense: Expense; close: () =>
       )}
       <Resent expense={expense} />
       {expense.documentIds.length > 0 ? (
-        <NamedDocuments ids={expense.documentIds} />
+        <NamedDocuments ids={expense.documentIds} onForm />
       ) : (
         !waives && <p className="muted">No receipt.</p>
       )}

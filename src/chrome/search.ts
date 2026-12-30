@@ -41,6 +41,9 @@ const EACH = 5;
 
 const said = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(", ");
 
+/** Untyped, as every order is. A server that can't sort them overlooks it. */
+const NEWEST: object = { sort: "-createdAt" };
+
 const LISTS: List[] = [
   {
     name: "Trips",
@@ -100,7 +103,7 @@ const LISTS: List[] = [
     section: "documents",
     operation: "documents.list",
     find: async (client, ask, signal) =>
-      (await client.documents.list(ask, { signal })).items.map((document) => ({
+      (await client.documents.list({ ...ask, ...NEWEST }, { signal })).items.map((document) => ({
         title: titleOf(document),
         detail: document.title ? paper(document.type) : "",
         path: `/documents/${document.id}`,

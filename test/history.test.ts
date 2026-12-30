@@ -36,6 +36,24 @@ const stop = (id: string, more: object = {}) => ({
 });
 
 describe("history", () => {
+  it("says of a paper who archived it, and what it was linked to and shared with", () => {
+    const of = { ...TRIP, kind: "document" as const };
+    expect(entryOf(event("document.archived", { type: "pod" }), of)).toMatchObject({
+      title: "Archived",
+      who: "Ana Diaz",
+    });
+    const change = updated(
+      "document",
+      { links: [{ kind: "load", id: "1" }], audience: [] },
+      { links: [{ kind: "trip", id: "2" }], audience: [{ kind: "allDrivers" }] },
+    );
+    expect(entryOf(change, of)?.lines).toEqual([
+      { label: "Link to trip added" },
+      { label: "Link to load removed" },
+      { label: "Sharing with all drivers added" },
+    ]);
+  });
+
   it("says what changed, from what to what", () => {
     expect(entryOf(updated("trip", { loadedMiles: 300 }, { loadedMiles: 460 }), TRIP)).toEqual({
       id: 1,

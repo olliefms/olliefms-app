@@ -136,6 +136,14 @@ export function pathOf({ kind, id, parentId }: Pick<About, "kind" | "id" | "pare
 export const aboutOf = ({ about, links }: Pick<Document, "about" | "links">): About[] =>
   about ?? links.map(({ kind, id }) => ({ kind, id, name: null, parentId: null }));
 
+/** Whether it is known to be about nothing. An older server doesn't say that a bill or payment names a paper. */
+export const isLoose = ({ about, aboutHidden = 0 }: Pick<Document, "about" | "aboutHidden">): boolean =>
+  about !== undefined && !about.length && !aboutHidden;
+
+/** Whether the drivers on a trip see it, without it being shared with them. */
+export const onTrips = ({ links, type }: Pick<Document, "links" | "type">): boolean =>
+  !isMoney(type) && links.some(({ kind }) => ["load", "loadStop", "trip", "tripStop"].includes(kind));
+
 /** Whether a record is linked, and not one that names the document itself, which only that record can change. */
 export const isLink = ({ links }: Pick<Document, "links">, { kind, id }: Pick<About, "kind" | "id">) =>
   links.some((link) => link.kind === kind && link.id === id);

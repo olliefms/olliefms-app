@@ -30,13 +30,15 @@ export function DocumentList(props: {
   pending?: boolean;
   /** Within a card, under a smaller heading. */
   within?: boolean;
+  /** On a form: a link to the paper's page would close it, and lose what was typed. */
+  onForm?: boolean;
   error?: Error | null | undefined;
 }) {
-  const { documents, pending = false, error, within = false } = props;
+  const { documents, pending = false, error, within = false, onForm = false } = props;
   const { client } = useInstall().session;
   const mayRead = useCan()("documents.pageContent");
   // To what else it is linked to, and to put that right.
-  const opens = sectionsFor(useMe()).some(({ id }) => id === "documents");
+  const opens = sectionsFor(useMe()).some(({ id }) => id === "documents") && !onForm;
   if (within && !documents.length && !error) return null;
   const Heading = within ? "h3" : "h2";
   return (
@@ -99,10 +101,15 @@ export function useNamed(ids: string[]) {
   return { ...read, allowed };
 }
 /** The papers a record names one by one. */
-export function NamedDocuments({ ids }: { ids: string[] }) {
+export function NamedDocuments({ ids, onForm = false }: { ids: string[]; onForm?: boolean }) {
   const { documents, pending, error, allowed } = useNamed(ids);
   return allowed ? (
-    <DocumentList documents={documents.map((document) => ({ document }))} pending={pending} error={error} />
+    <DocumentList
+      documents={documents.map((document) => ({ document }))}
+      pending={pending}
+      error={error}
+      onForm={onForm}
+    />
   ) : null;
 }
 

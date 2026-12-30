@@ -340,6 +340,29 @@ test("somebody who isn't an owner may be let export, keeps it when other access 
   await saved(["olliefms:terminals:write"]);
 });
 
+test("access can be changed again before the page has read the last change", async ({ page }) => {
+  const theirs = await someone("billing");
+  const { id } = (await meanwhile("GET", `idp/users?username=${theirs}`)).items[0];
+  await signIn(page, await someone("owner"), `/settings/people/${id}`);
+  const box = (group: string, name: string) =>
+    sheet(page).getByRole("group", { name: group, exact: true }).getByRole("checkbox", { name });
+  await press(page, "Edit extra access");
+  await box("Terminals and fleets", "Edit").check();
+  let reads = 0;
+  // The first read is the form's own check. The page's comes after it.
+  await page.route(`**/v1/idp/users/${id}`, async (route) => {
+    if (reads++) await new Promise((done) => setTimeout(done, 1500));
+    await route.continue();
+  });
+  await send(page, "Save");
+  await expect(sheet(page)).toHaveCount(0);
+  await press(page, "Edit extra access");
+  await expect(box("Terminals and fleets", "Edit")).toBeChecked({ timeout: 1000 });
+  await box("All company records", "Export").check();
+  await send(page, "Save");
+  await expect(sheet(page)).toHaveCount(0);
+});
+
 test("somebody who isn't an owner has no programs or modules to look at", async ({ page }) => {
   await signIn(page, await someone("fleet_manager"), "/settings");
   await heading(page, "Users");

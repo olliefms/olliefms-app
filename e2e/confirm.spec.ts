@@ -89,6 +89,8 @@ test("the office marks a driver it told by phone", async ({ page }) => {
         operations: ["trips.confirmFor"],
       },
     ];
+    // A database with many trips has a second page, which would say it again.
+    body.nextCursor = null;
     await route.fulfill({ response: answer, json: body });
   });
   await signIn(page, await someone("dispatcher"), "/trips");

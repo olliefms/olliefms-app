@@ -1,5 +1,5 @@
 import { discoverServer, OllieApiError, type Result } from "@olliefms/sdk";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useInstall } from "../app.js";
 import { useSaveAbout } from "../save.js";
 import { MINUTE } from "../time.js";
@@ -52,6 +52,12 @@ export function useAccount(id: string) {
     refetchOnMount: "always",
     queryFn: () => client.idp.users.get(id).catch(none),
   });
+}
+
+/** Puts an account as a change left it on its page at once: a form opened before the page has read it again goes by it. */
+export function useAccountNow() {
+  const queries = useQueryClient();
+  return (account: Account) => queries.setQueryData(["settings", "account", account.id], account);
 }
 
 /** Everybody the server has met, whoever keeps their accounts. When it last did is null where it wasn't kept. */

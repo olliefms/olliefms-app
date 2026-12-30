@@ -26,7 +26,7 @@ import {
   ticked,
 } from "./model.js";
 import { givingSays, RoleBoxes } from "./People.js";
-import { READS, useAccount, usePasskeys, useSettingsSave } from "./queries.js";
+import { READS, useAccount, useAccountNow, usePasskeys, useSettingsSave } from "./queries.js";
 
 export function Person() {
   const { id = "" } = useParams();
@@ -302,6 +302,7 @@ function RolesForm({ account, close }: { account: Account; close: () => void }) 
   const [roles, setRoles] = useState(was);
   const [none, setNone] = useState(false);
   const [guard] = useState(() => openedOn("account"));
+  const keep = useAccountNow();
   const save = useSettingsSave(async (body: Body<"idp.users.setRoles">, idempotencyKey) => {
     await guard(idempotencyKey, async () => !sameList((await client.idp.users.get(account.id)).roles, was));
     return client.idp.users.setRoles(account.id, body, { idempotencyKey });
@@ -322,7 +323,8 @@ function RolesForm({ account, close }: { account: Account; close: () => void }) 
         save.mutate(
           { roles: roles as Role[] },
           {
-            onSuccess: () => {
+            onSuccess: (now) => {
+              keep(now);
               say(`Roles saved for ${account.displayName}. New access applies at next sign-in.`);
               close();
             },
@@ -347,6 +349,7 @@ function ExtraForm({ account, close }: { account: Account; close: () => void }) 
   const [was] = useState(account.extraScopes);
   const [extra, setExtra] = useState(was);
   const [guard] = useState(() => openedOn("account"));
+  const keep = useAccountNow();
   const byRole = account.scopes.filter((scope) => !was.includes(scope));
   const people = `${me.scopePrefix}users:write`;
   const owners = `${me.scopePrefix}system:admin`;
@@ -382,7 +385,8 @@ function ExtraForm({ account, close }: { account: Account; close: () => void }) 
       onSubmit={() => {
         if (sameList(extra, was)) return close();
         save.mutate(extra, {
-          onSuccess: () => {
+          onSuccess: (now) => {
+            keep(now);
             say(`Access saved for ${account.displayName}. New access applies at next sign-in.`);
             close();
           },

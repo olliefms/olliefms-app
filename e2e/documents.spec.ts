@@ -28,7 +28,7 @@ test("a paper filed with nothing is found, linked, shared with drivers and archi
   await expect(row(page, title)).toBeVisible();
   await row(page, title).getByRole("link", { name: title }).click();
   await heading(page, title);
-  await expect(card(page, "Linked to")).toContainText(/Nothing|No links/);
+  await expect(card(page, "Linked to")).toContainText("Nothing");
 
   await button(page, "Link record").click();
   await page.getByRole("combobox", { name: "Link to" }).selectOption("customer");
@@ -54,7 +54,7 @@ test("a paper filed with nothing is found, linked, shared with drivers and archi
 
   await button(page, /^Remove link to/).click();
   await button(page, "Remove", true).click();
-  await expect(card(page, "Linked to")).toContainText(/Nothing|No links/);
+  await expect(card(page, "Linked to")).toContainText("Nothing");
 
   await button(page, "Archive").click();
   await button(page, "Archive", true).click();
@@ -119,7 +119,7 @@ test("a paper on a load leads to its own page, and a driver has no list of them"
   await expect(other.getByRole("button", { name: "New document" })).toHaveCount(0);
 });
 
-test("the papers linked to nothing are listed by themselves, without a bill's own", async ({ page }) => {
+test("the papers linked to nothing are listed by themselves", async ({ page }) => {
   const [loose, linked] = [`Loose scan ${world.tag}`, `Linked scan ${world.tag}`];
   await filed({ type: "other", title: loose });
   await filed({ type: "other", title: linked, links: [{ kind: "load", id: world.loads.delivered }] });

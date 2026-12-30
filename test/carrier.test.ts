@@ -168,10 +168,15 @@ it("opens a line's other boxes for more than a date", () => {
 
 it("counts a shortage as open until it is to be written off", () => {
   const short = { code: "paid_short", blocks: false, loadId: "a" } as Check;
-  const at = (treatment: string, check = short) =>
-    openChecks({ checks: [check], loads: [{ loadId: "a", treatment }] } as unknown as Statement).length;
+  const at = (treatment: string, check = short, shortPaid = 50) =>
+    openChecks({
+      checks: [check],
+      loads: [{ loadId: "a", treatment, shortPaid }],
+    } as unknown as Statement).length;
   expect(at("apply")).toBe(1);
   expect(at("settle")).toBe(0);
+  // History only, or with no invoice any more, nothing is written off.
+  expect(at("settle", short, 0)).toBe(1);
   expect(at("settle", { ...short, blocks: true })).toBe(1);
   expect(at("settle", { ...short, code: "not_invoiced" })).toBe(1);
 });

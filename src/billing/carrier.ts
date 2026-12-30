@@ -62,11 +62,13 @@ export const LOAD_STATES: Record<StatementLoad["state"], { label: string; tone: 
 /** A difference, always with its sign: "+$20.00". */
 export const signed = (amount: number): string => (amount > 0 ? `+${money(amount)}` : money(amount));
 
-/** The checks nobody has answered yet: a shortage that is to be written off has been decided on. */
+/** The checks nobody has answered yet: a shortage that recording writes off has been decided on. */
 export const openChecks = ({ checks, loads }: Pick<Statement, "checks" | "loads">): Check[] =>
   checks.filter(
     ({ code, blocks, loadId }) =>
-      blocks || code !== "paid_short" || loads.find((load) => load.loadId === loadId)?.treatment !== "settle",
+      blocks ||
+      code !== "paid_short" ||
+      !loads.some((load) => load.loadId === loadId && load.treatment === "settle" && load.shortPaid > 0),
   );
 
 /** What a check found, in the office's words. */

@@ -107,7 +107,7 @@ function Detail({ state }: { state: State }) {
           </div>
           {own.appsScope && (
             <div>
-              <dt>App list scope</dt>
+              <dt>Additional scope</dt>
               <dd>{own.appsScope}</dd>
             </div>
           )}
@@ -331,7 +331,7 @@ function Form({ state, close }: { state: State; close: () => void }) {
       )}
       {lists && (
         <label className="field">
-          App list scope, optional
+          Additional scope, optional
           <input
             autoComplete="off"
             autoCapitalize="none"
@@ -345,7 +345,9 @@ function Form({ state, close }: { state: State; close: () => void }) {
         </label>
       )}
       {lists && (
-        <p className="muted">For a custom layout with an app menu. Allow it at your provider first.</p>
+        <p className="muted">
+          Requested at sign-in. Most companies leave it empty. Allow it at your provider first.
+        </p>
       )}
       {required && (!was?.required || Number(typed("recheckDays")) < was.recheckDays) && (
         <p className="old" role="status">

@@ -8,8 +8,9 @@ import { fileNames, fileScan, ScanBox } from "../ui/Documents.js";
 import { type Choice, Pick } from "../ui/Pick.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
-import { findHolders, holderOf } from "../ui/units.js";
+import { findHolders } from "../ui/units.js";
 import { type PolicyPaper, PolicyPapers } from "./Actions.js";
+import { findCarriers, isLive, useLeases } from "./carriers.js";
 import {
   COVERAGES,
   type ComplianceRecord,
@@ -70,6 +71,12 @@ const draftOf = (record?: ComplianceRecord) => {
   };
 };
 export type RecordDraft = ReturnType<typeof draftOf>;
+
+/** The kind and id a choice stands for. */
+const holderOf = (choice: Choice): { kind: HolderKind; id: string } => {
+  const [kind, id = ""] = choice.id.split(":");
+  return { kind: kind as HolderKind, id };
+};
 
 const states = (typed: string) =>
   typed
@@ -152,18 +159,20 @@ function Form({ record: given, types }: { record?: ComplianceRecord; types: Reco
   const set = (change: Partial<RecordDraft>) => setForm((now) => ({ ...now, ...change }));
   const [kind, setKind] = useState<RecordKind>(record?.kind ?? "permit");
   const [type, setType] = useState(record?.type ?? "");
-  // Asked for from the page of a driver, truck or trailer.
+  // Asked for from the page of a driver, truck, trailer or carrier.
   const [asked] = useState(() => {
     const id = params.get("holder") ?? "";
     const label = params.get("name") ?? "";
-    return /^(driver|truck|trailer):[0-9a-f-]{36}$/.test(id) && label ? { id, label } : undefined;
+    return /^(driver|truck|trailer|carrier):[0-9a-f-]{36}$/.test(id) && label ? { id, label } : undefined;
   });
   const [picked, setPicked] = useState<Choice | undefined>(asked);
   const [holds, setHolds] = useState<HolderKind | "">(asked ? holderOf(asked).kind : "");
   const [files, setFiles] = useState<File[]>([]);
   const [paper, setPaper] = useState<PolicyPaper>("certificate_of_insurance");
   const def = types.find((t) => t.kind === kind && t.type === type);
-  const holders = def?.holders ?? [];
+  // Another carrier's papers count only for trucks leased to it.
+  const leased = !!useLeases().data?.some(isLive) || asked?.id.startsWith("carrier:");
+  const holders = (def?.holders ?? []).filter((one) => one !== "carrier" || leased);
   const holder = holders.length === 1 ? holders[0] : holds;
   const title = record ? `Edit ${record.label}` : "Add record";
   useTitle(title);
@@ -316,9 +325,9 @@ function Form({ record: given, types }: { record?: ComplianceRecord; types: Reco
             {holder && holder !== "company" && (
               <Pick
                 key={holder}
-                label={holder === "driver" ? "Driver" : holder === "truck" ? "Truck" : "Trailer"}
+                label={HOLDERS[holder]}
                 of={holder}
-                find={findHolders(client, [holder])}
+                find={holder === "carrier" ? findCarriers(client) : findHolders(client, [holder])}
                 value={picked}
                 onChange={setPicked}
               />

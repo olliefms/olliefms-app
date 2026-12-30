@@ -100,7 +100,7 @@ const LOOKS: [IconName | null, string[]][] = [
   ["plus", ["Add", "New", "Enter", "Add deduction", "Add invoices", "New entry"]],
   ["plus", ["Edit extra access", "Add expense", "Open account", "New statement", "Create file"]],
   ["check", ["Approve", "Keep", "Mark done", "Confirm", "Close trip", "Mark"]],
-  ["refresh", ["Look up again", "Match again", "Record renewal", "Recalculate miles"]],
+  ["refresh", ["Look up again", "Match again", "Record renewal", "Renew", "Recalculate miles"]],
   ["money", ["Edit per diem", "Edit minimum pay", "Record", "Apply payment", "Mark paid"]],
   ["eye", ["Review", "View", "Open"]],
   [

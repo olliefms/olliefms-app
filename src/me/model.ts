@@ -7,7 +7,7 @@ export type OwnDriver = Result<"drivers.getOwn">;
 
 /** What to show at an inspection, under whose it is: the truck first, as an officer asks. */
 export function shelves({ items }: PermitBook): { title: string; items: BookItem[] }[] {
-  const order: BookItem["holder"]["kind"][] = ["truck", "trailer", "driver", "company"];
+  const order: BookItem["holder"]["kind"][] = ["truck", "trailer", "carrier", "driver", "company"];
   const by = new Map<string, { title: string; at: number; items: BookItem[] }>();
   for (const item of items) {
     const { kind, id, label } = item.holder;

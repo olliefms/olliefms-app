@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Item } from "../src/attention/attention.js";
+import { addressSays, carriersOf, type Lease, trucksOn } from "../src/compliance/carriers.js";
 import {
   type ComplianceRecord,
   complianceWords,
@@ -76,6 +77,14 @@ describe("what runs out", () => {
   it("keeps a unit's records where this person can't see the unit", () => {
     const own = record({ holder: { kind: "truck", id: "t9", label: "Truck 9" } });
     expect(papersOf({ records: [own] }, TODAY)).toHaveLength(1);
+  });
+  it("counts a carrier's papers only while a truck can be on a lease to it", () => {
+    const theirs = record({ holder: { kind: "carrier", id: "c1", label: "Landmark Lines" } });
+    const lease = (status: string) => ({ status, carrier: { id: "c1", name: "Landmark Lines" } }) as Lease;
+    const [paper] = papersOf({ records: [theirs], leases: [lease("ended"), lease("active")] }, TODAY);
+    expect(paper?.holder).toEqual({ kind: "carrier", id: "c1", name: "Landmark Lines" });
+    expect(papersOf({ records: [theirs], leases: [lease("ended")] }, TODAY)).toEqual([]);
+    expect(papersOf({ records: [theirs] }, TODAY)).toHaveLength(1);
   });
   it("counts the year ahead by month, without what has run out", () => {
     const papers = papersOf(
@@ -168,5 +177,24 @@ describe("a change to a record", () => {
       expiresOn: null,
       premium: 5.5,
     });
+  });
+});
+
+describe("a lease", () => {
+  const truck = (id: string, removedOn: string | null) => ({ id, removedOn });
+  it("keeps the trucks taken off on record, and out of those on it", () => {
+    const trucks = [truck("a", null), truck("b", TODAY), truck("c", "2026-12-23")] as Lease["trucks"];
+    expect(trucksOn({ trucks }, TODAY).map(({ id }) => id)).toEqual(["a", "c"]);
+  });
+  it("names each carrier once, and an address in one line", () => {
+    const to = (id: string, name: string) => ({ carrier: { id, name } }) as Lease;
+    expect(carriersOf([to("2", "Zed"), to("1", "Acme"), to("2", "Zed")]).map(({ name }) => name)).toEqual([
+      "Acme",
+      "Zed",
+    ]);
+    expect(
+      addressSays({ line1: "1 Main", line2: null, city: "Waco", state: "TX", postalCode: "76701" }),
+    ).toBe("1 Main, Waco, TX 76701");
+    expect(addressSays(null)).toBe("");
   });
 });

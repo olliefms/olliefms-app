@@ -4,6 +4,7 @@ import { useSave } from "../save.js";
 import { MINUTE } from "../time.js";
 import { useCan, useTrucks } from "../trips/queries.js";
 import { useAllDrivers, useTrailers } from "../ui/units.js";
+import { useLeases } from "./carriers.js";
 import type { ComplianceRecord } from "./model.js";
 
 const MOST = 2000;
@@ -47,11 +48,13 @@ export function useHoldings() {
   const drivers = useAllDrivers();
   const trucks = useTrucks();
   const trailers = useTrailers();
+  const leases = useLeases();
   const reads = [
     ["Records", records],
     ["Drivers", drivers],
     ["Trucks", trucks],
     ["Trailers", trailers],
+    ["Leases", leases],
   ] as const;
   return {
     found: {
@@ -59,6 +62,7 @@ export function useHoldings() {
       ...(drivers.data ? { drivers: drivers.data } : {}),
       ...(trucks.data ? { trucks: trucks.data } : {}),
       ...(trailers.data ? { trailers: trailers.data } : {}),
+      ...(leases.data ? { leases: leases.data } : {}),
     },
     more: !!records.data?.more,
     /** Being read for the first time. */
@@ -91,6 +95,7 @@ export function useComplianceSave<T, R>(change: (input: T, idempotencyKey: strin
       "trailers",
       "documents",
       "permit-book",
+      "customers",
     ])
       queries.invalidateQueries({ queryKey: [key] });
   });

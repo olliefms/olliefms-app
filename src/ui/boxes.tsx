@@ -71,6 +71,17 @@ export function useBoxes(first: Draft) {
       </select>
     </label>
   );
-  return { was, now, set, typed, changed, line, day, dollars, choice };
+  const text = (name: string, label: string) => (
+    <label className="field">
+      {label}
+      <textarea
+        rows={3}
+        maxLength={10_000}
+        value={now[name] ?? ""}
+        onChange={(e) => set(name, e.target.value)}
+      />
+    </label>
+  );
+  return { was, now, set, typed, changed, line, day, dollars, choice, text };
 }
 export const number = (typed: string) => (typed ? Number(typed) : null);

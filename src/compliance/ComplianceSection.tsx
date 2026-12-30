@@ -11,6 +11,8 @@ import { Pager, usePiece } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
 import { type Column, Say, Table } from "../ui/Table.js";
 import { ItemActions, RenewButton } from "./Actions.js";
+import { useLeases } from "./carriers.js";
+import { AddLease, LeaseList, LeasePage, LeasesTo } from "./Leases.js";
 import {
   type ComplianceRecord,
   complianceWords,
@@ -37,6 +39,7 @@ const VIEWS = {
   today: "Expiring",
   holders: "By driver or truck",
   all: "All records",
+  leases: "Leases",
   safety: "Safety",
   scores: "Scores",
 };
@@ -45,15 +48,16 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
   useTitle(view === "today" ? "Compliance" : `Compliance, ${VIEWS[view].toLowerCase()}`);
   const may = useCan();
   const safety = useSafetyRecords();
+  const leases = useLeases();
   // On a phone the views run off the side, and the one on screen has to be in sight.
-  const reads = !!safety.data;
+  const reads = !!safety.data || !!leases.data;
   const tabs = useRef<HTMLElement>(null);
   useEffect(() => {
     if (view && reads)
       tabs.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [view, reads]);
   const about = view === "safety" || view === "scores";
-  if (about && safety.data === null) return <NotFound />;
+  if (about ? safety.data === null : view === "leases" && leases.data === null) return <NotFound />;
   return (
     <>
       <header className="top">
@@ -65,11 +69,15 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
             </NavLink>
             <NavLink to="/compliance/holders">{VIEWS.holders}</NavLink>
             {may("compliance.records.list") && <NavLink to="/compliance/all">{VIEWS.all}</NavLink>}
+            {(view === "leases" || !!leases.data?.length || (leases.data && may("leases.create"))) && (
+              <NavLink to="/compliance/leases">{VIEWS.leases}</NavLink>
+            )}
             {safety.data && <NavLink to="/compliance/safety">{VIEWS.safety}</NavLink>}
             {safety.data && <NavLink to="/compliance/scores">{VIEWS.scores}</NavLink>}
           </nav>
           {view === "safety" && may("safetyRecords.create") && <AddSafetyRecord />}
-          {!about && may("compliance.records.create") && (
+          {view === "leases" && <AddLease />}
+          {!about && view !== "leases" && may("compliance.records.create") && (
             <Link className="button" to="/compliance/new">
               <Glyph>Add record</Glyph>
             </Link>
@@ -82,6 +90,8 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
         <Holders />
       ) : view === "all" ? (
         <All />
+      ) : view === "leases" ? (
+        <LeaseList />
       ) : view === "safety" ? (
         <Safety />
       ) : (
@@ -300,6 +310,7 @@ const SHOW = {
   driver: "Drivers",
   truck: "Trucks",
   trailer: "Trailers",
+  carrier: "Carriers",
 };
 /** What each driver, truck and trailer has on record, and what is missing. */
 function Holders() {
@@ -331,7 +342,11 @@ function Holders() {
           Show
           <select value={show in SHOW ? show : ""} onChange={(e) => set("show", e.target.value)}>
             {Object.entries(SHOW)
-              .filter(([value]) => value !== "company" || on("compliance"))
+              .filter(
+                ([value]) =>
+                  (value !== "company" || on("compliance")) &&
+                  (value !== "carrier" || show === value || !!holdings.found.leases?.length),
+              )
               .map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
@@ -378,7 +393,12 @@ function HolderPage({ kind }: { kind: HolderKind }) {
   const past = papers.length
     ? []
     : (holdings.found.records ?? []).filter(({ holder }) => kind !== "company" && holder.id === id);
-  const name = papers[0]?.holder.name ?? past[0]?.holder.label ?? (kind === "company" ? "Company" : "");
+  const lessee = kind === "carrier" && holdings.found.leases?.find(({ carrier }) => carrier.id === id);
+  const truck = kind === "truck" ? holdings.found.trucks?.find((one) => one.id === id) : undefined;
+  const name =
+    papers[0]?.holder.name ??
+    past[0]?.holder.label ??
+    (lessee ? lessee.carrier.name : kind === "company" ? "Company" : "");
   useTitle(name || "Compliance");
   if (!holdings.pending && !holdings.failed.length && !name) return <NotFound />;
   const about =
@@ -398,6 +418,14 @@ function HolderPage({ kind }: { kind: HolderKind }) {
           </Link>
         )}
       </header>
+      {kind === "carrier" && <LeasesTo carrierId={id} />}
+      {truck?.leasedTo && (
+        <p className="muted">
+          Leased to {truck.leasedTo.carrierName}:{" "}
+          <Link to={`/compliance/carriers/${truck.leasedTo.carrierId}`}>its permits and insurance</Link> count
+          too.
+        </p>
+      )}
       <Missing holdings={holdings} />
       {holdings.pending ? (
         <p className="muted" role="status">
@@ -407,7 +435,13 @@ function HolderPage({ kind }: { kind: HolderKind }) {
         <section className="card list">
           <h2>Records</h2>
           <p className="muted">
-            {name} {kind === "driver" ? "has left" : "is archived"} (no reminders)
+            {name}{" "}
+            {kind === "driver"
+              ? "has left"
+              : kind === "carrier"
+                ? "has no truck leased to it now"
+                : "is archived"}{" "}
+            (no reminders)
           </p>
           <ul>
             {past.map((record) => (
@@ -513,6 +547,8 @@ export function ComplianceSection() {
       <Route index element={<Views view="today" />} />
       <Route path="holders" element={<Views view="holders" />} />
       <Route path="all" element={<Views view="all" />} />
+      {may("leases.list") && <Route path="leases" element={<Views view="leases" />} />}
+      {may("leases.get") && <Route path="leases/:id" element={<LeasePage />} />}
       {may("safetyRecords.list") && <Route path="safety" element={<Views view="safety" />} />}
       {may("driverMeasures.list") && <Route path="scores" element={<Views view="scores" />} />}
       {may("compliance.records.create") && <Route path="new" element={<NewRecord />} />}
@@ -523,6 +559,7 @@ export function ComplianceSection() {
       <Route path="drivers/:id" element={<HolderPage kind="driver" />} />
       <Route path="trucks/:id" element={<HolderPage kind="truck" />} />
       <Route path="trailers/:id" element={<HolderPage kind="trailer" />} />
+      <Route path="carriers/:id" element={<HolderPage kind="carrier" />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   );

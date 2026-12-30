@@ -281,7 +281,7 @@ export function RenewButton({ paper, quiet = false }: { paper: Renewable; quiet?
   const show = useSheets();
   const { holder, field, record, what } = paper;
   const allowed = field
-    ? holder.kind !== "company" && may(UPDATES[holder.kind])
+    ? holder.kind in UPDATES && may(UPDATES[holder.kind as Kept])
     : may("compliance.records.renew") && !!record && !record.renewedById;
   if (!allowed) return null;
   return (

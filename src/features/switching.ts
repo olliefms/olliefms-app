@@ -42,6 +42,7 @@ const LEFT: Record<string, [one: string, more: string]> = {
   defects_open: ["open defect", "open defects"],
   maintenance_open: ["open work order", "open work orders"],
   compliance_records: ["active record", "active records"],
+  leases: ["lease to a carrier", "leases to a carrier"],
   loads_shared: ["load being tracked", "loads being tracked"],
 };
 /** What is unfinished in some features, each thing once: "3 unpaid invoices, 1 draft pay statement". */

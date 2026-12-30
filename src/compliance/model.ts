@@ -2,6 +2,7 @@ import type { Result } from "@olliefms/sdk";
 import type { Item } from "../attention/attention.js";
 import { dayFull, days, daysBetween } from "../time.js";
 import type { Tone } from "../trips/model.js";
+import { isLive, type Lease } from "./carriers.js";
 
 export type ComplianceRecord = Result<"compliance.records.get">;
 export type RecordType = Result<"compliance.types">["items"][number];
@@ -21,6 +22,7 @@ export const HOLDERS: Record<HolderKind, string> = {
   driver: "Driver",
   truck: "Truck",
   trailer: "Trailer",
+  carrier: "Carrier",
 };
 type Coverage = NonNullable<ComplianceRecord["insurance"]>["coverages"][number]["type"];
 export const COVERAGES: Record<Coverage, string> = {
@@ -84,7 +86,13 @@ const counts = (record: ComplianceRecord): boolean =>
 
 /** Everything that runs out, or should be on record, of the company, its people and its equipment. */
 export function papersOf(
-  found: { records?: ComplianceRecord[]; drivers?: Driver[]; trucks?: Truck[]; trailers?: Trailer[] },
+  found: {
+    records?: ComplianceRecord[];
+    drivers?: Driver[];
+    trucks?: Truck[];
+    trailers?: Trailer[];
+    leases?: Lease[];
+  },
   today: string,
 ): Paper[] {
   const papers: Paper[] = [];
@@ -117,11 +125,12 @@ export function papersOf(
     driver: found.drivers && new Set(papers.map(({ holder }) => holder.id)),
     truck: found.trucks && new Set(found.trucks.map(({ id }) => id)),
     trailer: found.trailers && new Set(found.trailers.map(({ id }) => id)),
+    carrier: found.leases && new Set(found.leases.filter(isLive).map(({ carrier }) => carrier.id)),
   };
   for (const record of found.records ?? [])
     if (
       counts(record) &&
-      // Nor the papers of a truck that was sold, or a permit for a move that is over.
+      // Nor the papers of a truck that was sold, of a carrier no truck is leased to, or a permit for a move that is over.
       here[record.holder.kind]?.has(record.holder.id ?? "") !== false &&
       !(record.tripId && record.status === "expired")
     )

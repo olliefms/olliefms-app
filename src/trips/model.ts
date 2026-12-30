@@ -324,6 +324,19 @@ export function appointment(
   return `${kind} ${told ? clock(appointmentStart, timezone) : when(appointmentStart, timezone, now)}${end}`;
 }
 
+/** Whether a truck came, or is still to come, after the time booked and yet isn't late. */
+export function withinGrace(stop: Stop, now: number): boolean {
+  const due = Date.parse(stop.appointmentEnd ?? stop.appointmentStart ?? "");
+  const until = due + (stop.arrivalGrace?.minutes ?? 0) * MINUTE;
+  if (!(until > due) || stop.skipped) return false;
+  // Where arriving and leaving are the same moment, nobody knows when it came.
+  if (stop.actualArrival) return stop.lateMinutes === 0 && Date.parse(stop.actualArrival) - due >= MINUTE;
+  if (!stop.eta || stop.runningLateMinutes) return false;
+  // A truck that finds the gate shut has come only when it opens.
+  const comes = Math.max(Date.parse(stop.eta), Date.parse(stop.etaOpensAt ?? stop.eta));
+  return comes - due >= MINUTE && comes <= until && comes >= now;
+}
+
 /**
  * How a trip is going, in the words somebody would use on the phone. An ETA that has
  * passed with nobody arriving says nothing any more, so the clock takes over from it.
@@ -363,7 +376,16 @@ export function headline(trip: Trip, now = Date.now(), plan?: HoursPlan): { titl
   const eta = stop.eta ? Date.parse(stop.eta) : undefined;
   if (stop.runningLateMinutes && eta && eta >= now)
     return { title: `${duration(stop.runningLateMinutes)} late to ${place(stop, trip)}`, tone: "bad" };
-  if (due < now)
+  // Somebody who may not see a grace, such as a driver, is told of no lateness that the server doesn't say.
+  const untold = !!stop.load && stop.arrivalGrace === null;
+  if (untold && end && due < now && !(eta && now - eta > 15 * MINUTE))
+    return {
+      title: `${place(stop, trip)} was due ${when(end, stop.timezone, now)}`,
+      tone: "watch",
+    };
+  // Up to here it isn't late yet. How late it is counts from the appointment all the same.
+  const until = untold ? Number.POSITIVE_INFINITY : due + (stop.arrivalGrace?.minutes ?? 0) * MINUTE;
+  if (until < now)
     return eta && eta >= now
       ? { title: `${duration((eta - due) / MINUTE)} late to ${place(stop, trip)}`, tone: "bad" }
       : { title: `${duration((now - due) / MINUTE)}+ late to ${place(stop, trip)}`, tone: "bad" };

@@ -1,8 +1,8 @@
 import { day, equipment } from "./fleet.js";
 import { meanwhile } from "./people.js";
 
-/** Each week, and the latest one ended yesterday and is paid today. */
-const WEEKLY = { frequency: "weekly", anchor: day(-7), payDayOffsetDays: 1 };
+/** Each week, and the latest one ended yesterday and is paid today. Asked each time: a run can cross midnight. */
+const weekly = () => ({ frequency: "weekly", anchor: day(-7), payDayOffsetDays: 1 });
 
 /** A terminal that pays on a schedule of its own, so that no other test's reaches its drivers. */
 export const terminal = (more: object = {}) =>
@@ -28,7 +28,7 @@ export async function drove(
     perDiem?: object;
   } = {},
 ) {
-  const { id: terminalId } = await terminal({ paySchedule: WEEKLY, ...more.terminal });
+  const { id: terminalId } = await terminal({ paySchedule: weekly(), ...more.terminal });
   if (more.perDiem) await meanwhile("PUT", `terminals/${terminalId}/per-diem`, more.perDiem);
   const began = day(-2 - (more.nights ?? 0));
   const made = await equipment({

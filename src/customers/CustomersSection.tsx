@@ -13,6 +13,7 @@ import { useAsked } from "../ui/asked.js";
 import { COUNTRIES } from "../ui/countries.js";
 import { Fact, FactGroup, FactGroups } from "../ui/Facts.js";
 import { Glyph } from "../ui/Glyph.js";
+import { GraceBox, graceSays, useKeepsGrace } from "../ui/Grace.js";
 import { Paged, usePages } from "../ui/Pages.js";
 import { dial } from "../ui/phone.js";
 import { Reading } from "../ui/Reading.js";
@@ -234,6 +235,12 @@ function Detail({ customer }: { customer: Customer }) {
                   <dd>{customer.dotNumber}</dd>
                 </>
               )}
+              {!!customer.arrivalGraceMinutes && (
+                <>
+                  <dt>Arrival grace</dt>
+                  <dd>{graceSays(customer.arrivalGraceMinutes)}</dd>
+                </>
+              )}
             </dl>
           </section>
           <section className="card">
@@ -349,6 +356,8 @@ const draftOf = (c: Customer | undefined) => ({
   invoiceEmails: c?.invoiceEmails.join(", ") ?? "",
   paymentTermsDays: c?.paymentTermsDays?.toString() ?? "",
   creditLimit: c?.creditLimit?.toString() ?? "",
+  // With nothing to take one from, 0 is the same as none.
+  arrivalGraceMinutes: c?.arrivalGraceMinutes ? String(c.arrivalGraceMinutes) : "",
   mcNumber: c?.mcNumber ?? "",
   dotNumber: c?.dotNumber ?? "",
   notes: c?.notes ?? "",
@@ -367,7 +376,7 @@ export function customerPatch(now: CustomerDraft, was: CustomerDraft): Patch {
   const changed = (name: keyof CustomerDraft) => now[name].trim() !== was[name].trim();
   const text = (name: "phone" | "mcNumber" | "dotNumber" | "notes") =>
     changed(name) ? { [name]: now[name].trim() || null } : {};
-  const count = (name: "paymentTermsDays" | "creditLimit") =>
+  const count = (name: "paymentTermsDays" | "creditLimit" | "arrivalGraceMinutes") =>
     changed(name) ? { [name]: now[name].trim() ? Number(now[name]) : null } : {};
   const line = (name: (typeof ADDRESS)[number]) => now[name].trim();
   return {
@@ -378,6 +387,7 @@ export function customerPatch(now: CustomerDraft, was: CustomerDraft): Patch {
     ...text("notes"),
     ...count("paymentTermsDays"),
     ...count("creditLimit"),
+    ...count("arrivalGraceMinutes"),
     ...(changed("invoiceEmails")
       ? { invoiceEmails: now.invoiceEmails.split(/[\s,;]+/).filter(Boolean) }
       : {}),
@@ -422,7 +432,8 @@ function Form({ customer }: { customer?: Customer }) {
       return client.customers.update(customer.id, body, { idempotencyKey });
     },
     () => {
-      for (const key of ["customers", "find", "loads", "attention"])
+      // Whether a truck is late goes by the customer's grace.
+      for (const key of ["customers", "find", "loads", "attention", "trips", "plans", "performance"])
         queries.invalidateQueries({ queryKey: [key] });
     },
   );
@@ -445,6 +456,7 @@ function Form({ customer }: { customer?: Customer }) {
     </label>
   );
   const addressed = !!form.line1.trim();
+  const graced = useKeepsGrace(customer);
   return (
     <>
       <h1>{customer ? `Edit ${customer.name}` : "New customer"}</h1>
@@ -456,7 +468,16 @@ function Form({ customer }: { customer?: Customer }) {
             {box("phone", "Phone", { type: "tel", maxLength: 40 })}
             {box("mcNumber", "MC number", { maxLength: 20 })}
             {box("dotNumber", "DOT number", { maxLength: 20 })}
+            {graced && (
+              <GraceBox
+                value={form.arrivalGraceMinutes}
+                set={(arrivalGraceMinutes) => setForm({ ...form, arrivalGraceMinutes })}
+              />
+            )}
           </div>
+          {graced && (
+            <p className="muted">A truck is late only after the grace. Counts for past loads too.</p>
+          )}
         </fieldset>
         <fieldset className="card">
           <legend>Billing address</legend>

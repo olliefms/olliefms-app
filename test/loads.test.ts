@@ -71,6 +71,11 @@ describe("where a load stands", () => {
       title: "Was due 11:00 am CST",
       tone: "bad",
     });
+    const loose = {
+      ...stop("d", "Waco", -1, on()),
+      arrivalGrace: { minutes: 120, source: "customer" },
+    } as LoadStop;
+    expect(loadSays(load([stop("p", "Dallas", -5, on(-5, -4)), loose]), NOW).tone).toBe("watch");
     expect(loadSays(load([stop("p", "Dallas", null), stop("d", "Waco", 9)]), NOW).title).toBe(
       "Picks up, no appointment yet",
     );
@@ -225,6 +230,16 @@ describe("what a form sends", () => {
       { id: "p", reference: "PU 7" },
       { id: "d" },
     ]);
+  });
+  it("sends a grace by itself: strict, some, or the load's again", () => {
+    expect(stopEntries([{ ...was[0], grace: "0" }, was[1]], was)?.[0]).toEqual({
+      id: "p",
+      arrivalGraceMinutes: 0,
+    });
+    const set = [{ ...was[0], grace: "60" }, was[1]];
+    expect(stopEntries([...was], set)?.[0]).toEqual({ id: "p", arrivalGraceMinutes: null });
+    const mine = load([], { arrivalGraceMinutes: null });
+    expect(clashes({ arrivalGraceMinutes: 60 }, { ...mine, arrivalGraceMinutes: 0 }, mine)).toBe(true);
   });
   it("says the time again where the place changed, for it is on that place's clock", () => {
     expect(stopEntries([{ ...was[0], place: { id: "x", label: "X" } }, was[1]], was)?.[0]).toEqual({

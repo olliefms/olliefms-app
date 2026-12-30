@@ -103,7 +103,7 @@ export function stopEntries(now: StopDraft[], was: StopDraft[]): StopEntry[] | u
         : {}),
       ...(stop.reference === (old?.reference ?? "") ? {} : { reference: stop.reference || null }),
       ...(stop.notes === (old?.notes ?? "") ? {} : { notes: stop.notes || null }),
-      ...(stop.grace === (old?.grace ?? "")
+      ...(stop.grace === (old?.grace ?? "") || stop.kind === "to_schedule"
         ? {}
         : { arrivalGraceMinutes: stop.grace ? Number(stop.grace) : null }),
     };
@@ -281,7 +281,10 @@ export function LoadForm({ load: given }: { load?: Load }) {
     <>
       <h1>{load ? `Edit ${load.loadNumber}` : "New load"}</h1>
       {locked && (
-        <p className="old">Invoiced: only internal notes, arrival grace and unbilled charges can change.</p>
+        <p className="old">
+          Invoiced: only internal notes{graced && !billingOnly && ", arrival grace"} and unbilled charges can
+          change.
+        </p>
       )}
       <form className="form" onSubmit={send}>
         <fieldset className="card">
@@ -329,7 +332,9 @@ export function LoadForm({ load: given }: { load?: Load }) {
               <GraceBox
                 value={fields.arrivalGraceMinutes}
                 set={(arrivalGraceMinutes) => setFields({ ...fields, arrivalGraceMinutes })}
-                usual={theirs ? `Customer's: ${graceSays(theirs.minutes)}` : "Customer's"}
+                usual={
+                  theirs ? `Customer's: ${theirs.minutes ? graceSays(theirs.minutes) : "none"}` : "Customer's"
+                }
               />
             )}
           </div>

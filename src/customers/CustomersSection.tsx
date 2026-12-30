@@ -432,7 +432,8 @@ function Form({ customer }: { customer?: Customer }) {
       return client.customers.update(customer.id, body, { idempotencyKey });
     },
     () => {
-      for (const key of ["customers", "find", "loads", "attention"])
+      // Whether a truck is late goes by the customer's grace.
+      for (const key of ["customers", "find", "loads", "attention", "trips", "plans", "performance"])
         queries.invalidateQueries({ queryKey: [key] });
     },
   );

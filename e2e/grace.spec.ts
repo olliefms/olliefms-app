@@ -49,7 +49,9 @@ test("a customer's grace takes a late mark off, and a load can be strict", async
   await button(page, "Save changes").click();
   await expect(page.locator("main")).toContainText("Arrival grace2h");
 
-  await page.goto(`/trips/${trip.id}`);
+  // Back in the app, without loading it again: the trip is read again for the customer's sake.
+  await page.goBack();
+  await page.goBack();
   await expect(stops).toContainText("Within grace");
   await expect(stops).not.toContainText("late");
   await stops.getByRole("button", { name: /Northgate/ }).click();

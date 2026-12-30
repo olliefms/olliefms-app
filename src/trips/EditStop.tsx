@@ -162,7 +162,9 @@ export function bookingPatch(
           }),
     ...(now.reference.trim() === was.reference.trim() ? {} : { reference: now.reference.trim() || null }),
     ...(now.notes.trim() === was.notes.trim() ? {} : { notes: now.notes.trim() || null }),
-    ...(now.grace === was.grace ? {} : { arrivalGraceMinutes: now.grace ? Number(now.grace) : null }),
+    ...(now.grace === was.grace || now.kind === "to_schedule"
+      ? {}
+      : { arrivalGraceMinutes: now.grace ? Number(now.grace) : null }),
   };
 }
 
@@ -193,7 +195,7 @@ export function EditBooking({ trip, stop: live, close }: { trip: Trip; stop: Sto
   const [reached] = useState(!!live.actualArrival);
   return (
     <Sheet
-      title={`${reached ? "Edit number and notes" : "Edit appointment"}, ${place(stop, trip)}`}
+      title={`${!reached ? "Edit appointment" : stop.arrivalGrace ? "Edit number, grace and notes" : "Edit number and notes"}, ${place(stop, trip)}`}
       submit="Save"
       busy={save.isPending}
       problem={save.error?.message}

@@ -88,7 +88,7 @@ export function StopStep(props: {
     stop.skipped && "Skipped",
     stop.actualDeparture && `Left ${when(stop.actualDeparture, zone, now)}`,
     stop.lateMinutes ? `Arrived ${duration(stop.lateMinutes)} late` : "",
-    withinGrace(stop) && "Within grace",
+    !["cancelled", "completed"].includes(trip.status) && withinGrace(stop, now) && "Within grace",
     !stop.actualDeparture && !stop.skipped && appointment(stop, now),
     !stop.actualArrival &&
       Math.round(miles) > 0 &&
@@ -423,7 +423,11 @@ function StopActions({ trip, stop, now }: { trip: Trip; stop: Stop; now: number 
       )}
       {booking && may("loads.updateStop") && (
         <Opens about={at} sheet={(close) => <EditBooking trip={trip} stop={stop} close={close} />}>
-          {booked ? "Edit number and internal notes" : "Edit appointment and number"}
+          {!booked
+            ? "Edit appointment and number"
+            : stop.arrivalGrace
+              ? "Edit number, grace and internal notes"
+              : "Edit number and internal notes"}
         </Opens>
       )}
       {may("documents.create") && trip.status !== "cancelled" && !stop.skipped && (

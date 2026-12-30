@@ -324,14 +324,17 @@ export function appointment(
   return `${kind} ${told ? clock(appointmentStart, timezone) : when(appointmentStart, timezone, now)}${end}`;
 }
 
-/** Whether a truck came, or is to come, after the time booked and yet isn't late. */
-export function withinGrace(stop: Stop): boolean {
-  const due = stop.appointmentEnd ?? stop.appointmentStart;
-  const comes = stop.actualArrival ?? stop.eta;
-  if (!due || !comes || !stop.arrivalGrace?.minutes || stop.skipped) return false;
+/** Whether a truck came, or is still to come, after the time booked and yet isn't late. */
+export function withinGrace(stop: Stop, now: number): boolean {
+  const due = Date.parse(stop.appointmentEnd ?? stop.appointmentStart ?? "");
+  const until = due + (stop.arrivalGrace?.minutes ?? 0) * MINUTE;
+  if (!(until > due) || stop.skipped) return false;
   // Where arriving and leaving are the same moment, nobody knows when it came.
-  if (stop.actualArrival ? stop.lateMinutes !== 0 : stop.runningLateMinutes) return false;
-  return Date.parse(comes) - Date.parse(due) >= MINUTE;
+  if (stop.actualArrival) return stop.lateMinutes === 0 && Date.parse(stop.actualArrival) - due >= MINUTE;
+  if (!stop.eta || stop.runningLateMinutes) return false;
+  // A truck that finds the gate shut has come only when it opens.
+  const comes = Math.max(Date.parse(stop.eta), Date.parse(stop.etaOpensAt ?? stop.eta));
+  return comes - due >= MINUTE && comes <= until && comes >= now;
 }
 
 /**
@@ -371,10 +374,17 @@ export function headline(trip: Trip, now = Date.now(), plan?: HoursPlan): { titl
   const end = stop.appointmentEnd ?? stop.appointmentStart;
   const due = end ? Date.parse(end) : Number.POSITIVE_INFINITY;
   const eta = stop.eta ? Date.parse(stop.eta) : undefined;
-  // Up to here it isn't late yet. How late it is counts from the appointment all the same.
-  const until = due + (stop.arrivalGrace?.minutes ?? 0) * MINUTE;
   if (stop.runningLateMinutes && eta && eta >= now)
     return { title: `${duration(stop.runningLateMinutes)} late to ${place(stop, trip)}`, tone: "bad" };
+  // Somebody who may not see a grace, such as a driver, is told of no lateness that the server doesn't say.
+  const untold = !!stop.load && stop.arrivalGrace === null;
+  if (untold && end && due < now && !(eta && now - eta > 15 * MINUTE))
+    return {
+      title: `${place(stop, trip)} was due ${when(end, stop.timezone, now)}`,
+      tone: "watch",
+    };
+  // Up to here it isn't late yet. How late it is counts from the appointment all the same.
+  const until = untold ? Number.POSITIVE_INFINITY : due + (stop.arrivalGrace?.minutes ?? 0) * MINUTE;
   if (until < now)
     return eta && eta >= now
       ? { title: `${duration((eta - due) / MINUTE)} late to ${place(stop, trip)}`, tone: "bad" }

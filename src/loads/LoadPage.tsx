@@ -268,7 +268,11 @@ function Freight({ load }: { load: Load }) {
         <FactGroup title="Order">
           <Fact name="Reference">{load.customerRef}</Fact>
           <Fact name="Arrival grace">
-            {graceOf(load.stops?.find(({ arrivalGrace: grace }) => grace?.source !== "stop")?.arrivalGrace)}
+            {graceOf(
+              typeof load.arrivalGraceMinutes === "number"
+                ? { minutes: load.arrivalGraceMinutes, source: "load" }
+                : load.stops?.find(({ arrivalGrace: grace }) => grace?.source === "customer")?.arrivalGrace,
+            )}
           </Fact>
           <Fact name="Loaded miles">
             {((load.miles !== null && load.miles !== undefined) || load.suggestedMiles) && (

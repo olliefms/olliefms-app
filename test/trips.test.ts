@@ -91,6 +91,12 @@ describe("a trip's headline", () => {
       "3h+ late to Memphis",
       "bad",
     ],
+    // Somebody who isn't shown the grace isn't told of a lateness the server doesn't say.
+    [
+      run({ appointmentStart: h(-1), arrivalGrace: null, load: {} as Stop["load"] }),
+      "Memphis was due 11:00 am CST",
+      "watch",
+    ],
     [run({ appointmentStart: h(2), eta: h(-1) }), "ETA to Memphis passed 1h ago", "watch"],
     [
       trip("dispatched", [stop("pickup", "Dallas", { appointmentStart: h(72) }), stop("delivery", "Waco")]),

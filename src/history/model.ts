@@ -109,6 +109,7 @@ const ID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
 /** Undefined: nothing that can be put in a few words. */
 function say(kind: string, name: string, value: unknown, zone: string | undefined, now: number) {
+  if (name === "arrivalGraceMinutes" && value === null && kind !== "customer") return "Default";
   if (value === null || value === undefined || value === "") return "None";
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (name === "arrivalGraceMinutes" && typeof value === "number")

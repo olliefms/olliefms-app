@@ -100,6 +100,20 @@ it("keeps the choices made for other loads", () => {
     { loadId: "d", treatment: "settle", reason: "other", note: "Agreed" },
     { loadId: "c", treatment: "extra" },
   ]);
+  // The server says what was chosen, also where something else came of it.
+  const said = {
+    checks: [],
+    loads: [
+      { ...load("a", true), choice: "settle", treatment: "extra" },
+      { ...load("b", false), choice: null },
+    ],
+  } as unknown as Statement;
+  expect(choices(said, { loadId: "c", treatment: "extra" })[0]).toEqual({
+    loadId: "a",
+    treatment: "settle",
+    reason: "other",
+    note: "Agreed",
+  });
 });
 
 it("adds up in whole cents", () => {

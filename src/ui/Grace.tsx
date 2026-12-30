@@ -8,7 +8,10 @@ const CHOICES = [15, 30, 45, 60, 90, 120, 180, 240, 360, 480, 720, 1440, 2880, 4
 export const graceSays = (minutes: number): string =>
   minutes >= 1440 && minutes % 1440 === 0
     ? `${minutes / 1440} day${minutes === 1440 ? "" : "s"}`
-    : duration(minutes);
+    : // Hours in full: rounded to days, it would be another grace.
+      minutes >= 6000
+      ? `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}m` : ""}`
+      : duration(minutes);
 
 type Given = { minutes: number; source: "stop" | "load" | "customer" | null } | null | undefined;
 

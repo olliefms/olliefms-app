@@ -4297,7 +4297,8 @@ fieldset + .button + details {
   align-items: center;
   margin-bottom: var(--gap);
 }
-.home-heading h2 {
+.home-heading h2,
+.home-heading p {
   margin: 0;
 }
 .home-performance .card {
@@ -4306,25 +4307,61 @@ fieldset + .button + details {
 .home-figures[aria-busy="true"] {
   opacity: 0.6;
 }
-.home-numbers > p {
-  margin-top: 0;
-}
-.home-tiles {
+/* A group a column, with a line between them that a new row leaves out. */
+.home-groups {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 14px 20px;
-  margin: 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px 0;
+  /* Each column's line lies in its padding, and the first one's is cut off. */
+  margin: 0 -20px;
+  overflow: hidden;
 }
-.home-tiles dt {
+.home-groups dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 5px;
+  margin: 0 0 0 -1px;
+  padding: 0 20px;
+  border-left: 1px solid var(--border);
+}
+.home-groups dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+.home-groups dt {
   color: var(--text-muted);
 }
-.home-tiles dd {
+.home-groups dd {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 8px;
   margin: 0;
+  white-space: nowrap;
 }
-.home-tiles strong {
-  font-size: 1.35rem;
+.home-groups dl > :first-child {
+  display: block;
+  margin-bottom: 5px;
+}
+.home-groups dl > :first-child strong {
+  font-size: 1.6rem;
   font-weight: 650;
-  margin-right: 4px;
+  line-height: 1.25;
+}
+.home-groups dl > :not(:first-child) dd > span {
+  min-width: 78px;
+}
+@media (max-width: 1100px) {
+  .home-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.home-numbers > p {
+  margin: 14px 0 0;
 }
 .home-pair {
   display: grid;
@@ -4437,8 +4474,30 @@ fieldset + .button + details {
   }
 }
 @media (max-width: 760px) {
-  .home-tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .home-groups {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    margin: 0;
+  }
+  .home-groups dl {
+    margin: 0;
+    padding: 10px 0 0;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+  .home-groups dl:first-child {
+    padding: 0;
+    border: 0;
+  }
+  .home-groups dl > :first-child {
+    display: flex;
+    margin: 0;
+  }
+  .home-groups dl > :first-child strong {
+    font-size: 1.3rem;
+  }
+  .home-groups dd > span {
+    min-width: 78px;
   }
 }
 @media (forced-colors: active) {

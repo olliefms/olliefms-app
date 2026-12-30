@@ -1,6 +1,7 @@
 import { OllieApiError } from "@olliefms/sdk";
 import { useState } from "react";
 import { useInstall, useOnline } from "../app.js";
+import { useAttention } from "../attention/attention.js";
 import type { Load } from "../loads/model.js";
 import { lacks } from "../pay/model.js";
 import { usePaySave } from "../pay/queries.js";
@@ -230,8 +231,8 @@ export function TripMiles({ trip }: { trip: Trip }) {
       );
     },
   );
-  if (!trip.suggestedMiles) return null;
   if (trip.status === "completed" || trip.status === "cancelled") return <ClosedMiles trip={trip} />;
+  if (!trip.suggestedMiles) return null;
   const { loadedMiles, deadheadMiles } = trip;
   const { fill, replace } = milesToTake(trip);
   const use = (take: Take) => () => {
@@ -300,14 +301,21 @@ export function LoadMiles({ load }: { load: Load }) {
 function ClosedMiles({ trip }: { trip: Trip }) {
   const may = useCan()("trips.correctPay");
   const { suggestedMiles: about, status } = trip;
-  if (!about?.review) return null;
+  // What "needs attention" asks for can be entered here, also where nobody's pay goes by it.
+  const asked = useAttention("trips", may && status === "completed").data?.find(
+    ({ kind, subject }) => kind === "trip_miles_missing" && subject.id === trip.id,
+  )?.facts.missingMiles;
+  if (!about?.review && !asked) return null;
   // Nobody drove the freight of a cancelled trip.
   const missing = (["loadedMiles", "deadheadMiles"] as const).filter(
-    (name) => trip[name] === null && (name === "deadheadMiles" || status === "completed"),
+    (name) =>
+      trip[name] === null &&
+      (name === "deadheadMiles" || status === "completed") &&
+      (!asked || asked.includes(name === "loadedMiles" ? "loaded" : "deadhead")),
   );
   // Miles that nobody's pay goes by may stay missing, and once that pay is settled they have to.
   const unpaid = trip.pay?.length && !trip.pay.some((pay) => lacks(pay).miles.length || lacks(pay).others);
-  if (!missing.length || unpaid) return null;
+  if (!missing.length || (unpaid && !asked)) return null;
   return (
     <>
       <p className="late">

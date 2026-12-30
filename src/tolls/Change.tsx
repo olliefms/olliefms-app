@@ -9,7 +9,7 @@ import { useCan } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
 import { Fact } from "../ui/Facts.js";
 import { Glyph } from "../ui/Glyph.js";
-import { type Choice, Pick } from "../ui/Pick.js";
+import { byName, type Choice, Pick } from "../ui/Pick.js";
 import { say } from "../ui/Said.js";
 import { Refusal, Sheet } from "../ui/Sheet.js";
 import { findHolders, holderOf } from "../ui/units.js";
@@ -141,9 +141,8 @@ function Edit({ toll, title, close }: { toll: Toll; title: string; close: () => 
   const [unit, setUnit] = useState<Choice | undefined>(was);
   const named = (one: string | null, label: string | undefined) =>
     one ? { id: one, label: label ?? "Current" } : undefined;
-  const [driver, setDriver] = useState<Choice | undefined>(() =>
-    named(toll.driverId, toll.driverId ? names.get(toll.driverId) : undefined),
-  );
+  const driven = named(toll.driverId, toll.driverId ? names.get(toll.driverId) : undefined);
+  const [driver, setDriver] = useState<Choice | undefined>(driven);
   const [trip, setTrip] = useState<Choice | null>();
   const chosenTrip = trip === undefined ? named(toll.tripId, known?.tripNumber) : (trip ?? undefined);
   const [touched, setTouched] = useState({ driver: false, trip: false });
@@ -212,7 +211,7 @@ function Edit({ toll, title, close }: { toll: Toll; title: string; close: () => 
         label="Truck or trailer"
         of="toll-unit"
         optional
-        value={unit}
+        value={byName(unit, was)}
         onChange={(choice) => {
           setUnit(choice);
           // Another vehicle brings its own driver and trip.
@@ -236,7 +235,7 @@ function Edit({ toll, title, close }: { toll: Toll; title: string; close: () => 
             of="toll-driver"
             optional
             placeholder={other ? "From the truck" : undefined}
-            value={driver}
+            value={byName(driver, driven)}
             onChange={(choice) => {
               setDriver(choice);
               setTouched((all) => ({ ...all, driver: true }));

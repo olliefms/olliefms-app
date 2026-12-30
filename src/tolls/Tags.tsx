@@ -6,7 +6,7 @@ import { Outdated, openedOn } from "../save.js";
 import { boxValue, here, momentOf, when } from "../time.js";
 import { useBoxes } from "../ui/boxes.js";
 import { Fact } from "../ui/Facts.js";
-import { type Choice, Pick } from "../ui/Pick.js";
+import { byName, type Choice, Pick } from "../ui/Pick.js";
 import { say } from "../ui/Said.js";
 import { Sheet, Zoned } from "../ui/Sheet.js";
 import { listed } from "../ui/Table.js";
@@ -125,7 +125,7 @@ export function TagSheet({ accountId, tag, close }: { accountId: string; tag?: T
         label="Truck or trailer"
         of="toll-unit"
         optional
-        value={unit}
+        value={byName(unit, was)}
         onChange={setUnit}
         find={findHolders(client, ["truck", "trailer"])}
       />

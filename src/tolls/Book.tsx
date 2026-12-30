@@ -1,4 +1,4 @@
-import type { Body } from "@olliefms/sdk";
+import { type Body, OllieApiError } from "@olliefms/sdk";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -55,6 +55,22 @@ export function BookTolls() {
 const asOne = ({ groups }: Booked) =>
   JSON.stringify(groups.map(({ expenseId: _, ...group }) => JSON.stringify(group)).sort());
 
+interface Asked {
+  seen: string;
+  expected: number | undefined;
+  evenIfEntered: boolean;
+}
+
+/** Why nothing was created, where the tolls changed at the last moment. */
+function bookingSays(e: Error): Error {
+  if (!(e instanceof OllieApiError) || e.code !== "toll-state") return e;
+  const { amount, expenseIds } = e.body as { amount?: number; expenseIds?: string[] };
+  if (expenseIds) return new Outdated("Some of these may already be entered. Check the list again.");
+  if (amount !== undefined)
+    return new Outdated(`The tolls now come to ${money(amount)}. Check the list again.`);
+  return e;
+}
+
 function Groups({ booked }: { booked: Booked }) {
   const { client } = useInstall().session;
   const go = useNavigate();
@@ -70,18 +86,30 @@ function Groups({ booked }: { booked: Booked }) {
   const [ticked, setTicked] = useState("");
   const anyway = !!doubts && ticked === doubts;
   const [sent, setSent] = useState(false);
-  const save = useTollSave(async ({ seen, evenIfEntered }: { seen: string; evenIfEntered: boolean }, key) => {
+  const save = useTollSave(async ({ seen, expected, evenIfEntered }: Asked, key) => {
     // Others can load a statement or settle a toll meanwhile, and a first try whose answer was lost can
     // have gone through.
     if (asOne(await client.tolls.book({ dryRun: true })) !== seen)
       throw new Outdated(`The tolls changed. ${sent ? "" : "Nothing was created. "}Check the list again.`);
-    setSent(true);
-    return client.tolls.book({ evenIfEntered }, { idempotencyKey: key });
+    try {
+      return await client.tolls.book(
+        { evenIfEntered, ...(expected === undefined ? {} : { expectedAmount: expected }) },
+        { idempotencyKey: key },
+      );
+    } catch (e) {
+      if (!refused(e as Error)) setSent(true);
+      throw bookingSays(e as Error);
+    }
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
     save.mutate(
-      { seen: asOne(booked), evenIfEntered: anyway },
+      {
+        seen: asOne(booked),
+        // A server that doesn't name a group's tolls refuses this too.
+        expected: groups[0]?.chargeIds ? amount : undefined,
+        evenIfEntered: anyway,
+      },
       {
         onSuccess: ({ groups: made, amount: sum }) => {
           say(
@@ -237,6 +265,14 @@ function UnderSheet(props: {
         </p>
       </Refusal>
     );
+  const put = async (chargeIds: string[], idempotencyKey: string) => {
+    try {
+      return await client.tolls.putUnderExpense(expense.id, { chargeIds }, { idempotencyKey });
+    } catch (e) {
+      if (refused(e as Error)) found.ids = undefined;
+      throw e;
+    }
+  };
   const count = fits.reduce((sum, { charges }) => sum + charges, 0);
   return (
     <Sure
@@ -248,11 +284,20 @@ function UnderSheet(props: {
       reads={READS}
       change={async (idempotencyKey) => {
         // The same ones again after a lost answer: by then they can be in the expense and no longer open.
-        if (found.ids)
-          return client.tolls.putUnderExpense(expense.id, { chargeIds: found.ids }, { idempotencyKey });
+        if (found.ids) return put(found.ids, idempotencyKey);
+        // The page's list can be a minute old, and the server doesn't ask whose tolls they are.
+        const now = fitting((await client.tolls.book({ dryRun: true })).groups, expense);
+        if (!now || JSON.stringify(now) !== JSON.stringify(fits))
+          throw new Outdated("The tolls changed. Nothing was added. Check the list again.");
         const chargeIds: string[] = [];
         let sum = 0;
         for (const group of fits) {
+          if (group.chargeIds) {
+            chargeIds.push(...group.chargeIds);
+            sum += Math.round(group.amount * 100);
+            continue;
+          }
+          // An older server doesn't say which tolls these are.
           const { accountId, truckId, trailerId, tripId, driverId, from, to } = group;
           const ask = {
             accountId,
@@ -283,7 +328,7 @@ function UnderSheet(props: {
             "Money back from another trip or statement is part of these. Put the whole statement under the expense, from its account.",
           );
         found.ids = chargeIds;
-        return client.tolls.putUnderExpense(expense.id, { chargeIds }, { idempotencyKey });
+        return put(chargeIds, idempotencyKey);
       }}
       close={close}
     />

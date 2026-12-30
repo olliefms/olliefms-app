@@ -10,6 +10,10 @@ export interface Choice {
   zone?: string | null;
 }
 
+/** What a form's box holds, by the name read since where it is still the one the form opened with. */
+export const byName = (now: Choice | undefined, was: Choice | undefined): Choice | undefined =>
+  now && now.id === was?.id ? was : now;
+
 /** A box to find one record by typing part of its name. What is typed counts for nothing until one is chosen. */
 export function Pick(props: {
   label: string;

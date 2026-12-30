@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useSearchParams } from "react-router";
 import { NotFound, useInstall, useTitle } from "../app.js";
-import { type Item, useAttention } from "../attention/attention.js";
+import { type Item, useAttention, useListsOffice } from "../attention/attention.js";
 import { EditFactor, FactorForm } from "../factoring/FactorForm.js";
 import { FactoringPage } from "../factoring/FactoringPage.js";
 import { FactorPage } from "../factoring/FactorPage.js";
@@ -107,12 +107,21 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
 }
 
 const SOON = 7;
+/** The most invoices to send that are listed before somebody asks for the rest. */
+const FEW = 10;
 
 const OnlyNewest = () => <p className="old">Showing the newest payments.</p>;
 
 function Today() {
   const now = useNow();
   const today = dayOf(now);
+  const [allUnsent, setAllUnsent] = useState("");
+  const list = useRef<HTMLUListElement>(null);
+  // The button that was pressed is gone: on to the first row it brought.
+  useEffect(() => {
+    if (allUnsent)
+      list.current?.querySelector<HTMLElement>(`a[href="/billing/invoices/${allUnsent}"]`)?.focus();
+  }, [allUnsent]);
   const attention = useAttention("billing");
   const owed = useOwed();
   const credit = usePayments({ unapplied: "true" });
@@ -122,6 +131,12 @@ function Today() {
   // The factor is sent its invoices with a schedule, and some customers are sent none at all.
   const unsent = invoices.filter((invoice) => !invoice.lastSentAt && !invoice.factorId);
   const never = useNeverSent(unsent.map((invoice) => invoice.customerId));
+  // A newer server lists each of these among what needs attention.
+  const told = new Set(items.map(({ subject }) => subject.id));
+  const waiting = unsent.filter((invoice) => !never.has(invoice.customerId) && !told.has(invoice.id));
+  const listsUnsent = useListsOffice() || items.some(({ kind }) => kind === "invoice_unsent");
+  const more = items.filter(({ kind }) => kind === "invoice_unsent").slice(FEW);
+  const hidden = new Set(allUnsent || more.length <= 1 ? [] : more);
   return (
     <div className="today even">
       <div>
@@ -134,8 +149,9 @@ function Today() {
                 : "Nothing needs attention"}
           </h2>
           <Reading query={attention} what="Needs attention">
-            <ul>
+            <ul ref={list}>
               {items.map((item) => {
+                if (hidden.has(item)) return null;
                 const { title, tone, more } = billingWords(item, today, now);
                 const customer = item.related.find(({ type }) => type === "customer")?.label;
                 return (
@@ -155,6 +171,15 @@ function Today() {
                 );
               })}
             </ul>
+            {hidden.size > 0 && (
+              <button
+                type="button"
+                className="button quiet"
+                onClick={() => setAllUnsent(more[0]?.subject.id ?? "")}
+              >
+                Show {hidden.size} more unsent
+              </button>
+            )}
           </Reading>
         </section>
         <Together items={items} />
@@ -164,12 +189,14 @@ function Today() {
         {owed.isEnabled && (
           <Reading query={owed} what="Invoices">
             {owed.data?.more && <p className="old">Not all invoices are shown.</p>}
-            <InvoiceRows
-              title="Not sent yet"
-              invoices={unsent.filter((invoice) => !never.has(invoice.customerId))}
-              today={today}
-              empty="All open invoices are sent."
-            />
+            {!listsUnsent && attention.data && (
+              <InvoiceRows
+                title="Not sent yet"
+                invoices={waiting}
+                today={today}
+                empty="All open invoices are sent."
+              />
+            )}
             <InvoiceRows
               title={`Due in the next ${SOON} days`}
               invoices={invoices.filter(

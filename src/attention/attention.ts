@@ -11,9 +11,18 @@ import { type HoursPlan, headline, isOpen, place, type Tone, type Trip } from ".
 export type Item = Result<"attention.list">["items"][number];
 type SectionId = Item["section"];
 
-const MOST = 500;
-/** As many as the server lists: this one is said as a count and a sum, never row by row. */
-const MOST_EXPENSES = 1000;
+/** Sections shown row by row. The others are said as a count and a sum, so as many are read as the server lists. */
+const ROWS = new Set<SectionId>(["trips", "loads", "maintenance", "compliance", "billing"]);
+const mostOf = (section: SectionId) => (ROWS.has(section) ? 500 : 3000);
+
+/** The menu's name for a section of the list, where it has another. */
+const MENU: Partial<Record<SectionId, string>> = {
+  driver_pay: "driver-pay",
+  fuel_tax: "fuel-tax",
+  equipment: "fleet",
+};
+export const menuId = (section: SectionId): string => MENU[section] ?? section;
+
 /** The server asks not to be asked every few seconds; changes bring it sooner (live.ts). */
 const EVERY = 2 * MINUTE;
 
@@ -27,7 +36,7 @@ export function useAttention(section: SectionId, enabled = true) {
       const items: Item[] = [];
       for await (const item of client.attention.listAll({ section, limit: 200 }, { signal })) {
         items.push(item);
-        if (items.length === (section === "expenses" ? MOST_EXPENSES : MOST)) break;
+        if (items.length === mostOf(section)) break;
       }
       return items;
     },
@@ -57,18 +66,24 @@ export function useNewerAttention(section: SectionId, enabled: boolean) {
   return { data: undefined, error, dataUpdatedAt, refetch };
 }
 
-/** How many things the lists on screen hold, as "trips:4 loads:2". */
+/** Whether the server lists what waits for the office, as far as this person is given any of it. */
+export const useListsOffice = (): boolean =>
+  !!useCounted().data?.sections.some(({ section }) => MENU[section] || section === "accounting");
+
+/** How many things the lists on screen hold, as "trips:4 loads:2". Of one cut short only the server knows. */
 export const listed = (queries: QueryClient) =>
   queries
     .getQueryCache()
     .findAll({ queryKey: ["attention", "list"], type: "active" })
     .flatMap(({ queryKey, state }) =>
-      Array.isArray(state.data) ? [`${queryKey[2]}:${state.data.length}`] : [],
+      Array.isArray(state.data) && state.data.length < mostOf(queryKey[2] as SectionId)
+        ? [`${queryKey[2]}:${state.data.length}`]
+        : [],
     )
     .join(" ");
 
 /**
- * How many things wait in each section, for the menu. A list on screen loses what is over at once, before
+ * How many things wait in each section, by its name in the menu. A list on screen loses what is over at once, before
  * the server counts again, so the menu goes by the list and never disagrees with the page beside it.
  */
 export function useCounts(): Map<string, number> {
@@ -84,7 +99,7 @@ export function useCounts(): Map<string, number> {
       const [section = "", total] = one.split(":");
       counts.set(section, Number(total));
     }
-    return counts;
+    return new Map([...counts].map(([section, total]) => [menuId(section as SectionId), total]));
   }, [data, shown]);
 }
 
@@ -230,6 +245,10 @@ export function tripWords(
         facts.missing?.length ? `No ${facts.missing.join(" or ")} yet for ${where}` : `Unassigned, ${where}`,
         "watch",
       );
+    case "trip_dispatch_due": {
+      const due = facts.eta ?? facts.appointmentStart;
+      return say("Not dispatched", "watch", due ? `Due at ${where} ${when(due, stop?.timezone, now)}.` : "");
+    }
     case "trip_unconfirmed":
       return say(
         `${item.related[0]?.label ?? "The driver"} hasn't confirmed ${UNCONFIRMED[facts.toConfirm ?? "changed"]}`,
@@ -262,6 +281,7 @@ export function stillTrue(item: Item, trip: Trip): boolean {
     return trip.status !== "cancelled" && (trip.loadedMiles === null || trip.deadheadMiles === null);
   if (!isOpen(trip)) return false;
   if (item.kind === "trip_unassigned") return trip.status === "planned";
+  if (item.kind === "trip_dispatch_due") return trip.status === "assigned";
   const stop = trip.stops?.find((s) => s.id === item.facts.stopId);
   if (!stop) return true;
   if (stop.skipped || stop.actualDeparture) return false;
@@ -275,4 +295,6 @@ export function stillTrue(item: Item, trip: Trip): boolean {
 
 /** How a trip is going: what the server says needs somebody, else what its own times say. */
 export const tripSays = (trip: Trip, item: Item | undefined, now: number, plan?: HoursPlan) =>
-  item && stillTrue(item, trip) ? tripWords(item, trip, now) : headline(trip, now, plan);
+  item && item.kind !== "trip_dispatch_due" && stillTrue(item, trip)
+    ? tripWords(item, trip, now)
+    : headline(trip, now, plan);

@@ -726,6 +726,21 @@ export function ItemActions({ item }: { item: Item }) {
         </div>
       )
     );
+  if (item.kind === "invoice_unsent")
+    return (
+      may("invoices.send") && (
+        <div className="actions">
+          <button
+            type="button"
+            className="button quiet"
+            disabled={!online}
+            onClick={() => show((close) => <ReadInvoice id={id} close={close} of={Send} />)}
+          >
+            <Glyph>Send</Glyph>
+          </button>
+        </div>
+      )
+    );
   const short = item.kind === "invoice_short_paid";
   return (
     <div className="actions">

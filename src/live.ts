@@ -98,15 +98,15 @@ export async function readTrips(queries: QueryClient, client: OllieClient, ids: 
       alone.set(queries, known.set(id, { at: Date.now(), trip }));
       if (trip) queries.setQueryData(["trips", "one", id], trip);
       else queries.invalidateQueries({ queryKey: ["trips", "one", id] });
-      // What needed somebody about a trip that is over goes with it, before the list is next read.
-      if (!trip || !isOpen(trip))
+      // What a trip no longer needs goes at once, before the list is next read.
+      if (!trip || trip.stops)
         queries.setQueriesData<Item[]>({ queryKey: ["attention", "list"] }, (was) =>
           was?.filter((item) =>
             item.kind === "tablet_silent"
-              ? !item.related.some((one) => one.type === "trip" && one.id === id)
+              ? (trip && isOpen(trip)) || !item.related.some((one) => one.type === "trip" && one.id === id)
               : item.subject.id !== id ||
                 item.kind === "trip_unconfirmed" ||
-                (item.kind === "trip_miles_missing" && !!trip && stillTrue(item, trip)),
+                (!!trip && stillTrue(item, trip)),
           ),
         );
       queries.setQueryData<OpenTrips>(["trips", "open"], (was) => {

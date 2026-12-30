@@ -4,9 +4,11 @@ import { tabletWords, tripWords } from "../attention/attention.js";
 import { billingWords } from "../billing/model.js";
 import { complianceWords, type HolderKind, holderPath } from "../compliance/model.js";
 import { CATEGORIES, type Category } from "../expenses/model.js";
+import { fleetPath } from "../fleet/model.js";
 import { loadWords, money } from "../loads/model.js";
 import { maintenanceWords, unitPath } from "../maintenance/model.js";
-import { dayOf } from "../time.js";
+import { periodSays } from "../pay/model.js";
+import { dayFull, dayOf } from "../time.js";
 import { crew, currentStop, isAt, isOpen, running, type Tone, type Trip } from "../trips/model.js";
 
 export type Figures = Result<"performance.get">;
@@ -35,13 +37,25 @@ const KINDS: Record<string, [string, string]> = {
   compliance_expired: ["expired document", "expired documents"],
   compliance_expiring: ["document expiring soon", "documents expiring soon"],
   ifta_return_due: ["fuel tax return due", "fuel tax returns due"],
+  trip_dispatch_due: ["trip to dispatch", "trips to dispatch"],
+  invoice_unsent: ["unsent invoice", "unsent invoices"],
   expense_to_review: ["expense to review", "expenses to review"],
+  settlement_to_approve: ["pay statement to review", "pay statements to review"],
+  settlement_to_pay: ["pay statement to pay", "pay statements to pay"],
+  bonus_to_review: ["bonus to review", "bonuses to review"],
+  bill_due: ["bill due", "bills due"],
+  bank_lines_to_match: ["bank account to match", "bank accounts to match"],
+  trailer_to_check: ["driver-added trailer to review", "driver-added trailers to review"],
+  tip_to_review: ["stop tip to review", "stop tips to review"],
 };
 
 /** What one comes to, where it isn't what is still owed. */
 const SUMS: Record<string, (facts: Item["facts"]) => number | undefined> = {
   load_ready_to_invoice: ({ amount }) => amount,
   expense_to_review: ({ cost }) => cost,
+  settlement_to_pay: ({ cost }) => cost,
+  bonus_to_review: ({ cost }) => cost,
+  bill_due: ({ cost }) => cost,
 };
 
 /** The most of one kind that are listed one by one. */
@@ -96,11 +110,25 @@ export const togetherSays = ({ kind, count, more }: Together): string => {
   return `${count} ${more ? "more " : ""}${count === 1 ? one : several}`;
 };
 
+const sum = ({ facts }: Item) => (facts.cost === undefined ? "" : `, ${money(facts.cost)}`);
 const spentOn = ({ facts }: Item) => CATEGORIES[facts.category as Category] ?? "Expense";
 
 /** What the one item of a kind is called beside its line. */
-export const labelOf = (item: Item): string =>
-  item.kind === "expense_to_review" ? (item.facts.vendor ?? spentOn(item)) : item.subject.label;
+export const labelOf = (item: Item): string => {
+  const { subject, related, facts } = item;
+  switch (item.kind) {
+    case "expense_to_review":
+      return facts.vendor ?? spentOn(item);
+    case "bonus_to_review":
+      return related[0]?.label ?? subject.label;
+    case "bill_due":
+      return facts.vendor ?? subject.label;
+    case "bank_lines_to_match":
+      return `${subject.label}, ${facts.lines} line${facts.lines === 1 ? "" : "s"}`;
+    default:
+      return subject.label;
+  }
+};
 
 /** An item in its own section's words, and the page it is about. */
 export function lineOf(
@@ -165,6 +193,47 @@ export function lineOf(
         facts: [driver ? `${driver}.` : "", vendor ? `${vendor}.` : ""],
       };
     }
+    case "driver_pay": {
+      const { periodStart, periodEnd, dueOn } = item.facts;
+      const bonus = item.kind === "bonus_to_review";
+      const draft = item.kind === "settlement_to_approve";
+      const past = !!dueOn && dueOn < today;
+      return {
+        to: bonus ? "/driver-pay/bonuses" : `/driver-pay/statements/${subject.id}`,
+        title: `${labelOf(item)}: ${bonus ? "bonus" : "pay statement"} to ${bonus || draft ? "review" : "pay"}${sum(item)}`,
+        tone: past ? "bad" : "watch",
+        facts: [
+          periodStart && periodEnd ? `${periodSays({ periodStart, periodEnd }, today)}.` : "",
+          dueOn ? `${past ? "Pay date was" : "Pay date"} ${dayFull(dueOn, today)}.` : "",
+        ],
+      };
+    }
+    case "accounting": {
+      if (item.kind === "bank_lines_to_match")
+        return {
+          to: `/accounting/bank/${subject.id}`,
+          title: labelOf(item),
+          tone: "watch",
+          facts: ["To match."],
+        };
+      const dueOn = item.facts.dueOn ?? today;
+      const late = dueOn < today;
+      return {
+        to: `/accounting/bills/${subject.id}`,
+        title: `${labelOf(item)} bill ${late ? "late" : "due"}${sum(item)}`,
+        tone: late ? "bad" : "watch",
+        facts: [`${subject.label}.`, `${late ? "Was due" : "Due"} ${dayFull(dueOn, today)}.`],
+      };
+    }
+    case "equipment":
+      return {
+        to: fleetPath("trailer", subject.id),
+        title: `Trailer ${subject.label} added by a driver`,
+        tone: "watch",
+        facts: [],
+      };
+    case "facilities":
+      return { to: "/facilities", title: `Tip for ${subject.label} to review`, tone: "watch", facts: [] };
     default: {
       const { title, tone, more } = complianceWords(item, today);
       return {

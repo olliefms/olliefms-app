@@ -144,6 +144,70 @@ test("shows how the company did beside the days before, and says what is missing
   await expect.poll(() => asked.at(-1)?.searchParams.get("every")).toBe("1");
 });
 
+test("counts and lists what waits for the office, and asks an older server for none of it", async ({
+  page,
+}, info) => {
+  let newer = true;
+  const asked = new Set<string | null>();
+  const headers = { "access-control-allow-origin": "*" };
+  const asOf = new Date().toISOString();
+  const item = (section: string, kind: string, type: string, label: string, facts: object = {}) => ({
+    key: `${kind}:x1`,
+    kind,
+    section,
+    urgency: "today",
+    dueAt: null,
+    subject: { type, id: "x1", label },
+    related: [],
+    facts,
+    operations: [],
+  });
+  const LISTS: Record<string, object[]> = {
+    driver_pay: [item("driver_pay", "settlement_to_pay", "settlement", "Dan", { cost: 900 })],
+    fuel_tax: [item("fuel_tax", "ifta_return_due", "ifta_return", "2026-Q3", { dueOn: "2026-10-31" })],
+    accounting: [item("accounting", "bank_lines_to_match", "bank_account", "Checking", { lines: 3 })],
+    equipment: [item("equipment", "trailer_to_check", "trailer", "T9")],
+    facilities: [item("facilities", "tip_to_review", "facility_tip", "Dock", { topic: "hazard" })],
+  };
+  await page.route(`${SERVER}/v1/attention?*`, (route) => {
+    const section = new URL(route.request().url()).searchParams.get("section");
+    asked.add(section);
+    return route.fulfill({ json: { asOf, items: LISTS[section ?? ""] ?? [], nextCursor: null }, headers });
+  });
+  await page.route(`${SERVER}/v1/attention/counts`, (route) => {
+    const sections = newer ? Object.keys(LISTS) : ["trips", "compliance"];
+    return route.fulfill({
+      json: {
+        asOf,
+        sections: sections.map((section) => ({ section, total: newer ? 1 : 0, now: 0, today: 0, soon: 0 })),
+      },
+      headers,
+    });
+  });
+  await signIn(page, await someone());
+  const needs = page.getByRole("region", { name: "5 need attention" });
+  await expect(needs.getByRole("listitem")).toHaveCount(5);
+  for (const [says, to] of [
+    ["1 pay statement to pay Dan, $900.00", "/driver-pay/statements/x1"],
+    ["1 fuel tax return due 2026-Q3", "/fuel-tax/returns/x1"],
+    ["1 bank account to match Checking, 3 lines", "/accounting/bank/x1"],
+    ["1 driver-added trailer to review T9", "/fleet/trailers/x1"],
+    ["1 stop tip to review Dock", "/facilities"],
+  ] as const) {
+    const row = needs.getByRole("listitem").filter({ hasText: says });
+    await expect(row.getByRole("link")).toHaveAttribute("href", to);
+  }
+  if (info.project.name !== "phone")
+    for (const name of [/^Driver pay\W*1/, /^Fuel tax\W*1/, /^Accounting\W*1/, /^Equipment & drivers\W*1/])
+      await expect(page.getByRole("link", { name })).toBeVisible();
+
+  newer = false;
+  asked.clear();
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Nothing needs attention" })).toBeVisible();
+  expect([...asked].filter((section) => section && section in LISTS)).toEqual([]);
+});
+
 test("leaves the figures out on a server from before them", async ({ page }) => {
   await page.route(`${SERVER}/v1/performance?*`, (route) =>
     route.fulfill({

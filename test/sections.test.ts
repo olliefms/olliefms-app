@@ -28,6 +28,9 @@ it("opens on Home where there are two sections to gather, else on the one last u
   keepSection(SECTIONS.find((s) => s.id === "loads") as (typeof SECTIONS)[number]);
   expect(homeSection(both)?.id).toBe("home");
   expect(homeSection(me("trips:read"))?.id).toBe("trips");
+  expect(homeSection(me("driver-settlements:read", "driver-settlements:write", "expenses:read"))?.id).toBe(
+    "home",
+  );
   // Nearly all of Home has to be asked for.
   expect(homeSection(both, false)?.id).toBe("loads");
   // Lists of trucks and customers hold nothing to gather, and a driver's own records are no fleet's.

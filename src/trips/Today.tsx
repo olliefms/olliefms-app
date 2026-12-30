@@ -130,7 +130,14 @@ function Board({ trips, more }: { trips: Trip[]; more: boolean }) {
                 if (item.kind === "tablet_silent")
                   return <QuietTablet key={item.key} item={item} trips={byId} now={now} />;
                 const trip = byId.get(item.subject.id);
-                const { title, tone, more: why } = tripWords(item, trip, now);
+                // Its row says already where it is due, and when.
+                const {
+                  title,
+                  tone,
+                  more: why,
+                } = trip && item.kind === "trip_dispatch_due"
+                  ? { ...headline(trip, now), more: "" }
+                  : tripWords(item, trip, now);
                 const driver = item.kind === "trip_unconfirmed" ? item.related[0] : undefined;
                 // Whoever drives it says so themselves, on the card at the top.
                 const own = driver && mine.has(`${item.subject.id} ${driver.id}`);

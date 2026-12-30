@@ -265,6 +265,14 @@ function UnderSheet(props: {
         </p>
       </Refusal>
     );
+  const put = async (chargeIds: string[], idempotencyKey: string) => {
+    try {
+      return await client.tolls.putUnderExpense(expense.id, { chargeIds }, { idempotencyKey });
+    } catch (e) {
+      if (refused(e as Error)) found.ids = undefined;
+      throw e;
+    }
+  };
   const count = fits.reduce((sum, { charges }) => sum + charges, 0);
   return (
     <Sure
@@ -276,8 +284,11 @@ function UnderSheet(props: {
       reads={READS}
       change={async (idempotencyKey) => {
         // The same ones again after a lost answer: by then they can be in the expense and no longer open.
-        if (found.ids)
-          return client.tolls.putUnderExpense(expense.id, { chargeIds: found.ids }, { idempotencyKey });
+        if (found.ids) return put(found.ids, idempotencyKey);
+        // The page's list can be a minute old, and the server doesn't ask whose tolls they are.
+        const now = fitting((await client.tolls.book({ dryRun: true })).groups, expense);
+        if (!now || JSON.stringify(now) !== JSON.stringify(fits))
+          throw new Outdated("The tolls changed. Nothing was added. Check the list again.");
         const chargeIds: string[] = [];
         let sum = 0;
         for (const group of fits) {
@@ -317,7 +328,7 @@ function UnderSheet(props: {
             "Money back from another trip or statement is part of these. Put the whole statement under the expense, from its account.",
           );
         found.ids = chargeIds;
-        return client.tolls.putUnderExpense(expense.id, { chargeIds }, { idempotencyKey });
+        return put(chargeIds, idempotencyKey);
       }}
       close={close}
     />

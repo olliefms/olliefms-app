@@ -419,7 +419,7 @@ progress.wide {
 /* The frame */
 .shell {
   display: grid;
-  grid-template-columns: 236px minmax(0, 1fr);
+  grid-template-columns: 244px minmax(0, 1fr);
   min-height: 100dvh;
 }
 .menu {
@@ -3546,7 +3546,7 @@ fieldset.held {
     min-height: 26px;
   }
   .shell {
-    grid-template-columns: 216px minmax(0, 1fr);
+    grid-template-columns: 232px minmax(0, 1fr);
   }
   .menu {
     gap: 12px;

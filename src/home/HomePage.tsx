@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { useMe, useOnline, useTitle } from "../app.js";
 import {
   type Item,
+  menuId,
   stillTrue,
   tabletStill,
   tabletWords,
@@ -52,10 +53,13 @@ export function HomePage() {
 
 /** The sections whose lists come together here, in the order they are read. */
 const LISTS = ["trips", "loads", "maintenance", "compliance", "billing"] as const;
+/** Those an older server doesn't have. */
+const NEWER = ["driver_pay", "expenses", "fuel_tax", "accounting", "equipment", "facilities"] as const;
 
 /**
  * Each section's own list, for those this person has. What one shows, its section shows too. A person's own trips
- * are no fleet's, and fuel tax returns are among compliance, also for somebody who sees nothing else of it.
+ * are no fleet's. An older server has fuel tax returns among compliance, also for somebody who sees nothing else
+ * of it.
  */
 function useAll(trips: Map<string, Trip>) {
   const me = useMe();
@@ -73,8 +77,12 @@ function useAll(trips: Map<string, Trip>) {
     // biome-ignore lint/correctness/useHookAtTopLevel: LISTS never changes
     query: useAttention(section, has.has(section)),
   })).filter(({ asked }) => asked);
-  const expenses = useNewerAttention("expenses", has.has("expenses"));
-  const lists = [...older, ...(expenses ? [{ section: "expenses" as const, query: expenses }] : [])];
+  const newer = NEWER.flatMap((section) => {
+    // biome-ignore lint/correctness/useHookAtTopLevel: NEWER never changes
+    const query = useNewerAttention(section, has.has(menuId(section)));
+    return query ? [{ section, query }] : [];
+  });
+  const lists = [...older, ...newer];
   const items = lists
     .flatMap(({ query }): Item[] => query.data ?? [])
     .filter((item) => {
@@ -93,7 +101,12 @@ const LABELS = {
   maintenance: "Maintenance",
   compliance: "Compliance",
   billing: "Billing",
+  driver_pay: "Driver pay",
   expenses: "Expenses",
+  fuel_tax: "Fuel tax",
+  accounting: "Accounting",
+  equipment: "Equipment",
+  facilities: "Facilities",
 };
 const ICONS = {
   trips: "truck",
@@ -101,8 +114,21 @@ const ICONS = {
   maintenance: "wrench",
   compliance: "shield",
   billing: "bill",
+  driver_pay: "wallet",
   expenses: "card",
+  fuel_tax: "fuel",
+  accounting: "book",
+  equipment: "layers",
+  facilities: "pin",
 } as const;
+
+/** Where several of a kind are listed, if not where their section opens. */
+const PAGES: Record<string, string> = {
+  ifta_return_due: "/fuel-tax",
+  bonus_to_review: "/driver-pay/bonuses",
+  bill_due: "/accounting/bills",
+  bank_lines_to_match: "/accounting/bank",
+};
 
 function Needs(props: ReturnType<typeof useAll> & { trips: Map<string, Trip> }) {
   const { lists, items, now, trips } = props;
@@ -165,9 +191,7 @@ function Needs(props: ReturnType<typeof useAll> & { trips: Map<string, Trip> }) 
                 to={
                   some.only
                     ? lineOf(some.only, trips, today, now).to
-                    : some.kind === "ifta_return_due"
-                      ? "/fuel-tax"
-                      : `/${some.section}`
+                    : (PAGES[some.kind] ?? `/${menuId(some.section)}`)
                 }
               >
                 {togetherSays(some)}

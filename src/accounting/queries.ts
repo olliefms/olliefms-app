@@ -257,7 +257,7 @@ export const useChecks = (asOf: string) =>
   useRead(["checks", asOf], (client) => client.accounting.checks({ asOf }));
 
 /** What says something else once the books changed. A bill holds the expenses on it as they are. */
-export const READS = ["accounting", "expenses"];
+export const READS = ["accounting", "expenses", "attention"];
 export const useBooksSave = <T, R>(change: (input: T, idempotencyKey: string) => Promise<R>, reads = READS) =>
   useSaveAbout(reads, change);
 export const useWritesBooks = (): boolean => useCan()("accounting.createEntry");

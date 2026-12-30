@@ -63,7 +63,7 @@ function Detail({ invoice }: { invoice: Invoice }) {
           Voided {when(invoice.voided.voidedAt)}. {invoice.voided.reason}
         </p>
       )}
-      {item && isOwed(invoice) && billingWords(item, today, now).more && (
+      {item && item.kind !== "invoice_unsent" && isOwed(invoice) && billingWords(item, today, now).more && (
         <p className="old">{billingWords(item, today, now).more}</p>
       )}
       <div className="trip">

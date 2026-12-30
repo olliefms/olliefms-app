@@ -125,6 +125,11 @@ function fileSays(e: Error): { words: string; columns: boolean } {
       words: "Choose the columns that hold the date, amount and transponder, plate or truck number.",
       columns: true,
     };
+  if (/only numbers the rows/.test(said))
+    return {
+      words: 'The transaction ID column only numbers the rows. Set it to "Not in file".',
+      columns: true,
+    };
   if (/format\.negative/.test(said))
     return {
       words: "Some amounts are below zero. Choose whether those are tolls or money back.",

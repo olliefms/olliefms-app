@@ -75,8 +75,7 @@ export function AccountSheet(props: {
       })}
       {!!account?.charged && boxes.changed("timezone") && (
         <p className="old">
-          Tolls already loaded keep their times. Undo their statements and load them again, or a later file
-          adds the same tolls twice.
+          Tolls already loaded keep their times. To correct them, undo their statements and load them again.
         </p>
       )}
     </Sheet>

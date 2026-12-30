@@ -343,6 +343,47 @@ test("a lost answer creates no expenses twice, and says that they may be there",
   expect(items).toHaveLength(1);
 });
 
+test("tolls that change at the last moment are shown again first", async ({ page }) => {
+  const own = await billed();
+  await load(own.account.id, own.digits, [[`First ${own.tag}`, 44]]);
+  let late = false;
+  await page.route("**/v1/tolls/book", async (route) => {
+    const body = route.request().postDataJSON();
+    if (!body.dryRun && !late) {
+      late = true;
+      await load(own.account.id, own.digits, [[`Late ${own.tag}`, 6]]);
+    }
+    await route.continue({ postData: JSON.stringify({ ...body, accountId: own.account.id }) });
+  });
+  await signIn(page, await someone(), "/expenses/tolls/book");
+  await button(page, "Create 1 expense").click();
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("The tolls now come to $50.00. Check the list again.");
+  await expect(alert).not.toContainText("already be created");
+  await expect(page.getByRole("row").filter({ hasText: own.unit })).toContainText("$50.00");
+  await button(page, "Create 1 expense").click();
+  await expect(page.getByText("1 expense created, $50.00. Pending review.")).toBeVisible();
+});
+
+test("an ID column that only numbers the rows is left out", async ({ page }) => {
+  const own = await billed();
+  await signIn(page, await someone(), `/expenses/tolls/load?account=${own.account.id}`);
+  await page
+    .getByLabel("File (CSV)")
+    .setInputFiles(
+      file("rows.csv", [
+        "Dt,Device,Where,Amt,Line",
+        `${us(-2)},${own.digits},Gate 4,5.25,1`,
+        `${us(-2)},${own.digits},Gate 5,6.25,2`,
+      ]),
+    );
+  await expect(page.getByRole("status").filter({ hasText: "2 charges, $11.50" })).toBeVisible();
+  await page.getByLabel("Transaction ID").selectOption({ label: "Line (1)" });
+  await expect(page.getByRole("alert")).toContainText("only numbers the rows");
+  await page.getByLabel("Transaction ID").selectOption("Not in file");
+  await expect(page.getByRole("status").filter({ hasText: "2 charges, $11.50" })).toBeVisible();
+});
+
 test("whoever only reads expenses changes nothing, and a driver sees the tolls of their own", async ({
   page,
 }) => {

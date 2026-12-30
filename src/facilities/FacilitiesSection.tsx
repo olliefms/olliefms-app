@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { NotFound, useInstall, useTitle } from "../app.js";
 import { MapFrame } from "../map/MapFrame.js";
-import { dayOf } from "../time.js";
+import { dayOf, MINUTE } from "../time.js";
 import type { Tip } from "../tips/model.js";
 import { TipList, TipSheet, useTipOffice } from "../tips/Tips.js";
 import { useCan, useNow } from "../trips/queries.js";
@@ -128,7 +128,7 @@ function List() {
 }
 
 /** As many tips as are shown at once for review. */
-const REVIEWED = 50;
+const REVIEWED = 200;
 
 /** Tips somebody doubts, and new hazards, by facility. */
 function ToReview() {
@@ -138,6 +138,7 @@ function ToReview() {
   const now = useNow();
   const { data, error } = useQuery({
     queryKey: ["tips", "review"],
+    refetchInterval: 2 * MINUTE,
     enabled: allowed,
     queryFn: ({ signal }) => client.facilityTips.list({ needsReview: "true", limit: REVIEWED }, { signal }),
   });

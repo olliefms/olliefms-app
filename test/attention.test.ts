@@ -4,6 +4,7 @@ import { expect, it, vi } from "vitest";
 import {
   type Item,
   listed,
+  stillTrue,
   tabletStill,
   tabletWords,
   tripSays,
@@ -284,4 +285,17 @@ it("drops a quiet tablet's trip once that is over or has another truck, until th
   expect(on({ truck: { id: "other" } })).toBe(false);
   expect(on({ status: "completed" })).toBe(false);
   expect(tabletStill(about, undefined)).toBe(true);
+});
+
+it("says when a trip is due to go, which its own page says by where it goes, until it is dispatched", () => {
+  const due = item("trip_dispatch_due", { stopId: "s", stopName: "Dock 4", appointmentStart: h(2) });
+  expect(tripWords(due, undefined, NOW)).toMatchObject({
+    title: "Not dispatched",
+    tone: "watch",
+    more: expect.stringMatching(/^Due at Dock 4 .+\.$/),
+  });
+  const waiting = { ...trip, status: "assigned" } as Trip;
+  expect(stillTrue(due, waiting)).toBe(true);
+  expect(stillTrue(due, trip)).toBe(false);
+  expect(tripSays(waiting, due, NOW)).toEqual(headline(waiting, NOW));
 });

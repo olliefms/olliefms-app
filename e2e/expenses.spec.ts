@@ -415,7 +415,9 @@ test("one to review is counted in the menu and on Home until it is reviewed", as
   await signIn(page, reviewer);
   await heading(page, "Home");
   // Other tests' expenses are counted too.
-  const line = page.getByRole("region", { name: /attention$/ }).getByRole("link", { name: /to review$/ });
+  const line = page
+    .getByRole("region", { name: /attention$/ })
+    .getByRole("link", { name: /expenses? to review$/ });
   await expect(line).toHaveText(/^\d+ expenses? to review$/);
   const menu = page.getByRole("link", { name: /^Expenses \d+/ });
   if (!isMobile) await expect(menu).toBeVisible();

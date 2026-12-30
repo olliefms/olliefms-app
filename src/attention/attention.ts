@@ -12,7 +12,7 @@ export type Item = Result<"attention.list">["items"][number];
 type SectionId = Item["section"];
 
 /** Sections shown row by row. The others are said as a count and a sum, so as many are read as the server lists. */
-const ROWS = new Set<SectionId>(["trips", "loads", "maintenance", "compliance"]);
+const ROWS = new Set<SectionId>(["trips", "loads", "maintenance", "compliance", "billing"]);
 const mostOf = (section: SectionId) => (ROWS.has(section) ? 500 : 3000);
 
 /** The menu's name for a section of the list, where it has another. */
@@ -66,13 +66,19 @@ export function useNewerAttention(section: SectionId, enabled: boolean) {
   return { data: undefined, error, dataUpdatedAt, refetch };
 }
 
-/** How many things the lists on screen hold, as "trips:4 loads:2". */
+/** Whether the server lists what waits for the office, as far as this person is given any of it. */
+export const useListsOffice = (): boolean =>
+  !!useCounted().data?.sections.some(({ section }) => MENU[section] || section === "accounting");
+
+/** How many things the lists on screen hold, as "trips:4 loads:2". Of one cut short only the server knows. */
 export const listed = (queries: QueryClient) =>
   queries
     .getQueryCache()
     .findAll({ queryKey: ["attention", "list"], type: "active" })
     .flatMap(({ queryKey, state }) =>
-      Array.isArray(state.data) ? [`${queryKey[2]}:${state.data.length}`] : [],
+      Array.isArray(state.data) && state.data.length < mostOf(queryKey[2] as SectionId)
+        ? [`${queryKey[2]}:${state.data.length}`]
+        : [],
     )
     .join(" ");
 
@@ -289,4 +295,6 @@ export function stillTrue(item: Item, trip: Trip): boolean {
 
 /** How a trip is going: what the server says needs somebody, else what its own times say. */
 export const tripSays = (trip: Trip, item: Item | undefined, now: number, plan?: HoursPlan) =>
-  item && stillTrue(item, trip) ? tripWords(item, trip, now) : headline(trip, now, plan);
+  item && item.kind !== "trip_dispatch_due" && stillTrue(item, trip)
+    ? tripWords(item, trip, now)
+    : headline(trip, now, plan);

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import type { Item } from "../src/attention/attention.js";
 import {
@@ -204,8 +205,13 @@ it("says each thing that waits for the office in its own words, and leads to it"
     "Trailer T9 added by a driver",
   ]);
   expect(said(office("tip_to_review", "facilities", { topic: "hazard" }, [], "Dock"))[0]).toBe("/facilities");
-  // Every kind the server has is called by its name.
-  const kinds: Item["kind"][] = ["trip_dispatch_due", "invoice_unsent", "bill_due", "tip_to_review"];
-  for (const kind of kinds)
-    expect(togetherSays({ kind, section: "trips", count: 2, more: false })).not.toContain("others");
+});
+
+it("calls every kind the server has by its name", () => {
+  const spec = readFileSync("node_modules/@olliefms/sdk/dist/generated/schema.d.ts", "utf8");
+  const kinds = spec.match(/(?:"[a-z_]+" \| )*"trip_late"(?: \| "[a-z_]+")*/)?.[0] ?? "";
+  const names = [...kinds.matchAll(/[a-z_]+/g)].map(([name]) => name as Item["kind"]);
+  expect(names.length).toBeGreaterThan(20);
+  for (const kind of names)
+    expect(togetherSays({ kind, section: "trips", count: 2, more: false }), kind).not.toContain("others");
 });

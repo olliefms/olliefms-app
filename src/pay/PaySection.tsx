@@ -1,5 +1,6 @@
 import { Link, Navigate, NavLink, Route, Routes } from "react-router";
 import { NotFound, useInstall, useMe, useTitle } from "../app.js";
+import { useNewerAttention } from "../attention/attention.js";
 import { useFleets } from "../fleet/groups.js";
 import { useTerminals } from "../fleet/queries.js";
 import { money } from "../loads/model.js";
@@ -99,6 +100,8 @@ function Today() {
   const drafts = useStatements("draft");
   const approved = useStatements("approved");
   const adjustments = useAdjustments();
+  const waiting = useNewerAttention("driver_pay", true)?.data ?? [];
+  const bonuses = waiting.filter(({ kind }) => kind === "bonus_to_review").length;
   const { by } = usePaidBy();
   const schedule = useSchedule();
   const { payees } = usePayees();
@@ -160,6 +163,15 @@ function Today() {
             </ul>
           </Reading>
         </section>
+        {bonuses > 0 && (
+          <section className="card">
+            <h2>
+              <Link to="/driver-pay/bonuses">
+                {bonuses} bonus{bonuses === 1 ? "" : "es"} to review
+              </Link>
+            </h2>
+          </section>
+        )}
       </div>
       <div>
         <Reading query={approved} what="Statements to pay">

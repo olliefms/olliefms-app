@@ -39,7 +39,17 @@ export const SECTIONS: Section[] = [
     first: true,
     bar: true,
     fleet: true,
-    needs: ["trips.list", "loads.list", "maintenance.list", "compliance.records.list", "invoices.create"],
+    needs: [
+      "trips.list",
+      "loads.list",
+      "maintenance.list",
+      "compliance.records.list",
+      "invoices.create",
+      "settlements.approve",
+      "expenses.review",
+      "ifta.returns.file",
+      "accounting.matchBankLines",
+    ],
   },
   { id: "trips", label: "Trips", icon: "truck", group: "Operations", bar: true, needs: ["trips.list"] },
   {

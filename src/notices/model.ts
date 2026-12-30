@@ -12,6 +12,7 @@ const PLACES: [RegExp, string][] = [
   [/^\/(drivers|trucks|trailers)\/([\w-]+)$/, "/fleet/$1/$2"],
   [/^\/facilities\/([\w-]+)$/, "/facilities/$1"],
   [/^\/compliance\/records\/([\w-]+)$/, "/compliance/records/$1"],
+  [/^\/compliance\/leases\/([\w-]+)$/, "/compliance/leases/$1"],
   [/^\/maintenance\/(defects|inspections)\/([\w-]+)$/, "/maintenance/$1/$2"],
   [/^\/invoices\/([\w-]+)$/, "/billing/invoices/$1"],
   [/^\/factoring\/schedules\/([\w-]+)$/, "/billing/factoring/$1"],
@@ -72,7 +73,7 @@ const TYPES: [string, Record<string, string>][] = [
       "trailer.moved_by_driver": "Trailer taken from another truck",
     },
   ],
-  ["Compliance", { "compliance.expiring": "Expiring licenses, permits and policies" }],
+  ["Compliance", { "compliance.expiring": "Expiring licenses, permits, policies and leases" }],
   [
     "Billing and pay",
     {

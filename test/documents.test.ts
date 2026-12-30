@@ -22,13 +22,14 @@ it("leads to the page of a record, or of what it is a part of", () => {
   expect(of("factoringNotice", "9")).toBe("/customers/9");
   // An older server says nothing of the load a stop is on, and a newer one can know more kinds.
   expect(of("loadStop")).toBeUndefined();
-  expect(of("lease")).toBeUndefined();
+  expect(of("carrierLease")).toBeUndefined();
 });
 
 it("names a record by its kind, except where its name says enough", () => {
   expect(recordSays({ kind: "load", name: "L-10507" })).toBe("Load L-10507");
   expect(recordSays({ kind: "driver", name: "Marcus Bell" })).toBe("Marcus Bell");
   expect(recordSays({ kind: "driver", name: null })).toBe("Driver");
+  expect(recordSays({ kind: "lease", name: "lease LS-9" })).toBe("Lease LS-9");
   expect(recordSays({ kind: "allDrivers" })).toBe("All drivers");
   expect(kindSays("carrierLease")).toBe("Carrier lease");
 });
@@ -47,6 +48,9 @@ it("offers papers about money only to whoever sees rates, and Other last", () =>
   expect(all.at(-1)).toEqual(["other", "Other"]);
   expect(all).toContainEqual(["ifta", "IFTA"]);
   expect(all.length - typesFor(false).length).toBe(3);
+  expect(typesFor(true, true)).toContainEqual(["lease_agreement", "Lease agreement"]);
+  expect(typesFor(false, true).map(([type]) => type)).not.toContain("lease_agreement");
+  expect(all.some(([type]) => type.startsWith("lease"))).toBe(false);
 });
 
 it("lets somebody take back their own paper for a day", () => {

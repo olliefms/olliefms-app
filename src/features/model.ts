@@ -71,6 +71,8 @@ const PAGES: [start: string, feature: string][] = [
   ["/compliance/all", "compliance"],
   ["/compliance/company", "compliance"],
   ["/compliance/new", "compliance"],
+  ["/compliance/leases", "compliance"],
+  ["/compliance/carriers", "compliance"],
 ];
 /** The feature a page belongs to, when the company has it switched off. */
 export function offAt(me: Partial<Pick<Me, "features">>, path: string): string | undefined {

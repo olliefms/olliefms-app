@@ -2,8 +2,10 @@ import type { Body, OllieClient } from "@olliefms/sdk";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useInstall, useMe } from "../app.js";
+import { everyLease, useLeased } from "../compliance/carriers.js";
 import { type DocumentType, paper } from "../loads/model.js";
 import { openedOn, useSaveAbout } from "../save.js";
+import { dayFull, dayOf } from "../time.js";
 import { useCan, useHolds, useNow } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
 import { fileNames, ScanBox } from "../ui/Documents.js";
@@ -17,6 +19,7 @@ import {
   type About,
   type Audience,
   type Document,
+  inBooks,
   isLink,
   isLoose,
   isMoney,
@@ -53,6 +56,7 @@ const LINKS = {
   truck: "trucks.list",
   trailer: "trailers.list",
   customer: "customers.list",
+  lease: "leases.list",
 } as const;
 const AUDIENCES = {
   driver: "drivers.list",
@@ -84,6 +88,13 @@ const finder =
         id,
         label: name,
       }));
+    if (kind === "lease")
+      return (await everyLease(client, signal))
+        .map(({ id, carrier, number, startsOn }) => ({
+          id,
+          label: `${carrier.name}, ${number ?? `from ${dayFull(startsOn, dayOf(Date.now()))}`}`,
+        }))
+        .filter(({ label }) => label.toLowerCase().includes(q.toLowerCase()));
     if (kind === "terminal")
       return (await client.terminals.list({ limit: 200 }, { signal })).items
         .filter(({ name }) => name.toLowerCase().includes(q.toLowerCase()))
@@ -144,15 +155,18 @@ function RecordBox(props: {
 /** Those of these kinds that this person can look up. */
 function useFindable<K extends string>(all: Record<K, Parameters<ReturnType<typeof useCan>>[0]>) {
   const may = useCan();
+  const leased = useLeased();
   return Object.fromEntries(
-    (Object.entries(all) as [K, Parameters<typeof may>[0]][]).filter(([, operation]) => may(operation)),
+    (Object.entries(all) as [K, Parameters<typeof may>[0]][]).filter(
+      ([kind, operation]) => may(operation) && (kind !== "lease" || leased),
+    ),
   ) as Partial<Record<K, string>>;
 }
 
 export function NewDocument({ close }: { close: () => void }) {
   const { client } = useInstall().session;
   const go = useNavigate();
-  const types = typesFor(useHolds()("rates:read"));
+  const types = typesFor(useHolds()("rates:read"), useLeased());
   const kinds = useFindable(LINKS);
   const boxes = useBoxes({ type: "", title: "", expiresOn: "" });
   const [files, setFiles] = useState<File[]>([]);
@@ -205,7 +219,7 @@ export function NewDocument({ close }: { close: () => void }) {
 
 function Edit({ document, close }: { document: Document; close: () => void }) {
   const { client } = useInstall().session;
-  const types = typesFor(useHolds()("rates:read"));
+  const types = typesFor(useHolds()("rates:read"), useLeased());
   // What drivers are shown can't become a paper about money.
   const allowed = types.filter(([type]) => !document.audience.length || !isMoney(type));
   // A type newer than the app stays what it is.
@@ -397,7 +411,7 @@ export function Actions({ document }: { document: Document }) {
                 title={`Archive ${title}?`}
                 submit="Archive"
                 dismiss="Cancel"
-                words={`${isLoose(document) ? "" : "Records that use it lose it, and may miss a required document. "}${document.audience.length || onTrips(document) ? "Drivers no longer see it. " : ""}It can't be restored.`}
+                words={`${isLoose(document) ? "" : "Records that use it lose it, and may miss a required document. "}${document.audience.length || onTrips(document) || inBooks(document) ? "Drivers no longer see it. " : ""}It can't be restored.`}
                 done={`${title} archived.`}
                 change={() => client.documents.archive(document.id)}
                 reads={READS}
@@ -429,7 +443,11 @@ export const ShareButton = ({ document }: { document: Document }) => (
     sheet={(close) =>
       isMoney(document.type) ? (
         <Refusal title="Share with drivers" close={close}>
-          <p>{paper(document.type)}: drivers never see documents of this type.</p>
+          <p>
+            {document.type === "lease_agreement"
+              ? "Drivers see a lease agreement only in their permit book, once its lease is set to show it."
+              : `${paper(document.type)}: drivers never see documents of this type.`}
+          </p>
         </Refusal>
       ) : (
         <Share document={document} close={close} />

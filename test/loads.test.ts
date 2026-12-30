@@ -288,6 +288,15 @@ describe("what a form sends", () => {
       ["name", "phone", "invoiceEmails", "paymentTermsDays", "creditLimit", "arrivalGraceMinutes"]
         .concat(["mcNumber", "dotNumber", "notes"])
         .concat(["line1", "line2", "city", "state", "postalCode"])
+        .concat(["legalName", "scac", "carrierPhone", "carrierEmail"])
+        .concat([
+          "carrierLine1",
+          "carrierLine2",
+          "carrierCity",
+          "carrierState",
+          "carrierPostalCode",
+          "carrierCountry",
+        ])
         .map((name) => [name, ""]),
     ) as unknown as CustomerDraft;
     const before = {
@@ -310,6 +319,13 @@ describe("what a form sends", () => {
         postalCode: null,
         country: "US",
       },
+    });
+    expect(customerPatch({ ...before, scac: "lrgr", carrierPhone: " " }, before)).toEqual({
+      carrier: { scac: "lrgr" },
+    });
+    const based = { ...before, carrierLine1: "1 Main", carrierCity: "Waco", carrierState: "TX" };
+    expect(customerPatch(before, { ...based, legalName: "A Inc." })).toEqual({
+      carrier: { legalName: null, address: null },
     });
   });
 });

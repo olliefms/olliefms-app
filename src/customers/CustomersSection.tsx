@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { NotFound, useInstall, useOnline, useTitle } from "../app.js";
+import { addressSays, useLeases } from "../compliance/carriers.js";
+import { LeasesTo } from "../compliance/Leases.js";
 import { CustomerFactoring } from "../factoring/CustomerFactoring.js";
 import { LoadPages, useLoadPages } from "../loads/AllLoads.js";
 import { money, PAPERS, paper } from "../loads/model.js";
@@ -266,11 +268,33 @@ function Detail({ customer }: { customer: Customer }) {
               <dd>{customer.requiredDocuments.map(paper).join(", ") || "None"}</dd>
             </dl>
           </section>
+          <AsCarrier customer={customer} />
           <CustomerFactoring id={customer.id} name={customer.name} />
           <Statements customer={customer} />
         </div>
       </div>
     </>
+  );
+}
+
+/** What it has as a carrier that trucks are leased to, with those leases. */
+function AsCarrier({ customer: { id, carrier } }: { customer: Customer }) {
+  const leases = useLeases().data?.some((lease) => lease.carrier.id === id);
+  if (!carrier && !leases) return null;
+  return (
+    <section className="card">
+      <h2>Carrier</h2>
+      {carrier && (
+        <dl className="facts">
+          <Fact name="Legal name">{carrier.legalName}</Fact>
+          <Fact name="SCAC">{carrier.scac}</Fact>
+          <Fact name="Based at">{addressSays(carrier.address)}</Fact>
+          <Fact name="Phone">{carrier.phone && <a href={dial(carrier.phone)}>{carrier.phone}</a>}</Fact>
+          <Fact name="Email">{carrier.email && <a href={`mailto:${carrier.email}`}>{carrier.email}</a>}</Fact>
+        </dl>
+      )}
+      <LeasesTo carrierId={id} />
+    </section>
   );
 }
 
@@ -367,9 +391,34 @@ const draftOf = (c: Customer | undefined) => ({
   state: c?.billingAddress?.state ?? "",
   postalCode: c?.billingAddress?.postalCode ?? "",
   country: c?.billingAddress?.country ?? "US",
+  legalName: c?.carrier?.legalName ?? "",
+  scac: c?.carrier?.scac ?? "",
+  carrierPhone: c?.carrier?.phone ?? "",
+  carrierEmail: c?.carrier?.email ?? "",
+  carrierLine1: c?.carrier?.address?.line1 ?? "",
+  carrierLine2: c?.carrier?.address?.line2 ?? "",
+  carrierCity: c?.carrier?.address?.city ?? "",
+  carrierState: c?.carrier?.address?.state ?? "",
+  carrierPostalCode: c?.carrier?.address?.postalCode ?? "",
+  carrierCountry: c?.carrier?.address?.country ?? "US",
 });
 export type CustomerDraft = ReturnType<typeof draftOf>;
 const ADDRESS = ["line1", "line2", "city", "state", "postalCode", "country"] as const;
+
+const BASE = [
+  "carrierLine1",
+  "carrierLine2",
+  "carrierCity",
+  "carrierState",
+  "carrierPostalCode",
+  "carrierCountry",
+] as const;
+const AS_CARRIER = {
+  legalName: "legalName",
+  scac: "scac",
+  carrierPhone: "phone",
+  carrierEmail: "email",
+} as const;
 
 /** Only what changed, as the server takes it. An address goes whole. */
 export function customerPatch(now: CustomerDraft, was: CustomerDraft): Patch {
@@ -378,7 +427,29 @@ export function customerPatch(now: CustomerDraft, was: CustomerDraft): Patch {
     changed(name) ? { [name]: now[name].trim() || null } : {};
   const count = (name: "paymentTermsDays" | "creditLimit" | "arrivalGraceMinutes") =>
     changed(name) ? { [name]: now[name].trim() ? Number(now[name]) : null } : {};
-  const line = (name: (typeof ADDRESS)[number]) => now[name].trim();
+  const line = (name: keyof CustomerDraft) => now[name].trim();
+  const [line1, line2, city, state, postalCode, country] = BASE.map(line) as [
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+  const carrier = {
+    ...Object.fromEntries(
+      (Object.keys(AS_CARRIER) as (keyof typeof AS_CARRIER)[])
+        .filter(changed)
+        .map((name) => [AS_CARRIER[name], line(name) || null]),
+    ),
+    ...(BASE.some(changed)
+      ? {
+          address: line1
+            ? { line1, line2: line2 || null, city, state, postalCode: postalCode || null, country }
+            : null,
+        }
+      : {}),
+  };
   return {
     ...(changed("name") ? { name: now.name.trim() } : {}),
     ...text("phone"),
@@ -405,6 +476,7 @@ export function customerPatch(now: CustomerDraft, was: CustomerDraft): Patch {
             : null,
         }
       : {}),
+    ...(Object.keys(carrier).length ? { carrier } : {}),
   };
 }
 
@@ -433,7 +505,16 @@ function Form({ customer }: { customer?: Customer }) {
     },
     () => {
       // Whether a truck is late goes by the customer's grace.
-      for (const key of ["customers", "find", "loads", "attention", "trips", "plans", "performance"])
+      for (const key of [
+        "customers",
+        "find",
+        "loads",
+        "attention",
+        "trips",
+        "plans",
+        "performance",
+        "compliance",
+      ])
         queries.invalidateQueries({ queryKey: [key] });
     },
   );
@@ -457,6 +538,11 @@ function Form({ customer }: { customer?: Customer }) {
   );
   const addressed = !!form.line1.trim();
   const graced = useKeepsGrace(customer);
+  // A new one is no carrier yet as far as anybody knows: the server has to know the fields.
+  const leases = useLeases().data;
+  const carries = customer ? "carrier" in customer : !!leases;
+  const [opened, setOpened] = useState(!!customer?.carrier);
+  const based = !!form.carrierLine1.trim();
   return (
     <>
       <h1>{customer ? `Edit ${customer.name}` : "New customer"}</h1>
@@ -519,6 +605,57 @@ function Form({ customer }: { customer?: Customer }) {
             <PaperTicks ticked={required ?? []} set={setRequired} />
           </fieldset>
         </fieldset>
+        {carries && (
+          <details
+            className="card"
+            open={opened}
+            onToggle={(e) => setOpened(e.currentTarget.open)}
+            // A box that is wrong has to be in sight, or nothing would seem to happen.
+            onInvalidCapture={() => setOpened(true)}
+          >
+            <summary>
+              <h2>Carrier details</h2>
+            </summary>
+            <p className="muted">For a carrier your trucks are leased to.</p>
+            <div className="pair">
+              {box("legalName", "Legal name")}
+              {box("scac", "SCAC", { maxLength: 4, pattern: "[A-Za-z]{2,4}", title: "2 to 4 letters" })}
+              {box("carrierPhone", "Safety or permits phone", { type: "tel", maxLength: 40 })}
+              {box("carrierEmail", "Safety or permits email", { type: "email", maxLength: 254 })}
+            </div>
+            {box("carrierLine1", "Based at", {
+              required: !!(
+                form.carrierCity ||
+                form.carrierState ||
+                form.carrierPostalCode ||
+                form.carrierLine2
+              ),
+              placeholder: "Blank: its billing address",
+            })}
+            {box("carrierLine2", "Address line 2")}
+            <div className="pair">
+              {box("carrierCity", "City", { required: based, maxLength: 100 })}
+              {box("carrierState", "State or province, such as TX", { required: based, maxLength: 64 })}
+              {box("carrierPostalCode", "Postal code", { maxLength: 20 })}
+              <label className="field">
+                Country
+                <select
+                  value={form.carrierCountry}
+                  onChange={(e) => setForm({ ...form, carrierCountry: e.target.value })}
+                >
+                  {!COUNTRIES.some(([code]) => code === form.carrierCountry) && (
+                    <option>{form.carrierCountry}</option>
+                  )}
+                  {COUNTRIES.map(([code, name]) => (
+                    <option key={code} value={code}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </details>
+        )}
         <fieldset className="card">
           <legend>Notes</legend>
           <label className="field">

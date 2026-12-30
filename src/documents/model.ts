@@ -40,6 +40,8 @@ const TYPES: Record<DocumentType, true> = {
   toll_receipt: true,
   parking_receipt: true,
   permit: true,
+  lease_agreement: true,
+  lease_statement: true,
   registration: true,
   insurance: true,
   certificate_of_insurance: true,
@@ -54,13 +56,13 @@ const TYPES: Record<DocumentType, true> = {
   photo: true,
   other: true,
 };
-const MONEY: DocumentType[] = ["rate_confirmation", "accessorial", "invoice_backup"];
+const MONEY: DocumentType[] = ["rate_confirmation", "accessorial", "invoice_backup", "lease_agreement"];
 export const isMoney = (type: DocumentType): boolean => MONEY.includes(type);
 
-/** The types this person can see and file, by name. */
-export const typesFor = (rates: boolean): [DocumentType, string][] =>
+/** The types this person can see and file, by name. Those about leases only where there are any. */
+export const typesFor = (rates: boolean, leased = false): [DocumentType, string][] =>
   (Object.keys(TYPES) as DocumentType[])
-    .filter((type) => rates || !isMoney(type))
+    .filter((type) => (rates || !isMoney(type)) && (leased || !type.startsWith("lease_")))
     .map((type): [DocumentType, string] => [type, paper(type)])
     .sort(([a, one], [b, other]) =>
       a === "other" ? 1 : b === "other" ? -1 : one.localeCompare(other, "en-US"),
@@ -79,6 +81,7 @@ const KINDS: Record<string, string> = {
   maintenance: "Work order",
   defect: "Defect",
   complianceRecord: "Permit or policy",
+  lease: "Lease",
   scaleTicket: "Scale ticket",
   facilityTip: "Driver tip",
   bill: "Bill",
@@ -101,7 +104,12 @@ export const kindSays = (kind: string): string =>
 
 /** A record's name, after its kind unless the name says enough. */
 export const recordSays = ({ kind, name }: { kind: string; name?: string | null }): string =>
-  !name ? kindSays(kind) : ["customer", "driver"].includes(kind) ? name : `${kindSays(kind)} ${name}`;
+  !name
+    ? kindSays(kind)
+    : ["customer", "driver"].includes(kind)
+      ? name
+      : // The server calls a lease "lease 12", as its number alone says little.
+        `${kindSays(kind)} ${kind === "lease" ? name.replace(/^lease /, "") : name}`;
 
 /** Where the pages of these records start. */
 const PAGES: Partial<Record<string, string>> = {
@@ -112,6 +120,7 @@ const PAGES: Partial<Record<string, string>> = {
   maintenance: "/maintenance/jobs",
   defect: "/maintenance/defects",
   complianceRecord: "/compliance/records",
+  lease: "/compliance/leases",
   bill: "/accounting/bills",
   carrierStatement: "/billing/carrier",
   payment: "/billing/payments",
@@ -143,6 +152,10 @@ export const isLoose = ({ about, aboutHidden = 0 }: Pick<Document, "about" | "ab
 /** Whether the drivers on a trip see it, without it being shared with them. */
 export const onTrips = ({ links, type }: Pick<Document, "links" | "type">): boolean =>
   !isMoney(type) && links.some(({ kind }) => ["load", "loadStop", "trip", "tripStop"].includes(kind));
+
+/** Whether the crews of leased trucks have it in their permit book. An agreement is there when its lease says so. */
+export const inBooks = ({ links, type }: Pick<Document, "links" | "type">): boolean =>
+  type === "lease_statement" && links.some(({ kind }) => kind === "lease");
 
 /** Whether a record is linked, and not one that names the document itself, which only that record can change. */
 export const isLink = ({ links }: Pick<Document, "links">, { kind, id }: Pick<About, "kind" | "id">) =>

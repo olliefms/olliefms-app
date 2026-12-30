@@ -281,7 +281,7 @@ export function RenewButton({ paper, quiet = false }: { paper: Renewable; quiet?
   const show = useSheets();
   const { holder, field, record, what } = paper;
   const allowed = field
-    ? holder.kind !== "company" && may(UPDATES[holder.kind])
+    ? holder.kind in UPDATES && may(UPDATES[holder.kind as Kept])
     : may("compliance.records.renew") && !!record && !record.renewedById;
   if (!allowed) return null;
   return (
@@ -565,7 +565,10 @@ export function RecordActions({ record }: { record: ComplianceRecord }) {
   );
   // The server sends the newest certificate on file, and only while the policy is in force.
   const { documents } = useNamed(record.insurance ? record.documentIds : []);
+  // A carrier's certificates come from the carrier: the server sends none in this company's name.
+  const ours = record.holder.kind !== "carrier";
   const sends =
+    ours &&
     (record.status === "active" || record.status === "expiring") &&
     documents.some(({ type }) => type === "certificate_of_insurance");
   const holder: Holder = {
@@ -611,7 +614,8 @@ export function RecordActions({ record }: { record: ComplianceRecord }) {
         may("compliance.certificates.send") &&
         sends &&
         button("Send certificate", (close) => <SendCertificate record={record} close={close} />)}
-      {record.insurance?.agentEmail &&
+      {ours &&
+        record.insurance?.agentEmail &&
         may("compliance.certificates.request") &&
         button("Request certificate", (close) => <AskAgent record={record} close={close} />)}
       {may("compliance.records.update") &&

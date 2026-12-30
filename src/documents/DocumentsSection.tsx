@@ -2,6 +2,7 @@ import { OllieApiError } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Route, Routes, useParams } from "react-router";
 import { NotFound, useInstall, useMe, useTitle } from "../app.js";
+import { useLeased } from "../compliance/carriers.js";
 import { FileButtons } from "../files/FileButtons.js";
 import { History } from "../history/History.js";
 import { paper } from "../loads/model.js";
@@ -22,6 +23,7 @@ import {
   type About,
   aboutOf,
   type Document,
+  inBooks,
   isLoose,
   onTrips,
   pathOf,
@@ -106,7 +108,7 @@ function Files({ client, document }: { client: Parameters<typeof pagesOf>[0]; do
 function List() {
   const { client } = useInstall().session;
   const holds = useHolds();
-  const types = typesFor(holds("rates:read"));
+  const types = typesFor(holds("rates:read"), useLeased());
   const { params, q, set, box } = useAsked();
   const show = params.get("show") ?? "";
   const type = params.get("type") ?? "";
@@ -273,7 +275,13 @@ function Detail({ document }: { document: Document }) {
           <section className="card list">
             <h2>Shared with drivers</h2>
             {!audience.length && (
-              <p className="muted">{onTrips(document) ? "Only drivers on its trips" : "Not shared"}</p>
+              <p className="muted">
+                {onTrips(document)
+                  ? "Only drivers on its trips"
+                  : inBooks(document)
+                    ? "Only drivers of trucks on its lease"
+                    : "Not shared"}
+              </p>
             )}
             <ul>
               {audience.map((one) => (

@@ -178,6 +178,7 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
         ["maintenance", "defects"],
         ["maintenance", "inspections", "one"],
         ["compliance", "one"],
+        ["compliance", "lease"],
         ["expenses", "one"],
         ["expenses", "list"],
         ["tips"],
@@ -206,6 +207,11 @@ export function readChanged(queries: QueryClient, client: OllieClient, changes: 
     else if (trip) again(["history", trip]);
     if (/^(invoice|expense|document|scale_ticket|compliance)/.test(kind)) again(["history"]);
     if (kind.startsWith("compliance")) again(["compliance"]);
+    // A lease puts a carrier's papers behind its trucks, and trucks say whom they are leased to.
+    if (kind === "lease") for (const key of ["compliance", "permit-book", "trucks"]) again([key]);
+    // A carrier goes by its customer's name everywhere, and a lease names its trucks.
+    if (kind === "customer") for (const key of ["compliance", "permit-book", "trucks"]) again([key]);
+    if (kind === "truck") for (const key of ["leases", "lease"]) again(["compliance", key]);
     // What a driver carries goes by the truck they sit in and what is hitched to it.
     if (/^(compliance|truck$|trailer$|trip$|document$)/.test(kind)) again(["permit-book"]);
     // Seats and hitches are kept on the truck, and nothing says that a driver or trailer changed trucks.

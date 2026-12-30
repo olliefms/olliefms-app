@@ -193,6 +193,9 @@ function useColumns(kind: Kind, rows: Thing[], archived: boolean, oneFleet: bool
       },
       ...(seen.trips ? [trip] : []),
       ...(seen.places ? [{ name: "Location", cell: ({ id }: Thing) => near.get(id) }] : []),
+      ...(rows.some((thing) => "leasedTo" in thing && thing.leasedTo)
+        ? [{ name: "Leased to", cell: (thing: Thing) => "leasedTo" in thing && thing.leasedTo?.carrierName }]
+        : []),
     ]),
     ...papers,
     ...fleet,

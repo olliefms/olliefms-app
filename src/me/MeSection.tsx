@@ -2,18 +2,22 @@ import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useNavigate } from "react-router";
 import { NotFound, useInstall, useOnline, useTitle } from "../app.js";
+import { addressSays } from "../compliance/carriers.js";
 import { FileButtons } from "../files/FileButtons.js";
 import { named } from "../files/save.js";
 import { Boxes, withStarts } from "../fleet/FleetForm.js";
 import { CLASSED, changes, type Draft, draftOf } from "../fleet/model.js";
 import { AboutDriver, Reach, Until } from "../fleet/pages.js";
+import { paper } from "../loads/model.js";
 import { openedOn, useSaveAbout } from "../save.js";
 import { dayFull, dayOf } from "../time.js";
 import { useCan, useEvery, useNow } from "../trips/queries.js";
+import { Fact, FactGroup, FactGroups } from "../ui/Facts.js";
 import { Glyph } from "../ui/Glyph.js";
+import { dial } from "../ui/phone.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
-import { type BookItem, clashes, type OwnDriver, ownGroups, shelves } from "./model.js";
+import { type BookItem, clashes, type OwnDriver, ownGroups, type PermitBook, shelves } from "./model.js";
 
 // A driver's own papers and record. The server names these paths in a driver's reminders.
 
@@ -70,7 +74,7 @@ function Book() {
         </div>
         <div className="actions">
           <Views />
-          {!!book?.items.length && (
+          {!!(book?.items.length || book?.lease) && (
             <FileButtons
               title="Permit book"
               kind="all"
@@ -94,7 +98,8 @@ function Book() {
                 </ul>
               </section>
             )}
-            {!book.items.length && !book.missing.length && (
+            {book.lease && <Leased lease={book.lease} />}
+            {!book.items.length && !book.missing.length && !book.lease && (
               <p className="card">No permits, registrations or insurance on file.</p>
             )}
             {shelves(book).map(({ title, items }) => (
@@ -111,6 +116,51 @@ function Book() {
         )}
       </Reading>
     </>
+  );
+}
+
+/** The carrier whose authority the truck runs under, with the paper that says so. */
+function Leased({ lease }: { lease: NonNullable<PermitBook["lease"]> }) {
+  const { client } = useInstall().session;
+  const today = dayOf(useNow());
+  const { carrier, documents } = lease;
+  return (
+    <section className="card">
+      <h2>Leased to {carrier.legalName ?? carrier.name}</h2>
+      <FactGroups>
+        <FactGroup title="Carrier">
+          <Fact name="MC number">{carrier.mcNumber}</Fact>
+          <Fact name="DOT number">{carrier.dotNumber}</Fact>
+          <Fact name="SCAC">{carrier.scac}</Fact>
+          <Fact name="Address">{addressSays(carrier.address)}</Fact>
+          <Fact name="Phone">{carrier.phone && <a href={dial(carrier.phone)}>{carrier.phone}</a>}</Fact>
+        </FactGroup>
+        <FactGroup title="Lease">
+          <Fact name="Number">{lease.number}</Fact>
+          <Fact name="Starts">{dayFull(lease.startsOn, today)}</Fact>
+          <Fact name="Last day">{lease.endsOn && dayFull(lease.endsOn, today)}</Fact>
+        </FactGroup>
+      </FactGroups>
+      {documents.length > 0 && (
+        <ul className="plain">
+          {documents.map(({ id, type, pages }) => (
+            <li key={id} className="split">
+              {paper(type)}
+              <span className="actions pages">
+                <FileButtons
+                  title={paper(type)}
+                  about={`of ${paper(type)}`}
+                  parts={named(
+                    paper(type),
+                    Array.from({ length: pages }, (_, i) => () => client.me.permitBookPage(id, i + 1)),
+                  )}
+                />
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

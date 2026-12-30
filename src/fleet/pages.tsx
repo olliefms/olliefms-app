@@ -416,6 +416,20 @@ function AboutUnit({ kind, unit }: { kind: "truck" | "trailer"; unit: Truck | Tr
               .filter(Boolean)
               .join(", ")}
           </Fact>
+          <Fact name="Leased to">
+            {truck?.leasedTo && (
+              <>
+                {allowed(me, "leases.get") ? (
+                  <Link to={`/compliance/leases/${truck.leasedTo.leaseId}`}>
+                    {truck.leasedTo.carrierName}
+                  </Link>
+                ) : (
+                  truck.leasedTo.carrierName
+                )}
+                {truck.leasedTo.endsOn && ` until ${dayFull(truck.leasedTo.endsOn, today)}`}
+              </>
+            )}
+          </Fact>
           <Fact name="Home terminal">{home}</Fact>
           <Fact name="Fleet">{fleetName(unit)}</Fact>
           <Fact name="Fuel tax">{truck && isOn(me, "ifta") && TAXED[truck.iftaCoverage]}</Fact>

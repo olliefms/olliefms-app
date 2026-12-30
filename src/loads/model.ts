@@ -50,6 +50,7 @@ export const PAPERS = {
 } as const satisfies Partial<Record<DocumentType, string>>;
 export const paper = (type: string): string =>
   (PAPERS as Partial<Record<string, string>>)[type] ??
+  { ifta: "IFTA" }[type] ??
   `${type[0]?.toUpperCase()}${type.slice(1).replaceAll("_", " ")}`;
 
 const MONEY = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });

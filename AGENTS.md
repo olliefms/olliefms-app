@@ -73,6 +73,8 @@ https://claude.ai/artifact/TiGDiYUuiPW76MW2fHVy9S (AP1 on).
   legal duty: federal rules ask for one only when a defect is found, and the company decides the rest.
 - `src/compliance/`: permits, policies, filings, and the dates kept on drivers, trucks and trailers. `papersOf`
   makes one list of both kinds.
+- `src/documents/`: every paper on file, what each is about and which drivers are shown it. The server takes a
+  document's links and audience only whole, so a change goes by the list as read just before it (`relink`).
 - `src/ui/Documents.tsx`: showing and adding scans. `src/ui/units.ts`: finding a truck, trailer or driver by name.
 - `src/v2import/`: the owner's import from OllieFMS v2, under Settings. The server runs it in the background and
   nothing tells of it, so the pages ask again. `e2e/v2-trial.json` is a real answer to a trial run of the server's sample.

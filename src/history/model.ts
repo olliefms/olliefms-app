@@ -277,7 +277,7 @@ const VERBS: Record<string, string> = { created: "added", updated: "changed" };
 
 interface Reader {
   /** The record whose history it is. */
-  kind: "trip" | "load";
+  kind: "trip" | "load" | "document";
   /** This app, as the server knows it. */
   clientId: string;
   /** Whether the invoices themselves are in the history, and say what the load would say of them. */

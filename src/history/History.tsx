@@ -8,7 +8,7 @@ import { Recorded } from "../ui/Recorded.js";
 import { type Entry, historyOf, type Line } from "./model.js";
 
 interface Of {
-  kind: "trip" | "load";
+  kind: "trip" | "load" | "document";
   id: string;
   /** The clock of each of a trip's stops. */
   zones?: ReadonlyMap<string, string>;
@@ -41,7 +41,8 @@ function Entries({ kind, id, zones }: Of) {
         {
           entityKind: kind,
           entityId: id,
-          related: "true",
+          // Only these have others filed under them.
+          ...(kind === "document" ? {} : { related: "true" as const }),
           order: "newest",
           ...paging,
         },

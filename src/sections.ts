@@ -65,6 +65,14 @@ export const SECTIONS: Section[] = [
   { id: "customers", label: "Customers", icon: "people", group: "Operations", needs: ["customers.list"] },
   { id: "facilities", label: "Facilities", icon: "pin", group: "Operations", needs: ["facilities.list"] },
   {
+    id: "documents",
+    label: "Documents",
+    icon: "file",
+    group: "Operations",
+    fleet: true,
+    needs: ["documents.list"],
+  },
+  {
     id: "fleet",
     label: "Equipment & drivers",
     icon: "layers",

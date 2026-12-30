@@ -1497,6 +1497,9 @@ nav.actions {
   .units .acts > .actions {
     justify-content: flex-end;
   }
+  .units .acts > .files {
+    flex-wrap: nowrap;
+  }
   .units tr:has(> .acts .button) > :is(th, td) {
     vertical-align: middle;
   }

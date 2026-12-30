@@ -1,11 +1,13 @@
 import { OllieApiError, type OllieClient, type Result } from "@olliefms/sdk";
 import { useQueries } from "@tanstack/react-query";
-import { useInstall } from "../app.js";
+import { Link } from "react-router";
+import { useInstall, useMe } from "../app.js";
 import { FileButtons } from "../files/FileButtons.js";
 import { named } from "../files/save.js";
 import { paper } from "../loads/model.js";
 import { plain } from "../problem.js";
 import { refused } from "../save.js";
+import { sectionsFor } from "../sections.js";
 import { useCan } from "../trips/queries.js";
 import { Recorded } from "./Recorded.js";
 
@@ -28,11 +30,15 @@ export function DocumentList(props: {
   pending?: boolean;
   /** Within a card, under a smaller heading. */
   within?: boolean;
+  /** On a form: a link to the paper's page would close it, and lose what was typed. */
+  onForm?: boolean;
   error?: Error | null | undefined;
 }) {
-  const { documents, pending = false, error, within = false } = props;
+  const { documents, pending = false, error, within = false, onForm = false } = props;
   const { client } = useInstall().session;
   const mayRead = useCan()("documents.pageContent");
+  // To what else it is linked to, and to put that right.
+  const opens = sectionsFor(useMe()).some(({ id }) => id === "documents") && !onForm;
   if (within && !documents.length && !error) return null;
   const Heading = within ? "h3" : "h2";
   return (
@@ -47,7 +53,13 @@ export function DocumentList(props: {
       <ul>
         {documents.map(({ document, note }) => (
           <li key={document.id}>
-            <strong>{document.title ?? paper(document.type)}</strong>
+            <strong>
+              {opens ? (
+                <Link to={`/documents/${document.id}`}>{document.title ?? paper(document.type)}</Link>
+              ) : (
+                (document.title ?? paper(document.type))
+              )}
+            </strong>
             <p className="muted">
               {document.title && `${paper(document.type)}. `}Added <Recorded at={document.createdAt} />
               {note && `. ${note}`}
@@ -89,10 +101,15 @@ export function useNamed(ids: string[]) {
   return { ...read, allowed };
 }
 /** The papers a record names one by one. */
-export function NamedDocuments({ ids }: { ids: string[] }) {
+export function NamedDocuments({ ids, onForm = false }: { ids: string[]; onForm?: boolean }) {
   const { documents, pending, error, allowed } = useNamed(ids);
   return allowed ? (
-    <DocumentList documents={documents.map((document) => ({ document }))} pending={pending} error={error} />
+    <DocumentList
+      documents={documents.map((document) => ({ document }))}
+      pending={pending}
+      error={error}
+      onForm={onForm}
+    />
   ) : null;
 }
 

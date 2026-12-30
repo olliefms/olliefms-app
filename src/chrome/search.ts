@@ -1,8 +1,9 @@
 import type { OllieClient, OperationId } from "@olliefms/sdk";
 import type { Me } from "../auth/session.js";
+import { titleOf } from "../documents/model.js";
 import { can } from "../features/model.js";
 import { fleetPath } from "../fleet/model.js";
-import { loadRoute } from "../loads/model.js";
+import { loadRoute, paper } from "../loads/model.js";
 import type { Section } from "../sections.js";
 import { crew, routeName } from "../trips/model.js";
 import { type IconName, outline } from "../ui/Icon.js";
@@ -39,6 +40,9 @@ export const LONGEST = 64;
 const EACH = 5;
 
 const said = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(", ");
+
+/** Untyped, as every order is. A server that can't sort them overlooks it. */
+const NEWEST: object = { sort: "-createdAt" };
 
 const LISTS: List[] = [
   {
@@ -91,6 +95,18 @@ const LISTS: List[] = [
         title: name,
         detail: said(address.city, address.state),
         path: `/facilities/${id}`,
+      })),
+  },
+  {
+    name: "Documents",
+    icon: "file",
+    section: "documents",
+    operation: "documents.list",
+    find: async (client, ask, signal) =>
+      (await client.documents.list({ ...ask, ...NEWEST }, { signal })).items.map((document) => ({
+        title: titleOf(document),
+        detail: document.title ? paper(document.type) : "",
+        path: `/documents/${document.id}`,
       })),
   },
   {

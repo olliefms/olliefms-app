@@ -49,6 +49,10 @@ it("the menu has headers once it is long, and the phone's bar the most used", ()
   const few = SECTIONS.filter(({ id }) => ["trips", "map", "expenses", "me"].includes(id));
   expect(named(few)).toEqual([undefined]);
   expect(barOf(SECTIONS).map(({ id }) => id)).toEqual(["home", "trips", "loads", "map"]);
+  const safety = SECTIONS.filter(({ id }) =>
+    ["home", "documents", "fleet", "maintenance", "compliance"].includes(id),
+  );
+  expect(barOf(safety).map(({ id }) => id)).toEqual(["home", "fleet", "maintenance", "compliance"]);
   const [all] = menuOf(sectionsFor(me("trips:read", "loads:read"))).groups;
   expect(all?.sections.map(({ id }) => id)).toEqual(["home", "trips", "loads"]);
   expect(barOf(few).map(({ id }) => id)).toEqual(["trips", "map", "expenses", "me"]);

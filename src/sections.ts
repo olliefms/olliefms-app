@@ -13,6 +13,8 @@ export interface Section {
   first?: true;
   /** Among the first for a phone's bar. */
   bar?: true;
+  /** Last for a phone's bar: looked up now and then, not worked from. */
+  seldom?: true;
   /** What somebody shown only their own calls it. */
   own?: string;
   /** Nothing in it is for somebody shown only their own: what they may know of it is on another page. */
@@ -64,6 +66,15 @@ export const SECTIONS: Section[] = [
   { id: "map", label: "Map", icon: "map", group: "Operations", bar: true, needs: ["positions.latest"] },
   { id: "customers", label: "Customers", icon: "people", group: "Operations", needs: ["customers.list"] },
   { id: "facilities", label: "Facilities", icon: "pin", group: "Operations", needs: ["facilities.list"] },
+  {
+    id: "documents",
+    label: "Documents",
+    icon: "file",
+    seldom: true,
+    group: "Operations",
+    fleet: true,
+    needs: ["documents.list"],
+  },
   {
     id: "fleet",
     label: "Equipment & drivers",
@@ -145,7 +156,11 @@ export function menuOf(theirs: Section[]) {
 
 /** The four on a phone's bar: the most used, then the menu's order. */
 export const barOf = (theirs: Section[]): Section[] =>
-  [...theirs.filter(({ bar }) => bar), ...theirs.filter(({ bar }) => !bar)].slice(0, 4);
+  [
+    ...theirs.filter(({ bar }) => bar),
+    ...theirs.filter(({ bar, seldom }) => !bar && !seldom),
+    ...theirs.filter(({ seldom }) => seldom),
+  ].slice(0, 4);
 
 /** Who is asking, as far as the menu goes. */
 export type Asker = Allowed & Partial<Pick<Me, "driverProfileId">>;

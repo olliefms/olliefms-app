@@ -1,5 +1,6 @@
 import type { Result } from "@olliefms/sdk";
 import { STATUS as INVOICE_STATUS } from "../billing/model.js";
+import { kindSays } from "../documents/model.js";
 import { CARRIES, CATEGORIES, STATUS as EXPENSE_STATUS, FUELS, UNITS } from "../expenses/model.js";
 import { EQUIPMENT, money, paper, RATES } from "../loads/model.js";
 import { dayFull, dayOf, recorded, when } from "../time.js";
@@ -231,6 +232,21 @@ function rateLines(before: unknown, after: unknown): Line[] {
   return billed ? [] : [{ label: "Rates changed" }];
 }
 
+/** What a paper was linked to or shared with, and no longer. The records are only told by their kind. */
+function namedLines(name: "links" | "audience", was: unknown, is: unknown): Line[] {
+  const all = (list: unknown) => (Array.isArray(list) ? list : []).filter(isFields);
+  const without = (list: unknown, other: unknown) =>
+    all(list).filter(({ kind, id }) => !all(other).some((one) => one.kind === kind && one.id === id));
+  const said = ({ kind }: Fields) => {
+    const what = lower(kindSays(String(kind)));
+    return name === "links" ? `Link to ${what}` : `Sharing with ${what}`;
+  };
+  return [
+    ...without(is, was).map((one) => ({ label: `${said(one)} added` })),
+    ...without(was, is).map((one) => ({ label: `${said(one)} removed` })),
+  ];
+}
+
 /** What an object changed inside itself, such as a trip's pay rates. */
 function insideLines(kind: string, name: string, was: Fields, is: Fields, now: number): Line[] {
   const lines = [...new Set([...Object.keys(was), ...Object.keys(is)])]
@@ -277,7 +293,7 @@ const VERBS: Record<string, string> = { created: "added", updated: "changed" };
 
 interface Reader {
   /** The record whose history it is. */
-  kind: "trip" | "load";
+  kind: "trip" | "load" | "document";
   /** This app, as the server knows it. */
   clientId: string;
   /** Whether the invoices themselves are in the history, and say what the load would say of them. */
@@ -309,6 +325,7 @@ export function entryOf(event: Event, reader: Reader): Entry | undefined {
   const lines: Line[] = [];
 
   if (kind === of && what === "created") title = "Created";
+  else if (kind === "document" && of === kind && what === "archived") title = "Archived";
   else if (kind === of) {
     for (const [stamp, [set, cleared]] of Object.entries(STAMPS)) {
       if (!changed.includes(stamp) || (after[stamp] === undefined && before[stamp] === undefined)) continue;
@@ -388,6 +405,8 @@ export function entryOf(event: Event, reader: Reader): Entry | undefined {
     else if (same(was, is)) continue;
     else if (of === "trip" && (MONEY.test(name) || NOT_ON_A_TRIP.test(name)))
       lines.push({ label: `${label} changed` });
+    else if (kind === "document" && (name === "links" || name === "audience"))
+      lines.push(...namedLines(name, was, is));
     else if (name === "stops") lines.push(...stopLines(kind, was, is, now));
     else if (name === "rateItems") lines.push(...rateLines(was, is));
     else if (name === "review") {

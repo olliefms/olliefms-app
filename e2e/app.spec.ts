@@ -190,7 +190,7 @@ test("shows each person only the sections their scopes allow", async ({ page, br
   await signIn(page, await someone());
   await heading(page, "Home");
   const all = [
-    ...["Home", "Trips", "Loads", "Map", "Customers", "Facilities"],
+    ...["Home", "Trips", "Loads", "Map", "Customers", "Facilities", "Documents"],
     ...["Equipment & drivers", "Maintenance", "Compliance"],
     ...["Billing", "Driver pay", "Expenses", "Fuel tax", "Accounting"],
     ...["Notifications", "Settings", expect.any(String), "About"],

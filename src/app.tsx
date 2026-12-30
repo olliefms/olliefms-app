@@ -27,6 +27,7 @@ import { ask, useCompany } from "./company.js";
 import { ComplianceSection } from "./compliance/ComplianceSection.js";
 import type { AppConfig } from "./config.js";
 import { CustomersSection } from "./customers/CustomersSection.js";
+import { DocumentsSection } from "./documents/DocumentsSection.js";
 import { ExpensesSection } from "./expenses/ExpensesSection.js";
 import { ClosedPage } from "./export/ClosedPage.js";
 import { isSuspended, noteClosed, renewalRefused, SUSPENDED } from "./export/closed.js";
@@ -325,6 +326,7 @@ function SectionPages({ section }: { section: SectionEntry }) {
   if (section.id === "billing") return <BillingSection />;
   if (section.id === "customers") return <CustomersSection />;
   if (section.id === "facilities") return <FacilitiesSection />;
+  if (section.id === "documents") return <DocumentsSection />;
   if (section.id === "fleet") return <FleetSection />;
   if (section.id === "maintenance") return <MaintenanceSection />;
   if (section.id === "compliance") return <ComplianceSection />;

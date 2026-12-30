@@ -17,6 +17,7 @@ import { crew, ISSUES } from "../trips/model.js";
 import { useCan, useNow, useOpenTrips } from "../trips/queries.js";
 import { DocumentList } from "../ui/Documents.js";
 import { Fact, FactGroup, FactGroups } from "../ui/Facts.js";
+import { graceOf, graceSays } from "../ui/Grace.js";
 import { NeedRow } from "../ui/NeedRow.js";
 import { Notes } from "../ui/Notes.js";
 import { Reading } from "../ui/Reading.js";
@@ -186,6 +187,7 @@ function Asked({ load, now }: { load: Load; now: number }) {
                 booked(stop, now),
                 stop.appointmentKind === "fcfs" && "first come, first served",
                 stop.reference && `number ${stop.reference}`,
+                stop.arrivalGrace?.source === "stop" && `grace ${graceSays(stop.arrivalGrace.minutes)}`,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -265,6 +267,9 @@ function Freight({ load }: { load: Load }) {
       <FactGroups>
         <FactGroup title="Order">
           <Fact name="Reference">{load.customerRef}</Fact>
+          <Fact name="Arrival grace">
+            {graceOf(load.stops?.find(({ arrivalGrace: grace }) => grace?.source !== "stop")?.arrivalGrace)}
+          </Fact>
           <Fact name="Loaded miles">
             {((load.miles !== null && load.miles !== undefined) || load.suggestedMiles) && (
               <Miles

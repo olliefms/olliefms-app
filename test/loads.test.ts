@@ -270,7 +270,8 @@ describe("what a form sends", () => {
   });
   it("sends a customer's address whole, and an emptied box as nothing", () => {
     const empty = Object.fromEntries(
-      ["name", "phone", "invoiceEmails", "paymentTermsDays", "creditLimit", "mcNumber", "dotNumber", "notes"]
+      ["name", "phone", "invoiceEmails", "paymentTermsDays", "creditLimit", "arrivalGraceMinutes"]
+        .concat(["mcNumber", "dotNumber", "notes"])
         .concat(["line1", "line2", "city", "state", "postalCode"])
         .map((name) => [name, ""]),
     ) as unknown as CustomerDraft;

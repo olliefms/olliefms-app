@@ -7,6 +7,7 @@ import { boxValue } from "../time.js";
 import { milesHint, saysCalculated } from "../trips/Miles.js";
 import { useCan, useHolds } from "../trips/queries.js";
 import { AddPlace, findPlaces, ZoneAsked } from "../ui/AddPlace.js";
+import { GraceBox, graceDefault, graceSays, useKeepsGrace } from "../ui/Grace.js";
 import { type Choice, Pick } from "../ui/Pick.js";
 import { rowId, sameRows, useRows } from "../ui/rows.js";
 import { EQUIPMENT, type Load, type LoadStop, RATES, type RateType } from "./model.js";
@@ -27,6 +28,8 @@ export interface StopDraft {
   end: string;
   reference: string;
   notes: string;
+  /** Minutes, or blank for the load's. */
+  grace: string;
   /** Said by hand, where the place has no time zone on file. */
   zone: string;
 }
@@ -48,6 +51,7 @@ const freshStop = (type: LoadStop["type"]): StopDraft => ({
   end: "",
   reference: "",
   notes: "",
+  grace: "",
   zone: "",
 });
 
@@ -65,6 +69,7 @@ export const stopDraft = (stop: LoadStop): StopDraft => ({
   end: stop.appointmentEnd ? boxValue(Date.parse(stop.appointmentEnd), stop.timezone) : "",
   reference: stop.reference ?? "",
   notes: stop.notes ?? "",
+  grace: stop.arrivalGraceMinutes?.toString() ?? "",
   zone: "",
 });
 const rateDraft = (line: NonNullable<Load["rateItems"]>[number]): RateDraft => ({
@@ -98,6 +103,9 @@ export function stopEntries(now: StopDraft[], was: StopDraft[]): StopEntry[] | u
         : {}),
       ...(stop.reference === (old?.reference ?? "") ? {} : { reference: stop.reference || null }),
       ...(stop.notes === (old?.notes ?? "") ? {} : { notes: stop.notes || null }),
+      ...(stop.grace === (old?.grace ?? "")
+        ? {}
+        : { arrivalGraceMinutes: stop.grace ? Number(stop.grace) : null }),
     };
   });
   return sameRows(now, was) && entries.every((entry) => Object.keys(entry).length === 1)
@@ -135,6 +143,7 @@ type Fields = Record<
   | "customerRef"
   | "commodity"
   | "equipmentType"
+  | "arrivalGraceMinutes"
   | (typeof NUMBERS)[number][0]
   | (typeof WORDS)[number][0],
   string
@@ -147,6 +156,7 @@ const fieldsOf = (load: Load | undefined): Fields => {
     customerRef: text(load?.customerRef),
     commodity: text(load?.commodity),
     equipmentType: text(load?.equipmentType),
+    arrivalGraceMinutes: text(load?.arrivalGraceMinutes),
     weightLbs: text(load?.weightLbs),
     pieceCount: text(load?.pieceCount),
     // Calculated miles are left out: sent back as they were, they would count as entered from then on.
@@ -158,7 +168,7 @@ const fieldsOf = (load: Load | undefined): Fields => {
 };
 /** Only the boxes that changed, as the server takes them. */
 export function changedFields(now: Fields, was: Fields): Patch {
-  const numbers = new Set<string>(NUMBERS.map(([name]) => name));
+  const numbers = new Set<string>(["arrivalGraceMinutes", ...NUMBERS.map(([name]) => name)]);
   return Object.fromEntries(
     Object.entries(now)
       .filter(([name, value]) => value.trim() !== was[name as keyof Fields].trim())
@@ -220,6 +230,11 @@ export function LoadForm({ load: given }: { load?: Load }) {
   const [billingOnly, setBillingOnly] = useState(load?.kind === "administrative");
   const [hazmat, setHazmat] = useState(!!load?.hazmat);
   const [adding, setAdding] = useState<string>();
+  const graced = useKeepsGrace(load);
+  // What the customer's is shows only in a stop that goes by it.
+  const theirs =
+    customer?.id === load?.customer?.id &&
+    load?.stops?.find(({ arrivalGrace }) => arrivalGrace?.source === "customer")?.arrivalGrace;
 
   const [guard] = useState(() => openedOn("load"));
   const save = useLoadSave(async (body: Patch, idempotencyKey) => {
@@ -265,9 +280,11 @@ export function LoadForm({ load: given }: { load?: Load }) {
   return (
     <>
       <h1>{load ? `Edit ${load.loadNumber}` : "New load"}</h1>
-      {locked && <p className="old">Invoiced: only internal notes and unbilled charges can change.</p>}
+      {locked && (
+        <p className="old">Invoiced: only internal notes, arrival grace and unbilled charges can change.</p>
+      )}
       <form className="form" onSubmit={send}>
-        <fieldset className="card" disabled={locked}>
+        <fieldset className="card">
           <legend>Order</legend>
           <Pick
             label="Customer"
@@ -292,6 +309,7 @@ export function LoadForm({ load: given }: { load?: Load }) {
               Load number
               <input
                 maxLength={64}
+                disabled={locked}
                 required={!!load}
                 placeholder={load ? undefined : "Assigned automatically"}
                 value={fields.loadNumber}
@@ -300,8 +318,20 @@ export function LoadForm({ load: given }: { load?: Load }) {
             </label>
             <label className="field">
               Customer reference
-              <input maxLength={100} value={fields.customerRef} onChange={set("customerRef")} />
+              <input
+                maxLength={100}
+                disabled={locked}
+                value={fields.customerRef}
+                onChange={set("customerRef")}
+              />
             </label>
+            {graced && !billingOnly && (
+              <GraceBox
+                value={fields.arrivalGraceMinutes}
+                set={(arrivalGraceMinutes) => setFields({ ...fields, arrivalGraceMinutes })}
+                usual={theirs ? `Customer's: ${graceSays(theirs.minutes)}` : "Customer's"}
+              />
+            )}
           </div>
           {!load && (
             <label>
@@ -323,6 +353,16 @@ export function LoadForm({ load: given }: { load?: Load }) {
                 stop={stop}
                 number={i + 1}
                 locked={locked}
+                grace={
+                  graced
+                    ? graceDefault(
+                        fields.arrivalGraceMinutes === was.fields.arrivalGraceMinutes &&
+                          customer?.id === load?.customer?.id
+                          ? load?.stops?.find(({ id }) => id === stop.id)?.arrivalGrace
+                          : undefined,
+                      )
+                    : undefined
+                }
                 set={(change) => stopRows.set(stop.key, change)}
                 addPlace={may("facilities.create") ? () => setAdding(stop.key) : undefined}
                 up={i > 0 ? () => stopRows.move(i, -1) : undefined}
@@ -515,12 +555,14 @@ function StopBoxes(props: {
   stop: StopDraft;
   number: number;
   locked: boolean;
+  /** What a stop without one of its own goes by; undefined where the server keeps none. */
+  grace: string | undefined;
   set: (change: Partial<StopDraft>) => void;
   addPlace: (() => void) | undefined;
   up: (() => void) | undefined;
   remove: (() => void) | undefined;
 }) {
-  const { stop, number, locked, set, addPlace, up, remove } = props;
+  const { stop, number, locked, grace, set, addPlace, up, remove } = props;
   const { client } = useInstall().session;
   return (
     <fieldset className="stop" id={rowId(stop.key)} tabIndex={-1}>
@@ -581,6 +623,9 @@ function StopBoxes(props: {
                 onChange={(e) => set({ end: e.target.value })}
               />
             </label>
+            {grace !== undefined && (
+              <GraceBox value={stop.grace} set={(value) => set({ grace: value })} usual={grace} />
+            )}
           </>
         )}
       </div>

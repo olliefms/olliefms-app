@@ -324,6 +324,16 @@ export function appointment(
   return `${kind} ${told ? clock(appointmentStart, timezone) : when(appointmentStart, timezone, now)}${end}`;
 }
 
+/** Whether a truck came, or is to come, after the time booked and yet isn't late. */
+export function withinGrace(stop: Stop): boolean {
+  const due = stop.appointmentEnd ?? stop.appointmentStart;
+  const comes = stop.actualArrival ?? stop.eta;
+  if (!due || !comes || !stop.arrivalGrace?.minutes || stop.skipped) return false;
+  // Where arriving and leaving are the same moment, nobody knows when it came.
+  if (stop.actualArrival ? stop.lateMinutes !== 0 : stop.runningLateMinutes) return false;
+  return Date.parse(comes) - Date.parse(due) >= MINUTE;
+}
+
 /**
  * How a trip is going, in the words somebody would use on the phone. An ETA that has
  * passed with nobody arriving says nothing any more, so the clock takes over from it.
@@ -361,9 +371,11 @@ export function headline(trip: Trip, now = Date.now(), plan?: HoursPlan): { titl
   const end = stop.appointmentEnd ?? stop.appointmentStart;
   const due = end ? Date.parse(end) : Number.POSITIVE_INFINITY;
   const eta = stop.eta ? Date.parse(stop.eta) : undefined;
+  // Up to here it isn't late yet. How late it is counts from the appointment all the same.
+  const until = due + (stop.arrivalGrace?.minutes ?? 0) * MINUTE;
   if (stop.runningLateMinutes && eta && eta >= now)
     return { title: `${duration(stop.runningLateMinutes)} late to ${place(stop, trip)}`, tone: "bad" };
-  if (due < now)
+  if (until < now)
     return eta && eta >= now
       ? { title: `${duration((eta - due) / MINUTE)} late to ${place(stop, trip)}`, tone: "bad" }
       : { title: `${duration((now - due) / MINUTE)}+ late to ${place(stop, trip)}`, tone: "bad" };

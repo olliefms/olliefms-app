@@ -10,6 +10,7 @@ import { dayOf, duration, when } from "../time.js";
 import { AddTip, StopTips, tipsOf, useTripTips } from "../tips/Tips.js";
 import { Copy } from "../ui/Copy.js";
 import { DocumentList, fileNames, ScanBox } from "../ui/Documents.js";
+import { graceOf } from "../ui/Grace.js";
 import { Icon } from "../ui/Icon.js";
 import { dial } from "../ui/phone.js";
 import { say } from "../ui/Said.js";
@@ -39,6 +40,7 @@ import {
   type Stop,
   stopTitle,
   type Trip,
+  withinGrace,
 } from "./model.js";
 import { useCan, useHolds } from "./queries.js";
 import { mapsLink, streetOf } from "./Site.js";
@@ -86,6 +88,7 @@ export function StopStep(props: {
     stop.skipped && "Skipped",
     stop.actualDeparture && `Left ${when(stop.actualDeparture, zone, now)}`,
     stop.lateMinutes ? `Arrived ${duration(stop.lateMinutes)} late` : "",
+    withinGrace(stop) && "Within grace",
     !stop.actualDeparture && !stop.skipped && appointment(stop, now),
     !stop.actualArrival &&
       Math.round(miles) > 0 &&
@@ -223,6 +226,11 @@ function Details(props: { trip: Trip; stop: Stop; planned: Planned | undefined; 
         over &&
         (stop.appointmentStart || stop.unscheduled) &&
         appointment(stop, now)?.replace(/^(Appointment|Planned) /, ""),
+    },
+    {
+      key: "Grace",
+      name: "Arrival grace",
+      says: (stop.appointmentStart || stop.arrivalGrace?.source === "stop") && graceOf(stop.arrivalGrace),
     },
     { key: "Service", name: "Service", says: stop.serviceType && SERVICE[stop.serviceType] },
     { key: "Hours", name: "From driver's hours", says: plannedToo && at(planned.arriveAt) },

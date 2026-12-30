@@ -4,6 +4,7 @@ import { CARRIES, CATEGORIES, STATUS as EXPENSE_STATUS, FUELS, UNITS } from "../
 import { EQUIPMENT, money, paper, RATES } from "../loads/model.js";
 import { dayFull, dayOf, recorded, when } from "../time.js";
 import { STATUS as TRIP_STATUS } from "../trips/model.js";
+import { graceSays } from "../ui/Grace.js";
 
 // The server's journal in the words of the screens: who changed what, from what to what. An event names
 // every field that changed, and gives the values of those its reader may see.
@@ -71,6 +72,7 @@ const LABELS: Record<string, string> = {
   appointmentEnd: "Appointment end",
   appointmentKind: "Appointment type",
   geofencePaused: "Geofence paused",
+  arrivalGraceMinutes: "Arrival grace",
 };
 /** A trip's notes go to its driver; a load's never do. */
 const labelOf = (kind: string, name: string): string =>
@@ -109,6 +111,8 @@ const ID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 function say(kind: string, name: string, value: unknown, zone: string | undefined, now: number) {
   if (value === null || value === undefined || value === "") return "None";
   if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (name === "arrivalGraceMinutes" && typeof value === "number")
+    return value ? graceSays(value) : "None (strict)";
   if (typeof value === "number")
     return MONEY.test(name) ? price(value) : value.toLocaleString("en-US", { maximumFractionDigits: 4 });
   if (typeof value === "string") {
@@ -160,6 +164,7 @@ const STOP = [
   "appointmentKind",
   "appointmentStart",
   "appointmentEnd",
+  "arrivalGraceMinutes",
   "reference",
   "eta",
   "actualArrival",

@@ -80,6 +80,17 @@ describe("a trip's headline", () => {
     [run({ eta: h(2) }), "En route to Memphis", "good"],
     [run({ appointmentStart: h(-1) }), "1h+ late to Memphis", "bad"],
     [run({ appointmentStart: h(-3), eta: h(-3.1) }), "3h+ late to Memphis", "bad"],
+    // Within the grace it isn't late; past it, lateness counts from the appointment.
+    [
+      run({ appointmentStart: h(-1), eta: h(0.5), arrivalGrace: { minutes: 120, source: "customer" } }),
+      "En route to Memphis",
+      "good",
+    ],
+    [
+      run({ appointmentStart: h(-3), arrivalGrace: { minutes: 120, source: "load" } }),
+      "3h+ late to Memphis",
+      "bad",
+    ],
     [run({ appointmentStart: h(2), eta: h(-1) }), "ETA to Memphis passed 1h ago", "watch"],
     [
       trip("dispatched", [stop("pickup", "Dallas", { appointmentStart: h(72) }), stop("delivery", "Waco")]),

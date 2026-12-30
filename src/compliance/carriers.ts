@@ -53,19 +53,7 @@ export function useLeases(archived: "false" | "true" = "false") {
     queryKey: ["compliance", "leases", archived],
     enabled: allowed,
     refetchInterval: useEvery(),
-    queryFn: async ({ signal }) => {
-      const leases: Lease[] = [];
-      let cursor: string | undefined;
-      do {
-        const page = await client.leases
-          .list({ archived, limit: 200, ...(cursor ? { cursor } : {}) }, { signal })
-          .catch(none);
-        if (!page) return null;
-        leases.push(...page.items);
-        cursor = page.nextCursor ?? undefined;
-      } while (cursor);
-      return leases;
-    },
+    queryFn: ({ signal }) => everyLease(client, signal, archived).catch(none),
   });
 }
 
@@ -82,10 +70,20 @@ export function useLease(id: string, fresh = false) {
 /** Whether there is anything about leases to show: none on an older server, or where nobody has one. */
 export const useLeased = (): boolean => !!useLeases().data?.length;
 
-/** The carriers the company leases trucks to. */
+export async function everyLease(
+  client: OllieClient,
+  signal: AbortSignal,
+  archived: "false" | "true" = "false",
+): Promise<Lease[]> {
+  const leases: Lease[] = [];
+  for await (const lease of client.leases.listAll({ archived, limit: 200 }, { signal })) leases.push(lease);
+  return leases;
+}
+
+/** The carriers the company has trucks leased to, now or soon. */
 export const findCarriers =
   (client: OllieClient) =>
   async (q: string, signal: AbortSignal): Promise<Choice[]> =>
-    carriersOf((await client.leases.list({ limit: 200 }, { signal })).items)
+    carriersOf((await everyLease(client, signal)).filter(isLive))
       .filter(({ name }) => name.toLowerCase().includes(q.toLowerCase()))
       .map(({ id, name }) => ({ id: `carrier:${id}`, label: name }));

@@ -58,7 +58,17 @@ test("a lease is entered, a truck comes off it, and it is renewed", async ({ pag
   await row.getByRole("button", { name: /^Remove/ }).click();
   await page.getByLabel(/^First day off the lease/).fill(day(5));
   await button(page, "Remove", true).click();
-  await expect(trucks.getByRole("columnheader", { name: "Last day" })).toBeVisible();
+  await expect(row.getByRole("button", { name: /^Edit/ })).toBeVisible();
+  // Taken off on the wrong day, which can be put right.
+  await row.getByRole("button", { name: /^Edit/ }).click();
+  await page.getByLabel(/^First day off the lease/).fill(day(-2));
+  await button(page, "Save", true).click();
+  await expect
+    .poll(async () => {
+      const { items } = await meanwhile("GET", `leases?truckId=${other.id}`);
+      return items[0].trucks.map(({ removedOn }: { removedOn: string | null }) => removedOn).sort();
+    })
+    .toEqual([day(-2), null]);
 
   await button(page, "Renew").click();
   await expect(page.getByLabel("Starts", { exact: true })).toHaveValue(day(301));
@@ -85,6 +95,9 @@ test("a lease is changed and archived, and a refusal says what is in the way", a
   if (await search.isVisible()) await search.fill(truck.unitNumber);
   await expect(units).toContainText(`${truck.unitNumber} ${name}`);
   await units.getByRole("checkbox", { name: truck.unitNumber }).check();
+  // Enter in the search only searches.
+  if (await search.isVisible()) await search.press("Enter");
+  await expect(page.locator("dialog[open]")).toBeVisible();
   await button(page, "Add", true).click();
   await expect(page.locator("dialog").getByRole("alert")).toContainText(name);
   await button(page, "Cancel").click();
@@ -104,6 +117,46 @@ test("a lease is changed and archived, and a refusal says what is in the way", a
   await expect(button(page, "Restore")).toBeVisible();
   await page.goto("/compliance/leases?show=archived");
   await expect(page.getByRole("row").filter({ hasText: name }).first()).toBeVisible();
+});
+
+test("a truck sold meanwhile isn't on the renewed lease", async ({ page }) => {
+  const { name, carrier, truck, tag } = await leasing();
+  const { truck: sold } = await equipment();
+  const lease = await meanwhile("POST", "leases", {
+    carrierId: carrier.id,
+    startsOn: day(-60),
+    endsOn: day(9),
+    number: tag,
+    truckIds: [truck.id, sold.id],
+  });
+  await meanwhile("PATCH", `trucks/${sold.id}`, { archived: true });
+  await signIn(page, await someone("fleet_manager"), `/compliance/leases/${lease.id}`);
+  await button(page, "Renew").click();
+  await expect(page.getByText("Trucks (1 selected)")).toBeVisible();
+  await button(page, "Add lease").click();
+  await expect(page.getByText("Starts later")).toBeVisible();
+  await heading(page, `Lease to ${name}`);
+});
+
+test("somebody who sees no rates isn't told that the agreement is broken", async ({ page }) => {
+  const { name, carrier, truck } = await leasing();
+  const agreement = await filed({ type: "lease_agreement" });
+  const lease = await meanwhile("POST", "leases", {
+    carrierId: carrier.id,
+    startsOn: day(-9),
+    truckIds: [truck.id],
+    documentIds: [agreement.id],
+  });
+  await signIn(page, await someone("safety"), `/compliance/leases/${lease.id}`);
+  await heading(page, `Lease to ${name}`);
+  await expect(page.getByText("A document with rates isn't shown to you.")).toBeVisible();
+  await expect(page.getByText("Trucks must carry the lease or a statement of it.")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  // A carrier leased to already can be found without seeing customers.
+  await page.goto("/compliance/leases");
+  await button(page, "New lease").click();
+  await page.getByRole("combobox", { name: "Carrier" }).fill(name);
+  await expect(page.getByRole("listbox").getByRole("option", { name })).toBeVisible();
 });
 
 test("a carrier's permit is entered once, and stands behind each truck leased to it", async ({ page }) => {
@@ -145,9 +198,15 @@ test("a customer's carrier details are kept beside it", async ({ page }) => {
   const { carrier, name } = await leasing();
   await signIn(page, await someone("fleet_manager"), `/customers/${carrier.id}/edit`);
   await expect(page.getByLabel("Legal name")).toHaveValue(`${name} Inc.`);
+  const details = page.locator("details").filter({ hasText: "Carrier details" });
+  // Folded away, what is wrong in it comes in sight when saving.
+  await page.getByLabel("SCAC").fill("7");
+  await details.locator("summary").click();
+  await expect(page.getByLabel("SCAC")).toBeHidden();
+  await button(page, "Save changes").click();
+  await expect(page.getByLabel("SCAC")).toBeVisible();
   await page.getByLabel("SCAC").fill("lmkb");
   await page.getByLabel("Based at").fill("1 Main Street");
-  const details = page.locator("details").filter({ hasText: "Carrier details" });
   await details.getByLabel("City").fill("Jacksonville");
   await details.getByLabel(/^State or province/).fill("FL");
   await button(page, "Save changes").click();

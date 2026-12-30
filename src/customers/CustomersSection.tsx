@@ -541,6 +541,7 @@ function Form({ customer }: { customer?: Customer }) {
   // A new one is no carrier yet as far as anybody knows: the server has to know the fields.
   const leases = useLeases().data;
   const carries = customer ? "carrier" in customer : !!leases;
+  const [opened, setOpened] = useState(!!customer?.carrier);
   const based = !!form.carrierLine1.trim();
   return (
     <>
@@ -605,7 +606,13 @@ function Form({ customer }: { customer?: Customer }) {
           </fieldset>
         </fieldset>
         {carries && (
-          <details className="card" open={!!customer?.carrier}>
+          <details
+            className="card"
+            open={opened}
+            onToggle={(e) => setOpened(e.currentTarget.open)}
+            // A box that is wrong has to be in sight, or nothing would seem to happen.
+            onInvalidCapture={() => setOpened(true)}
+          >
             <summary>
               <h2>Carrier details</h2>
             </summary>

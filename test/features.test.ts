@@ -64,6 +64,8 @@ it("keeps Compliance for licenses and registrations when permits are off", () =>
   expect(sectionsFor(who).map(({ id }) => id)).toContain("compliance");
   expect(offAt(without("compliance"), "/compliance")).toBeUndefined();
   expect(offAt(without("compliance"), "/compliance/all")).toBe("compliance");
+  expect(offAt(without("compliance"), "/compliance/leases/1")).toBe("compliance");
+  expect(offAt(without("compliance"), "/compliance/carriers/1")).toBe("compliance");
 });
 
 it("knows which feature a page belongs to", () => {

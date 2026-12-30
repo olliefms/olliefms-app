@@ -23,6 +23,7 @@ import {
   type About,
   aboutOf,
   type Document,
+  inBooks,
   isLoose,
   onTrips,
   pathOf,
@@ -274,7 +275,13 @@ function Detail({ document }: { document: Document }) {
           <section className="card list">
             <h2>Shared with drivers</h2>
             {!audience.length && (
-              <p className="muted">{onTrips(document) ? "Only drivers on its trips" : "Not shared"}</p>
+              <p className="muted">
+                {onTrips(document)
+                  ? "Only drivers on its trips"
+                  : inBooks(document)
+                    ? "Only drivers of trucks on its lease"
+                    : "Not shared"}
+              </p>
             )}
             <ul>
               {audience.map((one) => (

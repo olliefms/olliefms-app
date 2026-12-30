@@ -153,6 +153,10 @@ export const isLoose = ({ about, aboutHidden = 0 }: Pick<Document, "about" | "ab
 export const onTrips = ({ links, type }: Pick<Document, "links" | "type">): boolean =>
   !isMoney(type) && links.some(({ kind }) => ["load", "loadStop", "trip", "tripStop"].includes(kind));
 
+/** Whether the crews of leased trucks have it in their permit book. An agreement is there when its lease says so. */
+export const inBooks = ({ links, type }: Pick<Document, "links" | "type">): boolean =>
+  type === "lease_statement" && links.some(({ kind }) => kind === "lease");
+
 /** Whether a record is linked, and not one that names the document itself, which only that record can change. */
 export const isLink = ({ links }: Pick<Document, "links">, { kind, id }: Pick<About, "kind" | "id">) =>
   links.some((link) => link.kind === kind && link.id === id);

@@ -2,7 +2,7 @@ import type { Body, OllieClient } from "@olliefms/sdk";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useInstall, useMe } from "../app.js";
-import { useLeased } from "../compliance/carriers.js";
+import { everyLease, useLeased } from "../compliance/carriers.js";
 import { type DocumentType, paper } from "../loads/model.js";
 import { openedOn, useSaveAbout } from "../save.js";
 import { dayFull, dayOf } from "../time.js";
@@ -19,6 +19,7 @@ import {
   type About,
   type Audience,
   type Document,
+  inBooks,
   isLink,
   isLoose,
   isMoney,
@@ -88,7 +89,7 @@ const finder =
         label: name,
       }));
     if (kind === "lease")
-      return (await client.leases.list({ limit: 200 }, { signal })).items
+      return (await everyLease(client, signal))
         .map(({ id, carrier, number, startsOn }) => ({
           id,
           label: `${carrier.name}, ${number ?? `from ${dayFull(startsOn, dayOf(Date.now()))}`}`,
@@ -410,7 +411,7 @@ export function Actions({ document }: { document: Document }) {
                 title={`Archive ${title}?`}
                 submit="Archive"
                 dismiss="Cancel"
-                words={`${isLoose(document) ? "" : "Records that use it lose it, and may miss a required document. "}${document.audience.length || onTrips(document) ? "Drivers no longer see it. " : ""}It can't be restored.`}
+                words={`${isLoose(document) ? "" : "Records that use it lose it, and may miss a required document. "}${document.audience.length || onTrips(document) || inBooks(document) ? "Drivers no longer see it. " : ""}It can't be restored.`}
                 done={`${title} archived.`}
                 change={() => client.documents.archive(document.id)}
                 reads={READS}
@@ -442,7 +443,11 @@ export const ShareButton = ({ document }: { document: Document }) => (
     sheet={(close) =>
       isMoney(document.type) ? (
         <Refusal title="Share with drivers" close={close}>
-          <p>{paper(document.type)}: drivers never see documents of this type.</p>
+          <p>
+            {document.type === "lease_agreement"
+              ? "Drivers see a lease agreement only in their permit book, once its lease is set to show it."
+              : `${paper(document.type)}: drivers never see documents of this type.`}
+          </p>
         </Refusal>
       ) : (
         <Share document={document} close={close} />

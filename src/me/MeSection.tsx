@@ -74,7 +74,7 @@ function Book() {
         </div>
         <div className="actions">
           <Views />
-          {!!book?.items.length && (
+          {!!(book?.items.length || book?.lease) && (
             <FileButtons
               title="Permit book"
               kind="all"

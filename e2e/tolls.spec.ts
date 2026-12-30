@@ -343,6 +343,29 @@ test("a lost answer creates no expenses twice, and says that they may be there",
   expect(items).toHaveLength(1);
 });
 
+test("a truck's name that comes late still reaches an open form", async ({ page }) => {
+  const own = await billed();
+  await load(own.account.id, own.digits, [[`Slow ${own.tag}`, 7]]);
+  let answer = () => {};
+  const asked = new Promise<void>((done) => {
+    answer = done;
+  });
+  await page.route(/\/v1\/trucks\?/, async (route) => {
+    await asked;
+    await route.continue();
+  });
+  await signIn(page, await someone(), `/expenses/tolls/all?q=Slow ${own.tag}`);
+  await page
+    .getByRole("row")
+    .filter({ hasText: `Slow ${own.tag}` })
+    .getByRole("button", { name: /^Edit/ })
+    .click();
+  const unit = sheet(page).getByRole("combobox", { name: "Truck or trailer" });
+  await expect(unit).toHaveValue("Current");
+  answer();
+  await expect(unit).toHaveValue(own.unit);
+});
+
 test("tolls that change at the last moment are shown again first", async ({ page }) => {
   const own = await billed();
   await load(own.account.id, own.digits, [[`First ${own.tag}`, 44]]);

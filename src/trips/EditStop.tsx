@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useInstall } from "../app.js";
 import { openedOn } from "../save.js";
 import { boxValue } from "../time.js";
+import { GraceBox, graceDefault, ownGrace } from "../ui/Grace.js";
 import { Sheet, Zoned } from "../ui/Sheet.js";
 import { place, type Stop, type Trip } from "./model.js";
 import { useTripSave } from "./queries.js";
@@ -132,13 +133,14 @@ export function EditStop(props: {
   );
 }
 
-type Booking = { kind: string; start: string; end: string; reference: string; notes: string };
+type Booking = { kind: string; start: string; end: string; reference: string; notes: string; grace: string };
 const bookingOf = (stop: Stop): Booking => ({
   kind: stop.appointmentKind ?? "to_schedule",
   start: box(stop.appointmentStart, stop.timezone),
   end: box(stop.appointmentEnd, stop.timezone),
   reference: stop.loadStop?.reference ?? "",
   notes: stop.loadStop?.notes ?? "",
+  grace: ownGrace(stop.arrivalGrace),
 });
 
 /** What changed of a load's stop. A booking goes whole, as its kind says which times it has. */
@@ -160,6 +162,9 @@ export function bookingPatch(
           }),
     ...(now.reference.trim() === was.reference.trim() ? {} : { reference: now.reference.trim() || null }),
     ...(now.notes.trim() === was.notes.trim() ? {} : { notes: now.notes.trim() || null }),
+    ...(now.grace === was.grace || now.kind === "to_schedule"
+      ? {}
+      : { arrivalGraceMinutes: now.grace ? Number(now.grace) : null }),
   };
 }
 
@@ -177,6 +182,7 @@ export function EditBooking({ trip, stop: live, close }: { trip: Trip; stop: Sto
     appointmentEnd: s.appointmentEnd,
     reference: s.loadStop?.reference,
     notes: s.loadStop?.notes,
+    arrivalGraceMinutes: ownGrace(s.arrivalGrace),
   }));
   const save = useTripSave(async (body: Body<"loads.updateStop">, idempotencyKey) => {
     await unchanged(idempotencyKey, body);
@@ -189,7 +195,7 @@ export function EditBooking({ trip, stop: live, close }: { trip: Trip; stop: Sto
   const [reached] = useState(!!live.actualArrival);
   return (
     <Sheet
-      title={`${reached ? "Edit number and notes" : "Edit appointment"}, ${place(stop, trip)}`}
+      title={`${!reached ? "Edit appointment" : stop.arrivalGrace ? "Edit number, grace and notes" : "Edit number and notes"}, ${place(stop, trip)}`}
       submit="Save"
       busy={save.isPending}
       problem={save.error?.message}
@@ -233,6 +239,13 @@ export function EditBooking({ trip, stop: live, close }: { trip: Trip; stop: Sto
               />
             </label>
           </>
+        )}
+        {stop.arrivalGrace && now.kind !== "to_schedule" && (
+          <GraceBox
+            value={now.grace}
+            set={(grace) => setNow({ ...now, grace })}
+            usual={graceDefault(stop.arrivalGrace)}
+          />
         )}
       </div>
       <label className="field">

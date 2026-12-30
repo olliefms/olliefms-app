@@ -252,6 +252,8 @@ export const choices = (statement: Statement, change: LoadIn): LoadIn[] => [
     .filter(({ chosen, loadId }) => chosen && loadId !== change.loadId)
     .map(({ reason, note, ...load }) => {
       const { loadId } = load;
+      if (load.choice) return { loadId, reason, note, treatment: load.choice };
+      // From here on for servers before 51f75a3, which don't say what was chosen.
       // One that has become unclear is no longer said, only its reason. It was to pay the invoice.
       const unclear = statement.checks.some(
         (check) => check.code === "settle_unclear" && check.loadId === loadId,

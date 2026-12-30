@@ -1494,6 +1494,12 @@ nav.actions {
   .units :is(td.amount, .acts) {
     white-space: nowrap;
   }
+  .units .acts > .actions {
+    justify-content: flex-end;
+  }
+  .units tr:has(> .acts .button) > :is(th, td) {
+    vertical-align: middle;
+  }
 }
 @media (min-width: 761px) {
   .list .units {
@@ -1502,6 +1508,28 @@ nav.actions {
   .trip > div > .card > .units {
     min-width: 560px;
   }
+  .trip > div:nth-child(2) > .card > .units {
+    min-width: 0;
+  }
+}
+.views.below + .actions {
+  margin-bottom: var(--gap);
+}
+.toll-list > .top {
+  margin-bottom: 8px;
+}
+.toll-list > .top > h2 {
+  margin: 0;
+}
+.toll-ready {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap);
+}
+.toll-ready p {
+  margin: 0;
 }
 
 /* One trip */
@@ -2707,6 +2735,10 @@ dd.offer {
 .form > .card > .ticks.many > legend {
   grid-column: 1 / -1;
 }
+.pair > .field > input {
+  width: 100%;
+  min-width: 0;
+}
 .pair > .ticks {
   grid-column: 1 / -1;
 }
@@ -3514,7 +3546,7 @@ fieldset.held {
     min-height: 26px;
   }
   .shell {
-    grid-template-columns: 216px minmax(0, 1fr);
+    grid-template-columns: 232px minmax(0, 1fr);
   }
   .menu {
     gap: 12px;

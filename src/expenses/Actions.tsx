@@ -4,6 +4,7 @@ import { useNavigate } from "react-router";
 import { useInstall, useMe } from "../app.js";
 import { money } from "../loads/model.js";
 import { addDays, dayFull, here } from "../time.js";
+import { useTollsOf } from "../tolls/Under.js";
 import { useCan, useHolds, useOn } from "../trips/queries.js";
 import { useBoxes } from "../ui/boxes.js";
 import { fileNames, fileScan, NamedDocuments, ScanBox, useNamed } from "../ui/Documents.js";
@@ -297,19 +298,29 @@ type Linked = "driverId" | "truckId" | "trailerId" | "tripId" | "loadId";
 /** Records an expense, or changes one. A driver records only their own, without what the office decides. */
 export function ExpenseForm(props: { expense?: Expense; start?: Start; close: () => void }) {
   const { waits } = useFleetClock();
+  const tolls = useTollsOf(props.expense);
   // A day and a time mean nothing until it is known whose clock they are on.
   return waits ? (
     <ReadingSheet query={waits} what="Expense" close={props.close}>
       {null}
     </ReadingSheet>
   ) : (
-    <Form {...props} />
+    // What its tolls decide can't be changed here, so that is known before the form is.
+    <ReadingSheet query={tolls.query} what="Expense" close={props.close}>
+      <Form {...props} tolls={tolls.held} />
+    </ReadingSheet>
   );
 }
 
-function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
+function Form(props: {
+  expense?: Expense;
+  start?: Start;
+  /** Whether tolls were put under it, or it was made from them. */
+  tolls?: "attached" | "booked" | undefined;
+  close: () => void;
+}) {
   const on = useOn();
-  const { start, close } = props;
+  const { start, tolls, close } = props;
   const { client } = useInstall().session;
   const [expense] = useState(props.expense);
   const may = useCan();
@@ -482,19 +493,30 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
           Rejected{expense.review?.note ? `: ${expense.review.note}` : "."} Saving resubmits it for review.
         </p>
       )}
+      {tolls && (
+        <p className="old">
+          {tolls === "booked"
+            ? "Made from tolls. To change its amount, day, vehicle, driver or trip, delete or void it and create it again."
+            : "It has tolls under it. To change its amount, category or payer, remove them first."}
+        </p>
+      )}
+      {!tolls && (
+        <div className="pair">
+          {boxes.choice("category", "Category", CATEGORIES, "Choose one")}
+          {boxes.dollars("amount", "Amount, $", { required: true, most: MOST })}
+        </div>
+      )}
+      {tolls !== "booked" && (
+        <div className="pair">
+          {boxes.day("incurredOn", "Day", { required: true, max: known ? today : "" })}
+          <label className="field">
+            {zone === here ? "Time" : <Zoned words="Time" zone={zone} />}
+            <input type="time" value={now.time ?? ""} onChange={(e) => set("time", e.target.value)} />
+          </label>
+        </div>
+      )}
       <div className="pair">
-        {boxes.choice("category", "Category", CATEGORIES, "Choose one")}
-        {boxes.dollars("amount", "Amount, $", { required: true, most: MOST })}
-      </div>
-      <div className="pair">
-        {boxes.day("incurredOn", "Day", { required: true, max: known ? today : "" })}
-        <label className="field">
-          {zone === here ? "Time" : <Zoned words="Time" zone={zone} />}
-          <input type="time" value={now.time ?? ""} onChange={(e) => set("time", e.target.value)} />
-        </label>
-      </div>
-      <div className="pair">
-        {boxes.choice("paidBy", "Paid by", own ? { driver: "Me", company: "Company" } : PAID)}
+        {!tolls && boxes.choice("paidBy", "Paid by", own ? { driver: "Me", company: "Company" } : PAID)}
         {boxes.line("vendor", "Merchant")}
       </div>
       {fuel && (
@@ -548,25 +570,29 @@ function Form(props: { expense?: Expense; start?: Start; close: () => void }) {
       )}
       {!own && (
         <>
-          <div className="pair">
-            {pick("driverId", "Driver", holders("driver"))}
-            {pick("truckId", "Truck", holders("truck"))}
-          </div>
-          <div className="pair">
-            {pick("trailerId", "Trailer", holders("trailer"))}
-            {may("trips.list") &&
-              pick("tripId", "Trip", async (q, signal) => {
-                const { items } = await client.trips.list(
-                  { limit: 10, order: "newest", ...(q ? { q } : {}) },
-                  { signal },
-                );
-                return items.map((trip) => ({
-                  id: trip.id,
-                  label: trip.tripNumber,
-                  more: trip.drivers.map(({ name }) => name).join(" and "),
-                }));
-              })}
-          </div>
+          {tolls !== "booked" && (
+            <div className="pair">
+              {pick("driverId", "Driver", holders("driver"))}
+              {pick("truckId", "Truck", holders("truck"))}
+            </div>
+          )}
+          {tolls !== "booked" && (
+            <div className="pair">
+              {pick("trailerId", "Trailer", holders("trailer"))}
+              {may("trips.list") &&
+                pick("tripId", "Trip", async (q, signal) => {
+                  const { items } = await client.trips.list(
+                    { limit: 10, order: "newest", ...(q ? { q } : {}) },
+                    { signal },
+                  );
+                  return items.map((trip) => ({
+                    id: trip.id,
+                    label: trip.tripNumber,
+                    more: trip.drivers.map(({ name }) => name).join(" and "),
+                  }));
+                })}
+            </div>
+          )}
           <div className="pair">
             {may("loads.list") &&
               pick("loadId", "Load", async (q, signal) => {

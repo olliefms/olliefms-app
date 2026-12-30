@@ -147,7 +147,8 @@ export function loadSays(load: Load, now = Date.now()): { title: string; tone: T
   if (!stop.appointmentStart) return { title: `${does}, no appointment yet`, tone: "quiet" };
   const due = Date.parse(stop.appointmentEnd ?? stop.appointmentStart);
   const time = when(stop.appointmentStart, stop.timezone, now);
-  if (due < now) return { title: `Was due ${time}`, tone: "bad" };
+  const grace = (stop.arrivalGrace?.minutes ?? 0) * MINUTE;
+  if (due < now) return { title: `Was due ${time}`, tone: due + grace < now ? "bad" : "watch" };
   return {
     title: `${does} ${time}`,
     tone: phase === "uncovered" && due - now < DAY ? "watch" : "quiet",

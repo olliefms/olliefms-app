@@ -10,6 +10,7 @@ import { OLD } from "../map/route.js";
 import { useDevices } from "../settings/queries.js";
 import { healthSays, STATUS as TABLET_STATUS } from "../settings/tablets.js";
 import { ago, dayFull, dayOf, when } from "../time.js";
+import { TagsIn } from "../tolls/Tags.js";
 import { DriverHours } from "../trips/Hours.js";
 import { routeName, running } from "../trips/model.js";
 import { useCan, useNow, useOpenTrips, usePositions, useTrucks } from "../trips/queries.js";
@@ -396,6 +397,7 @@ function AboutUnit({ kind, unit }: { kind: "truck" | "trailer"; unit: Truck | Tr
           <Fact name="Year and make">{!truck && [unit.year, unit.make].filter(Boolean).join(" ")}</Fact>
           <Fact name="VIN">{unit.vin}</Fact>
           <Fact name="Plate">{[unit.plate, unit.plateState].filter(Boolean).join(", ")}</Fact>
+          <TagsIn kind={kind} id={unit.id} />
           {truck && (
             <>
               <Fact name="Registered weight">

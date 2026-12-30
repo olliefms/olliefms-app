@@ -149,7 +149,14 @@ describe("an edit of a stop", () => {
     });
   });
   it("sends a booking whole, without times when it isn't scheduled", () => {
-    const booked = { kind: "appointment", start: "2026-12-22T09:00", end: "", reference: "", notes: "" };
+    const booked = {
+      kind: "appointment",
+      start: "2026-12-22T09:00",
+      end: "",
+      reference: "",
+      notes: "",
+      grace: "",
+    };
     expect(bookingPatch(booked, booked, raw)).toEqual({});
     expect(bookingPatch({ ...booked, reference: " 88213 " }, booked, raw)).toEqual({ reference: "88213" });
     expect(bookingPatch({ ...booked, kind: "fcfs", end: "2026-12-22T15:00" }, booked, raw)).toEqual({
@@ -157,6 +164,8 @@ describe("an edit of a stop", () => {
       appointmentStart: raw.appointmentStart,
       appointmentEnd: "2026-12-22T15:00",
     });
+    expect(bookingPatch({ ...booked, grace: "0" }, booked, raw)).toEqual({ arrivalGraceMinutes: 0 });
+    expect(bookingPatch(booked, { ...booked, grace: "120" }, raw)).toEqual({ arrivalGraceMinutes: null });
     expect(bookingPatch({ ...booked, kind: "to_schedule" }, booked, raw)).toEqual({
       appointmentKind: "to_schedule",
     });

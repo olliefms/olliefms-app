@@ -350,9 +350,14 @@ test.describe("with a theme", () => {
         async (route) => {
           const answer = await route.fetch();
           const json = await answer.json();
-          for (const section of json.sections) section.total = 27;
+          for (const section of json.sections) section.total = 120;
           await route.fulfill({ response: answer, json });
         },
+      );
+      // Home would count for itself what it lists.
+      await page.route(
+        (url) => url.pathname === "/v1/attention",
+        (route) => route.abort(),
       );
       await signIn(page, await someone());
       const phone = info.project.name === "phone";
@@ -361,6 +366,8 @@ test.describe("with a theme", () => {
         await page.setViewportSize({ width, height: 800 });
         if (phone && !(await menu.isVisible())) await page.getByRole("button", { name: "More" }).click();
         await expect(menu.getByText(long)).toBeVisible();
+        // The widest count, and only once it is there is a name short of room.
+        await expect(menu.getByRole("link", { name: "Equipment & drivers" })).toContainText("99+");
         const wide = await menu.evaluate((box) =>
           [document.documentElement, box, ...box.querySelectorAll(".name")]
             .filter((one) => one.scrollWidth > one.clientWidth && one.clientWidth > 1)

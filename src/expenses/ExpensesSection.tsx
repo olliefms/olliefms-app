@@ -3,6 +3,11 @@ import { Link, NavLink, Route, Routes } from "react-router";
 import { NotFound, useInstall, useMe, useTitle } from "../app.js";
 import { money } from "../loads/model.js";
 import { addDays, dayFull } from "../time.js";
+import { AccountPage } from "../tolls/AccountPage.js";
+import { BookTolls } from "../tolls/Book.js";
+import { LoadStatement } from "../tolls/Load.js";
+import { useAccounts } from "../tolls/queries.js";
+import { Tolls } from "../tolls/Tolls.js";
 import { useCan, useEvery } from "../trips/queries.js";
 import { useAsked } from "../ui/asked.js";
 import { DayBox } from "../ui/DayBox.js";
@@ -18,12 +23,21 @@ import { CATEGORIES, type Category, type Expense, expenseSays, lookalikes, PAID,
 import { useExpenses, useFleetClock, useNames, useOwnOnly, useWrites } from "./queries.js";
 import { ExpenseRows, whose } from "./Rows.js";
 
-const VIEWS = { today: "Today", all: "All expenses", totals: "Totals" };
+const VIEWS = { today: "Today", all: "All expenses", totals: "Totals", tolls: "Tolls" };
 const LATELY = 30;
 const Some = () => <p className="old">Showing the newest.</p>;
 
-function Views({ view }: { view: keyof typeof VIEWS }) {
+function Views({
+  view,
+  tolls = "open",
+}: {
+  view: keyof typeof VIEWS;
+  tolls?: Parameters<typeof Tolls>[0]["view"];
+}) {
   const writes = useWrites();
+  const may = useCan();
+  // A server from before it had tolls has none to show.
+  const accounts = useAccounts().data;
   useTitle(view === "today" ? "Expenses" : VIEWS[view]);
   return (
     <>
@@ -36,15 +50,31 @@ function Views({ view }: { view: keyof typeof VIEWS }) {
             </NavLink>
             <NavLink to="/expenses/all">{VIEWS.all}</NavLink>
             <NavLink to="/expenses/totals">{VIEWS.totals}</NavLink>
+            {(accounts || view === "tolls") && <NavLink to="/expenses/tolls">{VIEWS.tolls}</NavLink>}
           </nav>
-          {writes && (
-            <Opens main sheet={(close) => <ExpenseForm close={close} />}>
-              Add expense
-            </Opens>
-          )}
+          {view === "tolls"
+            ? may("tolls.import") &&
+              accounts?.some(({ archived }) => !archived) && (
+                <Link className="button" to="/expenses/tolls/load">
+                  Load statement
+                </Link>
+              )
+            : writes && (
+                <Opens main sheet={(close) => <ExpenseForm close={close} />}>
+                  Add expense
+                </Opens>
+              )}
         </div>
       </header>
-      {view === "today" ? <Today /> : view === "all" ? <All /> : <Totals />}
+      {view === "today" ? (
+        <Today />
+      ) : view === "all" ? (
+        <All />
+      ) : view === "tolls" ? (
+        <Tolls view={tolls} />
+      ) : (
+        <Totals />
+      )}
     </>
   );
 }
@@ -476,6 +506,7 @@ function Mine() {
 
 export function ExpensesSection() {
   const own = useOwnOnly();
+  const may = useCan();
   return (
     <Routes>
       <Route index element={own ? <Mine /> : <Views view="today" />} />
@@ -483,6 +514,17 @@ export function ExpensesSection() {
         <>
           <Route path="all" element={<Views view="all" />} />
           <Route path="totals" element={<Views view="totals" />} />
+          {may("tolls.listAccounts") && (
+            <>
+              <Route path="tolls" element={<Views view="tolls" />} />
+              <Route path="tolls/all" element={<Views view="tolls" tolls="all" />} />
+              <Route path="tolls/totals" element={<Views view="tolls" tolls="totals" />} />
+              <Route path="tolls/accounts" element={<Views view="tolls" tolls="accounts" />} />
+              <Route path="tolls/accounts/:id" element={<AccountPage />} />
+            </>
+          )}
+          {may("tolls.import") && <Route path="tolls/load" element={<LoadStatement />} />}
+          {may("tolls.book") && <Route path="tolls/book" element={<BookTolls />} />}
         </>
       )}
       <Route path=":id" element={<ExpensePage />} />

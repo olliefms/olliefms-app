@@ -33,6 +33,7 @@ import {
   type LineIn,
   type LoadIn,
   type Outcome,
+  openChecks,
   type Statement,
   sameLine,
   sameOutcome,
@@ -225,7 +226,7 @@ function Record({ statement, close }: { statement: Statement; close: () => void 
       );
     return client.carrierStatements.record(statement.id, { idempotencyKey });
   });
-  const open = statement.checks.length;
+  const open = openChecks(statement).length;
   return (
     <Sheet
       title="Record this statement"

@@ -4,11 +4,13 @@ import {
   checkSays,
   choices,
   freshLine,
+  hasMore,
   type Line,
   lineIn,
   NO_LOAD,
   nextAfter,
   offBy,
+  openChecks,
   rowOf,
   type Statement,
   sameLine,
@@ -156,4 +158,25 @@ it("has words for each check, with which way it is off", () => {
   expect(says({ code: "paid_short", loadId: "a", amount: -20 })).toBe("L-1 is $20.00 short.");
   expect(says({ code: "expense_maybe_counted", lineId: "l1", amount: 300 })).toContain("“Fuel 0412”");
   expect(says({ code: "newer_than_this" as Check["code"], loadId: "a" })).toBe("L-1 needs a look.");
+});
+
+it("opens a line's other boxes for more than a date", () => {
+  const { extra } = freshLine();
+  expect(hasMore({ extra: { ...extra, occurredOn: "2026-12-20" } })).toBe(false);
+  expect(hasMore({ extra: { ...extra, gross: "900" } })).toBe(true);
+});
+
+it("counts a shortage as open until it is to be written off", () => {
+  const short = { code: "paid_short", blocks: false, loadId: "a" } as Check;
+  const at = (treatment: string, check = short, shortPaid = 50) =>
+    openChecks({
+      checks: [check],
+      loads: [{ loadId: "a", treatment, shortPaid }],
+    } as unknown as Statement).length;
+  expect(at("apply")).toBe(1);
+  expect(at("settle")).toBe(0);
+  // History only, or with no invoice any more, nothing is written off.
+  expect(at("settle", short, 0)).toBe(1);
+  expect(at("settle", { ...short, blocks: true })).toBe(1);
+  expect(at("settle", { ...short, code: "not_invoiced" })).toBe(1);
 });

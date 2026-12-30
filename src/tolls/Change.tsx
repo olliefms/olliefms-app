@@ -75,8 +75,9 @@ export function DisputeSheet({ toll, close }: { toll: Toll; close: () => void })
 }
 
 function About({ toll }: { toll: Toll }) {
-  const { zone, today } = useFleetClock();
+  const { zone: fleet, today } = useFleetClock();
   const accounts = useAccounts().data;
+  const zone = accounts?.find(({ id }) => id === toll.accountId)?.timezone ?? fleet;
   const { flags = [] } = toll;
   return (
     <>
@@ -171,13 +172,14 @@ function Edit({ toll, title, close }: { toll: Toll; title: string; close: () => 
             vehicles: [held.kind === "truck" ? { truckId: held.id } : { trailerId: held.id }],
           }
         : undefined;
+    const named = touched.driver || touched.trip;
+    const vehicle = {
+      truckId: held?.kind === "truck" ? held.id : null,
+      trailerId: held?.kind === "trailer" ? held.id : null,
+    };
     const body: Patch = {
-      ...(other && !tag
-        ? {
-            truckId: held?.kind === "truck" ? held.id : null,
-            trailerId: held?.kind === "trailer" ? held.id : null,
-          }
-        : {}),
+      // Whatever somebody said of this one before gives way to the transponder too.
+      ...(tag && !named ? { rematch: true as const } : other ? vehicle : {}),
       ...(touched.driver ? { driverId: driver?.id ?? null } : {}),
       ...(touched.trip ? { tripId: chosenTrip?.id ?? null } : {}),
       ...(boxes.changed("review")

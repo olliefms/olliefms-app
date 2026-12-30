@@ -63,7 +63,7 @@ test("a statement is loaded, its new transponder named, and its tolls become exp
         `${us(-3)},00${own.digits},NJTP,09:10,Interchange 7A,21.05`,
       ]),
     );
-  await expect(page.getByRole("status").filter({ hasText: "2 tolls, $83.45" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "2 charges, $83.45" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Tolls in the file" })).toContainText(`Carlisle ${own.tag}`);
   await page.getByLabel("Amount due, $").fill("85");
   await expect(page.getByText("$1.55 less than the amount due")).toBeVisible();
@@ -110,7 +110,7 @@ test("a statement is loaded, its new transponder named, and its tolls become exp
     .filter({ hasText: "Interchange 7A" })
     .getByRole("link", { name: "In expense" })
     .click();
-  await expect(card(page, "2 tolls")).toContainText(`Carlisle ${own.tag}`);
+  await expect(card(page, "Tolls (2)")).toContainText(`Carlisle ${own.tag}`);
   await button(page, "Edit", true).click();
   await expect(sheet(page)).toContainText("Made from tolls.");
   await expect(sheet(page).getByLabel("Amount, $")).toHaveCount(0);
@@ -126,14 +126,18 @@ test("columns are named where the file's headings aren't known", async ({ page }
   await page
     .getByLabel("File (CSV)")
     .setInputFiles(file("odd.csv", ["Dt,Device,Where,Amt", `${us(-2)},${own.digits},Gate 4,-5.25`]));
-  await expect(page.getByRole("alert")).toContainText("Choose the columns");
+  // The server doesn't know these headings, so it is told what they look like.
+  await expect(page.getByText("Matched by similar headings. Check them.")).toBeVisible();
   await expect(page.getByLabel("Exit plaza")).toHaveValue("");
   await page.getByLabel("Exit plaza").selectOption({ label: "Where (Gate 4)" });
   await expect(page.getByLabel("Transponder")).toHaveValue("1");
+  await page.getByLabel("Transponder").selectOption("Not in file");
+  await expect(page.getByText(/^Choose the columns that hold/)).toBeVisible();
+  await page.getByLabel("Transponder").selectOption({ label: `Device (${own.digits})` });
   // One line below zero may be a toll or money back.
   await expect(page.getByRole("alert")).toContainText("Some amounts are below zero");
   await page.getByLabel("Below zero is").selectOption("A toll");
-  await expect(page.getByRole("status").filter({ hasText: "1 toll, $5.25" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "1 charge, $5.25" })).toBeVisible();
   await button(page, "Load statement").click();
   await expect(page.getByText(/^Statement loaded/)).toBeVisible();
 
@@ -251,7 +255,7 @@ test("tolls entered as one sum before go under that expense, and can come off it
   await expect(page.getByRole("row").filter({ hasText: own.unit })).toHaveCount(0);
 
   await page.goto(`/expenses/${before.id}`);
-  const under = card(page, "2 tolls");
+  const under = card(page, "Tolls (2)");
   await expect(under).toContainText(`North ${own.tag}`);
   await under.getByRole("button", { name: "Remove tolls" }).click();
   await sheet(page).getByRole("button", { name: "Take off" }).click();
@@ -285,6 +289,18 @@ test("a transponder moves to another truck, and a prepaid account keeps its bala
   const [tag] = (await meanwhile("GET", `tolls/tags?accountId=${own.account.id}`)).items;
   expect(tag.vehicles.map((v: { truckId: string }) => v.truckId)).toEqual([own.truck.id, other.id]);
 
+  // It moved the day before the toll, not today: then the toll is the other truck's.
+  await tags.getByRole("button", { name: /^Edit/ }).click();
+  await sheet(page)
+    .getByLabel(/^Since/)
+    .fill(`${day(-6)}T08:00`);
+  await sheet(page).getByRole("button", { name: "Save" }).click();
+  await expect(sheet(page)).toHaveCount(0);
+  const [put] = (await meanwhile("GET", `tolls/tags?accountId=${own.account.id}`)).items;
+  expect(put.vehicles[0].until).toBe(put.vehicles[1].from);
+  const [toll] = (await meanwhile("GET", `tolls/charges?accountId=${own.account.id}`)).items;
+  expect(toll.truckId).toBe(other.id);
+
   const payments = card(page, "Payments into the account");
   await payments.getByRole("button", { name: "Add payment" }).click();
   await sheet(page).getByLabel("Amount, $").fill("200");
@@ -292,6 +308,39 @@ test("a transponder moves to another truck, and a prepaid account keeps its bala
   await expect(payments).toContainText("$200.00");
   await expect(card(page, "Details")).toContainText("Balance$185.00");
   expect(await wide(page)).toBeLessThanOrEqual(0);
+});
+
+test("tolls billed by plate find their truck once it has the plate", async ({ page }) => {
+  const own = await billed(false);
+  const plate = `P${own.tag}`.toUpperCase();
+  await meanwhile("POST", `tolls/accounts/${own.account.id}/imports`, {
+    lines: [{ amount: 9.5, exitPlaza: `Plate ${own.tag}`, occurredOn: day(-2), plate, plateState: "TN" }],
+  });
+  await signIn(page, await someone(), "/expenses/tolls");
+  const waits = list(page, /^No truck/);
+  const row = waits.getByRole("row").filter({ hasText: `Plate ${own.tag}` });
+  await expect(row).toContainText(`Plate TN ${plate}`);
+  await meanwhile("PATCH", `trucks/${own.truck.id}`, { plate, plateState: "TN" });
+  await waits.getByRole("button", { name: "Match again" }).click();
+  await expect(row).toHaveCount(0);
+});
+
+test("a lost answer creates no expenses twice, and says that they may be there", async ({ page }) => {
+  const own = await billed();
+  const { id: importId } = await load(own.account.id, own.digits, [[`Lost ${own.tag}`, 44]]);
+  // Only this test's own toll goes through, whatever others load meanwhile.
+  await page.route("**/v1/tolls/book", async (route) => {
+    const body = route.request().postDataJSON();
+    const mine = await route.fetch({ postData: JSON.stringify({ ...body, importId }) });
+    return body.dryRun ? route.fulfill({ response: mine }) : route.abort();
+  });
+  await signIn(page, await someone(), "/expenses/tolls/book");
+  await expect(page.getByRole("row").filter({ hasText: own.unit })).toContainText("$44.00");
+  await button(page, "Create 1 expense").click();
+  await expect(page.getByRole("alert")).toContainText("may already be created", { timeout: 20_000 });
+  await expect(button(page, /^Create \d/)).toHaveCount(0);
+  const { items } = await meanwhile("GET", `expenses?truckId=${own.truck.id}`);
+  expect(items).toHaveLength(1);
 });
 
 test("whoever only reads expenses changes nothing, and a driver sees the tolls of their own", async ({
@@ -322,7 +371,7 @@ test("whoever only reads expenses changes nothing, and a driver sees the tolls o
   await page.evaluate(() => localStorage.clear());
   await page.context().clearCookies();
   await signIn(page, username, `/expenses/${groups[0].expenseId}`);
-  await expect(card(page, "1 toll")).toContainText(`Seen ${own.tag}`);
+  await expect(card(page, "Tolls (1)")).toContainText(`Seen ${own.tag}`);
   await expect(page.getByRole("link", { name: "Tolls", exact: true })).toHaveCount(0);
 });
 
@@ -333,4 +382,21 @@ test("a server from before it had tolls shows none", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Tolls", exact: true })).toHaveCount(0);
   await page.goto("/expenses/tolls");
   await expect(page.getByText("Your server doesn't have tolls by plaza yet.")).toBeVisible();
+  const truck = await meanwhile("POST", "trucks", { unitNumber: `W${crypto.randomUUID().slice(0, 6)}` });
+  await page.goto(`/fleet/trucks/${truck.id}`);
+  await heading(page, `Truck ${truck.unitNumber}`);
+  await expect(page.getByText("Transponder")).toHaveCount(0);
+  const expense = await meanwhile("POST", "expenses", {
+    category: "toll",
+    amount: 12,
+    paidBy: "company",
+    incurredOn: day(-1),
+    truckId: truck.id,
+  });
+  await page.goto(`/expenses/${expense.id}`);
+  await button(page, "Edit", true).click();
+  await sheet(page).getByLabel("Amount, $").fill("13");
+  await sheet(page).getByRole("button", { name: "Save" }).click();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page.getByText("$13.00").first()).toBeVisible();
 });

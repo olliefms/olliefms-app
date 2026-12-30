@@ -16,7 +16,7 @@ import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
 import { PlainTable } from "../ui/Table.js";
 import { ZONES, zoneName } from "../ui/zones.js";
-import { type Account, heldSays, type Loaded, tolls } from "./model.js";
+import { type Account, charges, heldSays, type Loaded } from "./model.js";
 import { READS, useAccounts, useTags, useTollSave } from "./queries.js";
 import { TagSheet, whereIs } from "./Tags.js";
 import { StatementUnder } from "./Under.js";
@@ -73,6 +73,12 @@ export function AccountSheet(props: {
         "": `Company's: ${zoneName(zone)}`,
         ...zones,
       })}
+      {!!account?.charged && boxes.changed("timezone") && (
+        <p className="old">
+          Tolls already loaded keep their times. Undo their statements and load them again, or a later file
+          adds the same tolls twice.
+        </p>
+      )}
     </Sheet>
   );
 }
@@ -245,7 +251,7 @@ function Statements({ account }: { account: Account }) {
                             title={`Undo ${nameOf(one)}?`}
                             submit="Undo statement"
                             dismiss="Cancel"
-                            words={`Removes the ${tolls(one.added)}${one.payments ? " and payments" : ""} it added. You can load the file again.`}
+                            words={`${one.added || one.payments ? `Removes the ${charges(one.added)}${one.payments ? " and payments" : ""} it added. ` : ""}${one.changed ? "Amounts it changed go back. " : ""}You can load the file again.`}
                             done="Statement removed."
                             reads={READS}
                             change={() => client.tolls.undoImport(one.id)}

@@ -6,7 +6,7 @@ import { useInstall, useOnline, useTitle } from "../app.js";
 import { nameSays } from "../expenses/model.js";
 import { useFleetClock, useNames } from "../expenses/queries.js";
 import { money } from "../loads/model.js";
-import { Outdated } from "../save.js";
+import { Outdated, refused } from "../save.js";
 import { dayFull } from "../time.js";
 import { useCan, useEvery } from "../trips/queries.js";
 import { Pager, usePiece } from "../ui/Pages.js";
@@ -16,7 +16,7 @@ import { Refusal } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
 import { Table } from "../ui/Table.js";
-import { type Booked, fitting, holds, leftSays, type TollGroup, unitOf } from "./model.js";
+import { type Booked, fitting, holds, leftSays, unitOf } from "./model.js";
 import { READS, useAccounts, useTollSave } from "./queries.js";
 import { TripName } from "./TripName.js";
 
@@ -63,16 +63,19 @@ function Groups({ booked }: { booked: Booked }) {
   const { today } = useFleetClock();
   const { groups, amount, left } = booked;
   const accounts = useAccounts().data ?? [];
-  const [anyway, setAnyway] = useState(false);
   const list = usePiece(groups.map((group, i) => ({ ...group, id: String(i) })));
   const doubtful = [...new Set(groups.flatMap(({ perhapsEntered }) => perhapsEntered))];
-  const [sent] = useState<{ key?: string }>({});
+  // Said of these, and not of another that turns up later.
+  const doubts = [...doubtful].sort().join();
+  const [ticked, setTicked] = useState("");
+  const anyway = !!doubts && ticked === doubts;
+  const [sent, setSent] = useState(false);
   const save = useTollSave(async ({ seen, evenIfEntered }: { seen: string; evenIfEntered: boolean }, key) => {
-    // Others can load a statement or settle a toll meanwhile. The same request again after a lost answer
-    // finds nothing left to book, and the server says again what it made.
-    if (sent.key !== key && asOne(await client.tolls.book({ dryRun: true })) !== seen)
-      throw new Outdated("The tolls changed. Nothing was created. Check the list again.");
-    sent.key = key;
+    // Others can load a statement or settle a toll meanwhile, and a first try whose answer was lost can
+    // have gone through.
+    if (asOne(await client.tolls.book({ dryRun: true })) !== seen)
+      throw new Outdated(`The tolls changed. ${sent ? "" : "Nothing was created. "}Check the list again.`);
+    setSent(true);
     return client.tolls.book({ evenIfEntered }, { idempotencyKey: key });
   });
   const submit = (e: FormEvent) => {
@@ -97,7 +100,19 @@ function Groups({ booked }: { booked: Booked }) {
           Not included: {waits}. <Link to="/expenses/tolls">Review tolls</Link>
         </p>
       )}
-      <Doubles ids={doubtful} groups={groups} />
+      <Doubles ids={doubtful} booked={booked} />
+      {save.error && (
+        <p className="problem" role="alert">
+          {refused(save.error) && !sent ? (
+            save.error.message
+          ) : (
+            <>
+              {save.error.message} The expenses may already be created. Check{" "}
+              <Link to="/expenses/all">All expenses</Link> first.
+            </>
+          )}
+        </p>
+      )}
       <Table
         title="Expenses to create"
         empty="No tolls ready for expenses."
@@ -138,16 +153,11 @@ function Groups({ booked }: { booked: Booked }) {
                   type="checkbox"
                   required
                   checked={anyway}
-                  onChange={(e) => setAnyway(e.target.checked)}
+                  onChange={(e) => setTicked(e.target.checked ? doubts : "")}
                 />
                 These are different tolls from the expenses above
               </label>
             </div>
-          )}
-          {save.error && (
-            <p className="problem" role="alert">
-              {save.error.message}
-            </p>
           )}
           <div className="actions">
             <button type="submit" className="button" disabled={!online || save.isPending}>
@@ -166,7 +176,7 @@ function Groups({ booked }: { booked: Booked }) {
 }
 
 /** Toll expenses entered as one sum before, which may be this same money. */
-function Doubles({ ids, groups }: { ids: string[]; groups: TollGroup[] }) {
+function Doubles({ ids, booked }: { ids: string[]; booked: Booked }) {
   const { client } = useInstall().session;
   const { today } = useFleetClock();
   const queries = useQueries({
@@ -177,7 +187,7 @@ function Doubles({ ids, groups }: { ids: string[]; groups: TollGroup[] }) {
     <section className="card list">
       <h2>May already be entered</h2>
       <ul>
-        {queries.map(({ data: expense }, i) =>
+        {queries.map(({ data: expense, isError }, i) =>
           expense ? (
             <li key={ids[i]}>
               <Link to={`/expenses/${expense.id}`}>{nameSays(expense)}</Link>
@@ -187,11 +197,13 @@ function Doubles({ ids, groups }: { ids: string[]; groups: TollGroup[] }) {
               </span>{" "}
               <Opens
                 about={` ${nameSays(expense)}`}
-                sheet={(close) => <UnderSheet expense={expense} groups={groups} close={close} />}
+                sheet={(close) => <UnderSheet expense={expense} booked={booked} close={close} />}
               >
                 Put under an expense
               </Opens>
             </li>
+          ) : isError ? (
+            <li key={ids[i]}>One expense couldn't be read. Check your connection and reload.</li>
           ) : null,
         )}
       </ul>
@@ -201,10 +213,13 @@ function Doubles({ ids, groups }: { ids: string[]; groups: TollGroup[] }) {
 
 function UnderSheet(props: {
   expense: { id: string; amount: number; category: string };
-  groups: TollGroup[];
+  booked: Booked;
   close: () => void;
 }) {
-  const { expense, groups, close } = props;
+  const { expense, booked, close } = props;
+  const { groups } = booked;
+  const waits = leftSays(booked.left);
+  const [found] = useState<{ ids?: string[] }>({});
   const { client } = useInstall().session;
   const fits = fitting(groups, expense);
   const about = groups.filter(({ perhapsEntered }) => perhapsEntered.includes(expense.id));
@@ -215,7 +230,11 @@ function UnderSheet(props: {
           The expense is {money(expense.amount)} and these tolls come to{" "}
           {money(about.reduce((sum, group) => sum + Math.round(group.amount * 100), 0) / 100)}.
         </p>
-        <p>If they are the same tolls, correct the expense's amount first. Otherwise, create new expenses.</p>
+        <p>
+          {waits
+            ? `Settle the tolls that wait first: ${waits}. They may be part of it.`
+            : "If they are the same tolls, correct the expense's amount first. Otherwise, create new expenses."}
+        </p>
       </Refusal>
     );
   const count = fits.reduce((sum, { charges }) => sum + charges, 0);
@@ -228,7 +247,11 @@ function UnderSheet(props: {
       done="Tolls added to the expense."
       reads={READS}
       change={async (idempotencyKey) => {
+        // The same ones again after a lost answer: by then they can be in the expense and no longer open.
+        if (found.ids)
+          return client.tolls.putUnderExpense(expense.id, { chargeIds: found.ids }, { idempotencyKey });
         const chargeIds: string[] = [];
+        let sum = 0;
         for (const group of fits) {
           const { accountId, truckId, trailerId, tripId, driverId, from, to } = group;
           const ask = {
@@ -250,9 +273,16 @@ function UnderSheet(props: {
               toll.review !== "disputed" &&
               !holds(toll) &&
               !chargeIds.includes(toll.id)
-            )
+            ) {
               chargeIds.push(toll.id);
+              sum += Math.round(toll.amount * 100);
+            }
         }
+        if (chargeIds.length !== count || sum !== Math.round(expense.amount * 100))
+          throw new Outdated(
+            "Money back from another trip or statement is part of these. Put the whole statement under the expense, from its account.",
+          );
+        found.ids = chargeIds;
         return client.tolls.putUnderExpense(expense.id, { chargeIds }, { idempotencyKey });
       }}
       close={close}

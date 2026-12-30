@@ -16,18 +16,20 @@ import { AccountSheet } from "./AccountPage.js";
 import {
   type Chosen,
   COLUMNS,
-  chosenFrom,
+  choose,
   columnsOf,
   type Format,
   firstRows,
-  guess,
   headingsOf,
+  reads,
 } from "./file.js";
-import { type Account, plazaSays, previewSays, readBy, tolls } from "./model.js";
+import { type Account, charges, plazaSays, previewSays, readBy } from "./model.js";
 import { useAccounts, useTollSave } from "./queries.js";
 
 /** The server takes this much of a file's text at once. */
 const LONGEST = 900_000;
+/** And this much on its way there, where each quote and line end counts twice. */
+const MOST = 1_000_000;
 
 export function LoadStatement() {
   const accounts = useAccounts();
@@ -62,7 +64,7 @@ function Load({ accounts }: { accounts: Account[] }) {
   const [file, setFile] = useState<Chosen1>();
   const [problem, setProblem] = useState("");
   const account = accounts.find((one) => one.id === id);
-  const choose = async (chosen: File | undefined) => {
+  const open = async (chosen: File | undefined) => {
     setFile(undefined);
     setProblem("");
     if (!chosen) return;
@@ -70,7 +72,7 @@ function Load({ accounts }: { accounts: Account[] }) {
       return setProblem("Choose a CSV file. Toll company sites offer one, or save the spreadsheet as CSV.");
     const text = await chosen.text();
     if (!text.trim()) return setProblem("The file is empty.");
-    if (text.length > LONGEST)
+    if (text.length > LONGEST || new Blob([JSON.stringify(text)]).size > MOST)
       return setProblem("The file is too large. Load it in parts, such as by month.");
     setFile({ name: chosen.name, text, at: Date.now() });
   };
@@ -94,7 +96,7 @@ function Load({ accounts }: { accounts: Account[] }) {
             <input
               type="file"
               accept=".csv,.txt,text/csv,text/plain"
-              onChange={(e) => choose(e.target.files?.[0])}
+              onChange={(e) => open(e.target.files?.[0])}
             />
           </label>
         </div>
@@ -139,16 +141,16 @@ function Read({ account, file }: { account: Account; file: Chosen1 }) {
   const zone = account.timezone ?? fleet;
   const [headings] = useState(() => headingsOf(firstRows(file.text)));
   const last = account.csvFormat;
-  const [chosen, setChosen] = useState<Chosen>(() =>
-    last?.columns ? chosenFrom(last.columns, headings.headings) : guess(headings),
-  );
-  const [picked, setPicked] = useState(false);
+  const [first] = useState(() => choose(headings, last?.columns));
+  const [chosen, setChosen] = useState<Chosen>(first.chosen);
+  const [picked, setPicked] = useState(first.tell);
+  const [opened, setOpened] = useState(first.tell);
   const ways = useBoxes({
     dates: last?.dates ?? "mdy",
     negative: last?.negative === undefined ? "" : String(last.negative),
   });
   const own = picked || ways.changed("dates") || ways.changed("negative");
-  const lacks = picked && !((chosen.date || chosen.posted) && chosen.amount);
+  const lacks = picked && !reads(chosen);
   const format: Format | undefined = own
     ? {
         ...(picked
@@ -175,7 +177,9 @@ function Read({ account, file }: { account: Account; file: Chosen1 }) {
     client.tolls.import(account.id, body, { idempotencyKey }),
   );
   const { held, problem, send } = useHeld(save);
-  const nothing = !!data && !data.added && !data.changed && !data.payments;
+  // After a lost answer it may all be there because of this very form, which asks again to be told.
+  const nothing = !held && !!data && !data.added && !data.changed && !data.payments;
+  if ((wrong?.columns || lacks) && !opened) setOpened(true);
   const due = boxes.typed("amountDue");
   const off = data && due ? Math.round(Number(due) * 100) - Math.round(data.total * 100) : 0;
   const submit = (e: FormEvent) => {
@@ -222,7 +226,9 @@ function Read({ account, file }: { account: Account; file: Chosen1 }) {
       <fieldset className="card" disabled={held}>
         <legend>File</legend>
         {lacks ? (
-          <p className="old">Choose at least the date and amount columns.</p>
+          <p className="old">
+            Choose the columns that hold the date, amount and transponder, plate or truck number.
+          </p>
         ) : wrong ? (
           <p className="problem" role="alert">
             {wrong.words}
@@ -231,7 +237,7 @@ function Read({ account, file }: { account: Account; file: Chosen1 }) {
           <>
             <p role="status">
               <strong>
-                {tolls(data.added + data.known)}, {money(data.total)}
+                {charges(data.added + data.known)}, {money(data.total)}
               </strong>
               {data.from && data.to && `, ${dayFull(data.from, today)} to ${dayFull(data.to, today)}`}.{" "}
               {previewSays(data).join(" ")}
@@ -243,8 +249,9 @@ function Read({ account, file }: { account: Account; file: Chosen1 }) {
             Reading the file…
           </p>
         )}
-        <details open={wrong?.columns || lacks || picked || undefined}>
+        <details open={opened} onToggle={(e) => setOpened(e.currentTarget.open)}>
           <summary>Columns</summary>
+          {first.tell && <p className="muted">Matched by similar headings. Check them.</p>}
           <div className="pair">
             {COLUMNS.map(({ name, label }) => column(name, label))}
             {ways.choice("dates", "Dates are", {
@@ -253,7 +260,7 @@ function Read({ account, file }: { account: Account; file: Chosen1 }) {
               ymd: "Year-month-day",
             })}
             {ways.choice("negative", "Below zero is", {
-              "": "Not known",
+              ...(last?.negative === undefined ? { "": "Not known" } : {}),
               true: "A toll",
               false: "Money back",
             })}

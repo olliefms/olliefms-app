@@ -40,9 +40,13 @@ export function TagSheet({ accountId, tag, close }: { accountId: string; tag?: T
     note: opened?.note ?? "",
     how: "moved",
     at: boxValue(now, zone),
+    since: last?.from ? boxValue(Date.parse(last.from), zone) : "",
   });
   const other = unit?.id !== was?.id;
   const asks = other && !!last;
+  const moves = asks && boxes.now.how === "moved";
+  // The first one's start isn't known, and needn't be.
+  const sets = !!last?.from && !!unit && !moves;
   const [problem, setProblem] = useState("");
   const [guard] = useState(() => openedOn("transponder"));
   const save = useTollSave(
@@ -63,18 +67,26 @@ export function TagSheet({ accountId, tag, close }: { accountId: string; tag?: T
       truckId: held.kind === "truck" ? held.id : null,
       trailerId: held.kind === "trailer" ? held.id : null,
     };
-    const [day = "", time = ""] = boxes.typed("at").split("T");
-    const vehicles = other
-      ? moved(
-          opened?.vehicles ?? [],
-          to,
-          asks && boxes.now.how === "moved"
-            ? { at: new Date(momentOf(day, time, zone)).toISOString() }
-            : "correct",
-        )
-      : undefined;
+    const moment = (box: "at" | "since") => {
+      const [day = "", time = ""] = boxes.typed(box).split("T");
+      return new Date(momentOf(day, time, zone)).toISOString();
+    };
+    const again = sets && boxes.changed("since");
+    const vehicles =
+      other || again
+        ? moved(
+            opened?.vehicles ?? [],
+            // One taken out before is named by its history alone.
+            to ?? (again && last ? { truckId: last.truckId, trailerId: last.trailerId } : undefined),
+            moves ? { at: moment("at") } : { since: again ? moment("since") : (last?.from ?? null) },
+          )
+        : undefined;
     if (vehicles === null)
-      return setProblem("It was put in its last vehicle after that. Choose a later time.");
+      return setProblem(
+        moves
+          ? "It was put in its last vehicle after that. Choose a later time."
+          : "That doesn't fit its history. Choose another time.",
+      );
     save.mutate(
       { number: boxes.typed("number"), note: boxes.typed("note") || null, ...(vehicles ? { vehicles } : {}) },
       {
@@ -87,6 +99,17 @@ export function TagSheet({ accountId, tag, close }: { accountId: string; tag?: T
       },
     );
   };
+  const since = (box: "at" | "since") => (
+    <label className="field">
+      {zone === here ? "Since" : <Zoned words="Since" zone={zone} />}
+      <input
+        type="datetime-local"
+        required
+        value={boxes.now[box] ?? ""}
+        onChange={(e) => boxes.set(box, e.target.value)}
+      />
+    </label>
+  );
   const past = opened?.vehicles.filter((span) => span.from || span.until) ?? [];
   return (
     <Sheet
@@ -109,19 +132,10 @@ export function TagSheet({ accountId, tag, close }: { accountId: string; tag?: T
       {asks && (
         <div className="pair">
           {boxes.choice("how", "Change", { moved: "Moved", correct: "Was entered wrong" })}
-          {boxes.now.how === "moved" && (
-            <label className="field">
-              {zone === here ? "Since" : <Zoned words="Since" zone={zone} />}
-              <input
-                type="datetime-local"
-                required
-                value={boxes.now.at ?? ""}
-                onChange={(e) => boxes.set("at", e.target.value)}
-              />
-            </label>
-          )}
+          {moves && since("at")}
         </div>
       )}
+      {sets && since("since")}
       {boxes.line("note", "Note", { most: 500 })}
       {past.length > 0 && (
         <details>

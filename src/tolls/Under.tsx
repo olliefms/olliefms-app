@@ -12,7 +12,7 @@ import { ReadingSheet, Refusal, Sheet } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
 import { PlainTable } from "../ui/Table.js";
-import { type Loaded, type Toll, tolls } from "./model.js";
+import { charges, type Loaded, type Toll } from "./model.js";
 import { orNone, READS, useTollSave } from "./queries.js";
 import { useTollColumns } from "./Tolls.js";
 
@@ -58,7 +58,7 @@ function List({ expense }: { expense: Expense }) {
   return (
     <section className="card">
       <header className="top">
-        <h2>{list.total ? tolls(list.total) : "Tolls"}</h2>
+        <h2>Tolls{!!list.total && ` (${list.total.toLocaleString("en-US")})`}</h2>
         {held === "attached" && may("tolls.takeOffExpense") && (
           <div className="actions">
             <Opens
@@ -172,7 +172,7 @@ function Choose(props: {
       }
     >
       <p>
-        {tolls(data.count)}, {money(data.amount)}. For a statement already entered as one expense.
+        {charges(data.count)}, {money(data.amount)}. For a statement already entered as one expense.
       </p>
       <fieldset className="ticks">
         <legend>Expense</legend>

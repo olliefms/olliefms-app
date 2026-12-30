@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { chosenFrom, columnsOf, firstRows, guess, headingsOf } from "../src/tolls/file.js";
+import {
+  type Chosen,
+  choose,
+  chosenFrom,
+  columnsOf,
+  firstRows,
+  guess,
+  headingsOf,
+} from "../src/tolls/file.js";
 import {
   fitting,
   holds,
@@ -76,6 +84,51 @@ describe("a toll company's file", () => {
   });
 });
 
+describe("the columns of a file", () => {
+  const read = (...rows: string[]) => headingsOf(firstRows(rows.join("\n")));
+  const names = (found: ReturnType<typeof headingsOf>, chosen: Chosen) =>
+    Object.fromEntries(Object.entries(chosen).map(([k, at]) => [k, found.headings[Number(at)]?.name]));
+
+  it("are the ones the server takes, those without a box included", () => {
+    const found = read(
+      "Entry Date/Time,Entry Plaza,Exit Date/Time,Exit Plaza,Transponder Number,Plate State,License Plate,Latitude,Longitude,Fee Amount,Toll Amount",
+      "12/1/2026 23:50,A,12/2/2026 00:40,B,00412345678,TN,77K1234,40.1,-75.2,1.00,62.40",
+    );
+    const { chosen, tell } = choose(found, undefined);
+    expect(tell).toBe(false);
+    expect(names(found, chosen)).toEqual({
+      date: "Exit Date/Time",
+      enteredAt: "Entry Date/Time",
+      entryPlaza: "Entry Plaza",
+      exitPlaza: "Exit Plaza",
+      tag: "Transponder Number",
+      plate: "License Plate",
+      plateState: "Plate State",
+      amount: "Toll Amount",
+      fee: "Fee Amount",
+      lat: "Latitude",
+      lng: "Longitude",
+    });
+  });
+
+  it("never take a row's number for an ID", () => {
+    const head = "Transaction #,Date,Tag,Amount";
+    expect(guess(read(head, "1,12/1/2026,00412345678,5.25")).id).toBeUndefined();
+    expect(guess(read(head, "90412345,12/1/2026,00412345678,5.25")).id).toBe("0");
+    expect(guess(read("Ref No,Dt,Device,Amt", "1,12/1/2026,00412345678,5.25")).id).toBeUndefined();
+  });
+
+  it("are told to the server where it can't know them", () => {
+    const strange = read("Txn Dt,Device,Amt", "12/1/2026,00412345678,5.25");
+    expect(choose(strange, undefined)).toEqual({ chosen: { date: "0", tag: "1", amount: "2" }, tell: true });
+    expect(choose(read("When,What", "12/1/2026,5.25"), undefined).tell).toBe(false);
+    // The last file had fees, and this one has none.
+    const kept = { date: "Txn Dt", tag: "Device", amount: "Amt", fee: "Fee" };
+    expect(choose(strange, kept)).toEqual({ chosen: { date: "0", tag: "1", amount: "2" }, tell: true });
+    expect(choose(strange, { date: "Txn Dt", tag: "Device", amount: "Amt" }).tell).toBe(false);
+  });
+});
+
 describe("a toll", () => {
   it("names its plazas and what it was billed to", () => {
     expect(plazaSays(toll({ entryPlaza: "New Stanton" }))).toBe("New Stanton to Carlisle");
@@ -120,9 +173,25 @@ describe("a transponder", () => {
   it("can't move before it came, and a wrong truck is put right in place", () => {
     const since = [span("a", "2026-12-10T00:00:00.000Z", null)];
     expect(moved(since, to, { at: "2026-12-09T00:00:00.000Z" })).toBeNull();
-    expect(moved(since, to, "correct")).toEqual([span("b", "2026-12-10T00:00:00.000Z", null)]);
-    expect(moved(since, undefined, "correct")).toEqual([]);
+    expect(moved(since, to, { since: "2026-12-10T00:00:00.000Z" })).toEqual([
+      span("b", "2026-12-10T00:00:00.000Z", null),
+    ]);
+    expect(moved(since, undefined, { since: null })).toEqual([]);
     expect(moved([], to, { at: "2026-12-09T00:00:00.000Z" })).toEqual([span("b", null, null)]);
+  });
+  it("has the day it moved put right, and the truck before keeps up with it", () => {
+    const late = [span("a", null, "2026-12-20T00:00:00.000Z"), span("b", "2026-12-20T00:00:00.000Z", null)];
+    const early = "2026-12-01T00:00:00.000Z";
+    expect(moved(late, to, { since: early })).toEqual([span("a", null, early), span("b", early, null)]);
+    // Taken out in between, it stays out until it came into the next.
+    const gap = [span("a", null, "2026-12-05T00:00:00.000Z"), span("b", "2026-12-20T00:00:00.000Z", null)];
+    expect(moved(gap, to, { since: "2026-12-18T00:00:00.000Z" })?.[0]).toEqual(gap[0]);
+    expect(moved(gap, to, { since: early })?.[0]).toEqual(span("a", null, early));
+    const known = [span("a", "2026-12-03T00:00:00.000Z", "2026-12-20T00:00:00.000Z"), late[1] as Span];
+    expect(moved(known, to, { since: early })).toBeNull();
+    // After a wrong entry is cleared, the right one can begin before the day it left.
+    const cleared = moved(late, undefined, { since: null }) ?? [];
+    expect(moved(cleared, to, { at: early })).toEqual([span("a", null, early), span("b", early, null)]);
   });
 });
 

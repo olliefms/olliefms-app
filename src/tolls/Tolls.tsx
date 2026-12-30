@@ -1,7 +1,8 @@
 import type { Query } from "@olliefms/sdk";
 import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { Link, NavLink } from "react-router";
-import { useInstall } from "../app.js";
+import { useInstall, useOnline } from "../app.js";
 import { useFleetClock, useNames } from "../expenses/queries.js";
 import { money } from "../loads/model.js";
 import { addDays, clock, dayFull } from "../time.js";
@@ -11,6 +12,7 @@ import { DayBox } from "../ui/DayBox.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Paged, Pager, usePages, usePiece } from "../ui/Pages.js";
 import { Reading } from "../ui/Reading.js";
+import { say } from "../ui/Said.js";
 import { Opens } from "../ui/Sheets.js";
 import { type Column, listed, Say, Table } from "../ui/Table.js";
 import { AccountSheet } from "./AccountPage.js";
@@ -20,6 +22,7 @@ import {
   type Account,
   BY,
   type By,
+  charges,
   FLAGS,
   heldSays,
   holds,
@@ -28,10 +31,9 @@ import {
   readBy,
   type Toll,
   tollSays,
-  tolls,
   unitOf,
 } from "./model.js";
-import { useAccounts } from "./queries.js";
+import { useAccounts, useTollSave } from "./queries.js";
 import { TripName } from "./TripName.js";
 
 type View = "open" | "all" | "totals" | "accounts";
@@ -67,15 +69,18 @@ export function Tolls({ view }: { view: View }) {
 
 /** What a list of tolls is made of. */
 export function useTollColumns() {
-  const { zone, today } = useFleetClock();
+  const { zone: fleet, today } = useFleetClock();
   const names = useNames();
   const may = useCan();
+  // The day is the toll company's, so the time is on its clock too.
+  const accounts = useAccounts().data;
+  const zoneOf = (id: string) => accounts?.find((one) => one.id === id)?.timezone ?? fleet;
   const when: Column<Toll> = {
     name: "Date",
-    cell: ({ occurredOn, occurredAt }) => (
+    cell: ({ occurredOn, occurredAt, accountId }) => (
       <>
         {dayFull(occurredOn, today)}
-        {occurredAt && <span className="muted"> {clock(occurredAt, zone)}</span>}
+        {occurredAt && <span className="muted"> {clock(occurredAt, zoneOf(accountId))}</span>}
       </>
     ),
   };
@@ -147,7 +152,7 @@ function Open({ accounts }: { accounts: Account[] }) {
     <>
       <Ready />
       {none && <p className="muted">Nothing to check.</p>}
-      <Waits list={unmatched} title="No truck">
+      <Waits list={unmatched} title="No truck" act={may("tolls.match") && <Rematch />}>
         <Table
           title="No truck"
           empty="None."
@@ -229,19 +234,54 @@ function Open({ accounts }: { accounts: Account[] }) {
 }
 
 /** One of the lists that wait. With nothing in it, it doesn't show. */
-function Waits(props: { list: ReturnType<typeof useTolls>; title: string; children: React.ReactNode }) {
-  const { list, title, children } = props;
+function Waits(props: {
+  list: ReturnType<typeof useTolls>;
+  title: string;
+  act?: ReactNode;
+  children: ReactNode;
+}) {
+  const { list, title, act, children } = props;
   if (list.query.data && !list.count && list.page === 1) return null;
   return (
     <section className="toll-list">
-      <h2>
-        {title}
-        {!!list.total && ` (${list.total.toLocaleString("en-US")})`}
-      </h2>
+      <header className="top">
+        <h2>
+          {title}
+          {!!list.total && ` (${list.total.toLocaleString("en-US")})`}
+        </h2>
+        {act && <div className="actions">{act}</div>}
+      </header>
       <Paged list={list} what={title}>
         {children}
       </Paged>
     </section>
+  );
+}
+
+/** After a plate or a truck number was put right in Equipment, tolls find their truck only when asked. */
+function Rematch() {
+  const { client } = useInstall().session;
+  const online = useOnline();
+  const save = useTollSave((_: null, idempotencyKey) => client.tolls.match({}, { idempotencyKey }));
+  return (
+    <button
+      type="button"
+      className="button quiet"
+      disabled={!online || save.isPending}
+      onClick={() =>
+        save.mutate(null, {
+          onSuccess: ({ unmatched }) =>
+            say(
+              unmatched
+                ? `Matched again. ${charges(unmatched)} without a truck.`
+                : "Every toll has its truck.",
+            ),
+          onError: (e) => say(e.message, true),
+        })
+      }
+    >
+      <Glyph>Match again</Glyph>
+    </button>
   );
 }
 
@@ -251,14 +291,14 @@ function Ready() {
   const may = useCan();
   if (!may("tolls.book")) return null;
   const { groups = [], amount = 0, left } = ready.data ?? {};
-  const count = groups.reduce((sum, { charges }) => sum + charges, 0);
+  const count = groups.reduce((sum, group) => sum + group.charges, 0);
   return (
     <Reading query={ready} what="Ready tolls">
       <section className="card toll-ready">
         <p>
           {count ? (
             <>
-              <strong>{money(amount)}</strong> ready: {tolls(count)} for {groups.length} expense
+              <strong>{money(amount)}</strong> ready: {charges(count)} for {groups.length} expense
               {groups.length === 1 ? "" : "s"}.
             </>
           ) : (
@@ -454,7 +494,9 @@ function Totals({ accounts }: { accounts: Account[] }) {
       });
     if (by === "truck" || by === "trailer" || by === "driver")
       return (
-        <Link to={`/expenses/tolls/all?${new URLSearchParams({ [by]: key, from, to })}`}>
+        <Link
+          to={`/expenses/tolls/all?${new URLSearchParams({ [by]: key, from, to, ...(accountId ? { account: accountId } : {}) })}`}
+        >
           {names.get(key) ?? BY[by]}
         </Link>
       );

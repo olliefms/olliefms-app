@@ -75,24 +75,37 @@ export const unitOf = (one: { truckId: string | null; trailerId: string | null }
 
 type Unit = { truckId: string | null; trailerId: string | null };
 /**
- * A transponder's whole list of vehicles after it moved, or after the last entry is put right. Null when
- * the day it moved is before the last entry began.
+ * A transponder's whole list of vehicles after it moved, or after the last entry is put right, its start
+ * included. Null when that start is before the entry before it began.
  */
 export function moved(
   vehicles: Span[],
   unit: Unit | undefined,
-  how: { at: string } | "correct",
+  how: { at: string } | { since: string | null },
 ): Span[] | null {
   const last = vehicles.at(-1);
-  if (how === "correct" || !last) {
-    const from = how === "correct" ? (last?.from ?? null) : null;
+  if (!last) return unit ? [{ ...unit, from: null, until: null }] : [];
+  if ("since" in how) {
+    const { since } = how;
     const rest = vehicles.slice(0, -1);
-    return unit ? [...rest, { ...unit, from, until: null }] : rest;
+    const before = rest.at(-1);
+    if (!unit) return rest;
+    const same = unit.truckId === last.truckId && unit.trailerId === last.trailerId;
+    const now = { ...unit, from: since, until: same ? last.until : null };
+    if (since && now.until && Date.parse(now.until) <= Date.parse(since)) return null;
+    if (!before || !since) return before && !since ? null : [now];
+    if (before.from && Date.parse(before.from) >= Date.parse(since)) return null;
+    // It left the one before on the day it came into this one, or had left it earlier.
+    const left =
+      before.until === last.from || (before.until && Date.parse(before.until) > Date.parse(since))
+        ? since
+        : before.until;
+    return [...rest.slice(0, -1), { ...before, until: left }, now];
   }
   if (last.from && Date.parse(last.from) >= Date.parse(how.at)) return null;
-  // One taken out before stays out until the day it goes into another.
-  const ended = last.until ? last : { ...last, until: how.at };
-  if (last.until && Date.parse(last.until) > Date.parse(how.at)) return null;
+  // One taken out before stays out until the day it goes into another. It is only ever in one.
+  const ended =
+    last.until && Date.parse(last.until) <= Date.parse(how.at) ? last : { ...last, until: how.at };
   return unit
     ? [...vehicles.slice(0, -1), ended, { ...unit, from: how.at, until: null }]
     : [...vehicles.slice(0, -1), ended];
@@ -109,13 +122,14 @@ export function fitting(groups: TollGroup[], expense: { id: string; amount: numb
   return one.length === 1 ? one : null;
 }
 
-export const tolls = (count: number): string =>
-  `${count.toLocaleString("en-US")} toll${count === 1 ? "" : "s"}`;
+/** Fees and money back count too, so they aren't all tolls. */
+export const charges = (count: number): string =>
+  `${count.toLocaleString("en-US")} charge${count === 1 ? "" : "s"}`;
 
 /** What a file adds, and what it doesn't. */
 export function previewSays({ added, known, changed, differs, payments }: Preview | Loaded): string[] {
   return [
-    `${tolls(added)} new.`,
+    `${charges(added)} new.`,
     known > 0 && `${known} already loaded.`,
     changed > 0 && `${changed} with a new amount.`,
     differs > 0 && `${differs} changed since booked, left as ${differs === 1 ? "it was" : "they were"}.`,

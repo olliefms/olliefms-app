@@ -1515,6 +1515,12 @@ nav.actions {
 .views.below + .actions {
   margin-bottom: var(--gap);
 }
+.toll-list > .top {
+  margin-bottom: 8px;
+}
+.toll-list > .top > h2 {
+  margin: 0;
+}
 .toll-ready {
   display: flex;
   flex-wrap: wrap;
@@ -2728,6 +2734,10 @@ dd.offer {
 }
 .form > .card > .ticks.many > legend {
   grid-column: 1 / -1;
+}
+.pair > .field > input {
+  width: 100%;
+  min-width: 0;
 }
 .pair > .ticks {
   grid-column: 1 / -1;

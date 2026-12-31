@@ -360,6 +360,13 @@ export function entryOf(event: Event, reader: Reader): Entry | undefined {
       changed = changed.filter((name) => name !== "status");
     }
     if (kind === "expense" && what === "voided") changed = changed.filter((name) => name !== "status");
+    if (kind === "expense" && changed.includes("reimbursement")) {
+      // Whoever may not see how a driver is paid is told of the change without either side of it.
+      const [was, is] = [either("reimbursement", before), either("reimbursement", after)];
+      if (isFields(is)) verb = "paid back outside a statement";
+      else if (isFields(was)) verb = "no longer marked paid back";
+      if (isFields(is) || isFields(was)) changed = changed.filter((name) => name !== "reimbursement");
+    }
     const again = fields(after.resubmission);
     if (kind === "expense" && again.resubmittedAt) {
       verb = "resubmitted";

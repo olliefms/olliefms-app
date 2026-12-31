@@ -11,7 +11,7 @@ import { fileNames, fileScan, NamedDocuments, ScanBox, useNamed } from "../ui/Do
 import { type Choice, Pick } from "../ui/Pick.js";
 import { Recorded } from "../ui/Recorded.js";
 import { say } from "../ui/Said.js";
-import { ReadingSheet, Sheet, Zoned } from "../ui/Sheet.js";
+import { ReadingSheet, Refusal, Sheet, Zoned } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
 import { Sure } from "../ui/Sure.js";
 import { findHolders, holderOf } from "../ui/units.js";
@@ -486,7 +486,11 @@ function Form(props: {
       }}
     >
       {expense?.status === "approved" && (
-        <p className="old">Approved. Any change except notes requires review again.</p>
+        <p className="old">
+          {expense.reimbursement
+            ? "Paid back to the driver. Only notes can change until that payment is undone."
+            : "Approved. Any change except notes requires review again."}
+        </p>
       )}
       {expense?.status === "rejected" && (
         <p className="old">
@@ -809,6 +813,19 @@ function VoidSheet({ expense, close }: { expense: Expense; close: () => void }) 
   );
 }
 
+/** Why an expense the driver was paid back for stays as it is. */
+function PaidBack({ expense, close }: { expense: Expense; close: () => void }) {
+  const { today } = useFleetClock();
+  return (
+    <Refusal title={`${nameSays(expense)} was paid back`} close={close}>
+      <p>
+        The driver was paid {expense.reimbursement && dayFull(expense.reimbursement.paidOn, today)}, outside a
+        statement. Undo that payment first.
+      </p>
+    </Refusal>
+  );
+}
+
 /** Everything this person can do to an expense. */
 export function ExpenseActions({ expense }: { expense: Expense }) {
   const { client } = useInstall().session;
@@ -820,6 +837,7 @@ export function ExpenseActions({ expense }: { expense: Expense }) {
   const { id, status, submittedBy, resubmission } = expense;
   const review = may("expenses.review");
   const writes = useWrites(expense);
+  const paidBack = !!expense.reimbursement;
   // One that was reviewed before stays on record, so it is voided instead.
   const deletes =
     status === "submitted" &&
@@ -830,7 +848,12 @@ export function ExpenseActions({ expense }: { expense: Expense }) {
   return (
     <div className="actions">
       {review && (
-        <Opens main={status === "submitted"} sheet={(close) => <ReviewById id={id} close={close} />}>
+        <Opens
+          main={status === "submitted"}
+          sheet={(close) =>
+            paidBack ? <PaidBack expense={expense} close={close} /> : <ReviewById id={id} close={close} />
+          }
+        >
           {status === "submitted" ? "Review" : "Review again"}
         </Opens>
       )}
@@ -872,7 +895,17 @@ export function ExpenseActions({ expense }: { expense: Expense }) {
         </Opens>
       )}
       {may("expenses.void") && !deletes && (
-        <Opens sheet={(close) => <VoidSheet expense={expense} close={close} />}>Void</Opens>
+        <Opens
+          sheet={(close) =>
+            paidBack ? (
+              <PaidBack expense={expense} close={close} />
+            ) : (
+              <VoidSheet expense={expense} close={close} />
+            )
+          }
+        >
+          Void
+        </Opens>
       )}
     </div>
   );

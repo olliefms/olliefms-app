@@ -16,6 +16,7 @@ import { DriverBonuses } from "./Bonuses.js";
 import { AddAdjustment, DeductionForm, deductionSays, EscrowEntry, EscrowForm, RatesForm } from "./Forms.js";
 import { DriverMinimum } from "./MinimumPay.js";
 import { type Escrow, TAKES } from "./model.js";
+import { DriverOutside } from "./PaidOutside.js";
 import { DriverDays, DriverPerDiem } from "./PerDiem.js";
 import { DriverPlan } from "./Plans.js";
 import {
@@ -125,6 +126,7 @@ function Pay({ driver, profile }: { driver: Person; profile?: Driver }) {
               empty="None pending."
             />
           </Reading>
+          <DriverOutside driver={driver} />
           <DriverBonuses driver={driver} />
           <DriverDays driver={driver} paid={!profile || (profile.classification === "company" && !through)} />
         </div>

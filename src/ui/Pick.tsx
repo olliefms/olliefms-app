@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 export interface Choice {
   id: string;
@@ -39,7 +39,8 @@ export function Pick(props: {
   // The name can come after the choice, and a choice taken away from outside takes its name with it.
   // Typing takes one away too, but by then the box holds something else.
   const named = useRef(name);
-  useEffect(() => {
+  // At once, and not after what is typed next: that would be written over by the name.
+  useLayoutEffect(() => {
     const was = named.current;
     named.current = name;
     if (chosen) setTyped(name ?? "");

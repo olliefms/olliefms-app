@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 import { NotFound, useTitle } from "../app.js";
 import { fleetPath } from "../fleet/model.js";
 import { money } from "../loads/model.js";
+import { Paid, UndoOutside } from "../pay/PaidOutside.js";
 import { clock, dayFull } from "../time.js";
 import { TollsOf } from "../tolls/Under.js";
 import { useCan, useHolds, useOn } from "../trips/queries.js";
@@ -134,16 +135,30 @@ function Detail({ expense }: { expense: Expense }) {
                 <Recorded at={review.reviewedAt} />.
               </p>
               {review.note && <p className="notes">{review.note}</p>}
-              {seesPay && on("driver_pay") && (
-                <p>
-                  {own
-                    ? change > 0
-                      ? `Reimbursement of ${money(change)} on your next statement, unless already included.`
-                      : change < 0
-                        ? `${money(-change)} deducted on your next statement, unless already included.`
-                        : "Your pay doesn't change."
-                    : payWords(change, driver)}
-                </p>
+              {expense.reimbursement ? (
+                <>
+                  <p>
+                    {money(expense.reimbursement.amount)} paid back{" "}
+                    {own ? "to you " : driver ? `to ${driver} ` : ""}on{" "}
+                    {dayFull(expense.reimbursement.paidOn, today)}, outside a statement (
+                    <Paid payment={expense.reimbursement} />
+                    ).
+                  </p>
+                  <UndoOutside id={expense.reimbursement.id} />
+                </>
+              ) : (
+                seesPay &&
+                on("driver_pay") && (
+                  <p>
+                    {own
+                      ? change > 0
+                        ? `Reimbursement of ${money(change)} on your next statement, unless already included.`
+                        : change < 0
+                          ? `${money(-change)} deducted on your next statement, unless already included.`
+                          : "Your pay doesn't change."
+                      : payWords(change, driver)}
+                  </p>
+                )
               )}
               {documentsWaived && (
                 <p className="muted">Decided without a receipt: {documentsWaived.reason}</p>

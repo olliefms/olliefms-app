@@ -21,6 +21,7 @@ import {
   sharedLoads,
   statementSays,
 } from "./model.js";
+import { AlreadyPaid } from "./PaidOutside.js";
 import { DaysToReview } from "./PerDiem.js";
 import {
   cappedBy,
@@ -137,6 +138,7 @@ function Detail({ statement }: { statement: Statement }) {
                   </li>
                 )}
               </ul>
+              {status === "draft" && <AlreadyPaid statement={statement} lines={group.lines} />}
             </section>
           ))}
           {later > 0 && (

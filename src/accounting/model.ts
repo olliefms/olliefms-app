@@ -117,6 +117,7 @@ const RECORDS: Record<string, string> = {
   invoice_adjustment: "Invoice adjustment",
   expense: "Expense",
   settlement: "Driver statement",
+  driver_reimbursement: "Driver reimbursement",
   pay_adjustment: "Pay adjustment",
   escrow_entry: "Escrow entry",
   factor_entry: "Factoring entry",

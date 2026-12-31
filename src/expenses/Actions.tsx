@@ -103,7 +103,7 @@ function ReviewSheet({ expense: given, close }: { expense: Expense; close: () =>
   const boxes = useBoxes({
     amount: expense.disposition === "partial" ? String(expense.approvedAmount ?? "") : "",
     note: expense.review?.note ?? "",
-    chargeTo: expense.chargeTo,
+    chargeTo: expense.chargeTo ?? "",
     waive: expense.documentsWaived?.reason ?? "",
   });
   const { typed, set, now } = boxes;

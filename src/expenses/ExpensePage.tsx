@@ -114,7 +114,7 @@ function Detail({ expense }: { expense: Expense }) {
                   {own && expense.paidBy === "driver" ? "You" : PAID[expense.paidBy]}
                 </Fact>
                 <Fact name="Reference">{expense.paymentRef}</Fact>
-                <Fact name="Charge to">{CARRIES[expense.chargeTo]}</Fact>
+                <Fact name="Charge to">{expense.chargeTo && CARRIES[expense.chargeTo]}</Fact>
               </FactGroup>
               <Links expense={expense} names={names} own={own} />
             </FactGroups>
@@ -177,7 +177,7 @@ function Links({ expense, names, own }: { expense: Expense; names: Map<string, s
   const may = useCan();
   const { driverId, truckId, trailerId, tripId, loadId, maintenanceId } = expense;
   const { trip, load } = useNamedWork(expense);
-  const unit = (kind: "truck" | "trailer" | "driver", id: string | null) => {
+  const unit = (kind: "truck" | "trailer" | "driver", id?: string | null) => {
     const name = id && names.get(id);
     if (!name) return null;
     return may(`${kind}s.get`) && !own ? <Link to={fleetPath(kind, id)}>{name}</Link> : name;

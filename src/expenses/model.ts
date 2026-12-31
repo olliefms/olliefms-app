@@ -32,7 +32,10 @@ export const PAID: Record<Expense["paidBy"], string> = {
   company: "Company",
   driver: "Driver",
 };
-export const CARRIES: Record<Expense["chargeTo"], string> = { fleet: "Company", driver: "Driver" };
+export const CARRIES: Record<NonNullable<Expense["chargeTo"]>, string> = {
+  fleet: "Company",
+  driver: "Driver",
+};
 export const FUELS: Record<NonNullable<Expense["fuelType"]>, string> = {
   diesel: "Diesel",
   def: "DEF",
@@ -150,7 +153,7 @@ export const draftOf = (expense: Expense, zone: string): Draft => ({
   category: expense.category,
   amount: String(expense.amount),
   paidBy: expense.paidBy,
-  chargeTo: expense.chargeTo,
+  chargeTo: expense.chargeTo ?? "",
   billable: expense.billable ? "yes" : "",
   incurredOn: expense.incurredOn,
   time: expense.incurredAt ? boxValue(Date.parse(expense.incurredAt), zone).slice(11) : "",

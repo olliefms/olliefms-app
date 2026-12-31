@@ -31,6 +31,12 @@ describe("the page a notification opens", () => {
     );
     expect(noticePage({ ...notice, payload: { selfPath: 7 } }, office)).toBe("/fleet/drivers/d1");
   });
+  it("is the list where a payment covered several expenses, and the one where it covered one", () => {
+    const driver = { ...who("expenses:read:self"), driverProfileId: "d1" };
+    expect(pageOf({ path: "/expenses" }, driver)).toBe("/expenses");
+    expect(pageOf({ path: "/expenses/e1" }, driver)).toBe("/expenses/e1");
+    expect(pageOf({ path: "/expenses" }, who("trips:read"))).toBeUndefined();
+  });
   it("is none for somebody without that section", () => {
     expect(pageOf({ path: "/invoices/i1" }, who("trips:read"))).toBeUndefined();
   });
@@ -45,11 +51,13 @@ it("groups what there is to hear about, and shows a type it doesn't know", () =>
     webhookOffered: true,
   });
   const groups = kindsOf(
-    ["webhook.disabled", "ifta.due", "parking.spot_lost", "stop.running_late"].map(choice),
+    ["webhook.disabled", "ifta.due", "expense.reimbursed", "parking.spot_lost", "stop.running_late"].map(
+      choice,
+    ),
   );
   expect(groups.map(([group, kinds]) => [group, kinds.map(({ label }) => label)])).toEqual([
     ["Trips", ["Trip running late"]],
-    ["Billing and pay", ["Fuel tax return due"]],
+    ["Billing and pay", ["Expenses paid back", "Fuel tax return due"]],
     ["Other", ["Webhook turned off", "Parking spot lost"]],
   ]);
 });

@@ -3798,7 +3798,7 @@ fieldset.held {
     align-items: baseline;
     gap: 2px 16px;
   }
-  .list > ul > li > .split:first-child {
+  .list > ul > li:not(:has(> ul, > form, > dl, > details, > table)) > .split:first-child {
     display: contents;
   }
   .list > ul > li > h3:first-child,

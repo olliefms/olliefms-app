@@ -7,6 +7,7 @@ export type Choice = Result<"notifications.settings">["items"][number];
 /** Where the server's own paths are in this app. What isn't here has no page, and opens the list instead. */
 const PLACES: [RegExp, string][] = [
   [/^\/(trips|expenses)\/([\w-]+)$/, "/$1/$2"],
+  [/^\/expenses$/, "/expenses"],
   [/^\/bonuses$/, "/driver-pay/bonuses"],
   [/^\/drivers\/([\w-]+)\/bonuses$/, "/driver-pay/drivers/$1"],
   [/^\/(drivers|trucks|trailers)\/([\w-]+)$/, "/fleet/$1/$2"],
@@ -82,6 +83,7 @@ const TYPES: [string, Record<string, string>][] = [
       "factoring.recourse_due": "Factoring recourse due",
       "factoring.submit_failed": "Factoring schedule failed",
       "expense.reviewed": "Expense reviewed",
+      "expense.reimbursed": "Expenses paid back",
       "settlement.approved": "Pay statement ready",
       "settlement.pay_due": "Leased driver pay due",
       "bonus.review_ready": "Bonuses to review",

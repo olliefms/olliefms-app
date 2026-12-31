@@ -12,7 +12,7 @@ import { useBoxes } from "../ui/boxes.js";
 import { Glyph } from "../ui/Glyph.js";
 import { Reading } from "../ui/Reading.js";
 import { say } from "../ui/Said.js";
-import { ReadingSheet, Sheet } from "../ui/Sheet.js";
+import { ReadingSheet, Refusal, Sheet } from "../ui/Sheet.js";
 import { Opens } from "../ui/Sheets.js";
 import { type Line, PAID_BY, type Statement } from "./model.js";
 import { mismatch, webLink } from "./outside.js";
@@ -43,7 +43,8 @@ function useOwed(driverId: string, enabled: boolean, fresh = false) {
   const { client } = useInstall().session;
   const allowed = useCan()("expenses.list");
   return useQuery({
-    queryKey: ["expenses", "owed", driverId],
+    // Under statements: approving or reopening one changes it, as an expense does.
+    queryKey: ["settlements", "owed", driverId],
     enabled: allowed && enabled,
     refetchOnMount: fresh ? "always" : true,
     refetchInterval: useEvery(),
@@ -68,8 +69,18 @@ export function DriverOutside({ driver }: { driver: Person }) {
   const { today } = useFleetClock();
   const paid = usePaidOutside(driver.id);
   const owed = useOwed(driver.id, !!paid.data);
+  const pays = useOn()("driver_pay");
   const [all, setAll] = useState(false);
-  if (!paid.data) return null;
+  if (!paid.isEnabled || paid.data === null) return null;
+  if (!paid.data)
+    return (
+      <section className="card">
+        <h2>Paid outside statements</h2>
+        <Reading query={paid} what="Payments">
+          {null}
+        </Reading>
+      </section>
+    );
   const { items, nextCursor } = paid.data;
   const expenses = owed.data ?? [];
   return (
@@ -103,7 +114,7 @@ export function DriverOutside({ driver }: { driver: Person }) {
                 <Glyph>Show all {expenses.length}</Glyph>
               </button>
             )}
-            {expenses.length > 0 && (
+            {pays && expenses.length > 0 && (
               <p className="muted">Paid on the next statement, unless already paid another way.</p>
             )}
           </Reading>
@@ -133,7 +144,9 @@ function RecordOutside({ driver, asks }: { driver: Person; asks?: string }) {
   return (
     <div className="actions">
       {asks && <span className="muted">{asks}</span>}
-      <Opens sheet={(close) => <Record driver={driver} close={close} />}>Paid outside statement</Opens>
+      <Opens about={asks && `, ${driver.name}`} sheet={(close) => <Record driver={driver} close={close} />}>
+        Paid outside statement
+      </Opens>
     </div>
   );
 }
@@ -146,23 +159,25 @@ export function AlreadyPaid({ statement, lines }: { statement: Statement; lines:
 function AlreadyPaidBy({ statement, lines }: { statement: Statement; lines: Line[] }) {
   // One statement can pay several drivers, and a payment outside it is to one of them.
   const { payees } = usePayees();
-  return [...new Set(lines.map(({ driverId }) => driverId))].map((id) => (
-    <RecordOutside
-      key={id}
-      driver={{
-        id,
-        name:
-          id === statement.driverId
-            ? statement.driverName
-            : (payees.find((one) => one.id === id)?.name ?? "Driver"),
-      }}
-      asks={
-        id === statement.driverId
-          ? "Expenses already paid another way?"
-          : `${payees.find((one) => one.id === id)?.name ?? "Another driver"}'s expenses already paid another way?`
-      }
-    />
-  ));
+  return [...new Set(lines.map(({ driverId }) => driverId))].map((id) => {
+    const self = id === statement.driverId;
+    const name = self ? statement.driverName : payees.find((one) => one.id === id)?.name;
+    // Whoever isn't shown the drivers tells them apart by the lines, which end with the name.
+    const theirs = lines.flatMap((line) => (line.driverId === id ? [line.description] : []));
+    return (
+      <RecordOutside
+        key={id}
+        driver={{ id, name: name ?? theirs[0] ?? "driver" }}
+        asks={
+          self
+            ? "Expenses already paid another way?"
+            : name
+              ? `${name}'s expenses already paid another way?`
+              : `Already paid another way? ${theirs.join("; ")}`
+        }
+      />
+    );
+  });
 }
 
 function Record({ driver, close }: { driver: Person; close: () => void }) {
@@ -267,7 +282,7 @@ function RecordSheet(props: { driver: Person; owed: Expense[]; close: () => void
               checked={chosen.has(one.id)}
               onChange={(e) => tick([one.id], e.target.checked)}
             />
-            <span className="grow">
+            <span>
               {[dayFull(one.incurredOn, today), nameSays(one), one.vendor].filter(Boolean).join(", ")}
               {payNow(one) !== one.amount && `, ${money(payNow(one))} approved`}
             </span>
@@ -360,12 +375,26 @@ function Undo({ id, close }: { id: string; close: () => void }) {
   const { client } = useInstall().session;
   const query = useQuery({
     queryKey: ["settlements", "outside", "one", id],
+    refetchOnMount: "always",
     queryFn: () => client.driverReimbursements.get(id),
   });
+  const fresh = query.isFetchedAfterMount ? query : { ...query, data: undefined };
   return (
-    <ReadingSheet query={query} what="Payment" close={close}>
-      {query.data && <UndoSheet payment={query.data} close={close} />}
+    <ReadingSheet query={fresh} what="Payment" close={close}>
+      {fresh.data && <Undoing payment={fresh.data} close={close} />}
     </ReadingSheet>
+  );
+}
+
+function Undoing({ payment: given, close }: { payment: Payment; close: () => void }) {
+  // As it was when opened: after a lost answer it can be undone already, by this sheet.
+  const [payment] = useState(given);
+  return payment.undone ? (
+    <Refusal title="Payment already undone" close={close}>
+      <p>{payment.undone.reason}</p>
+    </Refusal>
+  ) : (
+    <UndoSheet payment={payment} close={close} />
   );
 }
 
@@ -374,6 +403,7 @@ function UndoSheet({ payment, close }: { payment: Payment; close: () => void }) 
   const { today } = useFleetClock();
   const boxes = useBoxes({ reason: "" });
   const many = payment.expenses.length;
+  const pays = useOn()("driver_pay");
   const save = usePaySave(
     (reason: string, idempotencyKey) =>
       client.driverReimbursements.undo(payment.id, { reason }, { idempotencyKey }),
@@ -397,8 +427,8 @@ function UndoSheet({ payment, close }: { payment: Payment; close: () => void }) 
       }
     >
       <p>
-        {many === 1 ? "Its expense is" : `All ${many} of its expenses are`} owed again and{" "}
-        {many === 1 ? "goes" : "go"} on the driver's next statement.
+        {many === 1 ? "Its expense is" : `All ${many} of its expenses are`} owed again
+        {pays && ` and ${many === 1 ? "goes" : "go"} on the driver's next statement`}.
       </p>
       {boxes.line("reason", "Reason", { required: true, most: 500 })}
     </Sheet>

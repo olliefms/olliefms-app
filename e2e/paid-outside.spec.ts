@@ -120,7 +120,7 @@ test("an expense says it was paid back, and why it can't change until that is un
     await press(page, "Close");
   }
   await press(page, "Edit");
-  await expect(sheet(page)).toContainText("only notes can change");
+  await expect(sheet(page)).toContainText("Only notes can change");
   await sheet(page).getByLabel("Notes").fill("Charleston trip");
   await press(page, "Save");
   await expect(card(page, "Details")).toContainText("Charleston trip");
@@ -178,4 +178,68 @@ test("a server from before this offers none of it", async ({ page }) => {
   await expect(card(page, /^Statements/)).toBeVisible();
   await expect(card(page, /^Pending adjustments/)).toBeVisible();
   await expect(card(page, /^Expenses owed/)).toHaveCount(0);
+});
+
+test("what a statement pays is no longer owed, without reading the page again", async ({ page }) => {
+  const { driver } = await owed([41]);
+  const { id } = await meanwhile("POST", "settlements", {
+    driverId: driver.id,
+    periodStart: day(-8),
+    periodEnd: day(-1),
+    payDate: day(0),
+  });
+  await signIn(page, await someone("billing"), `/driver-pay/drivers/${driver.id}`);
+  await expect(card(page, "Expenses owed to driver (1)")).toBeVisible();
+  await page.getByRole("link", { name: /^Draft/ }).click();
+  await page.waitForURL(`**/statements/${id}`);
+  await press(page, "Approve");
+  await sheet(page)
+    .getByRole("button", { name: /^Approve/ })
+    .click();
+  await expect(sheet(page)).toHaveCount(0);
+  await page.goBack();
+  await expect(card(page, "Expenses owed to driver")).toContainText("None.");
+});
+
+test("a payment somebody else undid meanwhile isn't undone twice", async ({ page }) => {
+  const { driver, expenses } = await owed([52]);
+  const { id } = await pay([expenses[0].id]);
+  await page.route("**/v1/changes/**", (route) => route.abort());
+  await signIn(page, await someone("billing"), `/driver-pay/drivers/${driver.id}`);
+  const undo = button(page, /^Undo payment/);
+  await expect(undo).toBeVisible();
+  await page.route(`**/v1/driver-reimbursements/${id}`, async (route) => {
+    await meanwhile("POST", `driver-reimbursements/${id}/undo`, { reason: "Entered twice" });
+    await route.continue();
+  });
+  await undo.click();
+  await expect(sheet(page)).toContainText("Payment already undone");
+  await expect(sheet(page)).toContainText("Entered twice");
+});
+
+test("payments that can't be read are said to be, and can be asked for again", async ({ page }) => {
+  const { driver } = await owed([53]);
+  await page.route(/\/v1\/driver-reimbursements\b/, (route) =>
+    route.fulfill({ status: 500, headers: { "access-control-allow-origin": "*" }, json: {} }),
+  );
+  await signIn(page, await someone("billing"), `/driver-pay/drivers/${driver.id}`);
+  await expect(card(page, "Paid outside statements")).toContainText("Payments can't be shown.", {
+    timeout: 20_000,
+  });
+});
+
+test("one statement for two drivers records each one's own", async ({ page }) => {
+  const boss = await owed([15], { driver: { classification: "owner_operator" } });
+  const hired = await owed([25], { driver: { settlesThroughDriverId: boss.driver.id } });
+  const { id } = await meanwhile("POST", "settlements", {
+    driverId: boss.driver.id,
+    periodStart: day(-8),
+    periodEnd: day(-1),
+    payDate: day(0),
+  });
+  await signIn(page, await someone("billing"), `/driver-pay/statements/${id}`);
+  await expect(card(page, "Additions")).toContainText(hired.driver.name);
+  await press(page, new RegExp(`^Paid outside statement.*${hired.driver.name}`));
+  await expect(sheet(page).getByRole("checkbox", { name: /Hotel 1/ })).toHaveCount(1);
+  await expect(sheet(page)).toContainText("$25.00");
 });

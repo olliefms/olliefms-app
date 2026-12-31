@@ -486,7 +486,11 @@ function Form(props: {
       }}
     >
       {expense?.status === "approved" && (
-        <p className="old">Approved. Any change except notes requires review again.</p>
+        <p className="old">
+          {expense.reimbursement
+            ? "Paid back to the driver. Only notes can change until that payment is undone."
+            : "Approved. Any change except notes requires review again."}
+        </p>
       )}
       {expense?.status === "rejected" && (
         <p className="old">
@@ -565,7 +569,6 @@ function Form(props: {
         </label>
         <Figure label="Odometer" step="1" value={now.odometer} set={(v) => set("odometer", v)} />
       </div>
-      {expense?.reimbursement && <p className="old">Paid back to the driver: only notes can change.</p>}
       {!own && (expense?.maintenanceId || start?.maintenanceId) && (
         <p className="muted">Linked to a job, so the unit can't change.</p>
       )}

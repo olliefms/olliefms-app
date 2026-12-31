@@ -88,6 +88,11 @@ test("one payment for several expenses is recorded, and undone", async ({ page }
   await told(page, "Payment undone.");
   await expect(card(page, "Expenses owed to driver (3)")).toBeVisible();
   await expect(paid).toContainText("Undone: Wrong day");
+  // The amount stands at the far end of the line, not against the date.
+  const line = paid.locator("li > .split").first();
+  const day = await line.locator("strong").boundingBox();
+  const sum = await line.locator(".amount").boundingBox();
+  expect((sum?.x ?? 0) - ((day?.x ?? 0) + (day?.width ?? 0))).toBeGreaterThan(12);
   await expect(paid.getByRole("button", { name: /^Undo payment/ })).toHaveCount(0);
 });
 

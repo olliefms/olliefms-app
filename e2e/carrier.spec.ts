@@ -1,6 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 import { button, heading, meanwhile, signIn, someone } from "./people.js";
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 const card = (page: Page, name: string | RegExp) =>
   page.locator("section.card").filter({ has: page.getByRole("heading", { name }) });

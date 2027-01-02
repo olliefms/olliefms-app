@@ -4,6 +4,8 @@ import { heading, meanwhile, signIn, someone } from "./people.js";
 import { SERVER, TOKEN_FILE } from "./setup.js";
 import { makeWorld, type World } from "./world.js";
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 let world: World;
 test.beforeAll(async () => {
   world = await makeWorld(SERVER, readFileSync(TOKEN_FILE, "utf8"));

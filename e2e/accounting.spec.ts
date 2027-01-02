@@ -2,6 +2,8 @@ import { expect, type Page, test } from "@playwright/test";
 import { day } from "./fleet.js";
 import { button, heading, meanwhile, signIn, someone } from "./people.js";
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 const press = (page: Page, name: string | RegExp) => button(page, name, typeof name === "string").click();
 const sheet = (page: Page) => page.getByRole("dialog");
 const said = (page: Page, words: string | RegExp) =>

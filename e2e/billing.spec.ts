@@ -4,6 +4,8 @@ import { button, heading, meanwhile, signIn, someone } from "./people.js";
 import { SERVER, TOKEN_FILE } from "./setup.js";
 import { makeWorld } from "./world.js";
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 const group = (page: Page, name: string | RegExp) =>
   page.locator("section").filter({ has: page.getByRole("heading", { name }) });

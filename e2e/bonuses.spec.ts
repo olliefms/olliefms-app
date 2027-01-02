@@ -3,6 +3,8 @@ import { day, equipment } from "./fleet.js";
 import { BY_THE_MILE, drove, terminal } from "./pay.js";
 import { button, heading, meanwhile, signIn, someone } from "./people.js";
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 const card = (page: Page, name: string | RegExp) =>
   page.locator("section.card").filter({ has: page.getByRole("heading", { level: 2, name }) });
 const press = (page: Page, name: string | RegExp) => button(page, name).click();
